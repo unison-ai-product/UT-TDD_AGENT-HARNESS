@@ -8,8 +8,7 @@
 
 - [自動] いまの main で実装済みのコマンドです。
 - [手動] 人が行う手順です。恒久的に人が行います。
-- [未自動 #1882] 本書の契約 (`pack-build-inputs.md`) が Green になるまで、人が補っている手順です。Green 後はコマンドが検査します。
-- [未自動] #1882 の範囲外で、人が行っている手順です。
+- [未自動] 人が行っている手順です。
 
 > 注意: 新しい PC で再現できることは必達条件です。本書だけで手順が足りなければ、手順書の不備として #1882 に報告してください。
 
@@ -57,27 +56,23 @@ denylist は、公開 repo に書けない語 (私有の repo 名、個人名、
 
 ## 3. Pack に反映する (`sync-pack`)
 
-[自動] artifact の copy と scan。[未自動 #1882] ビルド入力の copy と検査。
+[自動] artifact とビルド入力の copy と scan。
 
 ```bash
 node src/cli.ts distribution sync-pack --repo-dir <Pack の checkout> --tag <v0.2.0-canary.N> --prune-local --json
 ```
 
 - 成功は exit 0 です。JSON の `privacyScan` / `secretScan` の該当が 0 件であることを確かめます (一致した文字列は出ません)。
-- **ビルド入力** (`node-toolchain-provenance.json`、`tsconfig.node.json`、`vmodel-document-catalog.md`、`docs/templates/vmodel/*.md`) は、現在は `sync-pack` が扱いません。
-  `--prune-local` は、これらを消します (canary.8 の ENOENT の原因)。#1882 が Green になるまで、次を人が行います。
-  - 固定した SHA の tracked file から、ビルド入力を同じ相対 path で Pack の checkout に **bytes を変えずに**コピーする。
-  - 件数を、固定した SHA の `git ls-tree` の結果と照合する (canary.7 と canary.8 は 52 件)。
-  - 内容にも privacy-scan (denylist) を掛ける (Pack の checkout に対して別途実行する)。
-  Green 後は、`sync-pack` が copy し、足りなければ書き出しの前に理由コード付きで止まります。
-- 実行 bit は `pack-exec-mode.md` の契約どおり、`git add` の後に `git update-index --chmod=+x -- <path>` が必要です (`dev/scripts/ut-tdd`、`dev/scripts/git-hooks/pre-push`)。
-  `sync-pack` の出力 `nextCommands` を確認します (自動化は未実装の場合があります)。
+- **ビルド入力** (`node-toolchain-provenance.json`、`tsconfig.node.json`、`vmodel-document-catalog.md`、`docs/templates/vmodel/*.md`) も `sync-pack` が copy します。足りなければ、書き出しの前に理由コード付きで止まります。JSON の `pack.buildInputs` が `ok: true` で、件数が §4.1 の一覧と同じことを確かめます (0.3.0-canary.1 の予行では 52 件)。
+- 実行 bit は `pack-exec-mode.md` の契約どおり、`git add` の後に `git update-index --chmod=+x -- <path>` が必要です。Pack の checkout で打つので、path は Pack での名前 (`scripts/ut-tdd`、`scripts/git-hooks/pre-push`) です。
+  `nextCommands` にはまだ出ないので、手で打ちます。
 
 ## 4. Pack の PR (C1 / C2)
 
 [手動] `sync-pack` は `git add` / `commit` / `push` を実行しません。
 
-1. Pack で作業 branch を切り、`sync-pack` の `nextCommands` の `git add` を実行して、**C1** を作ります。
+1. Pack で作業 branch を切り、`sync-pack` の JSON の `pack.nextCommands` から `git ... add` と `git ... rm` の行だけを実行して、**C1** を作ります。
+   末尾の `commit` (`Source-Commit` が付かない) と `push origin main` (PR を通らずに Pack の `main` を書き換える) は実行しません。
    commit message の末尾に、固定した source の SHA を `Source-Commit: <40 桁の SHA>` の trailer として書きます。
 2. **C2** は、C1 の上に `release/` だけを変える commit です (`release/manifest.yaml`、release の control manifest)。
    `package` は、C2 が `release/` の外を変えていると `consumer_runtime_release_diff_outside_release` で止まります。
@@ -85,7 +80,7 @@ node src/cli.ts distribution sync-pack --repo-dir <Pack の checkout> --tag <v0.
    ```bash
    node <source の clone の絶対 path>/src/cli.ts distribution c2-manifest --c1 <C1 の SHA> --tag <v0.2.0-canary.N> --previous <Pack main の SHA> --json
    ```
-   **#1885 が merge するまで、この手順は手順書だけでは再現できません。その間は公開しません。** tar の inventory を手で書かないでください。
+   tar の inventory を手で書かないでください。
 3. Pack に PR を出し、Pack の CI を green にします。Draft の間は公開しません。
 4. 公開に使う tag は C2 に付けます。tag は書き換えません (取り消せないため)。
 
@@ -157,7 +152,7 @@ if grep -q '^MISMATCH' "$WORK/build-input-oids.txt"; then echo "STOP"; grep '^MI
 
 ## 5. asset を作る (`package`)
 
-[自動] 5 asset の生成。[未自動 #1882] ビルド入力の欠落の検査 (Green 後は理由コードで止まります)。
+[自動] 5 asset の生成と、ビルド入力の欠落の検査 (理由コードで止まります)。
 
 Pack の checkout を clean にし、**空の出力先**を指定します。依存は source の clone にだけ入っているので、**cwd を Pack の checkout に置き、source の CLI を絶対 path で呼びます** (Pack の checkout には `node_modules` がありません)。
 
@@ -186,7 +181,13 @@ node <source の clone の絶対 path>/src/cli.ts distribution package --tag <v0
 
 ## 7. 公開する (prerelease)
 
-[手動] 公開は PO の承認後です (取り消せません)。
+[手動] 公開は PO の承認後です (取り消せません)。**次の順番を変えません** (#2428)。
+
+1. Pack PR を **merge commit** で合流します (squash / rebase は C2 を `main` に残さないので不可)。承認済みの C2 を head に固定します。
+   `gh pr merge <Pack PR 番号> --repo <Pack repo> --merge --match-head-commit <C2 の SHA>`
+2. C2 に付けた tag を push します。`git push origin <tag>`
+3. `pack-merge-gate` (下の 0) が exit 0 で終わることを確かめます。
+4. Release を作ります (下の 1)。
 
 ```bash
 node src/cli.ts distribution release-plan --tag <v0.2.0-canary.N> --json   # 手順の確認だけ。実行はしない
@@ -217,5 +218,4 @@ canary.10 以降の版へは、本書の標準手順として **main root でそ
 
 ## 10. 手順の更新
 
-#1882 が Green になったら、§3 と §5 の「[未自動 #1882]」を取り除き、手作業の手順を削除します。
 再現の実測 (新しい clone と空の作業 directory で、本書だけを見て asset を作り、sha256 が独立検証と一致すること) の結果を #1882 に記録するまで、本書は draft です。
