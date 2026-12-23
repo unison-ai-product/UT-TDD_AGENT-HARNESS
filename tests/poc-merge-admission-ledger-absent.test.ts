@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { runPrMerge } from "../src/feedback/review-merge-gate.ts";
 import { evaluateGithubOpsGuard } from "../src/github/ops-guard.ts";
+import { dualRootDirs } from "../src/shared/dual-root-docs.ts";
 import {
   ADOPTED,
   gate,
@@ -61,7 +62,7 @@ describe("PoC 台帳の不在と取得失敗の区別 (UTV4-AC-027 (a)(b))", () 
       "--",
     ]);
     // 旧・新の 2 つをちょうど 1 回ずつ渡す。順は定数の今の形で変わり、ls-tree の結果に影響しない。
-    expect(listed[0]?.slice(6).sort()).toEqual([`dev/${LEDGER_PATH}`, LEDGER_PATH]);
+    expect(listed[0]?.slice(6).sort()).toEqual([...dualRootDirs(LEDGER_PATH)].sort());
     expect(m.evaluatePocMergeAdmission(f)).toEqual({ target: false, ok: true, reasons: [] });
     const g = gate(() => m.readPocAdmissionFacts(465, gh.runGh));
     try {
