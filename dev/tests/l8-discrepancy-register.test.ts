@@ -23,9 +23,9 @@ function run(mutate: (reg: DsrRegister) => void) {
 
 function repoWith(text?: string): string {
   const root = mkdtempSync(join(tmpdir(), "dsr-"));
-  mkdirSync(join(root, "dev", "docs", "process"), { recursive: true });
+  mkdirSync(join(root, "docs", "process"), { recursive: true });
   if (text !== undefined) {
-    writeFileSync(join(root, "dev", "docs", "process", "l8-discrepancy-register.yaml"), text);
+    writeFileSync(join(root, "docs", "process", "l8-discrepancy-register.yaml"), text);
   }
   return root;
 }

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import YAML from "yaml";
+import { resolveGateAssetOverride } from "../../src/shared/dual-root-docs.ts";
 import {
   compileRightArmContract,
   RIGHT_ARM_LAYERS,
@@ -9,7 +10,9 @@ import {
 } from "../../src/vmodel-contract/application/contract-compiler.ts";
 
 function source(): string {
-  return readFileSync(resolve(process.cwd(), "dev/docs/process/vmodel-contract.yaml"), "utf8");
+  const root = process.cwd();
+  const path = resolveGateAssetOverride(root, "docs/process/vmodel-contract.yaml");
+  return readFileSync(resolve(root, path ?? "docs/process/vmodel-contract.yaml"), "utf8");
 }
 
 type ContractRecord = {
@@ -26,7 +29,8 @@ function issueBackedContract(): ContractRecord {
   for (const layer of raw.layers) {
     const layerId = String(layer.layer);
     if (!/^L(?:[89]|1[0-4])$/.test(layerId)) continue;
-    layer.verification_issue = `https://github.com/example/vmodel/issues/${layerId.slice(1)}`;
+    if (layerId !== "L9")
+      layer.verification_issue = `https://github.com/example/vmodel/issues/${layerId.slice(1)}`;
     delete layer.verification_plan_id;
   }
   for (const exception of raw.forward_workflow.pair_reciprocity_exception_contracts) {
@@ -63,10 +67,10 @@ describe("V-model contract compiler", () => {
     const issueUrls = result.obligations.map((entry) => entry.issueUrl);
 
     expect(issueUrls).toEqual([
+      "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/2481",
       "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1579",
       "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1580",
       "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1581",
-      "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1582",
       "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1583",
       "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1584",
       "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1585",
@@ -132,7 +136,11 @@ describe("V-model contract compiler", () => {
       .map((layer) => layer.verification_issue);
     expect(raw.source_plan).toBeUndefined();
     expect(issues).toEqual(
-      RIGHT_ARM_LAYERS.map((layer) => `https://github.com/example/vmodel/issues/${layer.slice(1)}`),
+      RIGHT_ARM_LAYERS.map((layer) =>
+        layer === "L9"
+          ? "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1579"
+          : `https://github.com/example/vmodel/issues/${layer.slice(1)}`,
+      ),
     );
     expect(raw.layers.filter((layer) => "verification_issue" in layer)).toHaveLength(7);
     expect(
@@ -142,7 +150,7 @@ describe("V-model contract compiler", () => {
     ).toBe(true);
     expect(
       raw.forward_workflow.pair_reciprocity_exception_contracts.map((exception) => exception.layer),
-    ).toEqual(["L11", "L13"]);
+    ).toEqual(["L12", "L13"]);
     expect(
       raw.forward_workflow.pair_reciprocity_exception_contracts.every(
         (exception) =>
