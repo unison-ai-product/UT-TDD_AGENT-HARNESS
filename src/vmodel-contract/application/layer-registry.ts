@@ -153,6 +153,11 @@ function parse(registry: unknown, contract: unknown, errors: string[]): Parsed {
     }
   }
 
+  parseContract(contract, out, errors);
+  return out;
+}
+
+function parseContract(contract: unknown, out: Parsed, errors: string[]): void {
   const contractLayers = isRec(contract) && Array.isArray(contract.layers) ? contract.layers : null;
   if (!contractLayers) {
     errors.push("lr.schema_invalid:contract.layers must be an array");
@@ -193,7 +198,6 @@ function parse(registry: unknown, contract: unknown, errors: string[]): Parsed {
       }
     }
   }
-  return out;
 }
 
 const V1_SCHEMA = "ut-tdd.vmodel-contract/v1";
@@ -248,12 +252,7 @@ function resolveContractReviewLayers(
     return { layers: [], finalV2: false };
   }
 
-  const l12Exceptions = exceptionValues.filter((value) => value.layer === "L12");
-  if (l12Exceptions.length !== 1 || !isRec(l12Exceptions[0])) {
-    errors.push("lr.schema_invalid:contract must have exactly one L12 pair exception");
-    return { layers: [], finalV2: false };
-  }
-  const allowed = l12Exceptions[0].allowed_pair_layers;
+  const allowed = l12Records[0].allowed_pair_layers;
   if (!Array.isArray(allowed) || !allowed.every(isLayerId)) {
     errors.push("lr.schema_invalid:contract L12 allowed_pair_layers must be an array of layer ids");
     return { layers: [], finalV2: false };
