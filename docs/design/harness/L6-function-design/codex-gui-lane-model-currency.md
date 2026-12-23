@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 sub_doc: function-spec
 artifact_role: topic_codex_gui_lane_model_currency
 pair_artifact: docs/test-design/harness/L7-codex-gui-lane-model-currency-test-design.md
