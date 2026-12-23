@@ -111,7 +111,8 @@ let scratch = "";
 beforeAll(() => {
   scratch = mkdtempSync(join(tmpdir(), "logpath-docs-"));
 });
-afterAll(() => removeTestTree(scratch));
+// 3 配置の tree を検査ごとに作るので、後始末は hook の既定の 10 秒を超えうる。
+afterAll(() => removeTestTree(scratch), 120_000);
 
 function tree(files: Record<string, string>): string {
   const root = mkdtempSync(join(scratch, "tree-"));
@@ -218,6 +219,24 @@ describe("文書を読む検査", () => {
     expect(results[1]).toEqual(results[0]);
     expect(results[0]).not.toContain("l8-test-design-missing");
     expect(results[0]).not.toContain("l8-pair-mismatch");
+  });
+
+  it("結合テスト設計の実施層は、文書の実際の配置で判定する", () => {
+    const mismatched = (layout: Layout, layer: string): boolean =>
+      analyzeForwardFreezeContracts([
+        {
+          path: place(layout, P.l8),
+          status: "confirmed",
+          pairArtifact: place(layout, design("L5-detailed-design", "")),
+          content: `---\nexecuted_at_layer: ${layer}\n---\n`,
+        } as never,
+      ]).violations.some((violation) => violation.reason === "l8-execution-layer-mismatch");
+    for (const layout of LAYOUTS) {
+      expect(mismatched(layout, "L8"), layout).toBe(false);
+      expect(mismatched(layout, "L10"), layout).toBe(true);
+      // L9 は移動後の配置 (L9-*) だけが許す。
+      expect(mismatched(layout, "L9"), layout).toBe(layout !== "moved");
+    }
   });
 
   it("path の分類は移動の前後で同じになる", () => {

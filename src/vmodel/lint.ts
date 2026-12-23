@@ -390,7 +390,7 @@ export function analyzeForwardFreezeContracts(docs: PairDoc[]): ForwardFreezeCon
       });
     }
     const layer = fmValue(l8.content ?? "", "executed_at_layer");
-    const layerViolation = executionLayerViolation(L5_TEST_DESIGN, layer);
+    const layerViolation = executionLayerViolation(l8.path, layer);
     if (layerViolation) violations.push(layerViolation);
     for (const path of REQUIRED_L5_VERIFICATION_DOCS) {
       const name = basename(path);

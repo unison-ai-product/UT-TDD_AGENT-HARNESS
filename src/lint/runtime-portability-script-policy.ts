@@ -38,9 +38,10 @@ export const ALLOWED_NODE_SCRIPTS = new Set([
 /** package.json の script が snapshot runner か vitest run を起動するか。照合は論理名で行う。 */
 export function runsVitest(script: string): boolean {
   const command = logicalCommand(script);
+  // runner は path の前後の終端まで照合する (`…runner.tsDISABLED` のような別の名前は起動とみなさない)。
+  const runner = logicalName("scripts/run-vitest-snapshot.ts").replaceAll(".", "\\.");
   return (
-    /\bvitest\s+run\b/.test(command) ||
-    command.includes(logicalName("scripts/run-vitest-snapshot.ts"))
+    /\bvitest\s+run\b/.test(command) || new RegExp(`\\b${runner}(?=$|[\\s"'&|;)])`).test(command)
   );
 }
 
