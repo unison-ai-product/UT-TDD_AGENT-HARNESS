@@ -43,7 +43,16 @@ issue: 2556
 
 再編の移動 (L6 §5「再編の移動」、§12「再編の一括移動 PR の行」、#2868) の oracle。fixture は一時の git repo に merge-base (移動表・pin・RP の行・許可した pin の一覧を持つ) と head を作り、実装の入口 `runPolicyStageACommand` から実行する。042 と 043 は、head の内容を 1 か所ずつ変えた負例が同じ fixture で落ちることを対で確かめる。実 repo の件数は期待値にしない。
 
-手編集の一覧に載せてよい導出台帳 1 つの例外 (L6 §12「digest が縛る範囲」) には、新しい unit oracle を足さない。再生成の結果との一致は、既存の CI の `regenerate --check` と、その oracle (`docs/test-design/harness/L7-derived-regeneration-test-design.md`) が確かめる。例外がほかの対象 path に広がっていないことは、移動 PR の review が一覧と照合する。
+手編集の一覧に載せてよい導出台帳 1 つの例外 (L6 §12「digest が縛る範囲」) には、新しい unit oracle を足さない。次の反例を、既存の oracle と移動 PR の review で検出する。
+
+| 反例 | 検出 |
+|---|---|
+| 生成器側の file (例: `src/derive/generators.ts`) を変え、台帳もその出力に合わせる。一覧には載せない。head の `regenerate --check` は成功する | 設計書保護 gate が `restructure-outside-mismatch` で止める。既存の `U-DPROT-037` (一覧に無い `src/` の file を 1 行変える) が、この経路の oracle である。入口の `src/cli.ts`・workflow・`package-lock.json` は gate の module なので `U-DPROT-039` が受け持つ |
+| 登録簿を変え、台帳もその出力に合わせる。一覧には載せない | 登録簿は保護の範囲の外にあるので、同じ `restructure-outside-mismatch` で止まる (`U-DPROT-037`) |
+| 生成器側の file を変え、一覧にも載せる | gate は一覧にある file の差分を許すので、機械では止まらない。review が、L6 の「生成器側の file」と一覧を照合して FLAG とする。出力が変わる場合は、期待 tree で作った期待値とも一致しない |
+| ほかの command の module の手編集 (一覧にある) が、head の再生成の出力か検査の結果を変える | 期待 tree で作った期待値と head の bytes を比べて見つける。期待値は head の code を使わない |
+| 台帳を手で直す | 期待値と一致しない。head の `regenerate --check` も失敗する (oracle は `docs/test-design/harness/L7-derived-regeneration-test-design.md`) |
+| 例外をほかの対象 path に広げる | review が一覧と L6 の例外の path を照合する |
 
 | ID | 関数 | oracle |
 |---|---|---|
