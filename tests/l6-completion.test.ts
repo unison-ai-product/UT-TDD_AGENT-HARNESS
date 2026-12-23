@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, posix } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   analyzeL6Completion,
@@ -23,6 +23,9 @@ const gateNotReached = `
 `;
 
 const fixturePlanPath = "docs/plans/PLAN-L6-fixture.md";
+// L7 fixture の置き場と pair_artifact は同じ文字列から導く。再編の変換が書き換えても食い違わない。
+const L7_UNIT_PATH = "docs/test-design/harness/L7-unit-test-design.md";
+const L7_DIR = posix.dirname(L7_UNIT_PATH);
 const fixturePlan = `---
 plan_id: PLAN-L6-fixture
 kind: design
@@ -94,7 +97,7 @@ function writeL6CompletionFixture(
   }
   if (options.plans !== false) writeFixtureFile(root, fixturePlanPath, fixturePlan);
   for (const doc of options.l7Docs) {
-    writeFixtureFile(root, `docs/test-design/harness/${doc.fileName}`, l7FixtureText(doc));
+    writeFixtureFile(root, `${L7_DIR}/${doc.fileName}`, l7FixtureText(doc));
   }
   writeFixtureFile(root, "docs/governance/gate-design.md", gatePass);
 }
@@ -106,7 +109,7 @@ function writeIssueOwnedNoPlanFixture(root: string): void {
       {
         fileName: "issue-only.md",
         owner: "issue: 1035",
-        pairArtifact: "docs/test-design/harness/L7-unit-test-design.md",
+        pairArtifact: L7_UNIT_PATH,
         oracleId: "U-L6COMP-010",
       },
     ],
@@ -285,7 +288,7 @@ describe("L6 completion readiness", () => {
       text: l6FixtureText({
         fileName: "issue-owned.md",
         owner: "issue: 1035",
-        pairArtifact: "docs/test-design/harness/L7-unit-test-design.md",
+        pairArtifact: L7_UNIT_PATH,
         oracleId: "U-L6COMP-006",
       }),
     };
@@ -323,7 +326,7 @@ describe("L6 completion readiness", () => {
           {
             fileName: "alternate-pair.md",
             owner: "issue: 1374",
-            pairArtifact: "docs/test-design/harness/L7-alternate.md",
+            pairArtifact: `${L7_DIR}/L7-alternate.md`,
             oracleId: "U-L6COMP-008",
           },
         ],
@@ -353,7 +356,7 @@ describe("L6 completion readiness", () => {
   ])("U-L6COMP-008: rejects an ineligible selected pair (%s)", (axis) => {
     withFixtureRoot((root) => {
       const fileName = axis === "wrong-name" ? "other.md" : "L7-invalid.md";
-      const pairArtifact = `docs/test-design/harness/${fileName}`;
+      const pairArtifact = `${L7_DIR}/${fileName}`;
       writeL6CompletionFixture(root, {
         docs: [
           {
@@ -394,7 +397,7 @@ describe("L6 completion readiness", () => {
           {
             fileName: "pair-bound-ref.md",
             owner: "issue: 1374",
-            pairArtifact: "docs/test-design/harness/L7-pair-a.md",
+            pairArtifact: `${L7_DIR}/L7-pair-a.md`,
             oracleId: "U-L6COMP-009",
           },
         ],
@@ -443,13 +446,13 @@ describe("L6 completion readiness", () => {
           {
             fileName: "pair-confirmed.md",
             owner: "issue: 1374",
-            pairArtifact: "docs/test-design/harness/L7-unit-test-design.md",
+            pairArtifact: L7_UNIT_PATH,
             oracleId: "U-L6COMP-011",
           },
           {
             fileName: "pair-draft.md",
             owner: "issue: 1374",
-            pairArtifact: "docs/test-design/harness/L7-other.md",
+            pairArtifact: `${L7_DIR}/L7-other.md`,
             oracleId: "U-L6COMP-011",
           },
         ],
@@ -481,13 +484,13 @@ describe("L6 completion readiness", () => {
           {
             fileName: "pair-confirmed.md",
             owner: "issue: 1374",
-            pairArtifact: "docs/test-design/harness/L7-unit-test-design.md",
+            pairArtifact: L7_UNIT_PATH,
             oracleId: "U-L6COMP-011",
           },
           {
             fileName: "pair-draft.md",
             owner: "issue: 1374",
-            pairArtifact: "docs/test-design/harness/L7-other.md",
+            pairArtifact: `${L7_DIR}/L7-other.md`,
             oracleId: "U-L6COMP-011",
           },
         ],

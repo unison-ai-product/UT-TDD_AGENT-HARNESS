@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   analyzeDesignDocCrossIntegrity,
@@ -10,8 +10,11 @@ import {
 } from "../src/state-db/spec-ir-projections.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
+// governance の置き場は file の path から導く。再編の変換が書き換えても、期待値の path と揃う。
+const CATALOG_PATH = "docs/governance/vmodel-document-catalog.md";
+
 function writeGovernanceDoc(root: string, name: string, body: string): void {
-  const dir = join(root, "docs", "governance");
+  const dir = join(root, dirname(CATALOG_PATH));
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, name), body, "utf8");
 }

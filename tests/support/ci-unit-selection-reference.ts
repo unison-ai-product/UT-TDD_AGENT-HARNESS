@@ -32,7 +32,7 @@ const FORCE_ALL = [
   /^package-lock\.json$/,
   /^tsconfig[^/]*\.json$/,
   /^biome\.jsonc?$/,
-  /^vitest[^/]*\.(ts|mts|js)$/,
+  /^(?:dev\/)?vitest[^/]*\.(ts|mts|js)$/,
   /^scripts\//,
   /^tests\/fixtures\/ci\//,
 ];
