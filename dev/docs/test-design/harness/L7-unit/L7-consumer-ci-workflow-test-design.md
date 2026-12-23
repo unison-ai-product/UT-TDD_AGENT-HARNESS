@@ -15,7 +15,7 @@ issue: 1522
 
 正本は `dev/docs/design/harness/L6-function-design/setup-solo-team.md` の「2026-11-04 consumer CI workflow の
 fail-close 化と guard 範囲導出」節。本書はその契約を検証する唯一の詳細 oracle 正本であり、
-`U-CICONS-001..018` を正式 ID として定義する。登録済み Red は `dev/tests/consumer-ci-workflow-red.test.ts`
+`U-CICONS-001..019` を正式 ID として定義する。登録済み Red は `dev/tests/consumer-ci-workflow-red.test.ts`
 と `dev/tests/consumer-ci-guard-red.test.ts` に対応する。本書の ID 昇格は source / 実装を変更せず、Red assertion
 と通常 control の期待動作も変更しない。
 
@@ -28,7 +28,8 @@ fail-close 化と guard 範囲導出」節。本書はその契約を検証す�
 - guard の行は、テストごとに作る一時 git repo (base branch + PR branch + 合成 merge commit) を使う。
   実 repo の履歴・作業ツリーは読まない。
 - テスト実装: `dev/tests/consumer-ci-workflow-red.test.ts`, `U-CICONS-001..005` / `U-CICONS-011..014`;
-  `dev/tests/consumer-ci-guard-red.test.ts`, `U-CICONS-006..010` / `U-CICONS-015..018`。
+  `dev/tests/consumer-ci-guard-red.test.ts`, `U-CICONS-006..010` / `U-CICONS-015..018`;
+  `dev/tests/consumer-removed-generated-files.test.ts`, `CANDIDATE-U-CICONS-019`。
 
 ## 3. Formal oracle matrix
 
@@ -52,3 +53,4 @@ fail-close 化と guard 範囲導出」節。本書はその契約を検証す�
 | `U-CICONS-016` | 範囲外の commit は対象外 | 入力: base branch 側で merge-base より前に非 Conventional な commit があり、PR branch の commit はすべて Conventional。期待: 範囲 `<base>..HEAD` の外なので報告せず pass する。反例: base 側の過去 commit を拾って fail する |
 | `U-CICONS-017` | `origin/<base>` 優先 | 入力: `origin/<base>` と local `<base>` を異なる commit に置く。local `<base>` を古い位置に、`origin/<base>` を新しい位置に進め、両者の差分に当たる commit に違反を置く (どちらを基点にするかで判定が変わる構成)。期待: `origin/<base>` を基点にした範囲で判定する。反例: local `<base>` を優先して判定が逆になる |
 | `U-CICONS-018` | `--commit-file` は上書き | 入力: 有効な (Conventional な) subject だけを書いた `--commit-file` を渡し、導出範囲には違反 commit がある。期待: `--commit-file` の内容だけで判定して pass する (範囲の違反は見ない)。反例: `--commit-file` と導出範囲を合算して fail する |
+| `CANDIDATE-U-CICONS-019` | 利用者が消した生成物 | 入力: setup の結果を commit した一時 repo の新しい clone で setup を再実行する。(a) `.github/ISSUE_TEMPLATE/` を後から消して commit、(b) 最初から commit しない、(c) `.codex/hooks.json` (必須) を commit しない、(d) `ut-tdd.project.json` だけを commit、(e) 導入済みの repo で team 用 setup。期待: (a)(b) は `git status --porcelain` が空で、(a) は notice に消えた path が出る。(c) は作り直して差分に出る。(d) は全 file を作る。(e) は CODEOWNERS を作る。反例: 消した file を作り直して差分検査を落とす、必須 file の欠落を黙って通す、初回導入や team 用の file を作らない |
