@@ -4,8 +4,12 @@ import { isHarnessSourceCheckout } from "../git/harness-source-checkout.ts";
 import { DEFAULT_POLICY_GUARD_CONFIG } from "../github/policy-guard-cli.ts";
 import type { PolicyGateDecision } from "../github/policy-guard-review.ts";
 import { resolveLogicalRootDoc } from "../shared/dual-root-docs.ts";
-import { checkBaselineConflictWithPreview } from "./baseline-conflict.ts";
+import {
+  type BaselineConflictCheckResult,
+  checkBaselineConflictWithPreview,
+} from "./baseline-conflict.ts";
 import { checkEvidenceMark, deriveEvidenceTier, type EvidenceTier } from "./merge-evidence-tier.ts";
+import type { MergeGateConfig } from "./merge-gate-config.ts";
 import { holdDenyReason } from "./merge-hold.ts";
 import { pocAdmissionReasons, unionReasons } from "./poc-admission-gate.ts";
 import { evaluatePolicyGateForPr } from "./policy-gate-facts.ts";
@@ -74,6 +78,27 @@ function evaluateDecision(input: {
   const { pr, ports, repoRoot, facts, now } = input;
   const policy = policyDecision({ pr, ports }, repoRoot, facts.headSha);
   return evaluateMergeGate({ ...loadReviewInputs(repoRoot), pr, facts, now, policy });
+}
+
+/** 導入先の設定と PR の事実を読む。どちらも読めなければ拒否の理由を返す。 */
+function readGateFacts(
+  ports: GhPrMergePorts,
+  pr: number,
+  repoRoot: string,
+):
+  | { ok: true; config: MergeGateConfig | undefined; facts: MergeGateFacts }
+  | { ok: false; reason: string } {
+  let config: MergeGateConfig | undefined;
+  try {
+    config = ports.readGateConfig?.(repoRoot);
+  } catch (error) {
+    return { ok: false, reason: `merge_gate_config_invalid:${errorMessage(error)}` };
+  }
+  try {
+    return { ok: true, config, facts: ports.getPullRequest(pr, config?.requiredChecks) };
+  } catch (error) {
+    return { ok: false, reason: `gh_fetch_failed:${errorMessage(error)}` };
+  }
 }
 
 /** admission の印と evidence tier を導き、どちらかで deny するなら理由を返す (Issue #2473)。 */
@@ -173,12 +198,9 @@ export function runPrMerge(input: {
   }
 
   emitMergeProgress("facts", `pr=#${input.pr}`);
-  let facts: MergeGateFacts;
-  try {
-    facts = input.ports.getPullRequest(input.pr);
-  } catch (error) {
-    return deny(`gh_fetch_failed:${errorMessage(error)}`);
-  }
+  const gateFacts = readGateFacts(input.ports, input.pr, repoRoot);
+  if (!gateFacts.ok) return deny(gateFacts.reason);
+  const { config, facts } = gateFacts;
 
   const refactorChanges = readSourceRefactorChanges(repoRoot, input.ports, input.pr);
 
@@ -209,9 +231,12 @@ export function runPrMerge(input: {
   }
 
   emitMergeProgress("baseline", `head=${decision.headSha}`);
-  const baselineCheck = input.ports.checkBaselineConflict
+  const baselineCheck: BaselineConflictCheckResult = input.ports.checkBaselineConflict
     ? { reason: input.ports.checkBaselineConflict(repoRoot, decision.headSha), preview: null }
-    : checkBaselineConflictWithPreview(repoRoot, decision.headSha, { pr: input.pr });
+    : checkBaselineConflictWithPreview(repoRoot, decision.headSha, {
+        pr: input.pr,
+        defaultBranch: config?.defaultBranch,
+      });
   if (baselineCheck.reason !== null) {
     return deny(baselineCheck.reason, {
       ...decision,
@@ -241,7 +266,7 @@ export function runPrMerge(input: {
   }
 
   emitMergeProgress("merge", `pr=#${input.pr}`);
-  const attempt = attemptMerge(input.ports, input.pr, decision.headSha);
+  const attempt = attemptMerge(input.ports, [input.pr, decision.headSha, config?.mergeMethod]);
   if (!attempt.ok) {
     return makeResult({
       result: {
@@ -269,6 +294,7 @@ export function runPrMerge(input: {
       verdict: decision.verdict,
       decision: "merge",
       reason: attempt.reason,
+      ...(baselineCheck.notApplicable ? { baseline: "not_applicable" } : {}),
     },
     repoRoot,
     timestamp,
