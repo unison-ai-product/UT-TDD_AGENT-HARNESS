@@ -95,6 +95,7 @@ issue: 2556
 | CANDIDATE-U-HPG-021 | `evaluatePolicyGate` | status は `success`、custody 記録はあるが `POLICY:` の判定が無い → `policy_judgement_missing` で拒否 |
 | CANDIDATE-U-HPG-022 | `evaluatePolicyGate` | status は `success` だが、その PR・current exact head の最新の順序確定済み custody event が無効または `POLICY: VIOLATION` → 拒否。最新 event が有効な admission 済み非著者 receipt の `POLICY: PASS` なら、その head の policy hold を解消できる。通常 review の correctness finding は既存 `evaluateMergeGate` が拒否する |
 | CANDIDATE-U-HPG-023 | `evaluatePolicyGate` | 対象外の PR → 判定も status も要求せず通る。対象の PR で、status `success` と custody の `POLICY: PASS` が merge する head に揃う → 通る |
+| CANDIDATE-U-HPG-058 | `runPrMerge` と review の request 生成 | **導入先は対象外** (L6 §4)。(a) `package.json` が無い、印が無い、`artifactProfile` が `consumer` の repo で `AGENTS.md` / `CLAUDE.md` / `.claude/CLAUDE.md` / `docs/governance/*.md` を変える PR は、ポリシー文書も status も無しで `merge_ready` になる。(b) 導入先の request には節が入らず、「節を足せない」の案内も出ない。(c) `artifactProfile` が `source` の repo では、同じ PR がポリシー文書を読めず `policy_gate_input_failed` で拒否される。反例: 文書を読めないことを対象外とみなす実装 (開発元で文書が消えると通る) |
 | CANDIDATE-U-HPG-024 | 静的解析 (`harness-check.yml`) | 段 A の step の env が参照する `secrets.*` は 0 件で、LLM provider の環境変数 (`*_API_KEY`) も無い。permissions の追加は `statuses: write` だけで、新しい workflow ファイルは増えない |
 
 ## 6. 不変条件と live 受入の oracle
