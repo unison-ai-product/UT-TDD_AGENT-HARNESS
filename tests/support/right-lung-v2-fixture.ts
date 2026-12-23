@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import YAML from "yaml";
-import { logicalName } from "../../../src/shared/logical-scan.ts";
+import { logicalName } from "../../src/shared/logical-scan.ts";
 
 type Entry = Record<string, unknown>;
 export type RightLungContract = {
