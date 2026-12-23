@@ -205,9 +205,11 @@ describe("実 repo の入力: 本番の移動表で模擬移動しても文書 I
       .split("\n")
       .filter(Boolean);
     // 移動後の checkout でも同じ模擬移動ができるように、移動表へは移動前の名前を渡す。
-    const pathRows = [...TARGET_PLACEMENT_ROWS, ...TRANSITIONAL_PLACEMENT_ROWS]
-      .filter((row) => row.form === "path" && typeof row.source === "string")
-      .sort((a, b) => b.target.length - a.target.length);
+    const pathRows = TARGET_PLACEMENT_ROWS.flatMap((row) =>
+      row.form === "path" && row.source !== null
+        ? [{ source: row.source, target: row.target }]
+        : [],
+    ).sort((a, b) => b.target.length - a.target.length);
     const restore = (path: string): string => {
       const named = logicalName(path);
       if (named !== path) return named;
