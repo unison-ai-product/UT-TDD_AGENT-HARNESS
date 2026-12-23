@@ -3,6 +3,7 @@ import { basename, join } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { resolveVModelRoots } from "../shared/design-root.ts";
 import { layerFileDirs, unionDualRootDocs } from "../shared/dual-root-docs.ts";
+import { logicalDocFile, readOptionalDoc } from "../shared/logical-scan.ts";
 import { hasDbcTable } from "./shared.ts";
 
 export interface L6CompletionDoc {
@@ -35,6 +36,7 @@ export interface L6CompletionResult {
 }
 
 // L7 test-design の置き場は、旧配置の直下と新配置の L7 dir の 2 形だけ (再帰しない)。
+const GATE_DESIGN_PATH = "docs/governance/gate-design.md";
 const L7_DOC_DIRS = layerFileDirs("docs/test-design/harness", 7);
 const L7_FILE_RE = /^L7-[^/\\]+\.md$/;
 
@@ -286,9 +288,7 @@ export function loadL6CompletionInputs(repoRoot: string): L6CompletionInputs {
     l6Plans: [],
     l7Text,
     l7Docs,
-    gateText: existsSync(join(repoRoot, "docs", "governance", "gate-design.md"))
-      ? readFileSync(join(repoRoot, "docs", "governance", "gate-design.md"), "utf8")
-      : "",
+    gateText: readOptionalDoc(repoRoot, GATE_DESIGN_PATH) ?? "",
   };
 }
 
@@ -297,7 +297,7 @@ export function canLoadL6CompletionInputs(repoRoot: string): boolean {
   return (
     existsSync(join(repoRoot, roots.designRoot, "L6-function-design")) &&
     existsSync(join(repoRoot, roots.testDesignRoot)) &&
-    existsSync(join(repoRoot, "docs", "governance", "gate-design.md"))
+    logicalDocFile(repoRoot, GATE_DESIGN_PATH) !== null
   );
 }
 

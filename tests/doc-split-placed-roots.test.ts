@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -40,8 +40,11 @@ function write(root: string, path: string, text: string): void {
 function commitWithOrigin(root: string): void {
   const git = (...args: string[]) => execFileSync("git", args, { cwd: root, stdio: "ignore" });
   git("init", "-b", "main");
-  git("config", "user.email", "test@example.invalid");
-  git("config", "user.name", "Doc Split Roots Test");
+  // identity は repo の config へ直接書く (git config を 2 回起動しないため。後の commit も使う)。
+  appendFileSync(
+    join(root, ".git", "config"),
+    "[user]\n\temail = test@example.invalid\n\tname = Doc Split Roots Test\n",
+  );
   git("add", "-A");
   git("commit", "-m", "fixture");
   git("update-ref", "refs/remotes/origin/main", "HEAD");
@@ -77,7 +80,8 @@ beforeAll(() => {
   placedRoot = join(scratch, "placed");
   buildTree(legacyRoot, false);
   buildTree(placedRoot, true);
-});
+  // 2 つの repo で git を 8 回起動する。Windows runner では既定の hook 上限 10 秒を超えた (#2868)。
+}, 30_000);
 
 afterAll(() => {
   if (scratch) removeTestTree(scratch);

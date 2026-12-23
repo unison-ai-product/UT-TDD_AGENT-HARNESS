@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { logicalDocPath } from "../shared/logical-scan.ts";
 import { checkRaciTable } from "./raci-table.ts";
 
 export const RACI_TABLE_PATH = "docs/governance/raci.md";
@@ -8,7 +9,7 @@ export const RACI_TABLE_PATH = "docs/governance/raci.md";
 export function checkRaciTableRepo(repoRoot: string): { messages: string[]; ok: boolean } {
   let text: string;
   try {
-    text = readFileSync(join(repoRoot, RACI_TABLE_PATH), "utf8");
+    text = readFileSync(join(repoRoot, logicalDocPath(repoRoot, RACI_TABLE_PATH)), "utf8");
   } catch {
     return { messages: ["raci-table - violation: raci table could not be read"], ok: false };
   }

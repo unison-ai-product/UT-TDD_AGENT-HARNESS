@@ -10,13 +10,14 @@ import type {
   AttemptResolution,
   UnitArtifact,
 } from "../../src/github/ci-unit-attempts.ts";
+import { singleLogicalRoot } from "../../src/shared/logical-roots.ts";
 
 export const SHA = "a".repeat(40);
 export const OTHER_SHA = "b".repeat(40);
 export const RUN_ID = 100;
 // Synthetic absolute Vitest report names preserve their value without a path-shaped source literal.
-const testRootPath = "tests/a.test.ts";
-const testRootSegment = testRootPath.slice(0, testRootPath.lastIndexOf("/"));
+// 報告の path は本体の tests の実際の置き場で組む (移動の前後で変わる、#2868)。
+const testRootSegment = singleLogicalRoot(process.cwd(), "tests");
 export const current = (run_attempt = 3, lane = "full"): AttemptCurrent => ({
   head_sha: SHA,
   run_id: RUN_ID,
