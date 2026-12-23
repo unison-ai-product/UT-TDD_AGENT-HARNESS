@@ -52,7 +52,7 @@ layers:
   - layer: L2
     gate: G2
     role: screen_design
-    pair_layers: [L10]
+    pair_layers: [L11]
     required_artifacts: [screen_list, navigation, mock]
     evidence_families: [mock_freeze, ux_validation_contract]
     exit_criteria: mock_and_screen_requirements_frozen
@@ -70,7 +70,7 @@ layers:
   - layer: L4
     gate: G4
     role: basic_design
-    pair_layers: [L9]
+    pair_layers: [L8, L10]
     required_artifacts: [data, architecture, external_if, function, security]
     evidence_families: [basic_design_review, system_test_design]
     exit_criteria: architecture_and_system_pair_frozen
@@ -79,7 +79,7 @@ layers:
   - layer: L5
     gate: G5
     role: detailed_design
-    pair_layers: [L8]
+    pair_layers: [L8, L9]
     required_artifacts: [physical_data, module_decomposition, internal_processing, contracts]
     evidence_families: [api_schema_freeze, integration_test_design]
     exit_criteria: detailed_contract_and_integration_pair_frozen
@@ -88,7 +88,7 @@ layers:
   - layer: L6
     gate: G6
     role: function_design
-    pair_layers: [L7]
+    pair_layers: [L7, L8]
     required_artifacts: [function_spec, unit_test_design, wbs]
     evidence_families: [signature_freeze, red_test_contract]
     exit_criteria: function_and_unit_pair_frozen
