@@ -5,7 +5,13 @@
  * 関連する実測 incident は #189 (verdict 前 merge) である。
  */
 
-import { parseZonedTimestamp, receiptMatchesRequestIdentity } from "./review-receipt-match.ts";
+import {
+  dispatchVerdictFields,
+  parseZonedTimestamp,
+  receiptContentKey,
+  receiptMatchesRequestIdentity,
+  requestContentKey,
+} from "./review-receipt-match.ts";
 import { isRefactorJudgement, type RefactorJudgement } from "./review-verdict-contract.ts";
 
 export type ReviewDispatchState =
@@ -142,36 +148,6 @@ function identityKey(value: {
   reviewRevision: string;
 }): string {
   return JSON.stringify([value.memoryId, value.pr, value.exactHead, value.reviewRevision]);
-}
-
-function timestampContentKey(value: string): string {
-  const instant = parseZonedTimestamp(value);
-  return instant == null ? `invalid:${value}` : `instant:${instant}`;
-}
-
-function requestContentKey(request: ReviewRequest): string {
-  return JSON.stringify([
-    request.memoryId,
-    request.pr,
-    request.exactHead,
-    request.reviewRevision,
-    request.authorFamily,
-  ]);
-}
-
-function receiptContentKey(receipt: ReviewReceipt): string {
-  return JSON.stringify([
-    receipt.memoryId,
-    receipt.pr,
-    receipt.head,
-    receipt.reviewRevision,
-    receipt.reviewerFamily,
-    receipt.kind,
-    receipt.verdict ?? null,
-    receipt.refactorJudgement ?? null,
-    receipt.blockingFindings ?? null,
-    timestampContentKey(receipt.at),
-  ]);
 }
 
 function observationContentKey(observation: PrObservation): string {
@@ -491,10 +467,7 @@ function analyzeRequest(
       reviewRevision: request.reviewRevision,
       authorFamily: request.authorFamily,
       reviewerFamily: verdictReceipt?.reviewerFamily ?? acceptedCandidates.at(-1)?.reviewerFamily,
-      verdict: verdictReceipt?.verdict,
-      ...(verdictReceipt?.refactorJudgement !== undefined
-        ? { refactorJudgement: verdictReceipt.refactorJudgement }
-        : {}),
+      ...dispatchVerdictFields(verdictReceipt),
       state,
       breaches,
       ageMinutes,
