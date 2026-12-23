@@ -16,6 +16,8 @@ export type RightLungContract = {
 
 const CONTRACT_PATH = "dev/docs/process/vmodel-contract.yaml";
 export const REGISTRY_PATH = "dev/docs/process/vmodel-layer-registry.yaml";
+// 切替後の正本は v2 になるので、v1 の入力は写しから読む。
+const V1_CONTRACT_PATH = "dev/tests/fixtures/vmodel-contract-v1.yaml";
 const MOVED_FIELDS = [
   "role",
   "pair_layers",
@@ -41,7 +43,7 @@ export function layerOf(contract: RightLungContract, id: string): Entry {
 
 export function v1Contract(): RightLungContract {
   const contract: RightLungContract = YAML.parse(
-    readFileSync(resolve(process.cwd(), "dev/tests/fixtures/vmodel-contract-v1.yaml"), "utf8"),
+    readFileSync(resolve(process.cwd(), V1_CONTRACT_PATH), "utf8"),
   );
   // v1 の契約は論理名の docs/ だけを受ける。移動後の名前で書かれていても戻す。
   for (const layer of contract.layers) {

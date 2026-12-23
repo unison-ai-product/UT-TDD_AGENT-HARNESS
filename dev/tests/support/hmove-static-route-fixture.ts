@@ -13,6 +13,7 @@ import { headSnapshotRoot } from "./workspace-roots.ts";
 
 const TABLE_PATH =
   "docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r2.json";
+// 移動前の契約の path。移動後の名前に書き換わっても、旧配置を引く。
 const CONTRACT_PATH = dualRootDirs("dev/docs/process/vmodel-contract.yaml")[0];
 
 /**

@@ -113,7 +113,7 @@ layers:
     defect_routing: reverse_to_L5_or_L6
     approval_role: QA/TL
     verification_issue: https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1579
-    governance_artifact: dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md
+    governance_artifact: docs/test-design/harness/L8-integration-test-design.md
     case_id_prefix: IT-
     evidence_manifest: .ut-tdd/evidence/g8-integration/engine-swap.json
   - layer: L9
@@ -126,7 +126,7 @@ layers:
     defect_routing: reverse_to_L4
     approval_role: QA/TL
     verification_issue: https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1580
-    governance_artifact: dev/docs/test-design/harness/L10-system/L10-system-test-design.md
+    governance_artifact: docs/test-design/harness/L9-system-test-design.md
     case_id_prefix: ST-
     evidence_manifest: .ut-tdd/evidence/g9-system/engine-swap.json
   - layer: L10
@@ -139,7 +139,7 @@ layers:
     defect_routing: reverse_to_L2_or_L4
     approval_role: PO/QA
     verification_issue: https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1581
-    governance_artifact: dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md
+    governance_artifact: docs/test-design/harness/L10-ux-validation-test-design.md
     case_id_prefix: UXV-
     evidence_manifest: .ut-tdd/evidence/g10-ux/engine-swap.json
   - layer: L11
@@ -152,7 +152,7 @@ layers:
     defect_routing: reverse_to_owning_layer
     approval_role: PO/TL
     verification_issue: https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1582
-    governance_artifact: dev/docs/process/evidence/g11-uat-review-design.md
+    governance_artifact: docs/process/evidence/g11-uat-review-design.md
     case_id_prefix: UAT-
     evidence_manifest: .ut-tdd/evidence/g11-uat/engine-swap.json
   - layer: L12
@@ -165,7 +165,7 @@ layers:
     defect_routing: rollback_or_reverse_to_L3_L7
     approval_role: PO/TL
     verification_issue: https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1583
-    governance_artifact: dev/docs/test-design/harness/L12-acceptance/L12-acceptance-test-design.md
+    governance_artifact: docs/test-design/harness/L12-acceptance-test-design.md
     case_id_prefix: AT-
     evidence_manifest: .ut-tdd/evidence/g12-acceptance/engine-swap.json
   - layer: L13
@@ -178,7 +178,7 @@ layers:
     defect_routing: incident_recovery_or_rollback
     approval_role: PO/TL
     verification_issue: https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1584
-    governance_artifact: dev/docs/process/evidence/g13-post-deploy-verification-design.md
+    governance_artifact: docs/process/evidence/g13-post-deploy-verification-design.md
     case_id_prefix: SMOKE-
     evidence_manifest: .ut-tdd/evidence/g13-post-deploy/engine-swap.json
   - layer: L14
@@ -191,7 +191,7 @@ layers:
     defect_routing: requirement_backprop_or_concept_policy
     approval_role: PO
     verification_issue: https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1585
-    governance_artifact: dev/docs/test-design/harness/L14-operational/L14-vmodel-engine-swap-operational-test-design.md
+    governance_artifact: docs/test-design/harness/L14-vmodel-engine-swap-operational-test-design.md
     case_id_prefix: OT-
     evidence_manifest: .ut-tdd/evidence/g14-operational/engine-swap.json
 invariants:
