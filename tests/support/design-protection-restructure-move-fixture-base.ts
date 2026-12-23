@@ -103,6 +103,12 @@ export function fixtureLayoutPath(options: MoveFixtureOptions, path: string): st
   return options.preMove ? path.replace(/^dev\//, "") : path;
 }
 
+/** Restore copied production source contents for a pre-move fixture. */
+function preMoveSource(options: MoveFixtureOptions, source: string): string {
+  if (!options.preMove) return source;
+  return source.replace(/dev\/scripts(?=\/)/g, "scripts").replaceAll('"../../src/', '"../src/');
+}
+
 /** Build the original fixture commit and its trusted bookkeeping skeleton. */
 export function initializeMoveFixtureRepository({
   root,
@@ -123,7 +129,11 @@ export function initializeMoveFixtureRepository({
   git(root, "config", "user.name", "UT-TDD test");
   if (options.includeProductionCodemod) {
     for (const path of PRODUCTION_CODEMOD_FILES)
-      writeRepoFile(root, path, readFileSync(join(process.cwd(), path), "utf8"));
+      writeRepoFile(
+        root,
+        at(path),
+        preMoveSource(options, readFileSync(join(process.cwd(), path), "utf8")),
+      );
     writeRepoFile(
       root,
       "package-lock.json",
