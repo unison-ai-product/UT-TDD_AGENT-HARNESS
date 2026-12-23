@@ -32,17 +32,15 @@ import {
 import { okAttestation } from "./support/review-attestation-namespaces.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
+type VerdictCustody = typeof import("../src/feedback/review-verdict-custody.ts");
+type JudgmentEvidence = typeof import("../src/feedback/adapters/provider-judgment-evidence.ts");
+
 // Fault injection for the custody ordering oracles (-009 / -016 / -017 / -022(b)).
 // Every mock passes through to the real implementation unless a test arms it.
-const faults: {
-  failAuditAppendOnce: boolean;
-  linkError: string | undefined;
-  unlinkError: string | undefined;
-  mutateArtifactAfterWrite: boolean;
-} = {
+const faults = {
   failAuditAppendOnce: false,
-  linkError: undefined,
-  unlinkError: undefined,
+  linkError: undefined as string | undefined,
+  unlinkError: undefined as string | undefined,
   mutateArtifactAfterWrite: false,
 };
 
@@ -68,7 +66,7 @@ vi.mock("node:fs", async (importOriginal) => {
 });
 
 vi.mock("../src/feedback/review-verdict-custody.ts", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../src/feedback/review-verdict-custody.ts")>();
+  const actual = await importOriginal<VerdictCustody>();
   return {
     ...actual,
     appendReviewCustodyAudit: (repoRoot: string, event: ReviewCustodyAuditEvent) => {
@@ -82,8 +80,7 @@ vi.mock("../src/feedback/review-verdict-custody.ts", async (importOriginal) => {
 });
 
 vi.mock("../src/feedback/adapters/provider-judgment-evidence.ts", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../src/feedback/adapters/provider-judgment-evidence.ts")>();
+  const actual = await importOriginal<JudgmentEvidence>();
   class FaultyAdapter extends actual.FileProviderJudgmentEvidenceAdapter {
     readonly #judgmentsRoot: string;
     constructor(
