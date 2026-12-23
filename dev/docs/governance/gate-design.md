@@ -12,26 +12,27 @@ G1〜G5 を運用してきたが、(a) **各 G_N が何を check するか**の�
 
 各ゲートは layer の **exit 判定点**。fail 時は mode routing (FR-08) で対応 mode へ。
 
-> **サインオフ列の凡例**: ★ = **FR-13 で定義済** (G1/G3/G7/G11=PO、G4-G6=TL)。それ以外は **FR-13 未定義の暫定提案** (各層着手時に確定、必要なら FR-13 拡張)。
+> **サインオフ列の凡例**: ★ = **FR-13 で定義済** (G1/G3/G7/G11=PO、G4-G6=TL)。FR-13 の G11 は層番号切替 (#2848) 前の番号で、UAT を指す。切替後は G12 に含まれる。それ以外は **FR-13 未定義の暫定提案** (各層着手時に確定、必要なら FR-13 拡張)。
 
 | ゲート | 層 | 判定内容 (要約) | サインオフ | V-pair |
 |---|---|---|---|---|
 | G0.5 | L0 企画 | 構想の妥当性 (企画目的 ⇔ 価値検証 の trace) | PO (提案) | L0↔価値検証 (L14→L0 feedback) |
 | **G1** | L1 要求定義 | 5 sub-doc + 件数閉じ + G1-trace | ★ **PO** | L1↔L14 |
-| **G2** | L2 画面 | モック凍結 + 画面 trace | ★ **PO** (サインオフ 2026-06-22、§2 台帳 G2=PASS。旧「FR-13 未定義 defer 中」は §2.1 解消済、PLAN-L7-459 M1 で本表同期) | L2↔L10 |
+| **G2** | L2 画面 | モック凍結 + 画面 trace | ★ **PO** (サインオフ 2026-06-22、§2 台帳 G2=PASS。旧「FR-13 未定義 defer 中」は §2.1 解消済、PLAN-L7-459 M1 で本表同期) | L2↔L11 |
 | **G3** | L3 要件定義 | FR/AC/AT + G3-trace | ★ **PO** | L3↔L12 |
-| **G4** | L4 基本設計 | 4 sub-doc + 上流 trace + 集約整合 | ★ TL | L4↔L9 |
-| **G5** | L5 詳細設計 | DbC freeze (pre/post/invariant + edge docstring) | ★ TL | L5↔L8 |
+| **G4** | L4 基本設計 | 4 sub-doc + 上流 trace + 集約整合 | ★ TL | L4↔L10 |
+| **G5** | L5 詳細設計 | DbC freeze (pre/post/invariant + edge docstring) | ★ TL | L5↔L9 |
 | **G6** | L6 機能設計 | 関数仕様/pseudocode + edge↔AT | ★ TL | L6↔L7 |
 | G7 | L7 実装 | TDD trace + 4 artifact 双方向 12 edge freeze | ★ **PO** | (trace freeze) |
-| G8/G9 | L8/L9 結合/総合 | IT/ST 実施 pass | TL (提案) | — |
-| G10 | L10 UX 磨き | a11y / visual regression | uiux/PO (提案) | — |
-| G11 | L11 総合レビュー+UAT | 受入 | ★ **PO** | — |
-| G12/G13/G14 | L12/L13/L14 デプロイ/後検証/運用 | リリース判定 / SLO / 改善 | PO (提案) | — |
+| G8 | L8 仕様書作成 (as-built) | 設計差分の突合 (discrepancy register の照合が `ok`) | TL (別 family の reviewer が review) | — |
+| G9/G10 | L9/L10 結合/システム | IT/ST 実施 pass | TL (提案) | — |
+| G11 | L11 UX 検証 | a11y / visual regression | uiux/PO (提案) | — |
+| G12 | L12 受入 (UAT を含む) | リリース判定 + 全体のトレース確認・UAT (旧 G11 の義務) | ★ **PO** (UAT 分。リリース判定は提案) | — |
+| G13/G14 | L13/L14 後検証/運用 | SLO / 改善 | PO (提案) | — |
 
-> ★ = FR-13 由来 (G1/G3/G7/G11=PO、G4-G6=TL)。「提案」は FR-13 未定義で本 doc の暫定。fail → mode routing (Recovery/Reverse/Refactor/Incident、FR-08)。
+> ★ = FR-13 由来 (G1/G3/G7/旧 G11=PO、G4-G6=TL)。「提案」は FR-13 未定義で本 doc の暫定。fail → mode routing (Recovery/Reverse/Refactor/Incident、FR-08)。
 
-> **正規式 V-model (PLAN-RECOVERY-02、2026-06-04 PO 確定、非破壊)**: L0 企画にも検証ペア **価値検証** を与える (従来 V-pair `—` だった穴埋め)。G0.5 は「企画目的が L14→L0 feedback で価値として実現するか」の trace を確認する。各ゲートの V-pair は対応する**検証本質**を凍結/検証する (右腕工程順 L8→L14): L6 単体 / L5 結合(L8) / L4 総合(L9) / **L2 実データ検証(L10) → L3 本番受入(L12)** / L1 運用(L14) / L0 価値 (右腕 = データ実在性エスカレーション、concept §2.3 正規式表)。
+> **正規式 V-model (PLAN-RECOVERY-02、2026-06-04 PO 確定、非破壊)**: L0 企画にも検証ペア **価値検証** を与える (従来 V-pair `—` だった穴埋め)。G0.5 は「企画目的が L14→L0 feedback で価値として実現するか」の trace を確認する。各ゲートの V-pair は対応する**検証本質**を凍結/検証する (右腕工程順 L8→L14): L6 単体 / L5 結合(L9) / L4 総合(L10) / **L2 実データ検証(L11) → L3 本番受入(L12)** / L1 運用(L14) / L0 価値 (右腕 = データ実在性エスカレーション、concept §2.3 正規式表)。
 
 ## §1.1 ① 必須スケルトン + ② 駆動モデル (メタモデル、Forward 以外)
 
