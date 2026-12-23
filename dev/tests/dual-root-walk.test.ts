@@ -65,7 +65,7 @@ const ROUTING_TEST_DESIGN = [
   "",
 ].join("\n");
 
-const UX_LEFTOVER = "docs/design/harness/L10-ux/visual-design.md";
+const UX_LEFTOVER = "docs/design/harness/L10-ux/visual-design.md"; // v3.1 の番号のまま残す経過措置の path (O-08)
 const ROUTING_LEFTOVER = "docs/test-design/harness/proposal-document-coverage-routing.md";
 
 /** 移動前の配置 (旧 root だけ)。 */
@@ -79,7 +79,7 @@ const BEFORE: Record<string, string> = {
   [ROUTING_LEFTOVER]: ROUTING_TEST_DESIGN,
 };
 
-/** 移動後の配置。L10-ux と test-design の経過措置は旧 root に残る。 */
+/** 移動後の配置。visual-design.md と test-design の経過措置は旧 root に残る。 */
 const AFTER: Record<string, string> = {
   "package.json": "{}\n",
   "docs/adr/ADR-001-x.md": "# 決定\n",

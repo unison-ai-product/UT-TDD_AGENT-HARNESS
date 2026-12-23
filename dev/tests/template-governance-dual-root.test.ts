@@ -81,7 +81,7 @@ describe("template-governance dual root (#2876 A5)", () => {
   it("CANDIDATE-U-TGROOT-001: template の source は写した path が実在すればそれ、無ければ C1 名", () => {
     const inputs = [
       "docs/templates/vmodel/L4-data.md",
-      "docs/templates/vmodel/L8-integration-test-design.md",
+      "docs/templates/vmodel/L8-integration-test-design.md", // v3.1 の番号の C1 名 (Pack の契約で固定)
       "docs/templates/vmodel/README.md",
       CATALOG,
     ];
