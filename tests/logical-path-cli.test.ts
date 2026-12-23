@@ -1,10 +1,14 @@
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { afterEach, expect, it } from "vitest";
+import { buildRepoCatalog } from "../src/cli/roadmap.ts";
 import { loadDocIndex } from "../src/context/doc-router.ts";
+import { planRegenerate } from "../src/derive/regenerate.ts";
 import { buildRegenerateInput, loadRegistry, REGISTRY_PATH } from "../src/derive/regenerate-io.ts";
 import { ROADMAP_RELATIVE_PATH } from "../src/roadmap/schema.ts";
+import { resolveLogicalRootDoc } from "../src/shared/dual-root-docs.ts";
 import { singleLogicalRoot } from "../src/shared/logical-roots.ts";
 import { scaffoldSkill } from "../src/skill-engine/scaffold.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
@@ -23,6 +27,13 @@ function fixture(source: boolean) {
   roots.push(root);
   put(root, "package.json", JSON.stringify(source ? { utTdd: { artifactProfile: "source" } } : {}));
   return root;
+}
+function runCli(root: string, args: string[]) {
+  return spawnSync(process.execPath, [resolve("src/cli.ts"), ...args], {
+    cwd: root,
+    encoding: "utf8",
+    windowsHide: true,
+  });
 }
 const paths = [
   ROADMAP_RELATIVE_PATH,
@@ -51,6 +62,14 @@ it("CANDIDATE-U-LOGPATH-041: 同じ内容でも二重配置を拒否", () => {
   }
   expect(() => loadRegistry(root)).toThrow(/dual_root_file_ambiguous/);
 });
+it("CANDIDATE-U-LOGPATH-040/041: roadmap catalog は移動台帳を拾い二重配置を拒否", () => {
+  const root = fixture(true);
+  const ledger = "docs/governance/candidates/ut-tdd-concept-v4-acceptance.md";
+  put(root, "dev/" + ledger, "| UTV4-AC-001 | sample |\n");
+  expect(buildRepoCatalog(root, []).oracleIds.has("UTV4-AC-001")).toBe(true);
+  put(root, ledger, "| UTV4-AC-001 | sample |\n");
+  expect(() => buildRepoCatalog(root, [])).toThrow(/dual_root_file_ambiguous/);
+});
 it("CANDIDATE-U-LOGPATH-042: 本体の空のscriptsは拒否し導入先のdevは読まない", () => {
   const source = fixture(true);
   mkdirSync(join(source, "scripts"));
@@ -63,7 +82,7 @@ it("CANDIDATE-U-LOGPATH-042: 本体の空のscriptsは拒否し導入先のdev�
   ]);
 });
 it("CANDIDATE-U-LOGPATH-043: 登録簿から作る一覧のバイト列を維持", () => {
-  const outputs = [];
+  const outputs: Buffer[] = [];
   for (const [source, prefix] of [
     [true, ""],
     [true, "dev/"],
@@ -81,14 +100,80 @@ it("CANDIDATE-U-LOGPATH-043: 登録簿から作る一覧のバイト列を維持
     expect(input.registry).toEqual(JSON.parse(registry).entries);
     const text = input.read(REGISTRY_PATH);
     expect(text).toBe(registry);
-    const output = input.generators["registry-index@1"]?.([
-      { path: REGISTRY_PATH, text: text ?? "" },
-    ]);
-    expect(output).toContain("registry-index@1");
-    outputs.push(Buffer.from(output ?? ""));
+    const plan = planRegenerate(input);
+    expect(plan.entries[0]?.expected).toContain("registry-index@1");
+    outputs.push(Buffer.from(plan.entries[0]?.expected ?? ""));
   }
   expect(outputs[1]).toEqual(outputs[0]);
   expect(outputs[2]).toEqual(outputs[0]);
+});
+
+it.each([
+  "old",
+  "moved",
+  "duplicate",
+  "consumer",
+])("CANDIDATE-U-LOGPATH-044: skill new %s", (mode) => {
+  const root = fixture(mode !== "consumer");
+  for (const dir of ["skills", "product/parts/skills"]) {
+    if ((dir === "skills" && mode === "moved") || (dir !== "skills" && mode === "old")) continue;
+    mkdirSync(join(root, dir), { recursive: true });
+  }
+  const result = runCli(root, [
+    "skill",
+    "new",
+    "--name",
+    "writing-style",
+    "--category",
+    "domain",
+    "--domain-tags",
+    "style",
+    "--description",
+    "style",
+    "--json",
+  ]);
+  if (mode === "duplicate") {
+    expect(result.stderr).toContain("logical_root_ambiguous");
+    expect(result.status).not.toBe(0);
+  } else expect(result.status).toBe(0);
+  expect(existsSync(join(root, "skills/writing-style.md"))).toBe(
+    mode === "old" || mode === "consumer",
+  );
+  expect(existsSync(join(root, "product/parts/skills/writing-style.md"))).toBe(mode === "moved");
+});
+it.each([
+  "moved",
+  "duplicate",
+  "consumer",
+])("CANDIDATE-U-LOGPATH-041: github policy diff %s", (mode) => {
+  const root = fixture(mode !== "consumer");
+  const path = "docs/governance/github-repository-policy.yaml";
+  const policy = readFileSync(resolveLogicalRootDoc(process.cwd(), path), "utf8");
+  put(root, "dev/" + path, mode === "consumer" ? "invalid" : policy);
+  if (mode !== "moved") put(root, path, policy);
+  put(root, "observed.json", "[]");
+  const result = runCli(root, ["github", "policy", "diff", "--observed-file", "observed.json"]);
+  expect(result.status).toBe(1);
+  if (mode === "duplicate") expect(result.stderr).toContain("dual_root_file_ambiguous");
+  else expect(result.stdout).toContain("DRIFT");
+});
+it.each([
+  "moved",
+  "duplicate",
+  "consumer",
+])("CANDIDATE-U-LOGPATH-040: roadmap check offline %s", (mode) => {
+  const root = fixture(mode !== "consumer");
+  const roadmap = readFileSync(resolveLogicalRootDoc(process.cwd(), ROADMAP_RELATIVE_PATH), "utf8");
+  put(root, "dev/" + ROADMAP_RELATIVE_PATH, mode === "consumer" ? "invalid" : roadmap);
+  if (mode !== "moved") put(root, ROADMAP_RELATIVE_PATH, roadmap);
+  const result = runCli(root, ["roadmap", "check", "--offline", "--json"]);
+  const report = JSON.parse(result.stdout);
+  expect(result.status).toBe(report.exitCode);
+  if (mode === "duplicate") expect(report).toEqual({ exitCode: 3, violations: [] });
+  else {
+    expect(report.exitCode).toBe(1);
+    expect(report.violations).toContainEqual(expect.objectContaining({ code: "RM-COND-UNKNOWN" }));
+  }
 });
 it("CANDIDATE-U-LOGPATH-044: skill の作成先を一意に決め、重複時は書き込まない", () => {
   for (const [source, dir] of [

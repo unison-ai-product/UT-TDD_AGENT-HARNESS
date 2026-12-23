@@ -81,6 +81,7 @@ describe("CANDIDATE-U-AUTOFIX-030 ensureTrackedHooksPath (setup は信頼済み�
         JSON.stringify({ utTdd: { artifactProfile: "source" } }),
       );
       mkdirSync(join(root, "dev/scripts/git-hooks"), { recursive: true });
+      expect(checkGitHooksPath(root, () => null).messages[0]).toContain("dev/scripts/git-hooks");
       const hook = "dev/scripts/git-hooks/pre-push";
       writeFileSync(join(root, hook), "#!/bin/sh\n");
       expect(spawnSync("git", ["add", hook], { cwd: root }).status).toBe(0);
