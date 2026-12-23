@@ -152,11 +152,15 @@ describe("tests の走査", () => {
 
   it("CANDIDATE-U-LOGPATH-022 audit quality は本体の移動先の tests も除く", () => {
     const marked = "// TODO\n";
-    const found = (root: string) =>
-      runQualityAudit(root, { includeTests: false }).findings.map((finding) => finding.path);
-    expect(found(tree(harness({ [test.moved]: marked })))).toEqual([]);
-    expect(found(tree({ [test.old]: marked }))).toEqual([]);
-    expect(found(tree({ [test.old]: marked, [stray]: marked }))).toEqual([stray]);
+    // audit quality の拡張子の判定は `.test.ts` を対象にしないので、tests の下の普通の file で確かめる。
+    const helper = sides(at("tests", "helper.ts"));
+    const strayHelper = at("dev", "tests", "stray.ts");
+    const found = (files: Files) =>
+      runQualityAudit(tree(files), { includeTests: false }).findings.map((finding) => finding.path);
+    expect(found(harness({ [helper.moved]: marked }))).toEqual([]);
+    expect(found(harness({ [helper.old]: marked }))).toEqual([]);
+    expect(found({ [helper.old]: marked })).toEqual([]);
+    expect(found({ [helper.old]: marked, [strayHelper]: marked })).toEqual([strayHelper]);
   });
 });
 
