@@ -15,6 +15,7 @@ import {
   TRANSITIONAL_PLACEMENT_ROWS,
 } from "../src/schema/file-placement.ts";
 import { placedDocId, unionDualRootDocs } from "../src/shared/dual-root-docs.ts";
+import { logicalName } from "../src/shared/logical-scan.ts";
 import { canonicalDocInputs } from "../src/state-db/canonical-doc-inputs.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
@@ -200,9 +201,11 @@ describe("unionDualRootDocs: 両 root の重複", () => {
 describe("実 repo の入力: 本番の移動表で模擬移動しても文書 ID と family が全件一致する", () => {
   it("canonicalDocInputs の全件が移動後も同じ ID・family で列挙される", () => {
     const repo = process.cwd();
-    const tracked = execFileSync("git", ["ls-files"], { cwd: repo, encoding: "utf8" })
+    const actual = execFileSync("git", ["ls-files"], { cwd: repo, encoding: "utf8" })
       .split("\n")
       .filter(Boolean);
+    // 移動後の checkout でも同じ模擬移動ができるように、移動表へは移動前の名前を渡す。
+    const tracked = actual.map(logicalName);
     const trees = new Set<string>();
     for (const file of tracked) {
       const parts = file.split("/");
@@ -224,13 +227,14 @@ describe("実 repo の入力: 本番の移動表で模擬移動しても文書 I
       }
       return path;
     };
-    const trackedSet = new Set(tracked);
+    const trackedSet = new Set(actual);
     const before = canonicalDocInputs(repo).filter((doc) => trackedSet.has(doc.path));
     const files: Record<string, string> = {};
     for (const doc of before) {
       // 文書 ID は本番の移動表の移動先と一致する。
-      expect(placedDocId(doc.path)).toBe(moved(doc.path));
-      files[moved(doc.path)] = readFileSync(join(repo, doc.path), "utf8");
+      const target = moved(logicalName(doc.path));
+      expect(placedDocId(doc.path)).toBe(target);
+      files[target] = readFileSync(join(repo, doc.path), "utf8");
     }
     const expected = before.map((doc) => `${doc.family}:${placedDocId(doc.path)}`).sort();
     const after = withTree(files, inputIds);

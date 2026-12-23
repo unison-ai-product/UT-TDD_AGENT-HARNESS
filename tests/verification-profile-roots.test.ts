@@ -7,13 +7,13 @@ import { mapMovedPath } from "../src/restructure/reference-candidates.ts";
 import type { MoveEntry } from "../src/restructure/reference-scan.ts";
 import { PRODUCTION_MOVE_TABLE_PATH } from "../src/schema/file-placement-table.ts";
 import { placedDocId } from "../src/shared/dual-root-docs.ts";
+import { logicalName } from "../src/shared/logical-scan.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 const repoRoot = headSnapshotRoot();
 const table = JSON.parse(readFileSync(join(repoRoot, PRODUCTION_MOVE_TABLE_PATH), "utf8")) as {
   moves: MoveEntry[];
 };
-const reversed: MoveEntry[] = table.moves.map((m) => ({ ...m, from: m.to, to: m.from }));
 
 /** 移動前の path と写像後の path の組。移動の前後どちらの tree でも同じ組になる。 */
 function movePairs(): { before: string; after: string }[] {
@@ -25,7 +25,7 @@ function movePairs(): { before: string; after: string }[] {
     .split("\0")
     .filter(Boolean);
   return tracked.map((path) => {
-    const before = mapMovedPath(path, reversed) ?? path;
+    const before = logicalName(path);
     // 移動表の基点より後に増えた file は、配置表の文書 ID で写す。
     return { before, after: mapMovedPath(before, table.moves) ?? placedDocId(before) };
   });
