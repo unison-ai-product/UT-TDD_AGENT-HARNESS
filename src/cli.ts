@@ -101,7 +101,6 @@ import { materializeSkillAssets } from "./shared/embedded-skills.ts";
 export { collectFinalRetirementFindings };
 
 import { reportSetupProjectIdentity } from "./cli/setup-identity-report.ts";
-import { PROJECT_IDENTITY_ORIGIN_RECOVERY_COMMANDS } from "./kernel/project-identity.ts";
 import { computeOutstandingWork, outstandingSummaryLine } from "./lint/outstanding.ts";
 import {
   analyzeRelationImpact,
@@ -3131,6 +3130,7 @@ program
   )
   .option("--consumer-runtime-release <path>", "offline Pack consumer runtime Release directory")
   .option("--worktree <path>", "install the main runtime pin into a linked worktree")
+  .option("--update", "with --worktree, switch an existing worktree runtime to the main pin")
   .option(
     "--expected-consumer-digest <digest>",
     "external sha256 anchor for the Release checksum asset",
@@ -3149,6 +3149,7 @@ program
       consumerRuntimeRelease?: string;
       expectedConsumerDigest?: string;
       worktree?: string;
+      update?: boolean;
     }) => {
       const teamCount = [opts.tlTeam, opts.qaTeam, opts.poTeam].filter(Boolean).length;
       if (invalidSetupMode({ ...opts, teamCount })) return;
@@ -3203,14 +3204,7 @@ program
             `branch-protection: ${r.branchProtection.applied ? "applied" : `skipped (${r.branchProtection.reason})`}\n`,
           );
           for (const notice of r.notices ?? []) process.stdout.write(`${notice}\n`);
-          if (r.projectIdentity && !r.projectIdentity.ok) {
-            process.stderr.write(
-              `identity: denied (${r.projectIdentity.error.ruleId}): ${r.projectIdentity.error.message}\n`,
-            );
-            for (const command of PROJECT_IDENTITY_ORIGIN_RECOVERY_COMMANDS)
-              process.stderr.write(`recovery: ${command}\n`);
-            process.exitCode = 2;
-          }
+          if (!r.projectIdentity?.ok) reportSetupProjectIdentity(r.projectIdentity);
           return;
         } catch (error) {
           process.stderr.write(`--consumer-runtime-release invalid: ${String(error)}\n`);

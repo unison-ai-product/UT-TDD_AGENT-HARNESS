@@ -10,7 +10,7 @@ next_pair_freeze: L7
 issue: 930
 ---
 
-> **L6 contract marker**: 本書は consumer の main root で runtime の版を上げる入口 (setup の流し直し) と、active pointer の切り替え、失敗時の挙動、旧 generation の保持、canary.7 Claude guard の移行を凍結する契約である。対応 oracle は対の L7 の `U-RTUPD-001`〜`014`。共有の `function-spec.md` と L7 unit-test index への登録は #2016 (#1970 の契約) の merge 後に行う。#481 (自動検出・rollback ほか) の範囲は §8 に分け、切り替えの方式は本書を #481 が再利用する。行番号は 2026-11-26 の `origin/main` で測った。
+> **L6 contract marker**: 本書は consumer の main root で runtime の版を上げる入口 (setup の流し直し) と、active pointer の切り替え、失敗時の挙動、旧 generation の保持、canary.7 Claude guard の移行を凍結する契約である。対応 oracle は対の L7 の `U-RTUPD-001`〜`014` と、中断・破損からの復旧の `CANDIDATE-U-RTRECOV-001`〜`012`。共有の `function-spec.md` と L7 unit-test index への登録は #2016 (#1970 の契約) の merge 後に行う。#481 (自動検出・rollback ほか) の範囲は §8 に分け、切り替えの方式は本書を #481 が再利用する。行番号は 2026-11-26 の `origin/main` で測った。
 
 # consumer runtime の版上げ — 関数設計 (issue #930)
 
@@ -57,12 +57,46 @@ issue: 930
 - 移行先は現行の生成設定と同じ bootstrap 形と `onFailure: "block"` を使う。元ファイルのうち対象の matcher object の開始 `{` から終了 `}` までだけを置換する。その範囲外の bytes は、利用者が変更した entry、インデント、キー順、改行と末尾改行を含めて保持する。設定がない、有効な対象 entry がない、またはすでに移行済みの場合は書き込みを行わない。欠落や誤登録は既存の `doctor --setup-smoke` で検出する。対象ファイルは Claude の設定1件であり、`.codex/hooks.json` は範囲外。
 - 対象がある場合は元の mode を保ち、同じ directory の一時ファイルから rename で原子的に公開する。置換直前に元の内容を照合する。読み取り後の変更を検出した場合は、利用者の変更を保ったまま `consumer_runtime_indeterminate` で終了する。置換に失敗した場合は作った一時ファイルを片付ける。片付けにも失敗した場合は同じ符号で終了する。
 
+### 3.3 生成物の更新
+
+- §3.2 の移行の後に、main root の版上げと同版再実行で、新しい版の非対話 setup と同じ規則で生成物を書く (無い任意の生成物だけは扱いが違う。下の 3 つ目の項)。生成 CI は新しい checkout で同じ setup を流して差分を検査するので、書いた結果を commit すれば差分は出ない。
+- 書くのは `AGENTS.md` / `CLAUDE.md` / `.claude/CLAUDE.md` の管理ブロックの中、`.gitignore` の管理範囲、無くなっている生成ファイル、skill assets と、harness の hook が 1 つも無い `.claude/settings.json` / `.codex/hooks.json` への harness の hook の追記だけとする。追記は利用者の設定を残し、harness の hook が 1 つでもある設定と読めない設定には行わない (`mergeHarnessHooks`)。追記しないと、生成 CI の setup だけが追記して差分の検査で止まる。launcher と、既にあるほかのファイルは書き換えない。
+- 新しい版で増えた file と利用者が消した file は区別できないので、無い生成ファイルはどちらも作る。任意の生成物 (`setup-solo-team.md` の再生成規則) は、要らなければ消したまま commit してよく、CI の新しい checkout では作り直されない。
+- 書いた path を出力し、commit を案内する。失敗は §4 の設定の置換の失敗と同じ扱いとし、同じ Release の再実行で完了できる。
+
 ## 4. active pointer の切り替えと失敗時の挙動
 
 - 失敗は手順 1〜3 のどこでも起こりうる。手順 4 の前に失敗した場合、active pointer は旧 generation を指したままで、consumer tree は実行前と同一である (新 bundle の書きかけは巻き戻す)。
 - 手順 4 の rename 自体が失敗した場合も旧 pointer のまま。新 bundle は残さず片付ける。片付けの失敗は偽って成功とせず `consumer_runtime_indeterminate` で fail-close する (`consumer-worktree-runtime.md` §5 の restore 失敗と同じ扱い)。
 - 切り替え後の起動検証 (新 version で `status` が動くか) は本書では扱わない。失敗時の自動 rollback は #481 である。
 - 切り替え後または同版再実行で §3.2 の設定の置換が失敗した場合は `consumer_runtime_indeterminate` を返す。active pointer は対象版のまま保持する。障害を解消してから同じ Release で再実行して設定の移行を完了できる。
+
+### 4.1 中断・破損からの復旧
+
+**(a) 強制終了の後の再実行 (B11)**
+
+実測 (2026-12-24、公開済みの canary.15 / 16 の asset): 途中で強制終了すると lock が残り、以後の setup は `consumer_runtime_identity_mismatch` で止まった。lock を消しても、staging・未公開の bundle・pointer の一時ファイル・書き込み可能なままの `active.json` (Windows) のどれかで再実行が失敗した。
+
+- consumer lock (`.ut-tdd/runtime/locks/<product>.lock/`) は `mkdir` で取り、中の `owner-<n>.json` に持ち主の pid と host を書く。最大の n が今の持ち主である。
+- 同じ host で持ち主の process が死んでいるときだけ、次の setup が `owner-<n+1>.json` を排他作成して引き継ぐ。作成の後に元の記録が変わっていないことを確かめ、変わっていれば自分の記録を消して止まる。
+- 生きた持ち主、別の host、記録が無い・読めない lock は残し、`consumer_runtime_lock_busy` で lock の path と持ち主を示す。canary.16 以前が残した lock は記録が無いので、ここに入る。lock を取る前の検証、lock の取得、lock を取った直後の pointer の照合のどれかで止まった setup は、runtime へ何も書いていないので tree の復元を行わない (持ち主や、先に完了した別の setup の file を消さないため)。その後の lock の解放に失敗しても同じとする。
+- lock の directory を作れない失敗は `consumer_runtime_permission` とし、lock の競合や identity の不一致と分ける。
+- lock を取った後、`active.json` の mode を 0444 に戻し、pointer が setup の始めに見た版のままであることを照合する。照合に通ったときだけ、同じ操作の残骸 (staging、pointer が指していない同じ path の bundle、`active.json` と record schema の一時ファイル) を消してから §3 を始める。照合の前には消さない。遅れて動いた setup の bundle の path は、先に進んだ版上げが §5 で残した旧 bundle と同じになるためである。pointer の内容は bundle の digest で確かめる。
+
+**(b) 使えない active runtime の作り直し (B12)**
+
+- 対象: 導入先の移動・改名・複製、または bundle や pointer の破損で、active な runtime が検査に通らないとき。
+- 入力は §3 と同じ (外部 anchor で検証した Release)。新しい option は無い。
+- 条件: `active.json` が通常のファイルで、それが示す名前の bundle の manifest を、この runtime root の中で読めること。その `product_id` が Release と一致し、`generation_id` を読めること。どれかを満たさなければ、従来の符号のまま何も書かずに拒否する。権限や I/O の失敗で読めないときも作り直さない。pointer にある絶対 path は読み書きに使わない。
+- 方式: history を sequence 0 から始める新しい bundle を、同じ `operation_id` の使われていない attempt 番号で作る。古い bundle は消さない。lock を取った後も `active.json` が判定時と同じ bytes のときだけ、§3 手順 4 の方式で置き換える。
+- 記録の版の検査は、置き換えられる `generation_id` の snapshot で行う。snapshot が不正なら拒否する。
+- この条件を渡さない呼び出しでは、既存の pointer がある root への 2 つ目の genesis を従来どおり拒否する。
+- 失敗したときは実行前の tree へ戻す ((a) の何も書いていない失敗を除く)。
+
+**(c) 初回導入と作り直しでの hook の移行**
+
+- §3.2 の移行は、版上げと同版再実行に加えて、初回導入と (b) の作り直しでも、setup が成功した後に行う。commit 済みの古い登録を持つ新しい clone や移動した導入先が、1 回の setup で `doctor --setup-smoke` を通るようにする。
+- 移行の対象と置換の方式は §3.2 と記録 hook の移行のままとする。書いた file は、同版再実行も含めて §3.3 の出力に並べる。置換の失敗は `consumer_runtime_indeterminate` で、active pointer を保ち、同じ Release の再実行で完了する。
 
 ## 5. 旧 generation の保持
 
@@ -74,7 +108,7 @@ issue: 930
 
 - linked worktree は main の pin に従い続ける (`consumer-worktree-runtime.md` §3・§5「入れる版は main の active pointer の版と常に一致する」)。
 - main が新 generation へ切り替わった後、既に別の版が入っている worktree へ `setup --worktree` を流すと、従来どおり `consumer_runtime_update_unsupported` で拒否される。この符号は「worktree に別の版がある」専用として残す (§9 決定 b)。
-- **main と版が合わない worktree は旧版のまま動く**。main の pointer 切り替えは worktree の `.ut-tdd/runtime/` にも共有キャッシュの既存 generation にも触れないので、切り替え後の worktree は旧 generation の bundle と launcher で従来どおり起動する。版を揃える手段は本書にも #481 にも無い。worktree を新 pin へ追従させる更新手段は、`consumer-worktree-runtime.md` §3-5 と凍結 oracle `U-CWTRT-005` の改訂そのものなので、**別 Issue** にする (§9 決定 a)。起票は本書の PR の後に control が行う。
+- **main と版が合わない worktree は旧版のまま動く**。main の pointer 切り替えは worktree の `.ut-tdd/runtime/` にも共有キャッシュの既存 generation にも触れないので、切り替え後の worktree は旧 generation の bundle と launcher で従来どおり起動する。main の版へ切り替えるのは、利用者が `setup --worktree <path> --update` を流したときだけである (`consumer-worktree-runtime.md` §3.2)。
 - 共有キャッシュ (`<git-common-dir>/ut-tdd/runtime-cache/`) への新版の複製は、`consumer-worktree-runtime.md` §3 の既存の契約 (main の setup が検証に成功したときに複製) のままとする。
 
 ## 7. 改訂が必要な凍結 oracle・文書
@@ -112,7 +146,7 @@ control の指示にあった `setup-guide.md` の `:108`・`:158` は、2026-11
 
 **設計**
 
-- **(a) worktree の追従**: 追従手段は別 Issue。本書は「main と版が合わない worktree は旧版のまま動く」と明記し、oracle を 1 本足す (§6、対の L7 `U-RTUPD-006`)。
+- **(a) worktree の追従**: 追従手段は別 Issue (その後 `consumer-worktree-runtime.md` §3.2 で決めた)。本書は「main と版が合わない worktree は旧版のまま動く」と明記し、oracle を 1 本足す (§6、対の L7 `U-RTUPD-006`)。
 - **(b) 拒否の符号**: 新しい符号は足さない。`consumer_runtime_update_unsupported` は「worktree に別の版がある」専用として残す。main で検証に落ちた入力は既存の検証失敗の符号で落ちる。main root か否かは setup の入口で 1 回だけ、既存の `isLinkedWorktreeCheckout` (git-dir ≠ git-common-dir、`src/memory/project-memory-root.ts:174-186`) の事実から判定し、明示の引数で下へ渡す。下層 (`src/setup/index.ts:524` / `:534` の検査) は git を再判定しない。
   - 注記: `src/setup/consumer-worktree-runtime.ts:171-178` の `mainWorktreeCommonDir` も同じ判定 (git-dir と common-dir の一致) を持つ。実装時に 2 つを 1 つへ寄せるかは Refactor の段で決める。
 - **(c) downgrade**: #930 では拒否しない。`release_id` は hash で順序を持たず、新旧を判定する材料が無い。外部 anchor の digest を人が渡すこと自体が明示指定であり、手動の再 setup は同じ pointer 切り替えの別の入口とする。順序と「明示しない downgrade の拒否」は #481 の契約のまま (§8)。

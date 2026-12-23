@@ -40,6 +40,7 @@ issue: 1527
 | CANDIDATE-U-CDPD-010 | summary は not-applicable を pass に数えない | 入力 (a): `designed-l1-only` で profile を実行する。4 検査の結果は確定している: pair-freeze は `pass`、G1 は `fail` (`consumer-trace-gates.md` §5 が G1 に L1 / L2 / L3 の core 文書を要求し、L2 / L3 が無いため)、G2 と G3 は `not-applicable`。期待: summary は pass 1 / fail 1 / not-applicable 2 と数え、exit 1。`--json` の 4 件の結果に 3 状態と、not-applicable の理由がある。入力 (b): summary の集計関数へ、合成入力として `pass` 1 件と `not-applicable` 3 件を直接渡す。期待: pass 1 / not-applicable 3 と数え、「全件 pass」と表示しない。反例: (a) で pass 2 件以上と数える / fail を落とす。(b) で pass 4 件と数える / 「全件 pass」と表示する |
 | CANDIDATE-U-CDPD-011 | profile は src を要求しない | 入力: `designed` (`src/` も `package.json` も無い) と、同じ repo に空の `src/` と `package.json` を足したもの。期待: 両方で `consumer-design-phase` の結果が同一。反例: `src/` が無いと失敗する / 有無で結果が変わる |
 | CANDIDATE-U-CDPD-012 | 実装前判定の局所性 | 入力: `empty` で `consumer-design-phase` と `--setup-smoke`。期待: 実装前の対象外規則は `consumer-toolchain` だけに適用され、他 2 つの結果状態を変えない。反例: `consumer-design-phase` の gate が実装前を理由に `not-applicable` になる |
+| CANDIDATE-U-CDPD-014 | 導入先では Node の版だけを見る | 入力: (a) `package.json` に製品の名前だけがある repo、(b) `src/` と `pyproject.toml` だけがある repo、(c) `artifactProfile` が `source` / `pack` で他の項目が無い `package.json`、(d) (a) を `source-toolchain` で実行、(e) 対応範囲より古い Node と、次の major の Node。期待: (a)(b) は `ok` で、動いている Node の版を出す。(c)(d) は本体の固定の違反で赤。(e) は赤。反例: 導入先に biome や esbuild を要求する / 印の無い本体の検査まで緩む / 版を見ずに常に通す |
 
 ## 4. consumer-toolchain の CLI テストの実行上限 (#1956)
 
