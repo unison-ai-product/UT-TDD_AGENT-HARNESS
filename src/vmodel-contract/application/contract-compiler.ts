@@ -43,5 +43,10 @@ export function compileRightArmContract(raw: unknown): CompiledRightArmRegistry 
   if (contract.schema_version === VMODEL_CONTRACT_SCHEMA_V2) {
     return compileRightArmContractV2(contract);
   }
+  if (contract.schema_version !== VMODEL_CONTRACT_SCHEMA_V1) {
+    throw new Error(
+      `V-model contract.schema_version must be ${VMODEL_CONTRACT_SCHEMA_V1} or ${VMODEL_CONTRACT_SCHEMA_V2}`,
+    );
+  }
   return compileRightArmContractV1(contract);
 }
