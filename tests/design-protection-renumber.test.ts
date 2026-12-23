@@ -98,6 +98,15 @@ describe("実施層の振り直し (Issue #2868)", () => {
     ["値が移動元の層でない", valid.replace(line, "executed_at_layer: L7\n")],
     ["引用符つき", valid.replace(line, 'executed_at_layer: "L8"\n')],
     ["閉じる区切りなし", valid.replace("confirmed\n---\n", "confirmed\n")],
+    ["空の frontmatter の後ろの本文", `---\n---\n${line}---\n`],
+    ["空の frontmatter の後ろの本文 (CRLF)", `---\n---\n${line}---\n`.replaceAll("\n", "\r\n")],
+    ["単独の CR の後ろ", valid.replace(line, `abc\r${line}`)],
+    ["単独の CR で隠した重複", valid.replace(line, `abc\rexecuted_at_layer: L7\n${line}`)],
+    ["値の行末の余分な CR", valid.replace(line, "executed_at_layer: L8\r\r\n")],
+    ["空白つきの区切りの後ろ", valid.replace(line, `--- \n${line}`)],
+    ["長い区切りの後ろ", valid.replace(line, `----\n${line}`)],
+    ["U+2028 の後ろ", valid.replace(line, `abc\u2028${line}`)],
+    ["先頭の BOM", `\uFEFF${valid}`],
   ];
   it.each(
     sources,
@@ -105,7 +114,8 @@ describe("実施層の振り直し (Issue #2868)", () => {
     const fixture = makeRenumberFixture({ a: source });
     try {
       const untouched = testDesignMoved(source);
-      const repairs = [untouched, testDesign("L9", a.to)];
+      const valueOnly = untouched.replace("executed_at_layer: L8", "executed_at_layer: L9");
+      const repairs = [untouched, valueOnly, testDesign("L9", a.to)];
       for (const content of repairs) {
         const head = fixture.head((tree) => tree.set(a.to, { mode: "100644", content }));
         const result = await evaluateMoveFixture(fixture.move, head);
