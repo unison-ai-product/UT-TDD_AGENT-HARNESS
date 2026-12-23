@@ -295,7 +295,7 @@ export interface PendingEpisode {
 export interface EpisodeManifestState {
   text: string | null;
   archivedIds: Set<string>;
-  pending: PendingEpisode | null;
+  pending: PendingEpisode[];
 }
 
 /** manifest が無ければ null。symlink や通常ファイル以外は conflict。 */
@@ -371,20 +371,27 @@ function parseArchivedEntry(repoRoot: string, sourcePath: string, text: string) 
   }
 }
 
-/** manifest の全行と、行が指すファイルを照合する。`done` の無い `intent` は末尾の 1 件だけを認める。 */
+/** manifest の全行と、行が指すファイルを照合する。`done` は同じ `memory_id` の未完の `intent` と対応づける。 */
 export function loadEpisodeManifest(repoRoot: string): EpisodeManifestState {
   const text = readEpisodeManifestText(repoRoot);
   const archivedIds = new Set<string>();
-  const events = parseManifestEvents(text ?? "");
-  for (let index = 0; index < events.length; index += 2) {
-    const intent = events[index];
-    const done = events[index + 1];
-    if (intent?.state !== "intent" || archivedIds.has(intent.memory_id)) failRecovery();
-    if (done && !sameMemoryEpisodePayload(intent, done)) failRecovery();
-    const { stage, contentHash } = inspectEventFile(repoRoot, intent);
-    if (!done) return { text, archivedIds, pending: { event: intent, contentHash, stage } };
-    if (stage !== "db_delete") failRecovery();
-    archivedIds.add(done.memory_id);
+  const open = new Map<string, MemoryEpisodeArchiveEvent>();
+  for (const event of parseManifestEvents(text ?? "")) {
+    const id = event.memory_id;
+    const intent = open.get(id);
+    if (event.state === "intent") {
+      if (intent || archivedIds.has(id)) failRecovery();
+      open.set(id, event);
+      continue;
+    }
+    if (!intent || !sameMemoryEpisodePayload(intent, event)) failRecovery();
+    if (inspectEventFile(repoRoot, event).stage !== "db_delete") failRecovery();
+    open.delete(id);
+    archivedIds.add(id);
   }
-  return { text, archivedIds, pending: null };
+  const pending = [...open.values()].map((event) => ({
+    event,
+    ...inspectEventFile(repoRoot, event),
+  }));
+  return { text, archivedIds, pending };
 }

@@ -27,6 +27,7 @@ import {
   type MemoryArchiveFailureReason,
   type MemoryEpisodeArchiveEvent,
   memorySourcePath,
+  type PendingEpisode,
   readEpisodeManifestText,
 } from "./episode-manifest.ts";
 
@@ -141,12 +142,11 @@ function planNewMove(
 
 /** 中断した退避の再開位置を決める。行が無くてよいのは、移動後 (DB 削除済み) に止まったときだけ。 */
 function planPendingMove(
-  manifest: EpisodeManifestState,
+  pending: PendingEpisode,
   tracked: ReadonlySet<string>,
   db: MemoryArchiveDbPort,
-): PlannedMove[] {
-  if (!manifest.pending) return [];
-  const { event, stage, contentHash } = manifest.pending;
+): PlannedMove {
+  const { event, stage, contentHash } = pending;
   if (stage === "rename" && tracked.has(event.source_path.split("/").at(-1) ?? "")) failRecovery();
   const { status } = db.inspectEntry({
     memoryId: event.memory_id,
@@ -154,7 +154,7 @@ function planPendingMove(
     contentHash,
   });
   if (status !== "match" && !(status === "row_absent" && stage === "db_delete")) failRecovery();
-  return [{ event, stage, rowPresent: status === "match" }];
+  return { event, stage, rowPresent: status === "match" };
 }
 
 function assertSourceUnchanged(repoRoot: string, event: MemoryEpisodeArchiveEvent): void {
@@ -233,13 +233,21 @@ function runRetirement(
 
   // 全件の検査を終えるまで、ファイル・manifest・DB のどれにも書かない。
   assertSafeArchiveParents(repoRoot, input.nowISO.slice(0, 7));
-  const pendingId = manifest.pending?.event.memory_id;
+  const isIncluded = (source: "declared" | "inferred") =>
+    input.includeInferred || source === "declared";
+  const pendingIds = new Set(manifest.pending.map(({ event }) => event.memory_id));
+  // 移動前に止まった inferred は、今回も指定があるときだけ動かす。移動済みのものは索引を揃えて終わらせる。
+  const resumed = manifest.pending
+    .map((pending) => planPendingMove(pending, tracked, ports.db))
+    .filter(
+      ({ event, stage }) =>
+        stage === "db_delete" || isIncluded(event.selection_basis.lifecycle_source),
+    );
   const selected = retirable.filter(
-    ({ entry, lifecycleSource }) =>
-      entry.memory_id !== pendingId && (input.includeInferred || lifecycleSource === "declared"),
+    ({ entry, lifecycleSource }) => !pendingIds.has(entry.memory_id) && isIncluded(lifecycleSource),
   );
   const plan = [
-    ...planPendingMove(manifest, tracked, ports.db),
+    ...resumed,
     ...selected.map((episode) =>
       planNewMove(episode, { repoRoot, nowISO: input.nowISO, manifest, db: ports.db }),
     ),
