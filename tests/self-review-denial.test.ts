@@ -413,7 +413,7 @@ describe("(c) 委譲の配線 (executeAdapterPlanForCli)", () => {
         role: "blind-reviewer",
         task: "probe",
         model: reviewer.model,
-        resolvedModel: "gpt-6.1-sol",
+        resolvedModel: reviewer.model,
         execute: true,
       },
       "hybrid",

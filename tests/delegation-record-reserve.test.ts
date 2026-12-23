@@ -183,7 +183,7 @@ describe("delegation record reserve and commit (#2522)", () => {
       // 予約は model を持つ候補になる (§3.2 手順 3)。他に record が無ければ予約の model を導出する。
       expect(deriveAuthorModel({ repoRoot: root, authorFamily: "codex", exactHead: H1 })).toEqual({
         ok: true,
-        model: MODEL_IDS.codex.frontier,
+        model: "gpt-6.1-sol",
       });
     } finally {
       stderr.mockRestore();
