@@ -86,7 +86,7 @@ test は `tests/logical-roots.test.ts` に置く。
 |---|---|---|---|
 | `CANDIDATE-U-LOGPATH-047` | 対を持つ設計とテスト設計を、内容を保ったまま H旧 から H新 へ移す差分。層番号が変わるテスト設計の対を含む | `ok: true`。喪失も余分な宣言も出ない | 実際の path で照合する。`dev/` の付け外しだけを吸収し、改番を吸収しない |
 | `CANDIDATE-U-LOGPATH-048` | 負例: 047 の移動と同時に、(a) 対を持つ設計を 1 つ消す、(b) 別の 1 つから `pair_artifact` を外し、同じ数の新しい対を足す | (a)(b) とも、失われた対だけが宣言の無い喪失になる | 移動を含む差分では比較を省く。対の数だけを比べる |
-| `CANDIDATE-U-LOGPATH-049` | 負例: 同じ文書の旧・新の copy を、(a) merge-base、(b) head に置き、内容が同じ場合と違う場合を試す。正例として、経過措置で旧 root にだけ残る文書の対を置く | (a)(b) は `pair_document_ambiguous`。正例は失敗せず、その対を比較する | 選んだ root だけを読み、他方の copy を無視する。同じ内容なら許す |
+| `CANDIDATE-U-LOGPATH-049` | 負例: 同じ文書の旧・新の copy を、(a) merge-base、(b) head に置き、内容が同じ場合と違う場合を試す。正例として、移動した対に、経過措置で旧 root にだけ残る文書 (`L10-ux/`) を足す | (a)(b) は `pair_document_ambiguous`。正例は失敗しない | 選んだ root だけを読み、他方の copy を無視する。同じ内容なら許す |
 | `CANDIDATE-U-LOGPATH-050` | 負例: 別の内容の 2 文書を、旧の名前 (`L8-integration-test-design.md`) と改番後の名前の path に置き、文書 ID が同じになる tree | `pair_document_ambiguous` | 後から読んだ文書で上書きする |
 | `CANDIDATE-U-LOGPATH-051` | 移動と同時に対を退役させ、記録の path を (a) 旧、(b) 新で書く。(c) 同じ対を旧と新の表記で 2 回宣言する | (a)(b) は `ok: true`。(c) は重複の宣言で失敗する | 記録の path を文字列のまま照合する |
 
