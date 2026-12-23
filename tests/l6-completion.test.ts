@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, posix } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   analyzeL6Completion,
@@ -8,24 +8,15 @@ import {
   l6CompletionMessages,
   loadL6CompletionInputs,
 } from "../src/lint/l6-completion.ts";
+import {
+  gateNotReached,
+  gatePass,
+  L7_DIR,
+  L7_UNIT_PATH,
+} from "./support/l6-completion-fixtures.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
-const gatePass = `
-| Gate | Status | Evidence |
-|---|---|---|
-| G6 | PASS | A-200 |
-`;
-
-const gateNotReached = `
-| Gate | Status | Evidence |
-|---|---|---|
-| G6 | not reached | - |
-`;
-
 const fixturePlanPath = "docs/plans/PLAN-L6-fixture.md";
-// L7 fixture の置き場と pair_artifact は同じ文字列から導く。再編の変換が書き換えても食い違わない。
-const L7_UNIT_PATH = "docs/test-design/harness/L7-unit-test-design.md";
-const L7_DIR = posix.dirname(L7_UNIT_PATH);
 const fixturePlan = `---
 plan_id: PLAN-L6-fixture
 kind: design
