@@ -23,7 +23,6 @@ export const DELEGATION_RECORD_REASONS = {
   missing: "review_author_model_record_missing",
   invalid: "review_author_model_record_invalid",
   ambiguous: "review_author_model_record_ambiguous",
-  mismatch: "review_author_model_record_mismatch",
   reserveFailed: "delegation_record_reserve_failed",
   commitFailed: "delegation_record_commit_failed",
   notStarted: "delegation_child_not_started",
@@ -35,7 +34,7 @@ export const DELEGATION_RECORD_REASONS = {
 export const DELEGATION_REAP_REASON_UNCONFIRMED = "owner_dead_deadline_passed";
 
 /** git の出力 (trim 済み)。実行できない・時間切れは null (呼び出し側が fail-close で扱う)。 */
-export function gitText(repoRoot: string, args: readonly string[]): string | null {
+function gitText(repoRoot: string, args: readonly string[]): string | null {
   try {
     return boundedGit(repoRoot, args, "delegation-record")?.trim() ?? null;
   } catch {

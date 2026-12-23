@@ -1,16 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-  appendFileSync,
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-} from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { ensureDir } from "../shared/fs.ts";
 import { reviewerAdmissionDenial } from "./review-admission-check.ts";
 import {
@@ -22,6 +13,33 @@ import {
   reviewIdentityDigest,
   reviewIdentityObject,
 } from "./review-identity.ts";
+import { reviewInputRoots } from "./review-input-roots.ts";
+import {
+  effectiveRetainedEvents,
+  FLAG_LINE,
+  isAttemptCompletedEvent,
+  isAttemptVerdictPath,
+  isReviewDigest,
+  isReviewProvider,
+  type RetainedReview,
+  type ReviewCustodyAuditEvent,
+} from "./review-receipt-match.ts";
+import { assertReviewVerdictPath, reviewVerdictPath } from "./review-verdict-contract.ts";
+
+export {
+  isAttemptCompletedEvent,
+  isReviewDigest,
+  isReviewProvider,
+  type RetainedReview,
+  type ReviewCustodyAuditEvent,
+  retainedReview,
+} from "./review-receipt-match.ts";
+export {
+  assertReviewVerdictPath,
+  REVIEW_VERDICT_SCHEMA_VERSION,
+  type ReviewVerdictEnvelope,
+  reviewVerdictPath,
+} from "./review-verdict-contract.ts";
 
 export {
   canonicalJson,
@@ -32,93 +50,6 @@ export {
   reviewIdentityDigest,
   reviewIdentityObject,
 };
-
-export const REVIEW_VERDICT_SCHEMA_VERSION = "ut-tdd.review-verdict/v1" as const;
-
-const DIGEST_PATTERN = /^[a-f0-9]{64}$/;
-const PROVIDERS = ["codex", "claude"] as const;
-
-export interface ReviewVerdictEnvelope {
-  readonly schemaVersion: typeof REVIEW_VERDICT_SCHEMA_VERSION;
-  readonly requestDigest: string;
-  readonly attempt: number;
-  readonly pr: number;
-  readonly exactHead: string;
-  readonly reviewRevision: string;
-  readonly reviewerProvider: "codex" | "claude";
-  readonly reviewerModel: string;
-  readonly invocationNonce: string;
-}
-
-export function reviewVerdictPath(repoRoot: string, requestDigest: string, attempt = 1): string {
-  if (!DIGEST_PATTERN.test(requestDigest)) throw new Error("invalid_review_request_digest");
-  if (!Number.isSafeInteger(attempt) || attempt < 1) throw new Error("invalid_review_attempt");
-  return join(
-    resolve(repoRoot),
-    ".ut-tdd",
-    "review",
-    "verdicts",
-    requestDigest,
-    "attempts",
-    `attempt-${attempt}`,
-    "verdict.txt",
-  );
-}
-
-function isContained(root: string, candidate: string): boolean {
-  const rel = relative(resolve(root), resolve(candidate));
-  return (
-    rel === "" ||
-    (rel !== ".." && !rel.startsWith(`..${requireSeparator()}`) && !isAbsoluteLike(rel))
-  );
-}
-
-function requireSeparator(): string {
-  return process.platform === "win32" ? "\\" : "/";
-}
-
-function isAbsoluteLike(value: string): boolean {
-  return value.startsWith("/") || /^[A-Za-z]:[\\/]/.test(value);
-}
-
-function hasUnsafeText(value: string): boolean {
-  return value.includes("\0") || value.split(/[\\/]/).includes("..");
-}
-
-/** 既存の親を一つずつ確認し、symlink/junctionを含む経路を拒否する。 */
-function assertSafeParents(repoRoot: string, candidate: string): void {
-  const root = realpathSync(resolve(repoRoot));
-  const absolute = resolve(candidate);
-  if (!isContained(root, absolute)) throw new Error("verdict_path_outside_repo");
-  const rel = relative(root, absolute);
-  if (hasUnsafeText(rel)) throw new Error("verdict_path_invalid");
-  const parts = rel.split(/[\\/]/).filter(Boolean);
-  let cursor = root;
-  for (const part of parts.slice(0, -1)) {
-    cursor = join(cursor, part);
-    if (!existsSync(cursor)) continue;
-    const info = lstatSync(cursor);
-    if (info.isSymbolicLink() || !info.isDirectory()) throw new Error("verdict_path_escape");
-  }
-  if (existsSync(absolute)) {
-    const info = lstatSync(absolute);
-    if (info.isSymbolicLink() || !info.isFile()) throw new Error("verdict_path_escape");
-  }
-}
-
-export function assertReviewVerdictPath(input: {
-  repoRoot: string;
-  requestDigest: string;
-  attempt: number;
-  verdictPath: string;
-}): void {
-  const expected = reviewVerdictPath(input.repoRoot, input.requestDigest, input.attempt);
-  const supplied = resolve(input.verdictPath);
-  if (supplied !== expected || hasUnsafeText(relative(resolve(input.repoRoot), supplied))) {
-    throw new Error("verdict_path_identity_mismatch");
-  }
-  assertSafeParents(input.repoRoot, supplied);
-}
 
 function commonDir(repoRoot: string): string {
   const result = execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], {
@@ -134,62 +65,11 @@ export function reviewCustodyAuditPath(repoRoot: string): string {
   return join(commonDir(repoRoot), "ut-tdd-runtime", "review-custody", "review-custody.jsonl");
 }
 
-export interface ReviewCustodyAuditEvent {
-  readonly kind:
-    | "attempt_execution_failed"
-    | "attempt_verdict_rejected"
-    | "attempt_outcome_conflict"
-    | "attempt_completed"
-    | "superseded_attempt"
-    | "cleanup_pending";
-  readonly requestDigest: string;
-  readonly attempt: number;
-  readonly exactHead: string;
-  readonly verdictPath: string;
-  readonly recordedAt: string;
-  readonly reason: string;
-  readonly provider?: "codex" | "claude";
-  readonly model?: string;
-  readonly receiptDigest?: string;
-  readonly exitCode?: number;
-  readonly verdictDigest?: string;
-  /** sha256 of the exact bytes committed to the review receipt path. */
-  readonly receiptFileDigest?: string;
-  readonly oldAttemptDigest?: string;
-  readonly supersededAttempt?: number;
-}
-
 export function appendReviewCustodyAudit(repoRoot: string, event: ReviewCustodyAuditEvent): void {
   const path = reviewCustodyAuditPath(repoRoot);
   ensureDir(dirname(path), { recursive: true });
   // O_APPEND + 単一JSON行で、linked worktree間の監査イベントを混線させない。
   appendFileSync(path, `${canonicalJson(event)}\n`, { encoding: "utf8", mode: 0o600 });
-}
-
-/** A successful strict attempt is terminal only after this event and receipt agree. */
-export function isAttemptCompletedEvent(value: ReviewCustodyAuditEvent): boolean {
-  return (
-    value.kind === "attempt_completed" &&
-    // PLAN-L7-534 §3.2 (i): the receipt digest lives only in receiptFileDigest; a
-    // receiptDigest field (request digest in cleanup_pending) is a schema violation.
-    !("receiptDigest" in value) &&
-    isReviewDigest(value.requestDigest) &&
-    Number.isSafeInteger(value.attempt) &&
-    value.attempt > 0 &&
-    /^[0-9a-f]{40}$/.test(value.exactHead) &&
-    typeof value.verdictPath === "string" &&
-    value.verdictPath.length > 0 &&
-    typeof value.recordedAt === "string" &&
-    value.recordedAt.length > 0 &&
-    isReviewProvider(value.provider ?? "") &&
-    typeof value.model === "string" &&
-    value.model.trim().length > 0 &&
-    value.exitCode === 0 &&
-    isReviewDigest(value.receiptFileDigest ?? "") &&
-    // §3.2 互換節 / -019(b): the request digest is never the receipt file digest.
-    value.receiptFileDigest !== value.requestDigest &&
-    isReviewDigest(value.verdictDigest ?? "")
-  );
 }
 
 function digestFile(path: string): string | undefined {
@@ -215,18 +95,37 @@ function auditEventsFor(repoRoot: string, requestDigest: string): ReviewCustodyA
  * receipt by changing the request file.
  */
 export function hasTerminalReviewReceipt(repoRoot: string, request: ReviewCustodyRequest): boolean {
+  return terminalReviewReceipt(repoRoot, request) !== undefined;
+}
+
+export function reviewReceiptPath(repoRoot: string, requestDigest: string): string {
+  return join(resolve(repoRoot), ".ut-tdd", "review", "receipts", `${requestDigest}.json`);
+}
+
+/**
+ * 終端の receipt の本文。この worktree に receipt file が無ければ audit の控えを読む。
+ * この worktree で PASS まで進んで receipt file だけが無いのは、書き込みの途中で止まった形なので
+ * 終端とせず、従来どおりやり直せる (FLAG の控えは常に終端)。
+ */
+export function terminalReviewReceipt(
+  repoRoot: string,
+  request: ReviewCustodyRequest,
+): string | undefined {
   const requestDigest = reviewIdentityDigest(request);
-  const receiptPath = join(
-    resolve(repoRoot),
-    ".ut-tdd",
-    "review",
-    "receipts",
-    `${requestDigest}.json`,
-  );
+  const receiptPath = reviewReceiptPath(repoRoot, requestDigest);
   const receiptFileDigest = digestFile(receiptPath);
-  if (receiptFileDigest === undefined) return false;
+  // Git でない root (fixture) に audit は無い。
+  if (receiptFileDigest === undefined && !existsSync(join(repoRoot, ".git"))) return undefined;
   const events = auditEventsFor(repoRoot, requestDigest);
-  return events.some(
+  const effective = effectiveRetainedEvents(events)[0];
+  if (receiptFileDigest === undefined) {
+    if (!effective) return undefined;
+    const { attempt, verdictPath, retained } = effective;
+    const writtenHere = verdictPath === reviewVerdictPath(repoRoot, requestDigest, attempt);
+    return writtenHere && !FLAG_LINE.test(retained.verdict) ? undefined : retained.receipt;
+  }
+  if (effective?.receiptFileDigest === receiptFileDigest) return effective.retained.receipt;
+  const terminal = events.some(
     (event) =>
       isAttemptCompletedEvent(event) &&
       event.exactHead === request.exactHead &&
@@ -239,6 +138,7 @@ export function hasTerminalReviewReceipt(repoRoot: string, request: ReviewCustod
           (other.kind === "attempt_outcome_conflict" && other.attempt === event.attempt),
       ),
   );
+  return terminal ? readFileSync(receiptPath, "utf8") : undefined;
 }
 
 function sameAttemptOutcome(
@@ -267,7 +167,7 @@ function isAttemptFailureEvent(input: {
     event.requestDigest === reviewIdentityDigest(request) &&
     event.attempt === attempt &&
     event.exactHead === request.exactHead &&
-    event.verdictPath === reviewVerdictPath(repoRoot, event.requestDigest, attempt) &&
+    isAttemptVerdictPath(event.verdictPath, event.requestDigest, attempt) &&
     event.provider !== undefined &&
     isReviewProvider(event.provider) &&
     typeof event.model === "string" &&
@@ -279,8 +179,11 @@ function isAttemptFailureEvent(input: {
       (event.kind === "attempt_verdict_rejected" && (event.exitCode as number) === 0)) &&
     typeof event.reason === "string" &&
     event.reason.trim().length > 0 &&
-    (event.verdictDigest === undefined || DIGEST_PATTERN.test(event.verdictDigest)) &&
-    digestFile(event.verdictPath) === event.verdictDigest
+    (event.verdictDigest === undefined || isReviewDigest(event.verdictDigest)) &&
+    (digestFile(event.verdictPath) === event.verdictDigest ||
+      // 別の worktree で失敗し、その worktree がもう無い。改変ではないので再試行を止めない。
+      (event.verdictPath !== reviewVerdictPath(repoRoot, event.requestDigest, attempt) &&
+        !existsSync(event.verdictPath)))
   );
 }
 
@@ -303,9 +206,7 @@ function isRetryableAttemptEvent(input: {
     return false;
   // Completion before hardlink is a recoverable crash window. Once the final
   // receipt exists, the same event is terminal and beginReviewAttempt rejects.
-  return !existsSync(
-    join(resolve(repoRoot), ".ut-tdd", "review", "receipts", `${event.requestDigest}.json`),
-  );
+  return !existsSync(reviewReceiptPath(repoRoot, event.requestDigest));
 }
 
 export type ReviewAttemptOutcomeResult =
@@ -475,6 +376,82 @@ function attemptNumbers(repoRoot: string, requestDigest: string): number[] {
   return values.sort((left, right) => left - right);
 }
 
+function attemptsIn(
+  roots: readonly string[],
+  requestDigest: string,
+): { attempt: number; verdictPath: string }[] {
+  return roots.flatMap((root) =>
+    attemptNumbers(root, requestDigest).map((attempt) => ({
+      attempt,
+      verdictPath: reviewVerdictPath(root, requestDigest, attempt),
+    })),
+  );
+}
+
+function saysFlag(verdictPath: string): boolean {
+  return existsSync(verdictPath) && FLAG_LINE.test(readFileSync(verdictPath, "utf8"));
+}
+
+/** いずれかの attempt の verdict file に FLAG が書かれているか (記録の有無を問わない)。 */
+export function hasWrittenFlag(roots: readonly string[], requestDigest: string): boolean {
+  return attemptsIn(roots, requestDigest).some(({ verdictPath }) => saysFlag(verdictPath));
+}
+
+/**
+ * `ownAttempt` のほかに、FLAG を書いたのに結果が audit に無い attempt があるか。
+ * 判定の無い attempt (やり直してよい) と区別し、後の PASS で FLAG が消えるのを防ぐ。
+ */
+export function hasOtherUnrecordedFlag(
+  repoRoot: string,
+  requestDigest: string,
+  ownAttempt: number,
+): boolean {
+  return unrecordedFlag(
+    attemptsIn(reviewInputRoots(resolve(repoRoot)), requestDigest).filter(
+      ({ attempt }) => attempt !== ownAttempt,
+    ),
+    auditEventsFor(repoRoot, requestDigest),
+  );
+}
+
+function unrecordedFlag(
+  attempts: ReturnType<typeof attemptsIn>,
+  requestEvents: readonly ReviewCustodyAuditEvent[],
+): boolean {
+  const recorded = new Set(
+    requestEvents
+      .filter((event) => ATTEMPT_RESULT_KINDS.includes(event.kind))
+      .map((event) => event.attempt),
+  );
+  return attempts.some(
+    ({ attempt, verdictPath }) => !recorded.has(attempt) && saysFlag(verdictPath),
+  );
+}
+
+/** worktree の attempt と audit の記録を通した最大の番号。まだ無ければ 0。 */
+function lastAttempt(
+  attempts: ReturnType<typeof attemptsIn>,
+  requestEvents: readonly ReviewCustodyAuditEvent[],
+): number {
+  return Math.max(
+    0,
+    ...attempts.map((entry) => entry.attempt),
+    ...requestEvents
+      .filter(
+        ({ kind, requestDigest, attempt, verdictPath }) =>
+          kind === "superseded_attempt" ||
+          isAttemptVerdictPath(verdictPath, requestDigest, attempt),
+      )
+      .map((event) => event.attempt),
+  );
+}
+
+const ATTEMPT_RESULT_KINDS: readonly ReviewCustodyAuditEvent["kind"][] = [
+  "attempt_execution_failed",
+  "attempt_verdict_rejected",
+  "attempt_completed",
+];
+
 export type ReviewAttemptResult =
   | { readonly ok: true; readonly attempt: number; readonly path: string }
   | { readonly ok: false; readonly reason: string };
@@ -492,13 +469,7 @@ export function beginReviewAttempt(input: {
   const denial = reviewerAdmissionDenial({ ...input, authorFamily: input.request.authorFamily });
   if (denial) return { ok: false, reason: denial };
   const digest = reviewIdentityDigest(input.request);
-  const receiptPath = join(
-    resolve(input.repoRoot),
-    ".ut-tdd",
-    "review",
-    "receipts",
-    `${digest}.json`,
-  );
+  const receiptPath = reviewReceiptPath(input.repoRoot, digest);
   const receiptDigestNow = existsSync(receiptPath) ? digestFile(receiptPath) : undefined;
   let requestEvents: ReviewCustodyAuditEvent[];
   try {
@@ -525,10 +496,18 @@ export function beginReviewAttempt(input: {
   } catch {
     return { ok: false, reason: "review_custody_audit_unavailable" };
   }
-  const used = attemptNumbers(input.repoRoot, digest);
-  const attempt = (used.at(-1) ?? 0) + 1;
-  if (used.length > 0) {
-    const previousAttempt = used.at(-1) as number;
+  // attempt の番号は worktree を跨いで一意にする。畳んだ worktree の attempt は audit にだけ残る。
+  let previousAttempt: number;
+  try {
+    const attempts = attemptsIn(reviewInputRoots(resolve(input.repoRoot)), digest);
+    if (unrecordedFlag(attempts, requestEvents))
+      return { ok: false, reason: "attempt_outcome_indeterminate" };
+    previousAttempt = lastAttempt(attempts, requestEvents);
+  } catch {
+    return { ok: false, reason: "review_custody_audit_unavailable" };
+  }
+  const attempt = previousAttempt + 1;
+  if (previousAttempt > 0) {
     const outcomes = requestEvents.filter(
       (event) =>
         (event.kind === "attempt_execution_failed" || event.kind === "attempt_verdict_rejected") &&
@@ -545,8 +524,10 @@ export function beginReviewAttempt(input: {
     // Exactly one failure outcome is the PLAN-L7-520 retry path. With zero
     // outcomes, a nonterminal receipt file is retryable as an orphan even if a
     // completed event exists but fails identity validation. Without a receipt,
-    // only one valid attempt_completed is a retryable crash window. Two or more
-    // outcomes stay indeterminate (U-RVATT-040 case D).
+    // an attempt that recorded nothing was interrupted and carries no verdict
+    // (an unrecorded FLAG was refused above), and one valid attempt_completed is
+    // a retryable crash window. Two or more outcomes stay indeterminate
+    // (U-RVATT-040 case D).
     const completedForPrevious = requestEvents.filter(
       (event) => event.kind === "attempt_completed" && event.attempt === previousAttempt,
     );
@@ -560,6 +541,7 @@ export function beginReviewAttempt(input: {
           })
         : outcomes.length === 0 &&
           (receiptDigestNow !== undefined ||
+            completedForPrevious.length === 0 ||
             (completedForPrevious.length === 1 &&
               isRetryableAttemptEvent({
                 repoRoot: input.repoRoot,
@@ -568,22 +550,16 @@ export function beginReviewAttempt(input: {
                 attempt: previousAttempt,
               })));
     if (!retryable) return { ok: false, reason: "attempt_outcome_indeterminate" };
-    const failureIndex = previousOutcome ? requestEvents.indexOf(previousOutcome) : -1;
     if (
+      previousOutcome &&
       requestEvents
-        .slice(0, failureIndex)
+        .slice(0, requestEvents.indexOf(previousOutcome))
         .some(
           (event) =>
             event.kind === "superseded_attempt" &&
             (event.supersededAttempt === undefined || event.supersededAttempt >= previousAttempt),
         )
     ) {
-      return { ok: false, reason: "attempt_outcome_indeterminate" };
-    }
-    const existingSupersession = requestEvents.filter(
-      (event) => event.kind === "superseded_attempt" && event.attempt === attempt,
-    );
-    if (existingSupersession.length > 0) {
       return { ok: false, reason: "attempt_outcome_indeterminate" };
     }
     try {
@@ -660,10 +636,23 @@ export function readReviewCustodyAudit(repoRoot: string): ReviewCustodyAuditEven
     .map((line) => JSON.parse(line) as ReviewCustodyAuditEvent);
 }
 
-export function isReviewDigest(value: string): boolean {
-  return DIGEST_PATTERN.test(value);
-}
-
-export function isReviewProvider(value: string): value is "codex" | "claude" {
-  return PROVIDERS.includes(value as (typeof PROVIDERS)[number]);
+/**
+ * merge gate が読む控え。Git でない root (fixture) には無い。読めない行は飛ばす: 控えは
+ * worktree の file を補うだけで、1 行の破損で全 PR の merge を止めない。
+ */
+export function readRetainedReviews(repoRoot: string): RetainedReview[] {
+  if (!existsSync(join(repoRoot, ".git"))) return [];
+  const path = reviewCustodyAuditPath(repoRoot);
+  if (!existsSync(path)) return [];
+  const events = readFileSync(path, "utf8")
+    .split(/\r?\n/)
+    .flatMap((line) => {
+      try {
+        const event = JSON.parse(line) as ReviewCustodyAuditEvent | null;
+        return event ? [event] : [];
+      } catch {
+        return [];
+      }
+    });
+  return effectiveRetainedEvents(events).map((event) => event.retained);
 }

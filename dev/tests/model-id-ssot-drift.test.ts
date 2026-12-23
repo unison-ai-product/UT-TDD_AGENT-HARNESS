@@ -21,7 +21,6 @@ import {
   MODEL_IDS,
   REVIEW_LANE_MODELS,
 } from "../../src/team/model-policy.ts";
-import { reviewerTierAtLeastAuthor } from "../../src/team/reviewer-tier.ts";
 
 // PLAN-L7-256: real-repo regression for model ID SSoT drift.
 // loadTemplates prefers disk templates over built-ins, so both sources must stay aligned.
@@ -178,7 +177,6 @@ describe("U-MODELID-SSOT: model ID single source of truth", () => {
     const resultOf = (model: string) => ({
       floor: isReviewFloorModel("claude", model),
       denial: authorModelDenial("claude", model),
-      reviewerOk: reviewerTierAtLeastAuthor(model, MODEL_IDS.codex.frontier),
       next: escalateShallowResponse({ model, currentEffort: "high" }),
       heavy: advisorHeavyUseRecommended({
         provider: "claude",
