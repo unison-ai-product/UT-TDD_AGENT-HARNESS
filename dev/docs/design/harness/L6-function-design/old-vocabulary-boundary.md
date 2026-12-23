@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_old_vocabulary_boundary
 pair_artifact: dev/docs/test-design/harness/L7-unit/L7-old-vocabulary-boundary-test-design.md
@@ -13,6 +13,10 @@ issue: 2419
 # 旧語の語彙と一致の境界 (UTV4-AC-082 (a)、Issue #2419)
 
 > 状態: pair-freeze 済み (r3 は PR #2438 の review r2 PASS)。本改訂 r4 (2026-12-09、Issue #2419・#2196)。r4 は、保留一覧 476 件の全件の分類 (#2196 のコメント 7538476527・7538630400) で規則が当たりすぎると分かった 5 点を改める: L7 の組の語は名前の位置だけ (§2.3)、経過措置の path の文字列は照合から外す (§2.3)、過去の記録の場所は範囲の外 (§2.4、範囲は TPR 書 §7)、移植元の名前の許容 (§2.4)、許容 file への要件書 v1.2 の追加とその条件 (§2.4)。§2.1・§2.2 の語彙の値と r3 のその他の規則は変えない。このPRでは L6/L7 pair revision として、許容 file の構造と契約を明記し、U-TPREG-015..020 の正式昇格と対応する期待Redテストを組み合わせる。対の L7 と組で非著者 family の review を受け、本改訂が `main` に merge された時点で r4 の凍結が成立する (#2363・#2438 と同じく、frontmatter の status は confirmed のまま改訂する)。
+>
+> 本改訂 r5 (2026-12-24、Issue #2419)。切り替えの後の tree で `dev/tests/` に残った旧語の扱いを定める: 試験の file での引用の書き方 (§2.4 の 1) と、許容 file 3 件の追加 (§2.4 の 2)。判断は §3 の 3。語彙・一致の境界・検査の範囲・合格の基準 (違反 0 件) は変えない。対の L7 と組で非著者 family の review を受け、`main` に merge された時点で r5 の凍結が成立する。
+>
+> 本改訂 r6 (2026-12-24、Issue #2419)。文書の catalog の、導入先へ届く名前の列に残る旧語の扱いを足す (§2.4 の 5)。判断は §3 の 4。語彙・一致の境界・許容 file の一覧・合格の基準 (違反 0 件) は変えない。非著者 family の review を受けるまで、対の L7 と共に frontmatter の status を draft とし、review の後に confirmed へ戻す。
 
 ## 1. 位置付けと所有境界
 
@@ -106,7 +110,12 @@ issue: 2419
 - **違反**: target-placement-registry.md §7 の範囲の追跡 text file の中で、§2.3 で当たったもの。UTV4-AC-082 (a) の合格は違反 0 件である。binary の file は読まない。
 - **許容** (違反に数えず、理由ごとの件数を別の行で報告する):
   1. **v3.1 の引用**: 同じ単位に文字列 `v3.1` がある (大文字と小文字を区別しない)。旧語を v3.1 の語として名指す書き方で、現行の名前として使っていないことを行の中で示す。`旧` などの他の印は許容にしない (印が回避の手段になるため)。
-  2. **許容 file の一覧** `OLD_VOCAB_ALLOWED_FILES`。本書の改訂でだけ足す。各登録は型 `{ path: string; reason: string; ownerIssue: number; retirementCondition: string; requiresHeaderNote: boolean }` を持つ。`reason` と `retirementCondition` は空でなく、`ownerIssue` は正の整数、`requiresHeaderNote` は boolean とする (r4 で撤去の条件と注記の要否を足した)。path は完全一致だけで照合し、glob・dir の前方一致・正規表現を使わない (`*`・`?`・`[` を含む登録や `/` で終わる登録は語彙の整合と同じく `vocabulary_invalid` で失敗にする)。全フィールドの値を次の表の 9 件で固定する。
+     - **試験の file での扱い** (r5): `dev/tests/` も検査の範囲であり、dir ごと外さない。残った旧語は次の順に扱う。
+       1. 旧語でなくても試験の刺激と期待結果が成り立つものは、v4 の語に書き換える。引用で残さない。
+       2. 旧語そのものが刺激か期待値であるもの (旧配置と新配置の対応、Pack の C1 名、v3.1 の番号のまま実在する導入先と経過措置の path、v3.1 の契約と記録の写し、拒否を確かめる誤った名前) は、旧語と同じ行の comment に `v3.1` と、何の名前かを書く。例 `const old = "…/L8-integration-test-design.md"; // v3.1 の配置の path`。同じ旧語を 1 つの file で繰り返すときは、定数 1 つにまとめて引用を 1 行にする。
+       3. 行の comment を書けない file と、旧語の一覧そのものを試験する file だけを、2 の許容 file に登録する。
+     - 旧語を文字列の分割や連結で隠して検査を通す書き方は、引用にも書き換えにも当たらない。
+  2. **許容 file の一覧** `OLD_VOCAB_ALLOWED_FILES`。本書の改訂でだけ足す。各登録は型 `{ path: string; reason: string; ownerIssue: number; retirementCondition: string; requiresHeaderNote: boolean }` を持つ。`reason` と `retirementCondition` は空でなく、`ownerIssue` は正の整数、`requiresHeaderNote` は boolean とする (r4 で撤去の条件と注記の要否を足した)。path は完全一致だけで照合し、glob・dir の前方一致・正規表現を使わない (`*`・`?`・`[` を含む登録や `/` で終わる登録は語彙の整合と同じく `vocabulary_invalid` で失敗にする)。全フィールドの値を次の表の 12 件で固定する (r5 で末尾の 3 件を足した)。
 
      | path (切り替えの後) | 理由 | `ownerIssue` | 撤去の条件 | 冒頭の注記 |
      |---|---|---|---|---|
@@ -119,6 +128,9 @@ issue: 2419
      | `dev/docs/test-design/harness/L7-unit/L7-old-vocabulary-boundary-test-design.md` | 本書の対の L7 | #2419 | なし | 不要 |
      | `dev/docs/design/harness/L6-function-design/vmodel-layer-registry.md` | 層の registry の設計。v3.1 の層と `retired_layers` を定義する | #2338 | なし | 不要 |
      | `dev/docs/test-design/harness/L7-unit/L7-vmodel-layer-registry-test-design.md` | 同上の対の L7 | #2338 | なし | 不要 |
+     | `dev/tests/ac082-vocabulary-red.test.ts` | 本検査器の試験。旧語の一覧と当たる例を刺激と期待値に持つ (r5) | #2419 | なし (検査器がある間は旧語を持たないと成り立たない) | 不要 |
+     | `dev/tests/fixtures/layer-gate-transition-consumer/docs/test-design/L9-system-test-design.md` | v3.1 の番号の配置を持つ導入先の文書の写し。表題と本文に旧工程名を持つ (r5) | #2848 | 導入先の v3.1 の番号の配置を gate が受け付けなくなり、この fixture を消す時点で登録を消す | 不要 |
+     | `dev/tests/fixtures/team-suggest-design-docs-pre-retirement.json` | `team suggest` の出力の写し。`src/` の定数が返す旧 path を値に持ち、JSON なので引用を書けない (r5) | #2420 | `src/` の旧語の残りを 0 件にし、写しの path も改める時点で登録を消す | 不要 |
 
      **冒頭の注記の検査 (fail-close)**: 注記が「要」の登録は、file の冒頭 (最初の `## ` 見出しの行より前。frontmatter と H1 と前文を含む) に文字列 `層名と層番号は v3.1 のもの` があるときだけ許容になる。無いとき、または最初の `## ` より後にしか無いときは、その file の当たりをすべて違反に数え、path を `headerMissing` に入れる。注記の文面の推奨は「本書の層名と層番号は v3.1 のもの。v4 は層の registry (`vmodel-layer-registry.yaml`) を見る」である。2 本の governance 文書 (構想書 v3.1 と要件書 v1.2) へ注記を書き足すのは本書の改訂ではなく別の PR で行い、AC-082 (a) の測定の前に `main` に入れる。
   3. **移植元の名前** (r4、許容の理由 `source_name`): 外部の移植元 (ZIP) の文書名に埋め込まれた名前で、現行の層の名前として使っていないものを許容する。許容は行ではなく、次の「名前の範囲」(文字の範囲) に限る。`standalone` の語の当たりのうち、その文字の範囲がすべて名前の範囲の中にあるものだけを許容にし、範囲から 1 文字でもはみ出す当たりと、同じ行の範囲の外の当たりは今までどおり違反に数える。`paired` の違反 (`ZIP-DOC-008 L9 総合テスト` など) は、名前の範囲の中でも許容にしない。
@@ -128,6 +140,12 @@ issue: 2419
      - 表の行の中のセルに `ZIP-DOC-` が他の文字と混ざって現れるとき (例 `ZIP-DOC-008 総合テスト設計書` が 1 つのセルにある) は、そのセルの中で 3 つ目の規則を当てる。
      - 例: 行 `| ZIP-DOC-008 | 総合テスト設計書 | 総合レビューを必須とする |` は、`総合テスト設計書` の `総合テスト` が許容 (`source_name` 1 件) で、3 つ目のセルの `総合レビュー` は `standalone` の違反 1 件である。
   4. **経過措置の path の文字列** (r4、許容の理由 `transitional_path`): §2.3 で照合から外した部分に当たったもの。
+  5. **導入先へ届く名前の列** (r6、許容の理由 `consumer_path`): 文書の catalog は、導入先へ届く名前を機械が読む列に持つ。その名前は v3.1 の番号のままで (`vmodel-root-dual-candidate.md` §4.1)、値の中に引用を書くと path が壊れる。次の 3 つがそろうセルの中の当たりだけを許容にする。
+     - file が `dev/docs/governance/vmodel-document-catalog.md` と完全に一致する。
+     - セルが、見出しの行と、それと同じ列数の区切りの行を持つ表の、見出し `authoring_source_path` (前後の空白と `` ` `` を除く) の列にある。
+     - セルの値 (前後の空白を除く) が、`` ` `` で囲んだ `docs/test-design/harness/L<番号>-<英小文字・数字・ハイフン>.md` の path 1 つだけである。
+
+     同じ行のほかの列、値に地の文が混ざったセル、同じ file の表の外、ほかの file の同じ名前の列は、今までどおり違反に数える。所有は #2419、撤去の条件は、導入先へ届く名前を v4 の番号に改め、この列から v3.1 の番号が無くなった時点とする。
 - **許容 file と経過措置の行の重なり**: 許容 file の path が、経過措置の行の `path` の下 (TPR 書 §7 の対象外) にもあるときは、その file は走査の範囲の外とし、許容 file としても数えない (許容の件数に入れない)。重なりは失敗にせず、報告に 1 行 (重なった path の一覧) だけ書く (fatal でない)。経過措置の行が残る間は、許容 file の旧 path が表に残りうるため、順序の誤りを失敗にしない。
 - **数えない字面**: gate ID (`G8`〜`G12`)、case ID の接頭辞 (`IT-` など)、oracle と test の ID、evidence の dir 名 (`g8-integration`) は、#1791 の規則 (ID は据え置き) により字面を数えない。gate と層の対応と、`vmodel-contract.yaml` の層の定義は、層の registry の検査 (#2338) の責務である。gate の説明文でも、同じ単位に層の token と旧語の組があれば本規則で数える。
 - **記録の場所** (r4): TPR 書 §7 が範囲の外とする過去の時点の記録 (`.ut-tdd/audit/`、`.ut-tdd/evidence/`、`docs/handover/`・`docs/migration/`・`docs/research/` とその切り替えの後の `dev/docs/<同じ名前>/`、`docs/improvement-backlog.md` と `dev/docs/improvement-backlog.md`、`docs/governance/candidates/v4-decision-ledger.json` と `dev/docs/governance/candidates/v4-decision-ledger.json`) の下で当たった件数は、`recordCount` に入れ、0 件の判定に入れない。記録の場所の判定は、経過措置の行の判定より先に行う (`docs/handover/` などは今は経過措置の行 O-10 の下にあるが、動いた前後で数え方を変えない)。照合は dir なら dir の前方一致 (`dev/docs/handover-x/` は当たらない)、file なら完全一致とする。
@@ -137,6 +155,8 @@ issue: 2419
 
 1. **旧語は番号と語の組で判定し、語彙は registry から導く** (r3、#2419)。L8〜L12 は番号の意味が入れ替わるので、番号だけの grep は v4 の正しい表記を拾う (#1791 の規則)。番号の対応と v4 の層名は registry から毎回導き、registry に無い v3.1 の工程名だけを定数 (表 A) にし、registry との整合 (§2.2) で drift を止める。registry に旧名の key を足す案は、凍結した #2338 の L6 と strict な schema の改訂を要するので採らない。advisor (design、`claude-fable-5-2` の代わりに `gpt-6.1-sol` が応答、2026-12-08) は初案を refuted とし、次を取り込んだ: 番号が同じ層の新名を旧語にしない (L12 受入)、番号の無い旧工程名を単独の語で拾う、語彙の値を oracle で固定する、ID の字面は数えずに説明と対応は別の検査に任せる。L7 の「実装」は #1791 の表が同じ番号の名称の変更として明記するので、表 A に入れた。
 2. **当たりすぎを、受入を弱めずに規則で絞る** (r4、#2196・#2419)。r3 の規則で数えた保留一覧 476 件 (98 file) を全件分けると、146 件は測り方の誤り (仮の path の対応、経過措置の dir の中の file、許容 file の path の取り違え)、116 件は規則が当たりすぎていた (L7 の地の文 51、過去の記録 58、経過措置の path の文字列 7) (#2196 のコメント 7538476527)。UTV4-AC-082 (a) を弱めないために、外すものを次に限った。記録の場所は、§7 がすでに定める「過去の時点の記録は数えない」を同じ理由で広げるだけで、件数は `recordCount` に残す。経過措置の path の文字列は `ownerIssue` を持つ行に紐づき、外すのは path の部分だけで同じ単位の地の文は数える。L7 は番号の意味が変わらず、外すのは名前の位置にない「実装」だけである。移植元の名前の許容は、名前の範囲 (セル・引用符の中・1 語) の中の `standalone` の語だけで、同じ行の範囲の外の当たりと番号との組は違反のままにする (r4 の review r1 の FLAG で、行の全体の許容から絞った)。語の直後の `の` を名前の位置に入れない判断は、`L7 実装の負担` などの地の文を拾わない代わりに、`L7 実装の gate` のように名前の後へ助詞が続く書き方を拾えない。要件書 v1.2 を許容 file に足す判断は、control が advisor (design、`claude-fable-5-2`) に相談して決めた (#2196 のコメント 7538630400)。32 か所の書き換えは版の付いた要件書の本文の改訂になり、工程 ⑥ で置き換わる文書でもあるので見送る。今も読まれる文書を範囲から外すことになるので、冒頭の注記を許容の条件にして機械で検査し (無ければ違反に戻る)、撤去の条件を登録に持たせ、0 件の報告に除外した件数を並べる。範囲を 1 file 広げる判断なので、control が PO への報告事項にする。
+3. **試験の旧語は、書き換え・行の引用・許容 file の順で扱う** (r5、#2419)。切り替えの後の tree (仮移動の commit `00855658b`) で測ると、`dev/tests/` に 185 件 (41 file) が残った。大半は、旧配置と新配置の両方を読めること、Pack の C1 名を変えないこと、誤った名前を拒否することを確かめる試験で、旧語を v4 の語に替えると刺激が無くなり検出力が落ちる。次の案は採らない。(ア) `dev/tests/` を範囲から外す: 書き換えられる旧語と、後から混ざる旧語を見逃す。(イ) 旧語を持つ file をすべて許容 file にする: 2,000 行を超える試験の file が丸ごと見えなくなる。既にある行の引用 (§2.4 の 1) なら、許容は 1 行で済み、同じ file のほかの行は違反のまま残る。(ウ) 文字列を分割して旧語を隠す: 件数に出ないので、許容した件数を報告する決まりを破る。行の引用は `allowed.v31`、許容 file は `allowedByFile` に数えられ、0 件の報告に並ぶ。引用の comment が事実かどうか (旧語が本当に v3.1 の名前を指すか、書き換えられないか) は機械では決まらないので、review で確かめる。
+4. **catalog の旧語は、file ではなく列と値で許容する** (r6、#2419)。残りの違反は `vmodel-document-catalog.md` の `authoring_source_path` の 3 セルだけである。この値は導入先へ届く名前で、変えないことを凍結済みの設計が定める。表の strict な読み手はセルの値をそのまま path として使うので、行の引用 (§2.4 の 1) も書けない。次の案は採らない。(ア) file を許容 file に登録する: 同じ file の説明文や別の列に後から混ざる旧語を見逃す。(イ) catalog の値を移動後の path に替える: 導入先の名前の出所が無くなり、C1 名を変えない決定に反する。検査器は表をセルの単位で見るので、列と値の形の 2 つで絞れる。
 
 ## 4. 関数契約 (DbC)
 
@@ -144,4 +164,4 @@ TPR 書 §10 と同じ読み方をする (pre・post・invariant・oracle は凍
 
 | 関数 | pre | post | invariant | oracle |
 |---|---|---|---|---|
-| `findOldLayerVocabulary(input: { registry: LayerRegistry; transitional: readonly TransitionalPlacementRow[]; allowedFiles: readonly OldVocabAllowedFile[]; files: readonly { path: string; text: string }[] }) => OldVocabularyResult` | `registry` は層の registry を読んだ結果。`files` は切り替えの後の tree (本番の表と codemod を通したリハーサルの exact head) の追跡 text file。`allowedFiles` は §2.4 の全フィールドを持つ structured records | 語彙の整合 (§2.2) に外れるか、`allowedFiles` の path が完全一致の形でない (`*`・`?`・`[` を含む、`/` で終わる)、`reason` または `retirementCondition` が空、`ownerIssue` が正の整数でない、または `requiresHeaderNote` が boolean でなければ `{ ok: false, code: "vocabulary_invalid", detail }` で、走査の結果を返さない。合えば `{ ok: true, violations, allowed, allowedByFile, headerMissing, srcCount, recordCount, overlaps }`。`violations` は target-placement-registry.md §7 の範囲で §2.3 に当たったもの (path・行・列・番号・語・種別 `paired` | `standalone`)。L7 の組の語は名前の位置のものだけ。経過措置の行の `path` の文字列に当たったものは `violations` に入れず `allowed.transitional_path` に数える。`allowed` は §2.4 の許容の理由 (`v31`・`allowed_file`・`source_name`・`transitional_path`) ごとの件数、`allowedByFile` は許容 file ごとの件数。冒頭の注記が要る許容 file に注記が無ければ、その file の当たりは `violations` に入り、path を `headerMissing` に入れる。`srcCount` は `src/` の下で当たった件数。記録の場所 (§2.4、TPR 書 §7) の下は走査の範囲の外で、件数は `recordCount` に入れ、0 件の判定に入れない。許容 file が経過措置の行の下にもあるときは、その file を範囲の外とし、重なりの path の一覧を `overlaps` に入れる (失敗にしない) | 純関数。file system と git を読まない。`files` の並びで結果が変わらない (`violations` は path のバイト列・行・列の昇順、`headerMissing` と `overlaps` は path のバイト列の昇順)。表 A・表 B・許容 file の一覧は定数で、入力の既定値にする | `U-TPREG-015..020`; `CANDIDATE-U-TPREG-021..025` |
+| `findOldLayerVocabulary(input: { registry: LayerRegistry; transitional: readonly TransitionalPlacementRow[]; allowedFiles: readonly OldVocabAllowedFile[]; files: readonly { path: string; text: string }[] }) => OldVocabularyResult` | `registry` は層の registry を読んだ結果。`files` は切り替えの後の tree (本番の表と codemod を通したリハーサルの exact head) の追跡 text file。`allowedFiles` は §2.4 の全フィールドを持つ structured records | 語彙の整合 (§2.2) に外れるか、`allowedFiles` の path が完全一致の形でない (`*`・`?`・`[` を含む、`/` で終わる)、`reason` または `retirementCondition` が空、`ownerIssue` が正の整数でない、または `requiresHeaderNote` が boolean でなければ `{ ok: false, code: "vocabulary_invalid", detail }` で、走査の結果を返さない。合えば `{ ok: true, violations, allowed, allowedByFile, headerMissing, srcCount, recordCount, overlaps }`。`violations` は target-placement-registry.md §7 の範囲で §2.3 に当たったもの (path・行・列・番号・語・種別 `paired` | `standalone`)。L7 の組の語は名前の位置のものだけ。経過措置の行の `path` の文字列に当たったものは `violations` に入れず `allowed.transitional_path` に数える。`allowed` は §2.4 の許容の理由 (`v31`・`allowed_file`・`source_name`・`transitional_path`・`consumer_path`) ごとの件数、`allowedByFile` は許容 file ごとの件数。冒頭の注記が要る許容 file に注記が無ければ、その file の当たりは `violations` に入り、path を `headerMissing` に入れる。`srcCount` は `src/` の下で当たった件数。記録の場所 (§2.4、TPR 書 §7) の下は走査の範囲の外で、件数は `recordCount` に入れ、0 件の判定に入れない。許容 file が経過措置の行の下にもあるときは、その file を範囲の外とし、重なりの path の一覧を `overlaps` に入れる (失敗にしない) | 純関数。file system と git を読まない。`files` の並びで結果が変わらない (`violations` は path のバイト列・行・列の昇順、`headerMissing` と `overlaps` は path のバイト列の昇順)。表 A・表 B・許容 file の一覧は定数で、入力の既定値にする | `U-TPREG-015..025`; `CANDIDATE-U-TPREG-030`・`CANDIDATE-U-TPREG-031` |

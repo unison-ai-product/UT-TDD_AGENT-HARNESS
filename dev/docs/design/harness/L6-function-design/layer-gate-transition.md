@@ -93,9 +93,9 @@ pair reciprocity exception も v2 で明示的に移す。旧 G12/L12 の正本 
 
 | 左腕 | v1 | v2 | 根拠 |
 |---|---|---|---|
-| L2 | `[L10]` | `[L11]` | registry の `left_arm_pairs` に L2 の行は無いので導出する。v1 の L2 の相手は L10 (UX 検証) であり、§3 のとおり旧 G10/UX は新 G11 になる。registry の L11 も `v31_layers: [L10]` を持つ |
-| L4 | `[L9]` | `[L8, L10]` | registry の `left_arm_pairs` の L4 `[L10, L8]`。旧 L9 (system) は新 L10、L8 は §3 の新 L8 の `[L4, L5, L6]` との相互 |
-| L5 | `[L8]` | `[L8, L9]` | registry の `left_arm_pairs` の L5 `[L9, L8]`。旧 L8 (integration) は新 L9、L8 は新 L8 との相互 |
+| L2 | `[L10]` | `[L11]` | registry の `left_arm_pairs` に L2 の行は無いので導出する。v1 の L2 の相手は v3.1 の L10 (UX) であり、§3 のとおり旧 G10/UX は新 G11 になる。registry の L11 も `v31_layers: [L10]` を持つ |
+| L4 | `[L9]` | `[L8, L10]` | registry の `left_arm_pairs` の L4 `[L10, L8]`。v3.1 の L9 (system) は新 L10、L8 は §3 の新 L8 の `[L4, L5, L6]` との相互 |
+| L5 | `[L8]` | `[L8, L9]` | registry の `left_arm_pairs` の L5 `[L9, L8]`。v3.1 の L8 (integration) は新 L9、L8 は新 L8 との相互 |
 | L6 | `[L7]` | `[L7, L8]` | registry の `left_arm_pairs` の L6 `[L8]` を追加する。L7 との正本の pair は L7 側の `[L6]` と相互なので保つ |
 
 右腕は、旧 L8・L9・L10 の `pair_layers` がそのまま新 L9 `[L5]`・L10 `[L4]`・L11 `[L2]` へ移る。L3・L12 の正本 pair は変えない。v1 の contract と v1 compiler の入力・出力は変えない。

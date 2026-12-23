@@ -27,7 +27,7 @@ src/gate/static.ts の evaluateLayerPairGate が L2 の wireframe.md に要求�
 - 新 harness の path を決める実行時の正本は src/schema/file-placement-table.ts の既存 TPR-033 (cls=dev、target=dev/docs/test-design/harness/L11-ux/、sourceDir=TEST_DESIGN、from=10、to=11) である。TPR-033 の target と filename mapping に従い、L2 wireframe の pair_artifact を決める。新しい行や別の移動規則は作らない。
 - docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r2.json は同じ from/to を照合するための例に限る。runtime は開発用の移動表 JSON を読まず、依存もしない。Pack に同 JSON が含まれない consumer でも、同梱済みの schema 行と既存 resolver だけで判定できる。
 - public entry は evaluateStaticGate({ gate: "G2", repoRoot }) → evaluateLayerPairGate("G2", "L2", repoRoot)。evaluateLayerPairGate は既存の resolveVModelRoots を使い、読み取った PairDoc に対して analyzeLayerPairGate を呼ぶ。
-- analyzeLayerPairGate(docs, gate, "L2") の既存 string API は、旧 harness の literal docs/test-design/harness/L10-ux-validation-test-design.md を使う後方互換入力として維持する。切替時にこの literal を自動置換しないことは Issue #2237 の keep 判定であり、codemod も書き換えない。layout-aware な判定は object 入力の l10PairPath を通す。
+- analyzeLayerPairGate(docs, gate, "L2") の既存 string API は、旧 harness の literal docs/test-design/harness/L10-ux-validation-test-design.md (v3.1 の配置の path) を使う後方互換入力として維持する。切替時にこの literal を自動置換しないことは Issue #2237 の keep 判定であり、codemod も書き換えない。layout-aware な判定は object 入力の l10PairPath を通す。
 
 ## 3. 契約
 
@@ -38,8 +38,8 @@ L2 wireframe.md の参照先は、resolveVModelRoots(repoRoot).testDesignRoot �
 | 選択された test-design root | wireframe.md の正しい pair_artifact |
 |---|---|
 | 新 harness の `dev/docs/test-design/harness` | dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md (上記移動表 row の destination) |
-| 旧 harness の `docs/test-design/harness` | docs/test-design/harness/L10-ux-validation-test-design.md |
-| consumer の `docs/test-design` | docs/test-design/L10-ux-validation-test-design.md |
+| 旧 harness の `docs/test-design/harness` | docs/test-design/harness/L10-ux-validation-test-design.md (v3.1 の配置の path) |
+| consumer の `docs/test-design` | docs/test-design/L10-ux-validation-test-design.md (consumer に届く名前は v3.1 の番号のまま) |
 
 新 harness では test-design root に旧 filename を単純連結しない。TPR-033 の既存 target mapping を使い、r2 JSON は runtime 入力にしない。旧 harness と consumer では従来どおり選択 root に旧 filename を連結する。
 
