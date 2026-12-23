@@ -4,6 +4,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { listTreeFiles } from "../src/restructure/git-tree.ts";
+import { provePinnedEntryHit } from "../src/restructure/independent-pinned-entry.ts";
+import { scanOldPaths } from "../src/restructure/independent-raw-scan.ts";
 import { writePinnedNodeDependencyBootstrap } from "../src/restructure/pinned-node-dependency-bootstrap.ts";
 import { buildRestructureCommit } from "../src/restructure/reference-codemod.ts";
 import { planReferenceRewrites, rewriteBlob } from "../src/restructure/reference-rewrite.ts";
@@ -28,9 +31,10 @@ describe("restructure codemod orchestration", () => {
       git(root, ["config", "user.email", "fixture@example.invalid"]);
       const pinPath = "src/github/design-protection.ts";
       const otherPath = "src/github/other.ts";
-      const oldEntry = "scripts/codemod-restructure.mjs";
-      const newEntry = "dev/scripts/codemod-restructure.mjs";
+      const oldEntry = "scripts/codemod-restructure-internal.mjs";
+      const newEntry = "dev/scripts/codemod-restructure-internal.mjs";
       const pinSource = [
+        `const precedingReference = "${oldEntry}";`,
         "export const RESTRUCTURE_MOVE_PIN: Pin | null = {",
         '  "moveTablePath": "docs/governance/fixture-moves.json",',
         `  "moveTableSha256": "${"a".repeat(64)}",`,
@@ -60,7 +64,9 @@ describe("restructure codemod orchestration", () => {
       const paths = [pinPath, otherPath, oldEntry];
       const entries = paths.map((path) => ({
         mode: "100644",
-        oid: git(root, ["rev-parse", `${baseCommit}:${path}`]).toString("ascii").trim(),
+        oid: git(root, ["rev-parse", `${baseCommit}:${path}`])
+          .toString("ascii")
+          .trim(),
         path,
       }));
       const baseBlobs = new Map(
@@ -89,13 +95,16 @@ describe("restructure codemod orchestration", () => {
       expect(result.report.excluded).toEqual([
         expect.objectContaining({
           file: pinPath,
-          text: oldEntry,
-          replacement: oldEntry,
+          text: "scripts",
+          replacement: "scripts",
           kind: "excluded_pinned",
         }),
       ]);
       expect(git(root, ["show", `${result.commitOid}:${pinPath}`]).toString("utf8")).toContain(
-        `RESTRUCTURE_MOVE_PIN: Pin | null = { codemodEntryPath: "${oldEntry}" }`,
+        `precedingReference = "${newEntry}"`,
+      );
+      expect(git(root, ["show", `${result.commitOid}:${pinPath}`]).toString("utf8")).toContain(
+        `"codemodEntryPath": "${oldEntry}"`,
       );
       expect(git(root, ["show", `${result.commitOid}:${pinPath}`]).toString("utf8")).toContain(
         `OTHER_PIN = { codemodEntryPath: "${newEntry}" }`,
@@ -110,6 +119,51 @@ describe("restructure codemod orchestration", () => {
         `otherReference = "${newEntry}"`,
       );
       expect(git(root, ["cat-file", "-e", `${result.commitOid}:${newEntry}`])).toBeDefined();
+      const sourcePin = listTreeFiles(root, baseCommit).find((entry) => entry.path === pinPath);
+      const headPin = listTreeFiles(root, result.commitOid).find((entry) => entry.path === pinPath);
+      if (!sourcePin || !headPin) throw new Error("pin blob is missing from fixture tree");
+      const proof = provePinnedEntryHit({
+        source: new Map([[pinPath, sourcePin]]),
+        head: new Map([[pinPath, headPin]]),
+        blobs: new Map([
+          [sourcePin.oid, git(root, ["cat-file", "blob", sourcePin.oid])],
+          [headPin.oid, git(root, ["cat-file", "blob", headPin.oid])],
+        ]),
+        moves,
+        reportPins: result.report.excluded,
+        urls: { slugs: new Set(["unison-ai-product/ut-tdd_agent-harness"]) },
+      });
+      expect(proof?.value).toBe(oldEntry);
+      const raw = scanOldPaths(git(root, ["cat-file", "blob", headPin.oid]), moves, {
+        slugs: new Set(["unison-ai-product/ut-tdd_agent-harness"]),
+      });
+      expect(raw.filter((hit) => hit.offset !== proof?.start)).toHaveLength(0);
+      const headBytes = git(root, ["cat-file", "blob", headPin.oid]);
+      const changedHead = Buffer.from(
+        headBytes
+          .toString("utf8")
+          .replace(`"codemodEntryPath": "${oldEntry}"`, `"codemodEntryPath": "${newEntry}"`),
+      );
+      const duplicateHead = Buffer.concat([
+        headBytes,
+        Buffer.from(`\nexport const RESTRUCTURE_MOVE_PIN = { codemodEntryPath: "${oldEntry}" };\n`),
+      ]);
+      for (const bytes of [changedHead, duplicateHead]) {
+        const altered = { ...headPin, oid: "d".repeat(40) };
+        expect(
+          provePinnedEntryHit({
+            source: new Map([[pinPath, sourcePin]]),
+            head: new Map([[pinPath, altered]]),
+            blobs: new Map([
+              [sourcePin.oid, git(root, ["cat-file", "blob", sourcePin.oid])],
+              [altered.oid, bytes],
+            ]),
+            moves,
+            reportPins: result.report.excluded,
+            urls: { slugs: new Set(["unison-ai-product/ut-tdd_agent-harness"]) },
+          }),
+        ).toBeNull();
+      }
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -122,7 +176,7 @@ describe("restructure codemod orchestration", () => {
       git(root, ["config", "user.name", "Fixture"]);
       git(root, ["config", "user.email", "fixture@example.invalid"]);
       const pinPath = "src/github/design-protection.ts";
-      const oldEntry = "scripts/codemod-restructure.mjs";
+      const oldEntry = "scripts/codemod-restructure-internal.mjs";
       mkdirSync(dirname(join(root, pinPath)), { recursive: true });
       mkdirSync(dirname(join(root, oldEntry)), { recursive: true });
       writeFileSync(
@@ -138,7 +192,9 @@ describe("restructure codemod orchestration", () => {
       const paths = [pinPath, oldEntry];
       const entries = paths.map((path) => ({
         mode: "100644",
-        oid: git(root, ["rev-parse", `${baseCommit}:${path}`]).toString("ascii").trim(),
+        oid: git(root, ["rev-parse", `${baseCommit}:${path}`])
+          .toString("ascii")
+          .trim(),
         path,
       }));
       const baseBlobs = new Map(
@@ -165,8 +221,24 @@ describe("restructure codemod orchestration", () => {
       expect(result.ok).toBe(true);
       if (!result.ok) throw new Error(JSON.stringify(result.report));
       expect(result.report.excluded).toEqual([]);
+      const sourcePin = listTreeFiles(root, baseCommit).find((entry) => entry.path === pinPath);
+      const headPin = listTreeFiles(root, result.commitOid).find((entry) => entry.path === pinPath);
+      if (!sourcePin || !headPin) throw new Error("pin blob is missing from fixture tree");
+      expect(
+        provePinnedEntryHit({
+          source: new Map([[pinPath, sourcePin]]),
+          head: new Map([[pinPath, headPin]]),
+          blobs: new Map([
+            [sourcePin.oid, git(root, ["cat-file", "blob", sourcePin.oid])],
+            [headPin.oid, git(root, ["cat-file", "blob", headPin.oid])],
+          ]),
+          moves,
+          reportPins: [],
+          urls: { slugs: new Set(["unison-ai-product/ut-tdd_agent-harness"]) },
+        }),
+      ).toBeNull();
       expect(git(root, ["show", `${result.commitOid}:${pinPath}`]).toString("utf8")).toContain(
-        `ordinary = "dev/scripts/codemod-restructure.mjs"`,
+        `ordinary = "dev/scripts/codemod-restructure-internal.mjs"`,
       );
     } finally {
       rmSync(root, { recursive: true, force: true });

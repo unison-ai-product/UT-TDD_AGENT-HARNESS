@@ -94,6 +94,17 @@ function countAndDigest(d: DecodedReport, add: (r: Check8FailureReason) => void)
 }
 
 function sourceSpans(d: DecodedReport, trees: Trees, add: (r: Check8FailureReason) => void): void {
+  for (const o of d.excludedPinned) {
+    const entry = trees.source.get(o.file);
+    if (
+      !entry ||
+      entry.oid !== o.blob ||
+      o.end < o.offset ||
+      !sliceEquals(trees.blobs.get(o.blob), o.offset, o.text) ||
+      Buffer.byteLength(o.text, "utf8") !== o.end - o.offset
+    )
+      add("contract_source_span_mismatch");
+  }
   for (const group of d.classes) {
     for (const o of group.occurrences) {
       const entry = trees.source.get(o.file);
@@ -243,6 +254,10 @@ function loadTrees(args: {
       if (claimed) oids.push(claimed.oid);
     }
   }
+  for (const o of d.excludedPinned) {
+    const sourceEntry = source.get(o.file);
+    if (sourceEntry) oids.push(sourceEntry.oid);
+  }
   return { source, head, blobs: blobsByOid(dir, oids) };
 }
 
@@ -308,5 +323,12 @@ export function verifyReport(input: CheckPostMoveInput, dir: string): Check8Outc
   listConsistency({ report: d, resolution, members, add });
   const urls = loadUrlPolicy(dir);
   const noOps = noOpChecks({ report: d, moves, trees, resolution, urls, add });
-  return finish(found, { moves, noOps, mPaths: [...members], resolution, urls });
+  return finish(found, {
+    moves,
+    noOps,
+    mPaths: [...members],
+    resolution,
+    urls,
+    reportPins: d.excludedPinned,
+  });
 }

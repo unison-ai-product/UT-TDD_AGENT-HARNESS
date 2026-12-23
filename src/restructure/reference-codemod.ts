@@ -7,6 +7,7 @@ import {
   type MachineReadReport,
 } from "./contract-report-producer.ts";
 import { occurrenceKey } from "./occurrence-key.ts";
+import { excludePinnedCodemodEntryHits } from "./pinned-codemod-entry.ts";
 import { checkMovedAttributes } from "./reference-attributes.ts";
 import { type GitTreeEntry, writeGitBlobs, writeGitTreeCommit } from "./reference-commit.ts";
 import {
@@ -304,10 +305,27 @@ export function buildRestructureCommit(
   input: BuildRestructureCommitInput,
 ): BuildRestructureCommitResult {
   const baseFileBlobs = new Map(input.baseEntries.map((entry) => [entry.path, entry.oid]));
+  const pinResult = excludePinnedCodemodEntryHits({
+    entries: input.baseEntries,
+    blobs: input.baseBlobs,
+    hits: input.hits,
+  });
+  const hits = pinResult.hits;
+  const counts = { ...input.counts };
+  for (const [key, value] of Object.entries(input.counts)) {
+    if (key === "excluded_pinned") continue;
+    const delta =
+      input.hits.filter((hit) => hit.kind === key).length -
+      hits.filter((hit) => hit.kind === key).length;
+    if (delta > 0) counts[key] = Math.max(0, value - delta);
+  }
+  if (pinResult.excludedCount > 0)
+    counts.excluded_pinned = (counts.excluded_pinned ?? 0) + pinResult.excludedCount;
+  const reportInput = { ...input, hits, counts };
   const resolution = inspectResolutions<RewriteInputHit>({
     moveTableSha256: input.moveTableSha256,
     tables: input.resolutionTables,
-    hits: input.hits,
+    hits,
     baseFileBlobs,
     baseBlobs: input.baseBlobs,
     ...(input.selection ? { selection: input.selection } : {}),
@@ -315,8 +333,8 @@ export function buildRestructureCommit(
   const resolutionTable = resolutionTableOf(resolution);
   const stops: CodemodStop[] = [];
   for (const kind of ["blocked_link", "blocked_binary"] as const) {
-    const hits = input.hits.filter((hit) => hit.kind === kind);
-    if (hits.length > 0) stops.push({ reason: kind, hits });
+    const blocked = hits.filter((hit) => hit.kind === kind);
+    if (blocked.length > 0) stops.push({ reason: kind, hits: blocked });
   }
   if (!resolution.ok) {
     stops.push({ reason: resolution.reason });
@@ -331,7 +349,7 @@ export function buildRestructureCommit(
   };
   const classification: ContractCandidateClassification = classifyContractCandidates(
     resolution.unresolvedHits,
-    input.hits,
+    hits,
     contractTree,
   );
   const isNoOp = (hit: RewriteInputHit): boolean => classification.noOps.has(occurrenceKey(hit));
@@ -342,7 +360,7 @@ export function buildRestructureCommit(
 
   const manualResolutions: readonly RewriteResolution[] = resolution.ok ? resolution.entries : [];
   const rewritePlan = planReferenceRewrites({
-    hits: input.hits.filter((hit) => !isNoOp(hit)),
+    hits: hits.filter((hit) => !isNoOp(hit)),
     moves: input.moves,
     resolutions: manualResolutions,
   });
@@ -398,14 +416,14 @@ export function buildRestructureCommit(
   if (stops.length > 0) {
     return {
       ok: false,
-      report: makeReport({ input, contract, resolution: resolutionTable, stops }),
+      report: makeReport({ input: reportInput, contract, resolution: resolutionTable, stops }),
     };
   }
   if (!treePlan.ok) throw new Error("target tree unavailable after successful preflight");
 
   const commit = writeExactCommit(input, treePlan.entries);
   const report = makeReport({
-    input,
+    input: reportInput,
     contract,
     appliedEdits: plannedEdits,
     resolution: resolutionTable,
