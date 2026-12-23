@@ -8,6 +8,7 @@ import { writePinnedNodeDependencyBootstrap } from "../../src/restructure/pinned
 import { buildRestructureCommit } from "../../src/restructure/reference-codemod.ts";
 import { planReferenceRewrites, rewriteBlob } from "../../src/restructure/reference-rewrite.ts";
 import { scanReferences } from "../../src/restructure/reference-scan.ts";
+import { singleLogicalRoot } from "../../src/shared/logical-roots.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 const SNAPSHOT_ROOT = headSnapshotRoot();
@@ -248,7 +249,11 @@ describe("restructure codemod orchestration", () => {
       const tableSha256 = createHash("sha256").update(tableBytes).digest("hex");
       const reportPath = join(root, "report.json");
       const snapshotRoot = SNAPSHOT_ROOT;
-      const scriptPath = join(snapshotRoot, "scripts", "codemod-restructure.mjs");
+      const scriptPath = join(
+        snapshotRoot,
+        singleLogicalRoot(snapshotRoot, "scripts"),
+        "codemod-restructure.mjs",
+      );
       expect(existsSync(join(root, "node_modules"))).toBe(false);
       const dependencyBootstrap = writePinnedNodeDependencyBootstrap({
         path: join(root, "pinned-dependencies.mjs"),

@@ -16,6 +16,7 @@ import { loadPreviousPrivacyBaseline } from "../../src/lint/privacy-scan-inputs.
 import { createGitRepoGatePort } from "../../src/redteam/git-port.ts";
 import { BASELINE_PATH as REDTEAM_BASELINE_PATH } from "../../src/redteam/repo-gate.ts";
 import { placedDocId } from "../../src/shared/dual-root-docs.ts";
+import { singleLogicalRoot } from "../../src/shared/logical-roots.ts";
 import { pathAtCommit } from "../../src/shared/path-at-commit.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
@@ -228,7 +229,10 @@ describe("privacy-scan と redteam の基準", () => {
 
 describe("oracle-baseline-ratchet", () => {
   // script は依存 (typescript) を解決できる実行用 snapshot から起動し、比較する commit は一時の repo に置く。
-  const script = resolve("scripts/oracle-baseline-ratchet.mjs");
+  const script = resolve(
+    singleLogicalRoot(process.cwd(), "scripts"),
+    "oracle-baseline-ratchet.mjs",
+  );
   const path = `${HEAD_PREFIX}docs/governance/oracle-test-trace-baseline.json`;
   const baseline = (legacy: string[]) =>
     `${JSON.stringify({ schemaVersion: 2, legacy, widened: [], citations: [] })}\n`;
