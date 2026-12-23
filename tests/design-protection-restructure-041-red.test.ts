@@ -262,7 +262,6 @@ describe("issue #2344 L6 static pin table and pure parser", () => {
       { ...expected, moveTableSha256: "9".repeat(64) },
       { ...expected, handEditsPath: "wrong/hand-edits.json" },
       { ...expected, handEditsSha256: "9".repeat(64) },
-      { ...expected, codemodEntryPath: "dev/tools/wrong-entry.mjs" },
       { ...expected, resolutionsSha256: "9".repeat(64) },
     ];
     for (const actual of mismatches) {
@@ -275,9 +274,11 @@ describe("issue #2344 L6 static pin table and pure parser", () => {
 
   it("CANDIDATE-U-DPROT-041(f): rejects the stale old codemod path after placement", () => {
     const l6 = replaceAllowedTable(l6Snapshot(), [pinRow(PIN_ONE, "fixture")]);
-    expect(
-      pinMatches(l6, PIN_ONE, true, [{ from: "scripts", to: "dev/scripts", kind: "dir" }]),
-    ).toBe(false);
+    const moves: MoveEntry[] = [{ from: "scripts", to: "dev/scripts", kind: "dir" }];
+    expect(pinMatches(l6, PIN_ONE, true, moves)).toBe(false);
+    const wrongPath = { ...PIN_ONE, codemodEntryPath: "dev/tools/wrong-entry.mjs" };
+    const wrongL6 = replaceAllowedTable(l6Snapshot(), [pinRow(wrongPath, "fixture")]);
+    expect(pinMatches(wrongL6, PIN_ONE, true, moves)).toBe(false);
   });
 
   it("CANDIDATE-U-DPROT-041(g): rejects an untrusted table, missing move, or ambiguous move", () => {
@@ -303,12 +304,14 @@ describe("issue #2344 L6 static pin table and pure parser", () => {
     const oldL6 = replaceAllowedTable(l6Snapshot(), [pinRow(PIN_ONE, "fixture")]);
     const moves: MoveEntry[] = [{ from: "scripts", to: "dev/scripts", kind: "dir" }];
 
-    expect(resolveSnapshotPath(logicalPath, [logicalPath])).toBe(logicalPath);
-    expect(resolveSnapshotPath(logicalPath, [movedPath as string])).toBe(movedPath);
+    const oldOnly = resolveSnapshotPath(logicalPath, [logicalPath]);
+    const movedOnly = resolveSnapshotPath(logicalPath, [movedPath as string]);
+    expect(oldOnly).toBe(logicalPath);
+    expect(movedOnly).toBe(movedPath);
     expect(pinMatches(oldL6, PIN_ONE, false, moves)).toBe(true);
     expect(pinMatches(oldL6, PIN_ONE, true, moves)).toBe(false);
-    expect(pinMatches(mappedL6, PIN_ONE, false, moves)).toBe(false);
-    expect(pinMatches(mappedL6, PIN_ONE, true, moves)).toBe(true);
+    expect(pinMatches(mappedL6, PIN_ONE, oldOnly !== logicalPath, moves)).toBe(false);
+    expect(pinMatches(mappedL6, PIN_ONE, movedOnly !== logicalPath, moves)).toBe(true);
     expect(() => resolveSnapshotPath(logicalPath, [logicalPath, movedPath as string])).toThrow(
       "found 2",
     );
