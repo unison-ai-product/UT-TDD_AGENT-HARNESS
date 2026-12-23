@@ -6,7 +6,7 @@ artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/po-directive-tracking.md
 parent_doc: docs/design/harness/L6-function-design/po-directive-tracking.md
 status: draft
-owner: PM
+owner: PM (claude)
 updated: 2026-12-23
 issue: 3039
 ---

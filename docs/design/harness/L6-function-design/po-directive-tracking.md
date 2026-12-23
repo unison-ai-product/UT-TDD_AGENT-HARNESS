@@ -2,7 +2,7 @@
 layer: L6
 artifact_type: design_doc
 status: draft
-owner: PM
+owner: PM (claude)
 sub_doc: function-spec
 artifact_role: topic_po_directive_tracking
 pair_artifact: docs/test-design/harness/L7-po-directive-tracking-test-design.md
