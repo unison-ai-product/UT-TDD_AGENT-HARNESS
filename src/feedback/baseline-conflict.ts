@@ -33,6 +33,14 @@ export interface BaselineGate {
   };
 }
 
+/**
+ * baseline の展開範囲。導入先は論理名だけにする。本体は旧・新の両方と、本体の印の package.json を足す
+ * (印が展開に無いと、preview の gate が移動先を見ない)。
+ */
+function baselineSparsePaths(path: string, harness: boolean): string[] {
+  return harness ? [...dualRootPlacements(path), "package.json"] : [path];
+}
+
 /** repoRoot の gate。doc-split の対象は、同じ repoRoot から解決した root で判定する (consumer-doc-split.md §2、#2876)。 */
 export function baselineGates(repoRoot: string): readonly Required<BaselineGate>[] {
   const roots = resolveVModelRoots(repoRoot);
@@ -44,8 +52,7 @@ export function baselineGates(repoRoot: string): readonly Required<BaselineGate>
       baselinePath: DOC_SPLIT_BASELINE_PATH,
       sparsePaths: [
         ...V_MODEL_ROOT_CANDIDATES.map((root) => `${root}/`),
-        ...dualRootPlacements(DOC_SPLIT_BASELINE_PATH),
-        "package.json",
+        ...baselineSparsePaths(DOC_SPLIT_BASELINE_PATH, harness),
       ],
       check: checkDocSplit,
     },
@@ -53,13 +60,12 @@ export function baselineGates(repoRoot: string): readonly Required<BaselineGate>
       name: "code-size",
       inScope: (path) => classifyCodeFile(toLogicalPath(path, harness)) !== null,
       baselinePath: CODE_SIZE_BASELINE_PATH,
-      // package.json は本体の印。展開に無いと、preview の gate が移動先の tests を見ない。
       sparsePaths: [
         ...CODE_SIZE_SOURCE_ROOTS.map((root) => `${root}/`),
-        ...dualRootDirs("tests").map((root) => `${root}/`),
-        ...dualRootPlacements(CODE_SIZE_BASELINE_PATH),
-        "package.json",
-      ].filter((path, index, all) => all.indexOf(path) === index),
+        // 本体は、移動先の tests も展開する。
+        ...(harness ? [`${dualRootDirs("tests")[1]}/`] : []),
+        ...baselineSparsePaths(CODE_SIZE_BASELINE_PATH, harness),
+      ],
       check: checkCodeSize,
     },
   ];
