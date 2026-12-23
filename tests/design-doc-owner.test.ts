@@ -14,9 +14,12 @@ import {
   loadDesignDocOwnerBaseline,
   loadDesignDocOwnerDocs,
 } from "../src/lint/design-doc-owner-inputs.ts";
+import { logicalName } from "../src/shared/logical-scan.ts";
 
 const fm = (body: string) => `---\nlayer: L6\n${body}---\n\n# 本文\n`;
-const OK_PATH = "docs/design/harness/L6-function-design/a.md";
+// 一時 repo は導入先の形なので、論理名で置く。
+const OK_PATH = logicalName("docs/design/harness/L6-function-design/a.md");
+const OWNER_BASELINE = logicalName(DESIGN_DOC_OWNER_BASELINE_PATH);
 const config = (
   grandfathered: string[] = [],
   previousGrandfathered: string[] | null = null,
@@ -122,7 +125,7 @@ describe("design doc owner lint: separators and baseline growth", () => {
     expect(countOwners(fm("owner: PM (Opus) / TL\n")).count).toBe(2);
   });
   it("CANDIDATE-U-DOWN-019: 一覧への path の追加は baseline_grew、導入 PR は merge-base の tree に無い path を拒否し、縮小・同一は許す", () => {
-    const n = "docs/design/harness/L6-function-design/n.md";
+    const n = logicalName("docs/design/harness/L6-function-design/n.md");
     const docs = [{ path: n, text: fm("") }];
     const grew = run(docs, [n], [OK_PATH]);
     expect(grew.ok).toBe(false);
@@ -155,7 +158,7 @@ describe("design doc owner lint: doctor check", () => {
     expect(
       checkDesignDocOwnerRepo(process.cwd(), () => ({ previous: real, baseTreeDocs: real })).ok,
     ).toBe(true);
-    const bad = repo({ [OK_PATH]: fm(""), [DESIGN_DOC_OWNER_BASELINE_PATH]: baseline([]) });
+    const bad = repo({ [OK_PATH]: fm(""), [OWNER_BASELINE]: baseline([]) });
     const r = checkDesignDocOwnerRepo(bad, () => ({ previous: [], baseTreeDocs: [] }));
     expect(r.ok).toBe(false);
     expect(r.messages[0]).toContain("design-doc-owner - violation: down.owner_missing");
@@ -169,7 +172,7 @@ describe("design doc owner lint: doctor check", () => {
     });
     const ok = repo({
       [OK_PATH]: fm("owner: PO\n"),
-      [DESIGN_DOC_OWNER_BASELINE_PATH]: baseline([]),
+      [OWNER_BASELINE]: baseline([]),
     });
     const throwing = () => {
       throw new Error("no git");
@@ -180,8 +183,8 @@ describe("design doc owner lint: doctor check", () => {
       ok: false,
     });
     expect(checkDesignDocOwnerRepo(ok).ok).toBe(false);
-    const n = "docs/design/harness/L6-function-design/n.md";
-    const grew = repo({ [n]: fm(""), [DESIGN_DOC_OWNER_BASELINE_PATH]: baseline([n]) });
+    const n = logicalName("docs/design/harness/L6-function-design/n.md");
+    const grew = repo({ [n]: fm(""), [OWNER_BASELINE]: baseline([n]) });
     // 導入 PR (比較元なし) で、merge-base に無い新規文書を一覧に足しても通らない
     const intro = checkDesignDocOwnerRepo(grew, () => ({ previous: null, baseTreeDocs: [] }));
     expect(intro.ok).toBe(false);

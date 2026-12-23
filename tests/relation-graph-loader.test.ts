@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadRelationGraphSourceSet } from "../src/graph/loader.ts";
 import {
@@ -8,9 +8,12 @@ import {
   collectRelationGraphProjection,
   exportRelationDiagram,
 } from "../src/lint/relation-graph.ts";
+import { logicalName } from "../src/shared/logical-scan.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 // Exercise source/test and design/test-design relationships through the repository loader.
+const FR_L1_DOC = logicalName("docs/design/harness/L1-requirements/functional-requirements.md");
+
 function buildRepo(root: string): void {
   mkdirSync(join(root, "docs", "adr"), { recursive: true });
   mkdirSync(join(root, "docs", "design", "harness"), { recursive: true });
@@ -20,9 +23,8 @@ function buildRepo(root: string): void {
   mkdirSync(join(root, "docs", "test-design", "harness"), { recursive: true });
   mkdirSync(join(root, ".claude", "agents"), { recursive: true });
   mkdirSync(join(root, ".codex"), { recursive: true });
-  mkdirSync(join(root, ".ut-tdd", "evidence", "g8-integration"), { recursive: true });
-  mkdirSync(join(root, ".ut-tdd", "evidence", "g9-system"), { recursive: true });
-  mkdirSync(join(root, ".ut-tdd", "evidence", "g10-ux"), { recursive: true });
+  for (const gate of ["g8-integration", "g9-system", "g10-ux"])
+    mkdirSync(join(root, ".ut-tdd", "evidence", gate), { recursive: true });
   mkdirSync(join(root, ".ut-tdd", "audit"), { recursive: true });
   mkdirSync(join(root, ".ut-tdd", "review"), { recursive: true });
   mkdirSync(join(root, ".ut-tdd", "memory"), { recursive: true });
@@ -249,7 +251,7 @@ describe("loadRelationGraphSourceSet", () => {
 
       // source→test covered-by (import 解析)
       const src = sourceSet.sourceFiles?.find((s) => s.path === "src/widget/core.ts");
-      expect(src?.tests).toContain("tests/core.test.ts");
+      expect(src?.tests).toContain(logicalName("tests/core.test.ts"));
 
       // design→test-design pairs
       const design = sourceSet.designDocs?.find((d) => d.path.endsWith("widget-design.md"));
@@ -525,10 +527,9 @@ describe("loadRelationGraphSourceSet", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-graph-loader-req-"));
     try {
       buildRepo(root);
-      const l1 = join(root, "docs", "design", "harness", "L1-requirements");
-      const l3 = join(root, "docs", "design", "harness", "L3-functional");
-      mkdirSync(l1, { recursive: true });
-      mkdirSync(l3, { recursive: true });
+      const l1 = join(root, dirname(FR_L1_DOC));
+      const l3 = join(l1, "..", "L3-functional");
+      for (const dir of [l1, l3]) mkdirSync(dir, { recursive: true });
       writeFileSync(
         join(l1, "functional-requirements.md"),
         ["## §1 機能一覧", "| **FR-L1-99** | Widget |", "### §1.1"].join("\n"),
@@ -541,7 +542,7 @@ describe("loadRelationGraphSourceSet", () => {
       expect(sourceSet.requirements).toEqual([
         {
           id: "FR-L1-99",
-          path: "docs/design/harness/L1-requirements/functional-requirements.md",
+          path: FR_L1_DOC,
         },
       ]);
       const projection = collectRelationGraphProjection(sourceSet);
