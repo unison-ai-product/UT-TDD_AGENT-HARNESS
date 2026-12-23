@@ -83,7 +83,10 @@ describe("parseDirectiveMarks", () => {
     expect(found.filter((f) => f.kind === "mark-malformed")).toHaveLength(5);
     // 0 で始まる番号は、自分を指しても別の Issue に見えるので受けない。
     const padded = fact({ marks: marks("po-directive-superseded: by=#010", ago(HOUR)) });
-    expect(judge(padded)).toEqual(["mark-malformed:po-directive-superseded: by=#010", "moving"]);
+    expect(judge(padded)).toEqual([
+      "silent-stop:240h",
+      "mark-malformed:po-directive-superseded: by=#010",
+    ]);
     // 対照: 自分以外の Issue と PO 決定は後継として読む。
     const valid = "po-directive-superseded: by=#50\npo-directive-superseded: by=V4D-119";
     expect(judge(fact({ marks: parseDirectiveMarks([comment(valid)]) }))).toEqual(["moving"]);

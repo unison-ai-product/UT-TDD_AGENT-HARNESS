@@ -109,7 +109,8 @@ export type DirectiveResult =
 
 const TRUSTED_ASSOCIATIONS = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
 const EMPTY_VALUES = new Set(["", "未定", "なし", "不明", "tbd", "n/a", "-", "?"]);
-const SUCCESSOR_PATTERN = /^(?:#\d+|V4D-\d+)$/;
+/** 0 で始まる Issue 番号は受けない。`#010` が #10 自身を指すのに、別の Issue に見えるため。 */
+const SUCCESSOR_PATTERN = /^(?:#[1-9]\d*|V4D-\d+)$/;
 
 /** 前後の空白を除いた値。空と、内容の無い決まり文句は空文字にする。 */
 function meaningful(value: string | undefined): string {
@@ -261,7 +262,13 @@ function judge(fact: DirectiveFact, marks: readonly DirectiveMark[], nowMs: numb
   if (unreadable !== undefined) return { kind: "data-incomplete", detail: unreadable };
   const reopened = fact.reopenedAt === null ? Number.NEGATIVE_INFINITY : time(fact.reopenedAt);
   const current = marks.filter((mark) => time(mark.at) >= reopened);
-  return fact.state === "CLOSED" ? judgeClosed(fact, current) : judgeOpen(fact, current, nowMs);
+  if (fact.state !== "CLOSED") return judgeOpen(fact, current, nowMs);
+  // 証拠と後継は閉じる前に書く (L6 §1)。閉じた後に書いた印で、その close を正常にしない。
+  const closed = time(fact.closedAt ?? "");
+  return judgeClosed(
+    fact,
+    current.filter((mark) => time(mark.at) <= closed),
+  );
 }
 
 const compareText = (left: string, right: string): number =>

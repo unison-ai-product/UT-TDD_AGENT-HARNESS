@@ -9,7 +9,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path";
 import { extractIssueRefs } from "../feedback/merge-hold.ts";
 import type { GraphqlRunner } from "../roadmap/next-fetch.ts";
-import { GIT_TIMEOUT_MS } from "../shared/git-timeout.ts";
+import { GIT_TIMEOUT_MS, isGitTimeout } from "../shared/git-timeout.ts";
 import {
   DIRECTIVE_LABEL,
   type DirectiveComment,
@@ -50,7 +50,14 @@ const MORE_QUERIES = {
 };
 
 /** `ancestor` が `descendant` に含まれるか。確かめられなければ `null`。 */
-export type AncestorCheck = (ancestor: string, descendant: string) => boolean | null;
+export type AncestorCheck = (
+  ancestor: string,
+  descendant: string,
+  timeoutMs: number,
+) => boolean | null;
+
+/** 残りの予算を渡し済みの `AncestorCheck`。 */
+type BudgetedCheck = (ancestor: string, descendant: string) => boolean | null;
 
 export interface DirectiveFetchPorts {
   graphql: GraphqlRunner;
@@ -59,13 +66,15 @@ export interface DirectiveFetchPorts {
 }
 
 export function createAncestorCheck(repoRoot: string): AncestorCheck {
-  return (ancestor, descendant) => {
+  return (ancestor, descendant, timeoutMs) => {
     const args = ["-C", repoRoot, "merge-base", "--is-ancestor", ancestor, descendant];
-    const { status } = spawnSync("git", args, {
+    const { status, error } = spawnSync("git", args, {
       stdio: "ignore",
-      timeout: GIT_TIMEOUT_MS.local,
+      timeout: Math.min(timeoutMs, GIT_TIMEOUT_MS.local),
       windowsHide: true,
     });
+    // 時間切れは「確かめられない」ではなく取得の失敗とする (L6 §6.1)。
+    if (isGitTimeout(error)) throw new Error("po-directives: git timeout");
     return status === 0 ? true : status === 1 ? false : null;
   };
 }
@@ -141,7 +150,7 @@ function lastMergedPr(prs: DirectivePr[], closedAt: string | null): DirectivePr 
 function checkEvidence(
   mark: DirectiveMark,
   merged: DirectivePr | undefined,
-  isAncestor: AncestorCheck,
+  isAncestor: BudgetedCheck,
 ): DirectiveMark {
   if (mark.kind !== "evidence") return mark;
   const contains = (commit: string | null) =>
@@ -164,7 +173,7 @@ function toComment(node: Json): DirectiveComment {
 function toFact(
   issue: Json,
   connections: { comments: Json[]; timeline: Json[] },
-  isAncestor: AncestorCheck,
+  isAncestor: BudgetedCheck,
 ): DirectiveFact {
   const { comments, timeline } = connections;
   const { number, state } = issue;
@@ -200,10 +209,15 @@ function toFact(
 
 export function fetchDirectiveFacts(ports: DirectiveFetchPorts): DirectiveFact[] {
   const deadline = ports.clock() + FETCH_TIMEOUT_MS;
-  const request = (query: string, variables: Record<string, string>): Json => {
+  const remaining = (): number => {
     const left = deadline - ports.clock();
     if (left <= 0) throw new Error("po-directives: fetch timeout");
-    const response = record(ports.graphql(query, variables, left));
+    return left;
+  };
+  const isAncestor: BudgetedCheck = (ancestor, descendant) =>
+    ports.isAncestor(ancestor, descendant, remaining());
+  const request = (query: string, variables: Record<string, string>): Json => {
+    const response = record(ports.graphql(query, variables, remaining()));
     if (Array.isArray(response.errors) && response.errors.length > 0)
       throw new Error("po-directives: GraphQL errors");
     return record(response.data);
@@ -212,7 +226,7 @@ export function fetchDirectiveFacts(ports: DirectiveFetchPorts): DirectiveFact[]
     "issues",
     (cursor) => record(request(ISSUES_QUERY, cursor).repository).issues,
   );
-  return issues.map((issue) => {
+  const facts = issues.map((issue) => {
     const all = (field: keyof typeof MORE_QUERIES) =>
       collectPages(
         field,
@@ -221,8 +235,11 @@ export function fetchDirectiveFacts(ports: DirectiveFetchPorts): DirectiveFact[]
         record(issue[field]),
       );
     const connections = { comments: all("comments"), timeline: all("timelineItems") };
-    return toFact(issue, connections, ports.isAncestor);
+    return toFact(issue, connections, isAncestor);
   });
+  // 最後の取得か判定で予算を使い切った結果も返さない。
+  remaining();
+  return facts;
 }
 
 // ---- snapshot (L6 §6.2) ----
