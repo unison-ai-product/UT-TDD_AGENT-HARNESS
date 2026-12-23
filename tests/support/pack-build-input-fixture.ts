@@ -1,6 +1,7 @@
 import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
+  buildCleanDistributionPlan,
   cleanDistributionSourceResolver,
   transformCleanDistributionArtifact,
 } from "../../src/setup/distribution.ts";
@@ -22,10 +23,11 @@ export function copyPackFiles(
   transformPackageJson: boolean | ((path: string, text: string) => string) = false,
 ): void {
   const sourcePathOf = cleanDistributionSourceResolver(sourcePaths);
-  const pairs = artifactPaths.map((path) => ({
-    artifactPath: path,
-    sourcePath: sourcePathOf(path),
-  }));
+  const pairOf = (path: string) => ({ artifactPath: path, sourcePath: sourcePathOf(path) });
+  const pairs = artifactPaths.map(pairOf);
+  // References resolve against the whole Pack, as in sync-pack, even when only a part is copied.
+  const plan = buildCleanDistributionPlan({ paths: sourcePaths, sourceTag: "fixture" });
+  const packPairs = [...new Set([...plan.artifactPaths, ...artifactPaths])].map(pairOf);
   const keep = (_path: string, text: string): string => text;
   const transform =
     typeof transformPackageJson === "function"
@@ -33,7 +35,11 @@ export function copyPackFiles(
       : transformPackageJson
         ? transformCleanDistributionArtifact
         : keep;
-  const renderer = createPackArtifactRenderer({ treePaths: sourcePaths, pairs, transform });
+  const renderer = createPackArtifactRenderer({
+    treePaths: sourcePaths,
+    pairs: packPairs,
+    transform,
+  });
   for (const pair of pairs) {
     const from = join(sourceRoot, ...pair.sourcePath.split("/"));
     const to = join(targetRoot, ...pair.artifactPath.split("/"));

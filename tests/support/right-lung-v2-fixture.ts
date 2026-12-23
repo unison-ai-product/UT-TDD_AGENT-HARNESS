@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import YAML from "yaml";
+import { logicalName } from "../../src/shared/logical-scan.ts";
 
 type Entry = Record<string, unknown>;
 export type RightLungContract = {
@@ -15,6 +16,8 @@ export type RightLungContract = {
 
 const CONTRACT_PATH = "docs/process/vmodel-contract.yaml";
 export const REGISTRY_PATH = "docs/process/vmodel-layer-registry.yaml";
+// 切替後の正本は v2 になるので、v1 の入力は写しから読む。
+const V1_CONTRACT_PATH = "tests/fixtures/vmodel-contract-v1.yaml";
 const MOVED_FIELDS = [
   "role",
   "pair_layers",
@@ -38,7 +41,15 @@ export function layerOf(contract: RightLungContract, id: string): Entry {
 }
 
 export function v1Contract(): RightLungContract {
-  return YAML.parse(readFileSync(resolve(process.cwd(), CONTRACT_PATH), "utf8"));
+  const contract: RightLungContract = YAML.parse(
+    readFileSync(resolve(process.cwd(), V1_CONTRACT_PATH), "utf8"),
+  );
+  // v1 の契約は論理名の docs/ だけを受ける。移動後の名前で書かれていても戻す。
+  for (const layer of contract.layers) {
+    if (layer.governance_artifact)
+      layer.governance_artifact = logicalName(String(layer.governance_artifact));
+  }
+  return contract;
 }
 
 /** 正本の v1 契約を、v2 の最終構成 (layer-gate-transition.md §3) にメモリ上で組み替える。 */
@@ -126,6 +137,8 @@ export function createRightLungRepo(
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), content, "utf8");
   };
+  // 本体の契約を模すので本体の印を置く (印が無いと導入先として扱われ、移動後の配置を読まない)。
+  write("package.json", JSON.stringify({ utTdd: { artifactProfile: "source" } }));
   write(CONTRACT_PATH, YAML.stringify(contract));
   write(REGISTRY_PATH, readFileSync(resolve(process.cwd(), REGISTRY_PATH), "utf8"));
   for (const { gate, entry } of governanceDocs(contract)) {
