@@ -19,6 +19,10 @@ interface Runner {
     tool: string,
   ): { use?: { id: string }; result?: { isError: boolean; text: string } };
   judgeTimeoutAttempt(a: Record<string, unknown>): { pass: boolean; reasons: string[] };
+  selectDescendants(
+    rows: { pid: number; ppid: number; createdMs: number | null; match: boolean }[],
+    rootPid: number,
+  ): { pid: number; ppid: number; match: boolean }[];
   waitForSurvivorsGone(
     pids: number[],
     o: { deadlineMs: number; pollMs?: number },
@@ -140,6 +144,34 @@ describe("AT-CANARY-UPGRADE-005B runner", () => {
       slow.kill();
       stuck.kill();
     }
+  });
+
+  it("does not count processes older than a reused parent pid as descendants (#2160)", async () => {
+    const { selectDescendants } = await load();
+    const row = (pid: number, ppid: number, createdMs: number | null, match = false) => ({
+      pid,
+      ppid,
+      createdMs,
+      match,
+    });
+    const pids = (rows: ReturnType<typeof row>[]) => selectDescendants(rows, 100).map((r) => r.pid);
+    const host = row(100, 1, 5000);
+    const guard = row(200, 100, 6000, true);
+    // 712 and 724 name a parent pid that exited long ago and was reused by the guard.
+    const unrelated = [row(712, 200, 10), row(724, 712, 20)];
+    expect(pids([host, guard, ...unrelated])).toEqual([200]);
+    // The reused pid can also be the root itself.
+    expect(pids([host, row(712, 100, 10), guard])).toEqual([200]);
+    // Real children stay: later, created in the same millisecond, or with an unreadable creation time.
+    const real = [
+      row(300, 200, 7000),
+      row(301, 200, 6000),
+      row(302, 200, null),
+      row(400, 302, 7500),
+    ];
+    expect(pids([host, guard, ...unrelated, ...real]).sort()).toEqual([200, 300, 301, 302, 400]);
+    // A root that is missing from the table gives no time to compare, so its children stay.
+    expect(pids([guard, row(300, 200, 7000)])).toEqual([200, 300]);
   });
 
   it("reads the host stream for the tool request and its result", async () => {
