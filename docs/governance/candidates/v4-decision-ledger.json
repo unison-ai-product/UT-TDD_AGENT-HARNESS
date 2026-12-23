@@ -2417,7 +2417,7 @@
     "out_of_scope_reason": "既存規律の配置と参照先の変更のみで、L1要求の追加なし。",
     "high_impact": false,
     "maps_to": [],
-    "verified": false,
+    "verified": true,
     "policy_changes": [
       {
         "path": ".claude/CLAUDE.md",
