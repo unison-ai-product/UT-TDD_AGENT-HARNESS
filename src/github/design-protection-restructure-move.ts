@@ -161,6 +161,32 @@ export function executedLayerRenumbers(input: {
 }
 
 /**
+ * 最初の `---` の行で閉じる frontmatter から、`executed_at_layer` の値と、その終わりの位置を返す。
+ * 行は LF だけで分け、行末の CR だけを許す。閉じ行と紛れる行や単独の CR があれば読まない。
+ */
+function executedLayerValue(text: string): { value: string; end: number } | null {
+  let found: { value: string; end: number } | null = null;
+  let offset = 0;
+  for (const raw of text.split("\n")) {
+    const line = raw.replace(/\r$/, "");
+    if (offset === 0) {
+      if (line !== "---") return null;
+      offset = raw.length + 1;
+      continue;
+    }
+    if (line === "---") return found;
+    if (line.startsWith("---") || line.includes("\r")) return null;
+    if (/^\s*["']?executed_at_layer["']?\s*:/.test(line)) {
+      const value = /^executed_at_layer: (L\d+)$/.exec(line)?.[1];
+      if (found || !value) return null;
+      found = { value, end: offset + line.length };
+    }
+    offset += raw.length + 1;
+  }
+  return null;
+}
+
+/**
  * H の blob が「TE の `executed_at_layer` の値だけを新しい層にしたもの」かを確かめる。
  * TE の blob は repository に無いことがあるので、値を旧い層へ戻した bytes の oid を TE と比べる。
  */
@@ -172,12 +198,9 @@ export function matchesRenumberedEntry(input: {
 }): boolean {
   if (input.head.mode !== input.expected.mode) return false;
   const text = Buffer.from(input.bytes).toString("latin1");
-  const frontmatter = /^---\r?\n([\s\S]*?\n)---(?:\r?\n|$)/.exec(text)?.[1];
-  if (!frontmatter) return false;
-  const keys = frontmatter.match(/^\s*["']?executed_at_layer["']?\s*:/gm) ?? [];
-  const line = /^executed_at_layer: (L\d+)(?=\r?$)/m.exec(frontmatter);
-  if (keys.length !== 1 || line?.[1] !== input.layers.to) return false;
-  const end = text.indexOf("\n") + 1 + line.index + line[0].length;
+  const found = executedLayerValue(text);
+  if (found?.value !== input.layers.to) return false;
+  const end = found.end;
   const restored = Buffer.from(
     `${text.slice(0, end - input.layers.to.length)}${input.layers.from}${text.slice(end)}`,
     "latin1",
