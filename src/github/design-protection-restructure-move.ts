@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { MoveTableMove } from "../restructure/move-table-validation.ts";
 import type { ReferenceCodemodReport } from "../restructure/reference-codemod.ts";
 import {
@@ -14,6 +15,7 @@ import {
   changedPaths,
   deriveGatePaths,
   errorMessage,
+  readBlob,
   readTree,
   reasonCompare,
   sameEntry,
@@ -126,6 +128,62 @@ export function restructureProtectedRegion(input: {
   }
   for (const path of input.t0.keys()) if (isProtected(path)) head.add(movePath(path));
   return { base, head };
+}
+
+function isRegularBlob(entry: TreeEntry | undefined): entry is TreeEntry {
+  return entry?.type === "blob" && ["100644", "100755"].includes(entry.mode);
+}
+
+interface LayerRenumber {
+  from: string;
+  to: string;
+}
+const TEST_DESIGN_NAME = /^(L\d+)-[a-z0-9]+(?:-[a-z0-9]+)*-test-design\.md$/;
+
+function testDesignLayer(path: string): string | undefined {
+  return TEST_DESIGN_NAME.exec(path.slice(path.lastIndexOf("/") + 1))?.[1];
+}
+
+/** 移動で層番号が変わる保護対象の test-design と、その旧い層・新しい層。H の内容は読まない。 */
+export function executedLayerRenumbers(input: {
+  moves: readonly MoveTableMove[];
+  head: ReadonlySet<string>;
+  te: TreeMap;
+}): ReadonlyMap<string, LayerRenumber> {
+  const renumbers = new Map<string, LayerRenumber>();
+  for (const move of input.moves) {
+    if (move.kind !== "file" || !input.head.has(move.to) || !input.te.has(move.to)) continue;
+    const from = testDesignLayer(move.from);
+    const to = testDesignLayer(move.to);
+    if (from && to && from !== to) renumbers.set(move.to, { from, to });
+  }
+  return renumbers;
+}
+
+/**
+ * H の blob が「TE の `executed_at_layer` の値だけを新しい層にしたもの」かを確かめる。
+ * TE の blob は repository に無いことがあるので、値を旧い層へ戻した bytes の oid を TE と比べる。
+ */
+export function matchesRenumberedEntry(input: {
+  bytes: Uint8Array;
+  head: TreeEntry;
+  expected: TreeEntry;
+  layers: LayerRenumber;
+}): boolean {
+  if (input.head.mode !== input.expected.mode) return false;
+  const text = Buffer.from(input.bytes).toString("latin1");
+  const frontmatter = /^---\r?\n([\s\S]*?\n)---(?:\r?\n|$)/.exec(text)?.[1];
+  if (!frontmatter) return false;
+  const keys = frontmatter.match(/^\s*["']?executed_at_layer["']?\s*:/gm) ?? [];
+  const line = /^executed_at_layer: (L\d+)(?=\r?$)/m.exec(frontmatter);
+  if (keys.length !== 1 || line?.[1] !== input.layers.to) return false;
+  const end = text.indexOf("\n") + 1 + line.index + line[0].length;
+  const restored = Buffer.from(
+    `${text.slice(0, end - input.layers.to.length)}${input.layers.from}${text.slice(end)}`,
+    "latin1",
+  );
+  const oid = createHash("sha1").update(`blob ${restored.length}\0`).update(restored).digest("hex");
+  return oid === input.expected.oid;
 }
 
 export function evaluateRestructureMove(input: {
@@ -288,9 +346,22 @@ function compareRestructureTrees(
     )
       baseAdvanced.add(path);
   for (const path of baseAdvanced) add("restructure-base-advanced", path);
-  for (const path of region.head)
-    if (!sameEntry(prepared.th.get(path), generated.te.get(path)))
-      add("restructure-protected-mismatch", path);
+  const renumbers = executedLayerRenumbers({
+    moves: prepared.moves,
+    head: region.head,
+    te: generated.te,
+  });
+  for (const path of region.head) {
+    const head = prepared.th.get(path);
+    const expected = generated.te.get(path);
+    const layers = renumbers.get(path);
+    const matches =
+      layers && expected
+        ? isRegularBlob(head) &&
+          matchesRenumberedEntry({ bytes: readBlob(input.git, head.oid), head, expected, layers })
+        : sameEntry(head, expected);
+    if (!matches) add("restructure-protected-mismatch", path);
+  }
   for (const path of prepared.gatePaths)
     if (!sameEntry(prepared.th.get(path), generated.te.get(path)))
       add("restructure-gate-modified", path);
