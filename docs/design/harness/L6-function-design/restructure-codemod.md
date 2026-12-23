@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 owner: PM
 sub_doc: function-spec
 artifact_role: topic_restructure_codemod
@@ -23,6 +23,7 @@ issue: 2237
 
 | 日付 | 改訂 | 理由 |
 |---|---|---|
+| 2026-12-23 | #2868 pin codemod entry の保持 (§5・§5.1・§8) | 移動表に記録された入口 path を実装する codemod が自分自身の参照を書き換える循環を避けるため、`src/github/design-protection.ts` の `RESTRUCTURE_MOVE_PIN.codemodEntryPath` の一致する文字列リテラルだけを保持し、同じ値の他の出現は通常規則の対象とする。 |
 | 2026-12-18 | #2323 (提案 comment c7836181948): 検査4の導出集合Dと④-1受入段階の拡張 | 仮入力の観測を正式T0と混同せず、T0・凍結move table・T0 registryからfile-level mismatchと条件付き`layer_uncovered`を独立導出し、path multiset/tree hashの先行ゲート、部分補正、最終0、配布後の責務境界をL7と定める |
 | 2026-12-17 | #2748 r1 preference の反映 (§8・§13、Issue #2238) | pinned dependency preflight の停止条件に lockfile の読取/JSON decode と installed package の name mismatch を明記し、child 前の verifier failure と child status 2 の分類を区別した。L7 091/092 に test-only 除外と `nextResolve` の対照を加える。 |
 | 2026-12-10 / 11; 2026-12-15; 2026-12-17 | 独立検査 6・8 の契約と clarification (Issue #2238・#2530、§9・§13)、切替前列挙の検査 3 の明確化 (Issue #2237、PR #2653 r1 / #1078)、Vitest mock lifecycle の相対指定子 (Issue #2238、#1078) | L7 071〜088 と対で no-op 座標・source-to-head 対応・URL / absolute path・slice result を検証する。L7 090 と対で source→target 写像後の full name set/count/class の比較、既存 lint の実入力・出力保持を追加し、naming-lint の違反集合は検査 4 の D 完全一致に一本化した。L7 093 は direct vi.mock/doMock/unmock/doUnmock の first argument を relative path として扱う。 |
@@ -130,7 +131,7 @@ issue: 2237
 
 | 分類 | 条件 | 扱い |
 |---|---|---|
-| `excluded_pinned` | URL の ref が完全な 40 桁 hexadecimal commit SHA である参照、または下記の immutable command ref | 書き換えない。件数を報告する。止めない |
+| `excluded_pinned` | URL の ref が完全な 40 桁 hexadecimal commit SHA である参照、下記の immutable command ref、または `src/github/design-protection.ts` の `RESTRUCTURE_MOVE_PIN.codemodEntryPath` の文字列リテラル出現 | 書き換えない。件数を報告する。止めない |
 | `excluded_foreign_repo` | この repo 以外の `github.com/<owner>/<repo>/...` と `raw.githubusercontent.com/<owner>/<repo>/...` の URL (Pack repo など)。ref が `main` かどうかを問わない。「この repo」かどうかは `<owner>/<repo>` を大文字と小文字を区別せずに比べる (GitHub の名前は大文字と小文字を区別しないため) | 書き換えない。件数を報告する。止めない |
 | `relative` | 下の「相対の参照」に当たる参照で、参照元か参照先の少なくとも一方が移動する。**移動する file から移動しない file への外向きの参照を含む**。byte 範囲は参照の path の部分全体 (`#` 以降の fragment と `?` 以降の query を除く) | 移動の前後で相対 path を計算し直して置き換える。fragment と query は変えない。参照元が移動し、解決先が `base_commit` に無い参照は `ambiguous` |
 | `path` | 移動元の path 全体が、前後を path の境界で区切って現れる (dir は `from/` に続く子孫を含む)。この repo の URL では、完全な 40 桁 SHA 以外の mutable ref の path 部分を含む | 移動先へ置き換える。ただし §5.1 の評価の順序 (a) の停止条件に当たるものは、`path` として書き換えず、`ambiguous` に移して止める |
@@ -152,6 +153,7 @@ issue: 2237
 
 - `github.com/<この repo>/(blob|tree|raw|blame|commits)/<ref>/...` と `raw.githubusercontent.com/<この repo>/<ref>/...` で、`<ref>` がちょうど 40 桁の ASCII hexadecimal SHA (`[0-9A-Fa-f]{40}`) のものだけ。短縮 SHA、branch、tag、`main` を含むそれ以外の ref は mutable とし、通常の `path` occurrence として書き換え、残っていれば fail する。known host の candidate URL が一意に分類できない場合は `url_occurrence_unresolved` で fail-close する (`restructure-independent-check.md` §5)。
 - `git show <ref>:<path>`、`git cat-file -p <ref>:<path>` の `<ref>:` に続く path。
+- TypeScript AST 上で、`src/github/design-protection.ts` の `RESTRUCTURE_MOVE_PIN` 変数宣言に属する `codemodEntryPath` property の文字列リテラル値が移動元 path と一致する出現だけ。同じ bytes の別位置はこの条件に含めない。pin が null なら該当出現はなく、通常の path 走査に戻る。
 - 実測 (HEAD `17c1be22b`): 16 進の ref の URL を含む file は 3 件 (`docs/archive/` の 1、`docs/governance/candidates/v4-roadmap/SOURCES.md`、`tests/fixtures/pack-canary-11-publication.json`)。
 
 末尾の名前の「特徴的」と「一般語」は、手書きの stoplist で決めない。名前だけから機械的に決め、どちらに分けたかを報告に残す。
@@ -215,6 +217,7 @@ issue: 2237
 ## 8. 書き換えの規則と報告
 
 - 置き換えは `base_commit` の blob の bytes (§2.1 の有効 tree があるときは有効 tree の blob の bytes) に対して、1 回の走査で行う。置き換えた結果を再び走査しない。移動先の path が別の移動元の path を部分文字列に含んでも、二重に置き換わらない。
+- **再編 pin の入口 path は保持する**: `src/github/design-protection.ts` にある `RESTRUCTURE_MOVE_PIN` 宣言の `codemodEntryPath` が文字列リテラルで移動元 path に一致するとき、その AST property 値の byte span だけは変換前の文字列のまま残す。これは pin が指す移動 codemod の入口を T0 の後も同じ値で参照し、pin 宣言を変える実装 PR を後続に分けるためである。この 1 出現は `excluded_pinned` の no-op として報告し、解決表の行を要しない。同じ値の通常の参照、同じ property 名を持つ別の宣言、別 file の出現には適用せず、それらは従来どおり移動元 path の規則で変換・検査する。pin 全体が `null` の場合は特例がなく、通常の参照は従来どおり変換・検査する。`parseLiteralRestructurePin` の文字列リテラル限定は変えず、式や identifier を受け入れるようにしない。
 - 1 つの位置に複数の移動元が当たるときは、最も長い移動元 (bytes の長さ) を使う。RP §4.1 規則 5 で移動の path は重ならないので、同じ長さで競合することはない。
 - 置き換えは一致した byte 範囲だけを変える。改行 (CRLF の `*.ps1` を含む)、BOM、末尾の改行の有無、それ以外の bytes を変えない。
 - 出力の並びは、file の path の bytes の昇順、その中で offset の昇順とする。報告に時刻・絶対 path・hostname を入れない。同じ 3 つの入力 (§2) からは、同じ bytes の報告と同じ tree が出る。`hits` は検出した出現を編集の有無によらず保持し、各出現の `replacement` は実編集の計画置換文字列、非編集のときは元の `text` と同じ文字列を入れる (空文字は削除と区別できないため使わない)。停止した出現は成功として数えず、停止理由と件数 (`stop_reasons` 各 `occurrences` の配列長) を `stopped` / `stop_reasons` で示し、検査器は `replacement` が string 型であることだけを検査する。
