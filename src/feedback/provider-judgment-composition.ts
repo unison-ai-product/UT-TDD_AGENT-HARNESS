@@ -193,7 +193,8 @@ function completedEventStatus(input: {
 }): "valid" | "schema" | "identity" {
   const { event, repoRoot, requestDigest, request, attempt } = input;
   if (event.kind !== "attempt_completed") return "identity";
-  if (!exactKeys(event, COMPLETED_KEYS)) return "schema";
+  const { retained: _retained, ...fields } = event;
+  if (!exactKeys(fields, COMPLETED_KEYS)) return "schema";
   if (!isAttemptCompletedEvent(event)) return "schema";
   if (
     event.requestDigest !== requestDigest ||
