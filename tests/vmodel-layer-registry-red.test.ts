@@ -284,12 +284,12 @@ describe("vmodel layer registry Red candidates (pure)", () => {
     expect(r.findings.some((f) => f.startsWith("lr.schema_invalid"))).toBe(true);
   });
 
-  it("U-LRG-024: final v2 uses L12 legacy G11 obligation and exception layers", async () => {
+  it("CANDIDATE-U-LRG-024: final v2 uses L12 legacy G11 obligation and exception layers", async () => {
     const r = await runInput(finalV2Input());
     expect(r).toEqual({ ok: true, findings: [] });
   });
 
-  it("U-LRG-025: missing/v1 and path-only v2 keep the L11 source", async () => {
+  it("CANDIDATE-U-LRG-025: missing/v1 and path-only v2 keep the L11 source", async () => {
     const missingVersion = lrgOk();
     expect(await runInput(missingVersion)).toEqual({ ok: true, findings: [] });
     const explicitV1 = lrgOk();
@@ -312,7 +312,7 @@ describe("vmodel layer registry Red candidates (pure)", () => {
   it.each([
     "source_gate",
     "source_layer",
-  ])("U-LRG-026: final v2 rejects missing %s", async (key) => {
+  ])("CANDIDATE-U-LRG-026: final v2 rejects missing %s", async (key) => {
     const input = finalV2Input();
     const legacy = legacyG11(input);
     if (key === "source_gate") delete legacy.source_gate;
@@ -324,7 +324,7 @@ describe("vmodel layer registry Red candidates (pure)", () => {
     );
   });
 
-  it("U-LRG-026: final v2 rejects a missing legacy obligation", async () => {
+  it("CANDIDATE-U-LRG-026: final v2 rejects a missing legacy obligation", async () => {
     const input = finalV2Input();
     v2Layer(input, "L12").legacy_obligations = [];
     const r = await runInput(input);
@@ -337,7 +337,7 @@ describe("vmodel layer registry Red candidates (pure)", () => {
   it.each([
     ["source_gate", "G12"],
     ["source_layer", "L12"],
-  ])("U-LRG-027: final v2 rejects incorrect %s", async (key, value) => {
+  ])("CANDIDATE-U-LRG-027: final v2 rejects incorrect %s", async (key, value) => {
     const input = finalV2Input();
     const legacy = legacyG11(input);
     if (key === "source_gate") legacy.source_gate = value;
@@ -349,7 +349,7 @@ describe("vmodel layer registry Red candidates (pure)", () => {
     );
   });
 
-  it.each(["unknown", "null"])("U-LRG-027: rejects %s schema marker", async (marker) => {
+  it.each(["unknown", "null"])("CANDIDATE-U-LRG-027: rejects %s schema marker", async (marker) => {
     const input = lrgOk();
     (input.contract as unknown as { schema_version: unknown }).schema_version =
       marker === "null" ? null : "ut-tdd.vmodel-contract/v9";
@@ -358,7 +358,7 @@ describe("vmodel layer registry Red candidates (pure)", () => {
     expect(r.findings).toContain("lr.schema_invalid:contract.schema_version unsupported");
   });
 
-  it("U-LRG-027: rejects unclassifiable v2 exception topology", async () => {
+  it("CANDIDATE-U-LRG-027: rejects unclassifiable v2 exception topology", async () => {
     const input = lrgOk();
     const contract = v2Contract(input);
     contract.schema_version = "ut-tdd.vmodel-contract/v2";
@@ -386,7 +386,7 @@ describe("vmodel layer registry Red candidates (pure)", () => {
     );
   });
 
-  it("U-LRG-028: final v2 rejects a missing L12 exception record", async () => {
+  it("CANDIDATE-U-LRG-028: final v2 rejects a missing L12 exception record", async () => {
     const input = finalV2Input();
     v2Contract(input).forward_workflow.pair_reciprocity_exception_contracts = v2Contract(
       input,
@@ -403,7 +403,7 @@ describe("vmodel layer registry Red candidates (pure)", () => {
   it.each([
     "missing",
     "extra",
-  ])("U-LRG-028: final v2 rejects a %s exception member mismatch", async (change) => {
+  ])("CANDIDATE-U-LRG-028: final v2 rejects a %s exception member mismatch", async (change) => {
     const input = finalV2Input();
     const allowed = l12Exception(input).allowed_pair_layers;
     if (change === "missing") allowed.splice(0, 1);
@@ -419,7 +419,7 @@ describe("vmodel layer registry Red candidates (pure)", () => {
     ).toBe(true);
   });
 
-  it("U-LRG-029: final v2 rejects duplicate exception, allowed layer, obligation, or split target", async () => {
+  it("CANDIDATE-U-LRG-029: final v2 rejects duplicate exception, allowed layer, obligation, or split target", async () => {
     const duplicateObligation = finalV2Input();
     const legacy = legacyG11(duplicateObligation);
     v2Layer(duplicateObligation, "L12").legacy_obligations?.push({ ...legacy });
@@ -464,7 +464,7 @@ describe("vmodel layer registry Red candidates (pure)", () => {
     "v1",
     "path-only-v2",
     "final-v2",
-  ])("U-LRG-030: %s rejects a mismatched review gate", async (stage) => {
+  ])("CANDIDATE-U-LRG-030: %s rejects a mismatched review gate", async (stage) => {
     const input = stage === "final-v2" ? finalV2Input() : lrgOk();
     if (stage === "path-only-v2") {
       v2Contract(input).schema_version = "ut-tdd.vmodel-contract/v2";
