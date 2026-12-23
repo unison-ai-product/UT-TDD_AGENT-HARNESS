@@ -18,7 +18,6 @@ import {
   delegationRecordDir,
   deriveAuthorModel,
 } from "../src/team/delegation-record.ts";
-import { MODEL_IDS } from "../src/team/model-policy.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 // 契約: docs/design/harness/L6-function-design/author-model-delegation-record.md §3.1 / §4.4 (Issue #2522)
