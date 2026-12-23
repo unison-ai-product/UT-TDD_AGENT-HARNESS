@@ -14,12 +14,12 @@
  * 344 件は `ORACLE_TEST_TRACE_WIDENED_BASELINE` へ ratchet した (既存 89 とは別集合)。
  */
 
-import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { readRegularFileSync } from "../shared/fs.ts";
 import { listLogicalRootFiles } from "../shared/logical-roots.ts";
+import { readOracleBaselineAsset } from "./oracle-baseline-asset.ts";
 import {
   collectDeclarationSitesUnder,
   normalizeDescription,
@@ -209,13 +209,7 @@ function defaultOracleTraceAuthority(): OracleTraceAuthority {
           return { ok: false, reason: "authority_read_failed" };
         return { ok: true, value: EMBEDDED_ORACLE_BASELINE };
       }
-      try {
-        return { ok: true, value: readFileSync(resolve(oracleSourceRoot(), path), "utf8") };
-      } catch (error) {
-        if (error && typeof error === "object" && "code" in error && error.code === "ENOENT")
-          return { ok: true, value: null };
-        return { ok: false, reason: "authority_read_failed" };
-      }
+      return readOracleBaselineAsset(oracleSourceRoot(), path);
     },
   };
 }
