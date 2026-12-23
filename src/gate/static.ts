@@ -313,6 +313,10 @@ function evaluateHarnessEvidenceGate(
           messages: [...messages, `未判定 (review): ${obligation.approvalRole}`],
         };
       }
+      if (!isHarnessDesignRoot(resolveDesignRoot(repoRoot)) && !input.hMoveCheck) {
+        const result = evaluateRightArmStaticGate(key, repoRoot);
+        return { gate: input.gate, applicable: true, ...result };
+      }
       const withHMoveResolver = <T extends { evidencePathExists?: (path: string) => boolean }>(
         workflowInput: T,
       ): T => {
