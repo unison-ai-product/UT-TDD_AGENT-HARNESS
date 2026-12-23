@@ -55,13 +55,13 @@ function v1(): Contract {
         approval_role: "TL",
         verification_issue: `https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/${2800 + index}`,
         governance_artifact: `docs/process/fixture-L${index}.md`,
-        case_id_prefix: `F${String.fromCharCode(65 + index)}-`,
+        case_id_prefix: "FX-",
         evidence_manifest: `.ut-tdd/evidence/fixture-L${index}/engine-swap.json`,
       });
     }
     return layer;
   });
-  Object.assign(layers[9], {
+  Object.assign(layers[8], {
     required_artifacts: ["integration_manifest", "integration_results"],
     evidence_families: ["IT"],
     exit_criteria: "mandatory_integration_cases_green_and_defects_routed",
@@ -227,7 +227,7 @@ describe("layer-gate-transition compiler v2", () => {
       layer(contract, "L13").governance_artifact =
         "dev/docs/test-design/harness/L13-post-deploy/L13-post-deploy-verification-test-design.md";
       const expected = {
-        L8: "docs/test-design/harness/L7-unit/L7-l8-discrepancy-register-test-design.md",
+        L8: "docs/test-design/harness/L7-l8-discrepancy-register-test-design.md",
         L9: "docs/test-design/harness/L8-integration-test-design.md",
         L10: "docs/test-design/harness/L9-system-test-design.md",
         L11: "docs/test-design/harness/L10-ux-validation-test-design.md",
