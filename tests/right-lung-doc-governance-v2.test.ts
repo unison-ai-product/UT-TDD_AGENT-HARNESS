@@ -1,4 +1,7 @@
+import { rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { checkRightLungDocGovernance } from "../src/doctor/workflow-quality.ts";
 import {
   analyzeRightLungDocGovernance,
   canLoadRightLungDocGovernanceInput,
@@ -9,6 +12,7 @@ import {
   DSR_PATH,
   finalV2Contract,
   layerOf,
+  REGISTRY_PATH,
   type RightLungContract,
   v1Contract,
 } from "./support/right-lung-v2-fixture.ts";
@@ -94,6 +98,22 @@ describe("right-lung doc governance on the final v2 contract", () => {
 
     expect(canLoadRightLungDocGovernanceInput(root)).toBe(false);
     expect(() => loadRightLungDocGovernanceInput(root)).toThrow();
+  });
+
+  it.each([
+    ["missing", null],
+    ["broken YAML", "layers: ["],
+    ["no layers", "schema_version: fixture\n"],
+    ["empty layers", "layers: []\n"],
+    ["string v31_layers", "layers:\n  - { layer: L9, v31_layers: L8 }\n"],
+  ])("CANDIDATE-U-RLG-012: fails closed when the registry is %s", (_, content) => {
+    const root = repo(finalV2Contract());
+    if (content === null) rmSync(join(root, REGISTRY_PATH));
+    else writeFileSync(join(root, REGISTRY_PATH), content, "utf8");
+
+    expect(canLoadRightLungDocGovernanceInput(root)).toBe(false);
+    expect(() => loadRightLungDocGovernanceInput(root)).toThrow();
+    expect(checkRightLungDocGovernance(root).ok).toBe(false);
   });
 
   it("CANDIDATE-U-RLG-011: keeps the v1 judgement and count", () => {

@@ -14,7 +14,7 @@ export type RightLungContract = {
 };
 
 const CONTRACT_PATH = "docs/process/vmodel-contract.yaml";
-const REGISTRY_PATH = "docs/process/vmodel-layer-registry.yaml";
+export const REGISTRY_PATH = "docs/process/vmodel-layer-registry.yaml";
 const MOVED_FIELDS = [
   "role",
   "pair_layers",
