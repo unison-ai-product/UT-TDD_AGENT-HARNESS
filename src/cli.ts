@@ -93,7 +93,6 @@ import { materializeSkillAssets } from "./shared/embedded-skills.ts";
 
 export { collectFinalRetirementFindings };
 
-import { placedDocumentCoverage } from "./cli/placed-document-coverage.ts";
 import { reportSetupProjectIdentity } from "./cli/setup-identity-report.ts";
 import { PROJECT_IDENTITY_ORIGIN_RECOVERY_COMMANDS } from "./kernel/project-identity.ts";
 import { computeOutstandingWork, outstandingSummaryLine } from "./lint/outstanding.ts";
@@ -230,7 +229,7 @@ import {
   spawnDetachedStopRefresh,
 } from "./state-db/stop-refresh.ts";
 import { loadRuntimeSessionUsage, summarizeRunUsage } from "./state-db/token-tracker.ts";
-import { classifyTask } from "./task/classify.ts";
+import { classifyProposalDocumentCoverage, classifyTask } from "./task/classify.ts";
 import {
   type Provider,
   type RouterRole,
@@ -2508,7 +2507,7 @@ task
       if (opts.designDocs) {
         const result = {
           task: classifyTask({ text, affected_files }),
-          document_coverage: placedDocumentCoverage({ text, affected_files }),
+          document_coverage: classifyProposalDocumentCoverage({ text, affected_files }),
         };
         if (opts.json) {
           process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
@@ -2680,8 +2679,9 @@ team
       json?: boolean;
     }) => {
       const mode = opts.mode ?? detectMode().mode;
-      // 文書の path は、移動 (#2868) の前後とも実在する置き場で出す。
-      const coverage = opts.designDocs ? placedDocumentCoverage({ text: opts.task }) : undefined;
+      const coverage = opts.designDocs
+        ? classifyProposalDocumentCoverage({ text: opts.task })
+        : undefined;
       const result = recommendTeamLaunch({
         task: opts.task,
         mode,

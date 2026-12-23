@@ -84,49 +84,49 @@
     "required_design_docs": [
       {
         "id": "technical-requirements",
-        "path": "dev/docs/design/harness/L1-requirements/technical-requirements.md",
+        "path": "docs/design/harness/L1-requirements/technical-requirements.md",
         "reason": "workflow/tooling requirement"
       },
       {
         "id": "architecture",
-        "path": "dev/docs/design/harness/L4-basic-design/architecture.md",
+        "path": "docs/design/harness/L4-basic-design/architecture.md",
         "reason": "workflow architecture"
       },
       {
         "id": "internal-processing",
-        "path": "dev/docs/design/harness/L5-detailed-design/internal-processing.md",
+        "path": "docs/design/harness/L5-detailed-design/internal-processing.md",
         "reason": "workflow internals"
       },
       {
         "id": "function-spec",
-        "path": "dev/docs/design/harness/L6-function-design/function-spec.md",
+        "path": "docs/design/harness/L6-function-design/function-spec.md",
         "reason": "workflow contract"
       },
       {
         "id": "agent-slots",
-        "path": "dev/docs/design/harness/L6-function-design/agent-slots.md",
+        "path": "docs/design/harness/L6-function-design/agent-slots.md",
         "reason": "agent runtime"
       },
       {
         "id": "review-request-admission",
-        "path": "dev/docs/design/harness/L6-function-design/review-request-admission.md",
+        "path": "docs/design/harness/L6-function-design/review-request-admission.md",
         "reason": "cross review"
       },
       {
         "id": "handover-mechanism",
-        "path": "dev/docs/design/harness/L6-function-design/handover-mechanism.md",
+        "path": "docs/design/harness/L6-function-design/handover-mechanism.md",
         "reason": "handover"
       }
     ],
     "required_test_docs": [
       {
         "id": "unit-test-design",
-        "path": "dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md",
+        "path": "docs/test-design/harness/L7-unit-test-design.md",
         "reason": "workflow unit oracle"
       },
       {
         "id": "integration-test-design",
-        "path": "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md",
+        "path": "docs/test-design/harness/L8-integration-test-design.md",
         "reason": "workflow integration"
       },
       {
