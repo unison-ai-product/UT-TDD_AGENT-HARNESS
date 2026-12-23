@@ -155,12 +155,15 @@ L6 機能設計の各**関数 signature + DbC + edge** が L7 単体テスト (U
 | U-ID | 関数 | oracle (DbC) |
 |------|------|--------------|
 | U-BACKFILL-001 | `parseRequires` / `parseGlossaryTerms` | `parseRequires`: YAML `requires:` list の path を配列で返す / `requires: []` → `[]` / section 無し → `[]`。`parseGlossaryTerms`: `§6 用語更新` section 内の `- **term**:` の term のみ抽出 / 次 heading 以降は含まない / section 無し → `[]` |
-| U-BACKFILL-002 | `parsePlan` | frontmatter の `plan_id`/`kind`/`status` + `parseRequires` + `parseGlossaryTerms` を `ParsedPlan` に構造化。`plan_id` frontmatter 有り → その値 / `requires` / `glossaryTerms` が正確に取れること |
-| U-BACKFILL-003 | `KIND_BACKFILL` マトリクス | `"add-impl"` → `"required"` / `"refactor"` → `"conditional"` / `"troubleshoot"` → `"conditional"` / `"impl"` → `"none"` / `"design"` → `"none"` / `"reverse"` → `"none"` / `"recovery"` → `"none"` の全種確認 |
-| U-BACKFILL-004 | `analyzeBackfill` | ① required (add-impl) に Reverse requires 有 → `reverseOrphans=[]` / `ok=true` / ② required (add-impl) に Reverse 無 → `reverseOrphans=[{plan_id, kind}]` / `ok=false` / ③ conditional (refactor) に Reverse 無 → `conditionalPending` に 1 件 / `reverseOrphans=[]` / `ok=true` (warn のみ、ok を落とさない) / ④ §6 用語が glossary 未 merge → `glossaryGaps=[{plan_id, term}]` / `ok=false` / ⑤ `status="archived"` → 対象外 (reverseOrphans に含まれない) |
+| U-BACKFILL-002 | `parsePlan` | frontmatter の `plan_id`/`kind`/`status`/`parent` + `parseRequires` + `parseGlossaryTerms` を `ParsedPlan` に構造化。`plan_id` frontmatter 有り → その値、`parent: null` または欠落 → 空文字 / `requires` / `glossaryTerms` が正確に取れること |
+| U-BACKFILL-003 | `KIND_BACKFILL` マトリクス | key set は `src/lint/backfill-pairing.ts` の `KIND_BACKFILL` 定義を参照し、key 一覧・件数は複製しない。独立した期待値として `required` / `conditional` / `none` の分類を固定し、実テストは add-impl (required)、refactor / retrofit / troubleshoot (conditional)、impl / design / add-design / charter / poc / reverse / recovery (none) の代表 key を個別に照合する。 |
+| U-BACKFILL-004 | `analyzeBackfill` | ① required (add-impl) に Reverse requires 有 → `reverseOrphans=[]` / `ok=true` / ② required (add-impl) に Reverse 無 → `reverseOrphans=[{plan_id, kind}]` / `ok=false` / ③ pre-enforcement conditional (refactor) に Reverse 無 → `conditionalPending` に 1 件 / `reverseOrphans=[]` / `ok=true` (note のみ) / ④ §6 用語が glossary 未 merge → `glossaryGaps=[{plan_id, term}]` / `ok=false` / ⑤ `status="archived"` → 対象外 (reverseOrphans に含まれない) |
+| U-BACKFILL-004a | `analyzeBackfill` | 2026-06-23 以後の required add-impl は Reverse の `parent` が対象 PLAN を指す形なら単独で pairing として許可する。Reverse の `requires` が対象 PLAN を指す形では、対象 PLAN の `requires` も Reverse PLAN を指す必要がある。Reverse `requires` の片方向だけなら `reverseLinkMissing` / `ok=false`。 |
+| U-BACKFILL-004b | `analyzeBackfill` | conditional は `updated >= 2026-06-22` かつ legacy allowlist 外なら、未リンク時に `backprop_decision: not_required` と trim 後 10 文字以上の理由が必要。欠落 / 不正判断は `conditionalDecisionMissing` / `ok=false`。有効な判断は pass。pre-enforcement と legacy allowlist は `conditionalPending` の note に残り `ok=true`。 |
+| U-BACKFILL-004c | `parseConditionalBackfillAuditPlanIds` / `analyzeBackfill` | legacy conditional ID と supplied audit set の差分 (allowlist の記録欠落 / 未許可 ID の混入) を `legacyAuditGaps` に記録し `ok=false`。 |
 | U-BACKFILL-005 | `backfillMessages` | 孤児なし (空 plans) → `"OK"` を含む文言 1 件 / reverseOrphan あり → `"Reverse 無き impl"` を含む warn 文言 |
 
-> **歴史的退役**: `U-BACKFILL-006` の正式 oracle 宣言は #1358 A4 PR-1 で退役した。実 `docs/plans/` コーパスを入力にする実装 guard と test body は後続 PR（退役 2/2）で物理削除する。合成入力で振る舞いを検証する `U-BACKFILL-001..005` は維持する。
+> **歴史的退役**: `U-BACKFILL-006` の正式 oracle 宣言は #1358 A4 PR-1 で退役した。実 `docs/plans/` コーパスを入力にする実装 guard と test body は後続 PR（退役 2/2）で物理削除する。合成入力で振る舞いを検証する `U-BACKFILL-001..005` と `U-BACKFILL-004a..004c` は維持する。
 
 ### §1.12 U-SCRUMREV / U-PROP (governance enforcement lints 由来、PLAN-L7-10 / IMP-064/065)
 
@@ -256,7 +259,6 @@ PLAN 専用 oracle family `U-REVIEW` / `U-XREVIEW` / `U-TORDER` / `U-PLANSCH` / 
 > Pair = `module-drift.md` Cross-Artifact Relation Graph Addendum (A-124/A-125 / PLAN-L6-31). PLAN-L7-32 is the authorized L7 implementation entry.
 >
 > **Status (PLAN-L7-32 塊C span, 2026-06-10)**: U-RELGRAPH-001..006 promoted from `it.todo` to green `it` in `dev/tests/relation-graph.test.ts` against `src/lint/relation-graph.ts` — `collectRelationGraphProjection` (001..003) + `analyzeRelationImpact` (004..006, source/design/test-design/physical-data 変更の波及 action + behavioral-contract conditional + missing-projection/stale-edge を ok=false finding 化, change-impact へ無音 fallback しない)。PLAN-L7-32 (collect+impact) はこれで実装完了。U-RELGRAPH-007..010 (`exportRelationDiagram` / `collectVerificationEvidenceProjection`) は PLAN-L7-36。
-
 > **Status (PLAN-L7-36 follow-up span, 2026-06-11)**: U-RELGRAPH-007..010 promoted from `it.todo` to green `it` in `dev/tests/relation-graph.test.ts` against `src/lint/relation-graph.ts` — `exportRelationDiagram` (deterministic Mermaid + DOT/D2 unavailable-adapter finding) and `collectVerificationEvidenceProjection` (A-125 evidence projection rows + invalid/external-not-allowed findings, raw payload excluded).
 
 | ID | Target | Oracle |
@@ -624,7 +626,7 @@ U-DEPD / U-REGEXP の oracle は `dev/docs/test-design/harness/L7-unit/L7-depend
 - **module-drift.md coding-rules addendum (analyzeCodingRules/loadCodingRuleDocs/loadCodingWorkflowDocs/codingRulesMessages/checkCodingRules) → U-CODE-001〜010** (requirements-level coding rule SSoT + workflow placement + error/module-boundary + machine-surface-language の機械検出。doctor hard guard。孤児 0)
 - **module-drift.md DDD/TDD strictness addendum (analyzeDddTddRules/loadDddTddInputs/dddTddRulesMessages/checkDddTddRules) → U-DDDTDD-001〜008** (DDD/TDD SSoT + workflow placement + Red-first evidence + test oracle + integration GWT の機械検出。doctor hard guard。孤児 0)
 - **team/launch-policy.ts → U-TEAM-003** (add-feature 差分、IMP-050。`teamDefinitionSchema` / `mustSerialize` の U-TEAM-001〜002 は #1119 群4 で退役。孤児 0)
-- **backfill-pairing.md §2.3 関数 (parseRequires/parseGlossaryTerms/normalizeTerm/parsePlan/analyzeBackfill/backfillMessages) → U-BACKFILL-001〜005** (add-feature 差分、IMP-051。normalizeTerm は parseGlossaryTerms/analyzeBackfill の内部パス経由で被覆。U-BACKFILL-006 の正式宣言は #1358 A4 PR-1 で退役。PLAN コーパス guard の実装と test body は後続 PR（退役 2/2）で物理削除。孤児 0)
+- **backfill-pairing.md §2.3 純関数 (parseRequires/parseParent/parseGlossaryTerms/parseConditionalBackfillAuditPlanIds/normalizeTerm/parsePlan/analyzeBackfill/backfillMessages) → U-BACKFILL-001〜005 / 004a〜004c** (add-feature 差分、IMP-051。normalizeTerm は parseGlossaryTerms/analyzeBackfill の内部パス経由で被覆。U-BACKFILL-006 の正式宣言は #1358 A4 PR-1 で退役。PLAN コーパス guard の実装と test body は後続 PR（退役 2/2）で物理削除。孤児 0)
 - **vmodel-pair-freeze.md §1-§3 関数 (loadPairDocs/analyzePairFreeze/pairFreezeMessages/lintVmodel) → U-VPAIR-001〜006** (add-feature 差分、PLAN-L7-11/IMP-067。lintVmodel は loadPairDocs→analyzePairFreeze→pairFreezeMessages の orchestration で U-VPAIR-005 実 repo ガードに内包。孤児 0)
 - **vmodel-pair-freeze.md §7 関数 (analyzeVerificationGroups/verificationGroupMessages、loadPairDocs status 拡張) → U-VTRIG-001〜005** (add-feature 差分、PLAN-L7-12/IMP-068。doctor checkVerificationGroups は U-VTRIG-005 実 repo ガードに内包。孤児 0)
 - S7 で退役した PLAN-only oracle family と個別 ID の記録は、`U-PLANSCH` が [S7-36 retirement freeze](L7-s7-36-retirement-freeze-test-design.md)、`U-PLANLINT` が [PLAN lint library retirement §4](L7-plan-lint-library-retirement-test-design.md#4-u-planlint-旧-oracle-id-の退役履歴) にある。#2040 の退役対象 family は `U-PLANSCH` / `U-PLANLINT` を含む。
@@ -866,7 +868,7 @@ This addendum pairs `screen-spec.md` with L7 unit-test oracles. It covers the L6
 | handover-mechanism.md | resolveHandoverScope/buildPointer/handoverStale/runHandover | dev/tests/handover.test.ts | covered |
 | agent-slots.md | loadSlots/fireSlot/releaseSlot/releaseOldestGuardSlot/sweepStaleGuardSlots/peakParallel/exceedsParallelLimit | dev/tests/agent-slots.test.ts | covered |
 | governance-enforcement.md | propagation (signal 語彙一致) | dev/tests/propagation.test.ts | covered |
-| backfill-pairing.md | parseRequires/parseGlossaryTerms/analyzeBackfill/loadBackfillDocs/checkBackfill | dev/tests/backfill-pairing.test.ts | covered |
+| backfill-pairing.md | parseRequires/parseParent/parseGlossaryTerms/parseConditionalBackfillAuditPlanIds/analyzeBackfill/backfillMessages | dev/tests/backfill-pairing.test.ts | covered |
 | vmodel-pair-freeze.md | loadPairDocs/analyzePairFreeze (§1-§3) + analyzeVerificationGroups (§7) | dev/tests/vmodel-pair.test.ts | covered |
 | review-evidence.md | `hasReviewEvidence` / `parseReviewPlan` / `analyzeReviewEvidence` / `loadReviewPlans` (旧 PLAN 専用) | S7 で退役 (`dev/tests/review-evidence.test.ts` も退役) | 退役した関数・case は coverage 外。汎用 `EvidencePolicy` の実装は `src/forward/domain/evidence-policy.ts`、既存テストは `dev/tests/forward/evidence-policy.test.ts` だが、旧 review 処理の代替とはしない |
 | module-drift.md | parseListedModules/analyzeModuleDrift + asset-drift/change-impact/coding-rules/ddd-tdd-rules addendum | dev/tests/module-drift.test.ts, dev/tests/asset-drift.test.ts, dev/tests/change-impact.test.ts, dev/tests/coding-rules.test.ts, dev/tests/ddd-tdd-rules.test.ts | covered |
@@ -1248,7 +1250,7 @@ spec:
 | `U-FSM-005` | review/test evidence不足のaccept command | acceptance policy | `forward-accept-evidence-missing` でfail-closeし、acceptedへ遷移せず副作用0件 |
 | `U-FSM-006` | blocked/reopenedでreasonまたはtyped evidence欠落 | exception/reentry policy | `forward-exception-context-missing` で拒否し、reentry/rollback intentを発行しない |
 | `U-FSM-007` | 同一sequence付きevent列を2回replay、初回projection書込み失敗後の同一command再送 | `reduceForward` / derived projection | state/verdict/digestが完全一致し、event/outboxを二重生成しない。欠落derived projectionだけを1回再構築し、append数は増えない |
-| `U-FSM-008` | ledger entry不在、projection再構築不能、append-only ledgerとprojectionのstate/digest不一致、frontmatter statusのみ存在 | workflow transition/query / ledger projection | `forward-ledger-unavailable`、exit 3、transition/queryともfrontmatterからstateを補完せずevent/outbox/外部intent 0件 |
+| `U-FSM-008` | ledger entry不在、projection再構築不能、append-only ledgerとprojectionのstate/digest不一致、frontmatter statusのみ存在 | workflow transition/query / ledger projection | `forward-ledger-unavailable`、exit 3、transition/queryともfrontmatterからstateを補完せずevent/outbox/外部intent 0件。台帳が未配線のCLIはヘルプに出さず、代わりの照会方法を示す |
 | `U-FSM-009` | 12 lifecycle eventの必須evidence欠落・期限切れ、およびspecialized rule境界 | evidence policy / transition admission | specialized ruleまたは`forward-evidence-missing`、exit 2、期限切れをeligibleに数えずstate/event/outbox 0件 |
 | `P-FSM-001` | generatorが作る任意event列 | `reduceForward` | 非許可状態到達0、sequence違反は必ずexit 1 |
 | `U-VMC-001` | L0-L14各1件 | `VModelContract.create` | layer count 15、exit 0 |
@@ -2048,7 +2050,7 @@ source-side artifact admissionを、consumer runtime隔離の代替証拠とし�
 | `CAND-NODEBOOT-010` | POSIX marker各barrierのprocess crash | parent sync可能時に実施し、旧または新completeだけを観測 |
 | `CAND-NODEBOOT-011` | Windows process crash / power lossを分離注入 | crashは旧/新complete、power loss後はcomplete 1件以上なら最大、0件ならfail-close |
 | `CAND-NODEBOOT-012` | 二writerを逆順完了させるbarrier | global lease winnerだけN+1、loser retry 0、distinct sequence逆順0 |
-| `CAND-NODEBOOT-013` | exact lockのowner欠落、PID終了、time経過後にrecovery/steal/clear/手動削除 | reader継続、publisher永久fail-close、F0回復API 0 |
+| `CAND-NODEBOOT-013` | exact lockのPID終了、owner欠落・破損、別host、生存中のholder | PID終了だけを引き継いでpublish再開。ほかは`publish-lease-busy`でlock不変。mkdirの他の失敗は`publish-lease-unavailable`。時間経過では解除しない |
 | `CAND-NODEBOOT-014` | generation delete/GC APIを実装へ注入 | F0 deletion surface 0、全immutable generation保持 |
 | `CAND-NODEBOOT-015` | cross-revisionを通常rollbackへ注入 | cross-revision API 0/fail-close、git revert新revision buildへroute |
 | `CAND-NODEBOOT-016` | Windows receiptへpower-loss durable=trueを注入 | claim拒否、process-crash atomicityだけを記録 |
@@ -2382,7 +2384,6 @@ mutation gateはdeadline再検査削除、strict unknown-field削除、attach前
 このL7 pairをfreezeするまで実Job/cgroup adapterのimplementation Greenを宣言しない。
 
 > ## worktree topology 健全性・寿命検出 oracle（Issue #232 / pair-freeze）
-
 > 対象設計は `PLAN-L7-474-worktree-topology-detector`。以下は将来の add-impl PR が実装すべき
 > oracle であり、この文書は collector / analyzer / doctor配線 / テストコードの存在またはgreenを
 > 主張しない。診断は advisory であり、CIのhard gateを変更しない。実装PRはtest citationと同じ
@@ -2408,7 +2409,6 @@ mutation gateはdeadline再検査削除、strict unknown-field削除、attach前
 | `U-WTTOPO-017` | PF2 / `PLAN-L7-476` | malformed porcelain、Git exit nonzero、root外path、reachability失敗を各1件入力 | `collector_parse_error` / `collector_command_error` / `path_escape` / `reachability_unavailable`を区別し必須fieldを保持、raw command/stdoutは保持しない。`dev/tests/worktree-topology-collector.test.ts` |
 
 > ## worktree lifecycle domain FSM（Issue #384 / PLAN-L7-501）
-
 > #385 の L4/L9 pair-freeze から、record/event/reducer の最初の実装 slice だけを降ろす。
 > DB、CLI、FS、Git、process stop、cleanup、topology adapter は対象外とする。実装 PR で
 > `CANDIDATE-U-WTLIFE-*` を正規 `U-WTLIFE-*` へ昇格し、同一テスト citation を固定する。

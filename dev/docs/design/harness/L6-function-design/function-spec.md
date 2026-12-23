@@ -342,7 +342,7 @@ module-decomposition の公開 IF に**関数 signature・pseudocode・型・WBS
 |---|---|---|---|
 | `detectMode` | `() => RuntimeDetection` | (前提なし) | `mode ∈ {standalone,claude-only,codex-only,hybrid}`、副作用なし |
 | `nextActionForMode` | `(mode: ExecutionMode) => string` | — | mode→judgment-gate guidance (`NEXT_ACTION_BY_MODE` SSoT)。純関数・副作用なし。`ut-tdd status --json` が 6 検出フィールドに `nextAction` を additive 付加する公開契約 (PLAN-L7-84、A-138 ITEM-1、camelCase)。値は先頭 token + 人間可読 (`human-review-required:` / `single-runtime:` / `cross-review-ready:`)、ASCII のみ |
-| `isReadOnlyDelegationRole` / `detectWorkingTreeMutation` / `assessReviewSession` / `reviewGuardMessages` / `summarizeStagedReview` (review-guard) | `assessReviewSession({role,before,after}) => ReviewSessionAssessment` 他 | before/after は git status --porcelain 由来の path 配列 (純関数・git/fs 端点なし、I/O は cli の loadChangedFiles/loadStagedFiles) | 委譲レビューの非破壊性強制 (IMP-137、PLAN-L7-85)。read-only (相談/検証 archetype = tl/qa/uiux + review エイリアス) が working tree を変更したら `violation=true` で検知。`ut-tdd <provider> --role <read-only> --execute` が spawn 前後の変更を assess し warning surface (exit 不変=fail-open)、`ut-tdd review --staged` が staged 集合を doctor と共に確認し混入を fail-close。worker/未知ロールは対象外 (誤検知回避) |
+| `isReadOnlyDelegationRole` / `detectWorkingTreeMutation` / `assessReviewSession` / `reviewGuardMessages` / `summarizeStagedReview` (review-guard) | `assessReviewSession({role,before,after}) => ReviewSessionAssessment` 他 | before/after は git status --porcelain 由来の path 配列 (純関数・git/fs 端点なし、I/O は cli の loadChangedFiles/loadStagedFiles) | 委譲レビューの非破壊性強制 (IMP-137、PLAN-L7-85)。read-only (相談/検証 archetype = tl/qa/uiux + review エイリアス) が working tree を変更したら `violation=true` で検知。`ut-tdd <provider> --role <read-only> --execute` が spawn 前後の変更を assess し warning surface (exit 不変=fail-open)、`ut-tdd review --staged` が staged 集合を doctor と共に確認し混入を fail-close (doctor は `runReviewDoctor` が選ぶ。開発元は `source-full`、導入先は `consumer-setup-smoke` で、導入先では適用した検査と落ちた検査名を表示する。`--uncommitted` も同じ)。worker/未知ロールは対象外 (誤検知回避) |
 | `normalizeModelFamily` | `(raw: string \| null \| undefined) => ModelFamily \| null` | — | family ∈ {opus,sonnet,haiku} or `null` (判定不能・曖昧は fail-close) |
 | `evaluateAgentGuard` | `(input: AgentGuardInput, ctx: AgentGuardContext) => GuardDecision` | input.subagent_type 存在 / ctx に `resolveAgentFamily` + `allowRaw` 提供 | `decision.code ∈ {0,2}` を**返す**。`code=2` の exit 実行は hook shim (`.claude/hooks/agent-guard.ts`) の責務 — 本関数は純粋 (process.exit しない)。bypass は `bypassed=true` + message warn |
 | `resolveActivePlan` / `recordEvent` / `compressPlanDigest` / `onStop` (session-log) | `session-log.md §3` 参照 | — | **fail-OPEN** (常に 0、guard と逆)。`compressPlanDigest` は純関数・idempotent。詳細は `session-log.md` (PLAN-L6-03 add-design 差分) |
@@ -1999,7 +1999,7 @@ srcにはevent横断で共有するpolicy ID (`review/v1`等) の表は無い。
 
 #### workflow CLI共通envelope
 
-`workflow status|transition|explain`は同じapplication service verdictを使用する。JSON応答は`ok`、`command`、
+`workflow status|transition|explain`は同じapplication service verdictを使用する。ledger / projectionの本番adapterは未実装で、配線されるまでは`ut-tdd --help`に出さず、直接呼ばれたら`forward-ledger-unavailable` (exit 3) と代わりの照会方法 (`gh issue view <N>`) を示す。JSON応答は`ok`、`command`、
 `subject { asset_id, revision, alias }`、`current_state`、任意の`requested_state`、`verdict`、`findings[]`、
 `evidence_ids[]`、任意の`event_id`、`state_digest`を返す。正常exit 0、domain/guard違反1、usage/schema違反2、I/O/transaction失敗3。
 `status`と`explain`は書込み0、`transition`はevent append+projectionを1 transactionで行う。aliasは418のexact resolverだけを使い、
@@ -2282,9 +2282,9 @@ Bun、bunx、tsx、TS直実行、ambient PATH、runtime downloadへのfallback�
 
 `publishActivation`はexact path `dist/node-publish.lock/`をatomic `mkdir`で取得できた場合だけ、取得後の
 max sequence `N`から`N+1`を割り当てる。同時writerは`publish-lease-busy`でfail-closeしretryしない。
-`owner.json`欠落・破損をunlock根拠にせず、別path、open-wx、steal、clear、recovery APIを禁止する。
-crash残留lockは後続recovery PLANまで永久にpublishをblockする。marker rename後crashではreaderだけが
-complete markerを利用できる。
+lock directory内の`owner-<n>.json` (pid・host) の最大nを持ち主とし、同じhostで持ち主のprocessが死んだときだけ、次のwriterが`owner-<n+1>.json`を排他作成して引き継ぐ。
+記録の欠落・破損、別host、生存を確かめられないpidはunlock根拠にせず`publish-lease-busy`で止める。mkdirの他の失敗は`publish-lease-unavailable`とする。
+別path、時間経過による解除、公開のclear APIは持たない (D-08、2026-12-24。廃止したPLANを待って永久にblockする旧規定を改めた)。
 
 process-crash atomicity oracleは各barrierのfault injectionと並行readerで、旧完全generationまたは新完全generation
 以外を観測しないことを要求する。markerはtemporary write + file sync + close後、存在しない一意final名へ
@@ -2295,7 +2295,7 @@ durable activationはResource Kernel bundle trust floorの後続責務であり�
 
 F0b rollbackは同一subject revision限定。cross-revision rollbackとtarget revision変更APIはunsupportedで
 fail-closeし、通常はgit revertから新revisionをbuildする。F0bはautomatic GC、generation deletion API、
-lease recovery/steal/clearを実装しない。CLI先行・receipt後行の二段rename、既存pointer上書き、
+生きた、または持ち主を確かめられないleaseのsteal/clearを実装しない。CLI先行・receipt後行の二段rename、既存pointer上書き、
 shell/native helper fallbackは契約違反である。
 
 `initializeCutoverChain`は空chain、sequence 0、expected head nullだけでinventory/review/admission evidence setを検証してgenesisを作る。
