@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, relative } from "node:path";
-import { resolveUniqueDualRootDoc } from "../shared/dual-root-docs.ts";
+import { resolveLogicalRootDoc } from "../shared/dual-root-docs.ts";
 import { listLogicalRootFiles } from "../shared/logical-roots.ts";
 import { GENERATORS } from "./generators.ts";
 import type {
@@ -58,7 +58,7 @@ function readText(root: string, path: string): string | null {
 }
 
 export function loadRegistry(root: string): RegisteredEntry[] {
-  const text = readText(root, resolveUniqueDualRootDoc(root, REGISTRY_PATH) ?? REGISTRY_PATH);
+  const text = readText(root, resolveLogicalRootDoc(root, REGISTRY_PATH));
   if (text === null) return [];
   const parsed = JSON.parse(text) as { entries?: RegisteredEntry[] };
   return parsed.entries ?? [];
@@ -133,10 +133,7 @@ export function buildRegenerateInput(root: string, cli: CommandSurface["cli"]): 
   return {
     registry: loadRegistry(root),
     read: (path) =>
-      readText(
-        root,
-        path === REGISTRY_PATH ? (resolveUniqueDualRootDoc(root, path) ?? path) : path,
-      ),
+      readText(root, path === REGISTRY_PATH ? resolveLogicalRootDoc(root, path) : path),
     escapes: (path) => escapesRoot(root, path),
     generators: GENERATORS,
     commandSurface: commandSurface(root, cli),

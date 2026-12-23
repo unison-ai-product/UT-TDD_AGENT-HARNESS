@@ -13,7 +13,7 @@ import {
   runRoadmapStatus,
   type SubIssueSource,
 } from "../roadmap/canonical.ts";
-import { listDualRootDocPaths, resolveUniqueDualRootDoc } from "../shared/dual-root-docs.ts";
+import { listDualRootDocPaths, resolveLogicalRootDoc } from "../shared/dual-root-docs.ts";
 import { registerRoadmapNextCommand } from "./roadmap-next.ts";
 
 const ACCEPTANCE_LEDGER = "docs/governance/candidates/ut-tdd-concept-v4-acceptance.md";
@@ -117,7 +117,7 @@ export function buildRepoCatalog(root: string, cliCommands: string[]): Catalog {
   const testDesignDocs = listDualRootDocPaths(root, ["docs/test-design"], /\.md$/).map((rel) =>
     join(root, rel),
   );
-  const ledger = resolveUniqueDualRootDoc(root, ACCEPTANCE_LEDGER) ?? ACCEPTANCE_LEDGER;
+  const ledger = resolveLogicalRootDoc(root, ACCEPTANCE_LEDGER);
   const docs = [join(root, ledger), ...testDesignDocs]
     .filter((file) => existsSync(file))
     .map((file) => ({ path: file, text: readFileSync(file, "utf8") }));
@@ -138,7 +138,7 @@ export function registerRoadmapCommands(program: Command): void {
   const root = () => process.cwd();
   const io = () => ({
     readText: (path: string) =>
-      readFileSync(join(root(), resolveUniqueDualRootDoc(root(), path) ?? path), "utf8"),
+      readFileSync(join(root(), resolveLogicalRootDoc(root(), path)), "utf8"),
   });
   const catalog = () =>
     buildRepoCatalog(

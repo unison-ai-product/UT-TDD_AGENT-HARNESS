@@ -86,7 +86,7 @@ import { loadChangedFiles, loadStagedFiles } from "./lint/change-impact.ts";
 import { parseNodeGenerationCiEvidence } from "./lint/node-generation-ci-policy.ts";
 import { emitGuardWithRedTeam } from "./redteam/guard-output.ts";
 import { writeVModelTemplates } from "./setup/vmodel-template-writer.ts";
-import { resolveUniqueDualRootDoc } from "./shared/dual-root-docs.ts";
+import { resolveLogicalRootDoc } from "./shared/dual-root-docs.ts";
 import { materializeSkillAssets } from "./shared/embedded-skills.ts";
 import { singleLogicalRoot } from "./shared/logical-roots.ts";
 
@@ -3141,8 +3141,7 @@ githubPolicy
   .description("GitHub 現物の Rulesets を取得して表示する")
   .action(() => {
     try {
-      const policyPath =
-        resolveUniqueDualRootDoc(process.cwd(), REPOSITORY_POLICY_PATH) ?? REPOSITORY_POLICY_PATH;
+      const policyPath = resolveLogicalRootDoc(process.cwd(), REPOSITORY_POLICY_PATH);
       const policy = parseRepositoryPolicy(readFileSync(policyPath, "utf8"));
       const rulesets = fetchRulesetsViaGh(policy.repository);
       process.stdout.write(`${JSON.stringify(normalizeRulesets(rulesets), null, 2)}\n`);
@@ -3159,8 +3158,7 @@ githubPolicy
   .action((opts: { observedFile?: string }) => {
     let policy: ReturnType<typeof parseRepositoryPolicy>;
     try {
-      const policyPath =
-        resolveUniqueDualRootDoc(process.cwd(), REPOSITORY_POLICY_PATH) ?? REPOSITORY_POLICY_PATH;
+      const policyPath = resolveLogicalRootDoc(process.cwd(), REPOSITORY_POLICY_PATH);
       policy = parseRepositoryPolicy(readFileSync(policyPath, "utf8"));
     } catch (error) {
       process.stderr.write(`policy diff failed (authoring source): ${String(error)}\n`);

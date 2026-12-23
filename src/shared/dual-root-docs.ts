@@ -82,6 +82,13 @@ export function resolveUniqueDualRootDoc(repoRoot: string, path: string): string
   return found[0] ?? null;
 }
 
+/** Resolve moved single-document paths only in the harness source checkout. */
+export function resolveLogicalRootDoc(repoRoot: string, path: string): string {
+  return isHarnessSourceCheckout(repoRoot)
+    ? (resolveUniqueDualRootDoc(repoRoot, path) ?? path)
+    : path;
+}
+
 /**
  * repo が持つ gate asset の path。本体の source は旧・新の 1 か所、導入先は配布名の上書きだけを見る
  * (gate-asset-override-placement.md §2)。無ければ null。
