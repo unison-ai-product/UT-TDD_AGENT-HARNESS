@@ -1,5 +1,5 @@
 {
-  "src/cli.ts": { "lines": 3456, "functionExcess": 69 },
+  "src/cli.ts": { "lines": 3455, "functionExcess": 69 },
   "src/cli/delegation.ts": { "lines": null, "functionExcess": 189 },
   "src/cli/distribution.ts": { "lines": 1076, "functionExcess": 277 },
   "src/disposition/adapters/tracked-vmodel-loader.ts": { "lines": null, "functionExcess": 9 },
@@ -25,7 +25,6 @@
   "src/lint/proposal-document-coverage.ts": { "lines": null, "functionExcess": 16 },
   "src/lint/relation-graph.ts": { "lines": 613, "functionExcess": null },
   "src/lint/resource-kernel-pair-mapping.ts": { "lines": null, "functionExcess": 31 },
-  "src/memory/service.ts": { "lines": 1141, "functionExcess": 226 },
   "src/runtime/claude-memory-wake.ts": { "lines": 1507, "functionExcess": 97 },
   "src/runtime/claude-wake-generation-upgrade.ts": { "lines": 504, "functionExcess": null },
   "src/runtime/node-bootstrap.ts": { "lines": 809, "functionExcess": 13 },
@@ -69,7 +68,6 @@
   "tests/l6-fr-coverage.test.ts": { "lines": 611, "functionExcess": null },
   "tests/live-review-projection.test.ts": { "lines": 595, "functionExcess": null },
   "tests/memory-clean-cut-non-read.test.ts": { "lines": 502, "functionExcess": null },
-  "tests/memory-episode-retirement-archive.test.ts": { "lines": 650, "functionExcess": null },
   "tests/memory-service.test.ts": { "lines": 738, "functionExcess": null },
   "tests/node-self-host-bootstrap.test.ts": { "lines": 723, "functionExcess": null },
   "tests/oracle-test-trace.test.ts": { "lines": 1762, "functionExcess": null },
