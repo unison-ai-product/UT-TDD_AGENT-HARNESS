@@ -84,8 +84,11 @@ function readMoved(code: string, repoRoot: string): string[] {
   ) as string[];
 }
 
-/** compile が通る最小の contract (JSON は YAML として読める)。governance の文書も置く。 */
-function contractSource(root: string, revision: string): string {
+/**
+ * compile が通る最小の contract (JSON は YAML として読める)。governance の文書も置く。
+ * schema_version は compiler が受け付ける値に限られるので、どの contract を読んだかは marker で見分ける。
+ */
+function contractSource(root: string, marker: string): string {
   const layers = Array.from({ length: 15 }, (_, n) => {
     const layer = { layer: `L${n}`, gate: n === 0 ? "G0.5" : `G${n}`, pair_layers: ["L1"] };
     if (n < 8) return layer;
@@ -99,7 +102,7 @@ function contractSource(root: string, revision: string): string {
       verification_issue: `https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/${1500 + n}`,
       governance_artifact: governance,
       case_id_prefix: "IT-",
-      evidence_manifest: `.ut-tdd/evidence/fixture/g${n}.json`,
+      evidence_manifest: `.ut-tdd/evidence/${marker}/g${n}.json`,
     };
   });
   const exceptions = ["L11", "L13"].map((layer) => ({
@@ -108,7 +111,7 @@ function contractSource(root: string, revision: string): string {
     allowed_pair_layers: ["L1"],
   }));
   return JSON.stringify({
-    schema_version: revision,
+    schema_version: "ut-tdd.vmodel-contract/v1",
     forward_workflow: { pair_reciprocity_exception_contracts: exceptions },
     layers,
   });
@@ -162,7 +165,9 @@ describe("gate asset override placement (#2868)", () => {
     const source = tempRepo("source");
     put(source, moved(CONTRACT), contractSource(source, "fixture-moved"));
     expect(canLoadRightLungDocGovernanceInput(source)).toBe(true);
-    expect(loadCompiledRightArmRegistry(source).contractRevision).toBe("fixture-moved");
+    expect(
+      loadCompiledRightArmRegistry(source).obligations.map((entry) => entry.evidenceManifest),
+    ).toEqual(Array.from({ length: 7 }, (_, n) => `.ut-tdd/evidence/fixture-moved/g${n + 8}.json`));
 
     put(source, CONTRACT, contractSource(source, "fixture-moved"));
     expect(() => canLoadRightLungDocGovernanceInput(source)).toThrow(AMBIGUOUS);
