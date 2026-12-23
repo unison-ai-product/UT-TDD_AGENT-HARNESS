@@ -196,6 +196,8 @@ function decodeOracleBaseline(text: string): DecodedOracleBaseline {
   return sets;
 }
 
+export const oracleSourceRoot = () => resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+
 function defaultOracleTraceAuthority(): OracleTraceAuthority {
   return {
     readText(path) {
@@ -204,9 +206,8 @@ function defaultOracleTraceAuthority(): OracleTraceAuthority {
           return { ok: false, reason: "authority_read_failed" };
         return { ok: true, value: EMBEDDED_ORACLE_BASELINE };
       }
-      const sourceRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
       try {
-        return { ok: true, value: readFileSync(resolve(sourceRoot, path), "utf8") };
+        return { ok: true, value: readFileSync(resolve(oracleSourceRoot(), path), "utf8") };
       } catch (error) {
         if (error && typeof error === "object" && "code" in error && error.code === "ENOENT")
           return { ok: true, value: null };

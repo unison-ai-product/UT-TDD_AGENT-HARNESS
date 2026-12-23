@@ -1,9 +1,8 @@
 import "../src/runtime/windows-hide.ts";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { checkOracleBaselineRatchet } from "../src/lint/oracle-test-trace.ts";
+import { resolve } from "node:path";
+import { checkOracleBaselineRatchet, oracleSourceRoot } from "../src/lint/oracle-test-trace.ts";
 import { pathAtCommit } from "../src/shared/path-at-commit.ts";
 
 const repoRoot = process.env.GITHUB_WORKSPACE;
@@ -14,8 +13,7 @@ const oracleTraceGitPaths = new Set([
   "src/lint/oracle-test-trace-widened-baseline.ts",
   "src/lint/oracle-test-citation-baseline.ts",
 ]);
-const sourceModule = fileURLToPath(import.meta.resolve("../src/lint/oracle-test-trace.ts"));
-const moduleRoot = resolve(dirname(sourceModule), "../..");
+const moduleRoot = oracleSourceRoot();
 const decodeUtf8 = (bytes) => new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 const gitBytes = (args) => {
   if (!repoRoot) throw new Error("github_workspace_missing");

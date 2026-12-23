@@ -4,10 +4,12 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { expect } from "vitest";
 import type { GhPrMergePorts } from "../../src/feedback/review-merge-github.ts";
 import { loadIfPresent } from "./human-free-acceptance-fixtures.ts";
 import { ports } from "./review-merge-gate-fixture.ts";
+import { headSnapshotRoot } from "./workspace-roots.ts";
 
 export type Issue = { number: number; state: "open" | "closed"; labels: string[]; body: string };
 export type Facts = {
@@ -25,7 +27,7 @@ export type Mod = {
 };
 
 const MODULE_PATH = "src/github/poc-merge-admission.ts";
-const LOAD_PATH = "../../src/github/poc-merge-admission.ts";
+const LOAD_PATH = pathToFileURL(join(headSnapshotRoot(), MODULE_PATH)).href;
 export const LEDGER_PATH = "docs/governance/candidates/v4-decision-ledger.json";
 
 export async function load(): Promise<Mod> {

@@ -22,7 +22,7 @@ issue: 1310
 
 ## 2. 対象と種別
 
-- **走査対象**: `src/` と `tests/` 配下 (再帰) の、拡張子が `.ts` / `.tsx` / `.mts` / `.cts` のファイル。`.d.ts`、`node_modules/`、`dist/`、`tests/fixtures/` 配下は除く (fixture は検査対象の入力であり、形は検査対象が決める)。`scripts/` は薄い入口だけを置く規約なので対象外。
+- **走査対象**: `src/` と `tests/` 配下 (再帰) の、拡張子が `.ts` / `.tsx` / `.mts` / `.cts` のファイル。`.d.ts`、`node_modules/`、`dist/`、`tests/fixtures/` 配下は除く (fixture は検査対象の入力であり、形は検査対象が決める)。`scripts/` は薄い入口だけを置く規約なので対象外。本書の `tests/` は論理名であり、再編後の本体での走査先、種別、baseline の照合は `logical-path-roots.md` §4・§5.1 に従う。
 - **種別 (class)** は path だけで決める。`src` (`src/` 配下) と `tests` (`tests/` 配下、`tests/support/` を含む)。対象外は `null`。path は `/` 区切りに正規化する。
 - **path の変更で種別を変えさせない**: doc-split gate §2 と同じ規則を適用する。種別が変わる rename・移動 (`src/` から `tests/` へ、`src/` から `scripts/` へ、`tests/x.test.ts` を `tests/fixtures/` へ、など) は `code-size-class-changed` で fail-close する。同じ種別の中の rename・移動は許し、baseline の行を旧 path から新 path へ引き継ぐ (§5)。rename の検出は `git diff -M --name-status` による。
 
