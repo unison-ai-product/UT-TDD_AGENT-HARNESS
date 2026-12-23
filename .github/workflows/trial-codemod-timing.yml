@@ -1,0 +1,21 @@
+name: trial-codemod-timing
+on:
+  push:
+    branches: ["trial/codemod-timing-20261223"]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.22.3"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: 期待 tree の生成を本物の port で 1 回測る
+        run: node .trial/measure.mjs "$(git rev-parse HEAD^)"
