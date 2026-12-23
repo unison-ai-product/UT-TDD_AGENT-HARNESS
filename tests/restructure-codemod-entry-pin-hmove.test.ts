@@ -23,6 +23,7 @@ function git(root: string, args: readonly string[]): Buffer {
 describe("H_move production codemod pin preservation", () => {
   it("null T0 plus B pin preserves the pin and rewrites ordinary H_move references", async () => {
     const fixture = makeMoveFixture({
+      preMove: true,
       protectedMove: true,
       moveScriptsDirectory: true,
       includeProductionCodemod: true,
@@ -108,6 +109,16 @@ describe("H_move production codemod pin preservation", () => {
       expect(fixtureGit(fixture.root, "show", `${expectedTree}:${pinPath}`)).toBe(
         fixtureGit(fixture.root, "show", `${fixture.base}:${pinPath}`),
       );
+      const machineReadPath = "src/restructure/machine-read-markdown.ts";
+      const baseMachineRead = fixtureGit(
+        fixture.root,
+        "show",
+        `${fixture.base}:${machineReadPath}`,
+      );
+      expect(baseMachineRead.match(/scripts(?=\/)/g)).toHaveLength(1);
+      expect(fixtureGit(fixture.root, "show", `${expectedTree}:${machineReadPath}`)).toBe(
+        baseMachineRead.replace(/scripts(?=\/)/g, "dev/scripts"),
+      );
       const baseStructure = fixtureGit(
         fixture.root,
         "show",
@@ -127,9 +138,7 @@ describe("H_move production codemod pin preservation", () => {
       expect(
         fixtureGit(fixture.root, "show", `${expectedTree}:dev/scripts/codemod-restructure.mjs`),
       ).toBe(
-        baseCodemod
-          .replaceAll('"../src/', '"../../src/')
-          .replace(/(?<!dev\/)scripts(?=\/)/g, "dev/scripts"),
+        baseCodemod.replaceAll('"../src/', '"../../src/').replace(/scripts(?=\/)/g, "dev/scripts"),
       );
       expect(
         fixtureGit(
