@@ -243,7 +243,10 @@ function createIssueOnlyFixture(): string {
       }
     };
     for (const dir of docRoots) makeDirectoriesWritable(join(fixtureRoot, dir));
-    const issueOnlyLedgerFile = join(fixtureRoot, "dev/docs/governance/vmodel-item-target-ledger.md");
+    const issueOnlyLedgerFile = join(
+      fixtureRoot,
+      "dev/docs/governance/vmodel-item-target-ledger.md",
+    );
     const originalLedger = readFileSync(issueOnlyLedgerFile, "utf8");
     if (!/\|\s*判断理由\s*\|\s*issue\s*\|/.test(originalLedger)) {
       throw new Error("issue-only fixture requires the issue header");

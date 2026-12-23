@@ -395,7 +395,9 @@ describe("generation entry and real rows", () => {
 
   it("CANDIDATE-U-TPREG-013: the entry writes canonical, validated, reproducible bytes or nothing", async () => {
     const { generateMoveTable } = await load<GenApi>("move-table-generation");
-    const { MoveTableSchema, serializeMoveTable } = await import("../../src/schema/file-placement.ts");
+    const { MoveTableSchema, serializeMoveTable } = await import(
+      "../../src/schema/file-placement.ts"
+    );
     const { repo, head } = initRepo({
       "old/a/x.md": "x",
       "old/y.md": "y",

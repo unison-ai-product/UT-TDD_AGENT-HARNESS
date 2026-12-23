@@ -216,7 +216,8 @@ describe("code-size live repository and CLI integration candidates", () => {
   it("U-CODESIZE-016: accepts the live repository and reports the live summary", () => {
     const result = checkCodeSize(authorRoot);
     const checked =
-      countTargetFiles(join(authorRoot, "src")) + countTargetFiles(join(authorRoot, "dev/tests"), true);
+      countTargetFiles(join(authorRoot, "src")) +
+      countTargetFiles(join(authorRoot, "dev/tests"), true);
     expect(result.ok).toBe(true);
     expect
       .soft(result.messages)

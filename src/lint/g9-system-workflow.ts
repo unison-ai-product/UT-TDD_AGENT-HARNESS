@@ -105,7 +105,10 @@ export function loadG9SystemWorkflowInput(repoRoot = process.cwd()): G9SystemWor
     l9TestDesign: readFileSync(
       resolve(
         repoRoot,
-        logicalDocPath(repoRoot, "dev/docs/test-design/harness/L10-system/L10-system-test-design.md"),
+        logicalDocPath(
+          repoRoot,
+          "dev/docs/test-design/harness/L10-system/L10-system-test-design.md",
+        ),
       ),
       "utf8",
     ),
@@ -408,7 +411,9 @@ export function g9SystemWorkflowMessages(result: G9SystemWorkflowResult): string
 
 export function canLoadG9SystemWorkflowInput(repoRoot: string): boolean {
   return (
-    logicalDocFile(repoRoot, "dev/docs/test-design/harness/L10-system/L10-system-test-design.md") !== null &&
-    logicalDocFile(repoRoot, "dev/docs/process/gates.md") !== null
+    logicalDocFile(
+      repoRoot,
+      "dev/docs/test-design/harness/L10-system/L10-system-test-design.md",
+    ) !== null && logicalDocFile(repoRoot, "dev/docs/process/gates.md") !== null
   );
 }

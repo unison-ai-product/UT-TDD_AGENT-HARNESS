@@ -4,7 +4,11 @@
  */
 import { describe, expect, it } from "vitest";
 import { buildImpactGraph } from "../../src/github/ci-impact-graph.ts";
-import { deriveUnitSelection, type ImpactGraph, UNITS } from "../../src/github/ci-unit-selection.ts";
+import {
+  deriveUnitSelection,
+  type ImpactGraph,
+  UNITS,
+} from "../../src/github/ci-unit-selection.ts";
 import { purposeOf, unitResults } from "../../src/github/ci-unit-selection-run.ts";
 
 const FILES: Record<string, string> = {

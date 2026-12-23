@@ -80,7 +80,8 @@ function fixture(): CatalogInput {
 function supportedSourceTargetFixture(): CatalogInput {
   const input = fixture();
   input.sourceTargetEdges[0].targetType = "artifact_path";
-  input.sourceTargetEdges[0].targetRef = "dev/docs/design/harness/L5-detailed-design/physical-data.md";
+  input.sourceTargetEdges[0].targetRef =
+    "dev/docs/design/harness/L5-detailed-design/physical-data.md";
   return input;
 }
 

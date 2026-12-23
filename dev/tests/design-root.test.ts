@@ -79,7 +79,10 @@ describe("release consumer design root (PLAN-L7-676 PR-2b)", () => {
       expect(loadPairDocs(root)).toEqual([]);
       expect(lintVmodel(undefined, root).messages.join("\n")).not.toContain("ENOENT");
       expect(loadGateConfirmDocs(root)).toEqual({
-        gateText: readFileSync(join(headSnapshotRoot(), "dev/docs/governance/gate-design.md"), "utf8"),
+        gateText: readFileSync(
+          join(headSnapshotRoot(), "dev/docs/governance/gate-design.md"),
+          "utf8",
+        ),
         docs: [],
       });
       expect(loadL6CompletionInputs(root).l6Docs).toEqual([]);
@@ -294,7 +297,8 @@ describe("V-model root dual candidate (issue #2237)", () => {
       relations: [],
       catalog_entries: [
         {
-          authoring_source_path: "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md",
+          authoring_source_path:
+            "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md",
         } as never,
       ],
     });
@@ -310,7 +314,8 @@ describe("V-model root dual candidate (issue #2237)", () => {
       relations: [],
       catalog_entries: [
         {
-          authoring_source_path: "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md",
+          authoring_source_path:
+            "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md",
         } as never,
       ],
     });
@@ -325,7 +330,8 @@ describe("V-model root dual candidate (issue #2237)", () => {
       relations: [],
       catalog_entries: [
         {
-          authoring_source_path: "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md",
+          authoring_source_path:
+            "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md",
         } as never,
       ],
     });
