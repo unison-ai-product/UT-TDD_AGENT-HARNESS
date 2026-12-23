@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { prepareReviewPolicy } from "../src/cli/review-policy.ts";
 import type { GitCommandPort } from "../src/github/git-diff.ts";
@@ -33,6 +34,8 @@ const ledger = (digest: string) =>
 
 function fakeGit(blobs: Record<string, string>, reads: string[]): GitCommandPort {
   const enc = (value: string) => new TextEncoder().encode(value);
+  const listed = new Map<string, string>();
+  const oidOf = (spec: string) => createHash("sha1").update(spec).digest("hex");
   return {
     run(args) {
       const last = String(args.at(-1));
@@ -42,11 +45,14 @@ function fakeGit(blobs: Record<string, string>, reads: string[]): GitCommandPort
       if (args[0] === "diff") return enc(`M\0${POLICY}\0`);
       if (args[0] === "ls-tree") {
         const commit = String(args[3]);
-        return enc(`${commit}:${last}` in blobs ? `100644 blob x\t${last}\0` : "");
+        const found = args.slice(args.indexOf("--") + 1).filter((p) => `${commit}:${p}` in blobs);
+        for (const p of found) listed.set(oidOf(`${commit}:${p}`), `${commit}:${p}`);
+        return enc(found.map((p) => `100644 blob ${oidOf(`${commit}:${p}`)}\t${p}\0`).join(""));
       }
       if (args[0] === "cat-file") {
-        reads.push(last);
-        return enc(blobs[last] ?? "");
+        const spec = listed.get(last) ?? "";
+        reads.push(spec);
+        return enc(blobs[spec] ?? "");
       }
       throw new Error(`unexpected git ${args.join(" ")}`);
     },

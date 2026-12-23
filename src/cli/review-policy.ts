@@ -30,6 +30,7 @@ import {
   DEFAULT_POLICY_GUARD_CONFIG,
   POLICY_STATUS_CONTEXT,
   readUniquePlacement,
+  textGit,
 } from "../github/policy-guard-cli.ts";
 import { readProvenMoves } from "../github/policy-guard-moves.ts";
 import {
@@ -47,6 +48,7 @@ import {
   parsePolicyIds,
   policyStatusUpdate,
 } from "../github/policy-guard-review.ts";
+import { readBlobAtCommit } from "../shared/path-at-commit.ts";
 
 /** 段 A と同じ base。新しい option を足さない。 */
 export const REVIEW_POLICY_BASE_REF = "origin/main";
@@ -67,13 +69,7 @@ export type ReviewPolicyPreparation =
   | { kind: "unavailable"; reason: string };
 
 function readBlob(git: GitCommandPort, commit: string, path: string): string | null {
-  const listing = new TextDecoder().decode(
-    git.run(["ls-tree", "-z", "--full-tree", commit, "--", path]),
-  );
-  if (listing === "") return null;
-  return new TextDecoder("utf-8", { fatal: true }).decode(
-    git.run(["cat-file", "blob", `${commit}:${path}`]),
-  );
+  return readBlobAtCommit(textGit(git), commit, path);
 }
 
 /** ポリシー文書を変更する PR だけ、段 A が採用する台帳の行を request に足す (L6 §12)。 */

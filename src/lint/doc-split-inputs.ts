@@ -12,6 +12,7 @@ import {
   selectVModelRoots,
   type VModelRoots,
 } from "../shared/design-root.ts";
+import { placedDocId } from "../shared/dual-root-docs.ts";
 import { boundedGit, fileAtCommit, mergeBaseCommit, showAtCommit } from "./bounded-git.ts";
 import {
   analyzeDocSplit,
@@ -102,6 +103,42 @@ export function loadMergeBaseMeasures(
   return { kind: "found", measures };
 }
 
+/** `diff --name-status -z` の出力を、R の組と D・A の path に分ける。C は数えない。 */
+function parseNameStatus(output: string) {
+  const renames: DocRename[] = [];
+  const deleted: string[] = [];
+  const added: string[] = [];
+  const fields = output.split("\0");
+  for (let index = 0; index < fields.length && fields[index] !== ""; ) {
+    const status = fields[index];
+    const paired = status.startsWith("R") || status.startsWith("C");
+    if (status.startsWith("R")) renames.push({ from: fields[index + 1], to: fields[index + 2] });
+    if (status === "D") deleted.push(fields[index + 1]);
+    if (status === "A") added.push(fields[index + 1]);
+    index += paired ? 3 : 2;
+  }
+  return { renames, deleted, added };
+}
+
+/** 文書 ID ごとの path。同じ ID の path が 2 件以上ある ID は null。 */
+function uniqueByDocId(paths: readonly string[]): Map<string, string | null> {
+  const byId = new Map<string, string | null>();
+  for (const path of paths) {
+    const id = placedDocId(path);
+    byId.set(id, byId.has(id) ? null : path);
+  }
+  return byId;
+}
+
+/** 削除と追加で文書 ID が 1 対 1 に一致する組 (L6 §2)。 */
+function samePlacedDocPairs(deleted: readonly string[], added: readonly string[]): DocRename[] {
+  const targets = uniqueByDocId(added);
+  return [...uniqueByDocId(deleted)].flatMap(([id, from]) => {
+    const to = targets.get(id);
+    return from && to ? [{ from, to }] : [];
+  });
+}
+
 export function loadRenamedDocs(
   repoRoot: string,
 ): { kind: "found"; renames: DocRename[] } | { kind: "unreadable" } {
@@ -111,21 +148,14 @@ export function loadRenamedDocs(
   if (output === null) return { kind: "unreadable" };
   const roots = resolveVModelRoots(repoRoot);
   const previousRoots = rootsAtCommit(repoRoot, commit);
-  const fields = output.split("\0");
-  const renames: DocRename[] = [];
-  for (let index = 0; index < fields.length; ) {
-    const status = fields[index];
-    if (status === "") break;
-    if (status.startsWith("R") || status.startsWith("C")) {
-      const [from, to] = [fields[index + 1], fields[index + 2]];
-      const related = classifyDoc(from, previousRoots) !== null || classifyDoc(to, roots) !== null;
-      if (status.startsWith("R") && related) renames.push({ from, to });
-      index += 3;
-    } else {
-      index += 2;
-    }
-  }
-  return { kind: "found", renames };
+  const { renames, deleted, added } = parseNameStatus(output);
+  return {
+    kind: "found",
+    renames: [...renames, ...samePlacedDocPairs(deleted, added)].filter(
+      ({ from, to }) =>
+        classifyDoc(from, previousRoots) !== null || classifyDoc(to, roots) !== null,
+    ),
+  };
 }
 
 const baseUnreadable = (reason: string): DocSplitFinding =>

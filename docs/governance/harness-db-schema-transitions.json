@@ -1,0 +1,18 @@
+[
+  {
+    "fromVersion": 31,
+    "toVersion": 32,
+    "migration": "migrate@v32",
+    "object": "vmodel_source_target_edges",
+    "disposition": "rebuild",
+    "dataPreservation": "rows copied unchanged; plan_alias rows are rejected and require canonical-source rebuild"
+  },
+  {
+    "fromVersion": 31,
+    "toVersion": 32,
+    "migration": "migrate@v32",
+    "object": "vmodel_item_target_edges",
+    "disposition": "rebuild",
+    "dataPreservation": "rows copied unchanged; plan_alias rows are rejected and require canonical-source rebuild"
+  }
+]

@@ -1,5 +1,6 @@
 /** issue #2470 の PoC admission test が共有する fixture (fake gh / facts / runPrMerge の port)。 */
 import type { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -68,6 +69,8 @@ export const facts = (over: Partial<Facts> = {}): Facts => ({
 });
 
 export type Call = [string, ...string[]];
+/** fake の一覧が返す object id。 */
+export const oidOf = (key: string): string => createHash("sha1").update(key).digest("hex");
 export function ghFake(o: {
   head?: string;
   body?: string;
@@ -80,6 +83,7 @@ export function ghFake(o: {
   ledgerError?: string;
 }) {
   const calls: Call[] = [];
+  const listed = new Map<string, string>();
   const run = (file: string, args: string[]): string => {
     calls.push([file, ...args]);
     if (file === "gh" && args[0] === "pr") {
@@ -94,12 +98,13 @@ export function ghFake(o: {
     }
     if (file === "git" && args[0] === "ls-tree") {
       if (o.lsTree?.error) throw new Error(o.lsTree.error);
-      return o.lsTree?.out ?? `100644 blob ${"a".repeat(40)}\t${LEDGER_PATH}\n`;
+      const ref = args[3] ?? "";
+      listed.set(oidOf(ref), ref);
+      return o.lsTree?.out ?? `100644 blob ${oidOf(ref)}\t${LEDGER_PATH}\0`;
     }
-    if (file === "git" && args[0] === "show") {
+    if (file === "git" && args[0] === "cat-file") {
       if (o.ledgerError) throw new Error(o.ledgerError);
-      const ref = (args[1] ?? "").split(":")[0] ?? "";
-      return o.ledgerByRef?.[ref] ?? "";
+      return o.ledgerByRef?.[listed.get(args[2] ?? "") ?? ""] ?? "";
     }
     throw new Error(`unexpected call: ${file} ${args.join(" ")}`);
   };
