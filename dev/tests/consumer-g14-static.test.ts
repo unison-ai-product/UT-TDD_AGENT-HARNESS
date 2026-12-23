@@ -194,12 +194,12 @@ describe("consumer G14 right-arm static gate (U-RCDEV-035)", () => {
     );
     expect(rightArmStatic.G14_STATIC_SLOT).toEqual({
       docTypeId: "DOC-L14-OPERATIONAL-TEST",
-      harnessPath: "dev/docs/test-design/harness/L14-operational/L14-operational-test-design.md",
+      harnessPath: "docs/test-design/harness/L14-operational-test-design.md",
     });
     const row = catalog.split(/\r?\n/).find((line) => line.includes("`DOC-L14-OPERATIONAL-TEST`"));
     expect(row).toContain("`test-design`");
     expect(row).toContain(
-      "`dev/docs/test-design/harness/L14-operational/L14-operational-test-design.md`",
+      "`docs/test-design/harness/L14-operational-test-design.md`",
     );
     expect(template).toContain("### harness 追補: G14 検証ケース");
     expect(template).toContain(
