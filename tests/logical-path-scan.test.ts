@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runQualityAudit } from "../src/audit/quality.ts";
+import { baselineGates } from "../src/feedback/baseline-conflict.ts";
 import { checkDesignProtection } from "../src/github/design-protection.ts";
 import { SystemGitCommandPort } from "../src/github/git-diff.ts";
 import { defaultIncludes } from "../src/lint/autofix-io.ts";
@@ -108,6 +109,10 @@ describe("tests の走査", () => {
     for (const root of [oldTree(), movedTree(), consumerTree(), strayTree()]) {
       expect(scanned(root)).toEqual([test.old]);
     }
+    // 導入先の oracle の収集も、偶然ある新配置の tests を読まない。
+    expect(collectOracleIds(strayTree()).citationSites.map((site) => site.path)).toEqual([
+      test.old,
+    ]);
   });
 
   it("CANDIDATE-U-LOGPATH-011 本体で tests が無ければ code-size は失敗する", () => {
@@ -266,6 +271,60 @@ describe("作業木の baseline", () => {
     expect(syncCodeSizeBaseline(root, true).ok).toBe(false);
     expect(kinds(checkDocSplit(root).findings)).toContain("doc-split-input-unreadable");
     expect(loadPreviousPrivacyBaseline(root)).toEqual({ kind: "unreadable" });
+  });
+});
+
+describe("導入先は論理名だけを読む", () => {
+  const moved = (path: string) => sides(path).moved;
+  const old = (path: string) => sides(path).old;
+
+  it("CANDIDATE-U-LOGPATH-017 作業木の baseline は新配置の copy があっても論理名を読む", () => {
+    const doc = old(at("docs", "design", "harness", "L5-detailed-design", "big.md"));
+    const baseline = (count: number) =>
+      JSON.stringify({ "src/a.ts": { lines: count, functionExcess: null } });
+    const { root } = repo({
+      [at("src", "a.ts")]: lines(600),
+      [old(CODE_SIZE_BASELINE_PATH)]: baseline(700),
+      [moved(CODE_SIZE_BASELINE_PATH)]: "{",
+      [doc]: "x\n".repeat(1300),
+      [old(DOC_SPLIT_BASELINE_PATH)]: JSON.stringify({
+        [doc]: { lines: 1300, responsibilities: null },
+      }),
+      [moved(DOC_SPLIT_BASELINE_PATH)]: "{",
+    });
+    expect(syncCodeSizeBaseline(root, true).changes).toEqual([
+      { path: "src/a.ts", kind: "shrunk" },
+    ]);
+    expect(kinds(checkDocSplit(root).findings)).not.toContain("doc-split-input-unreadable");
+  });
+
+  it("CANDIDATE-U-LOGPATH-023 移動先にしか無い文書は導入先では実在しない", () => {
+    const empty = analyzeProposalDocumentCoverage(
+      loadProposalDocumentCoverageLintInput(tree({}), classifyProposalDocumentCoverage),
+    ).violations.filter((item) => item.kind === "missing-required-doc");
+    const placedOnly = Object.fromEntries(
+      empty.flatMap((item) => {
+        const placed = item.path ? placedAuthoringSourcePath(item.path) : null;
+        return placed && placed !== item.path ? [[placed, "x\n"]] : [];
+      }),
+    );
+    expect(Object.keys(placedOnly).length).toBeGreaterThan(0);
+    const after = analyzeProposalDocumentCoverage(
+      loadProposalDocumentCoverageLintInput(tree(placedOnly), classifyProposalDocumentCoverage),
+    ).violations.filter((item) => item.kind === "missing-required-doc");
+    expect(after).toEqual(empty);
+  });
+
+  it("CANDIDATE-U-LOGPATH-010 merge の preview の展開範囲は導入先では変えない", () => {
+    const gates = baselineGates(consumerTree());
+    const sparse = (name: string) => gates.find((gate) => gate.name === name)?.sparsePaths ?? [];
+    expect(sparse("code-size")).toEqual([
+      at("src", ""),
+      old(at("tests", "")),
+      CODE_SIZE_BASELINE_PATH,
+    ]);
+    expect(sparse("doc-split")).not.toContain("package.json");
+    expect(sparse("doc-split")).toContain(DOC_SPLIT_BASELINE_PATH);
   });
 });
 
