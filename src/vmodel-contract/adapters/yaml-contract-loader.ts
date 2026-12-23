@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import YAML from "yaml";
-import { resolveGateAssetOverride } from "../../shared/dual-root-docs.ts";
 import { isHarnessSourceCheckout } from "../../git/harness-source-checkout.ts";
+import { resolveGateAssetOverride } from "../../shared/dual-root-docs.ts";
 import { logicalName } from "../../shared/logical-scan.ts";
 import {
   type CompiledRightArmRegistry,
@@ -46,7 +46,12 @@ export function loadCompiledRightArmRegistry(
   const source = sourceText ?? readFileSync(resolve(repoRoot, path()), "utf8");
   const raw = YAML.parse(source);
   const compiled = compileRightArmContract(raw);
-  return isHarnessSourceCheckout(repoRoot) || typeof raw !== "object" || raw === null || Array.isArray(raw)
+  return (
+    isHarnessSourceCheckout(repoRoot) ||
+    typeof raw !== "object" ||
+    raw === null ||
+    Array.isArray(raw)
+  )
     ? compiled
     : resolveConsumerGovernancePaths(raw as Record<string, unknown>, compiled);
 }
