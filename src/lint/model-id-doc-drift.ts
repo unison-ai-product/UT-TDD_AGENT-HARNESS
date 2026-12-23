@@ -13,6 +13,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { logicalDocPath } from "../shared/logical-scan.ts";
 
 const MODEL_ID_SHAPE = /\b((?:gpt-\d+(?:\.\d+)?(?:-[a-z0-9]+)*)|(?:claude-[a-z]+-\d+(?:-\d+)?))\b/g;
 
@@ -49,7 +50,7 @@ export function findStaleModelIdLiterals(text: string): ModelIdDocDriftResult {
 export function loadModelIdDocDriftTexts(repoRoot: string): { path: string; text: string }[] {
   return MODEL_ID_DOC_DRIFT_TARGETS.map((path) => ({
     path,
-    text: readFileSync(join(repoRoot, path), "utf8"),
+    text: readFileSync(join(repoRoot, logicalDocPath(repoRoot, path)), "utf8"),
   }));
 }
 

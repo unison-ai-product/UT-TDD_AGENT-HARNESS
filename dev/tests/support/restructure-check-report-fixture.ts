@@ -41,7 +41,7 @@ const CATEGORIES = [
 
 const CLASSES = ["join_anchored", "literal_anchored", "suffix_stable", "prose_bare"] as const;
 const _EMPTY_SHA256 = createHash("sha256").digest("hex");
-const M1_PATHS = ["AGENTS.md", "CLAUDE.md", ".claude/CLAUDE.md", "dev/docs/governance/README.md"];
+const M1_PATHS = ["AGENTS.md", "CLAUDE.md", ".claude/CLAUDE.md", "docs/governance/README.md"];
 
 export function sha256(bytes: string | Buffer): string {
   return createHash("sha256").update(bytes).digest("hex");

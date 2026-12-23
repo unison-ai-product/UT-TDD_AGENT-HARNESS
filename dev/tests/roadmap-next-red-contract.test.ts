@@ -375,7 +375,7 @@ describe("issue #2111 Red: roadmap next 黒箱 (実 CLI、fake の gh は常に�
   // catalog を組み立てられる project (package.json と、工程の exit が参照する検査 ID の宣言)
   const SOUND_PROJECT: Record<string, string> = {
     "package.json": JSON.stringify({ scripts: {} }),
-    "dev/docs/governance/candidates/ut-tdd-concept-v4-acceptance.md": [
+    "docs/governance/candidates/ut-tdd-concept-v4-acceptance.md": [
       "| ID | 内容 |",
       "| --- | --- |",
       ...["095", "096", "097", "098"].map((n) => `| UTV4-AC-${n} | 検査 |`),

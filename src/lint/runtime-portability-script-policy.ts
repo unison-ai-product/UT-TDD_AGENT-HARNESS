@@ -1,3 +1,5 @@
+import { logicalCommand, logicalName } from "../shared/logical-scan.ts";
+
 /** Exact standalone Node scripts approved for execution under dev/scripts/. */
 const WINDOWS_CI_SHARD_CHECKS = ["aggregate", "evidence", "partition", "measurement"];
 
@@ -32,3 +34,20 @@ export const ALLOWED_NODE_SCRIPTS = new Set([
   "dev/scripts/harness-policy-stage-a.mjs",
   ...WINDOWS_CI_SHARD_CHECKS.map((check) => `dev/scripts/windows-ci-shard-${check}.mjs`),
 ]);
+
+/** package.json の script が snapshot runner か vitest run を起動するか。照合は論理名で行う。 */
+export function runsVitest(script: string): boolean {
+  const command = logicalCommand(script);
+  return (
+    /\bvitest\s+run\b/.test(command) ||
+    command.includes(logicalName("dev/scripts/run-vitest-snapshot.ts"))
+  );
+}
+
+/** build の script が Node の builder を起動するか。 */
+export function runsNodeBuilder(script: string): boolean {
+  const builder = logicalName("dev/scripts/build-node.mjs");
+  return [...logicalCommand(script).matchAll(/\bnode\s+(\S+)/g)].some(
+    ([, path]) => path === builder,
+  );
+}

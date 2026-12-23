@@ -23,12 +23,15 @@ import {
 } from "../../src/lint/doc-split.ts";
 import { checkDocSplit, loadDocSplitSources } from "../../src/lint/doc-split-inputs.ts";
 import { resolveVModelRoots } from "../../src/shared/design-root.ts";
+import { dualRootDirs } from "../../src/shared/dual-root-docs.ts";
 import { heavyAfterAll, heavyBeforeAll } from "./support/hook-bounds.ts";
+import { c1GovJson, c1HarnessDesign, placed } from "./support/placed-repo-path.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
-const BASELINE_PATH = "dev/docs/governance/doc-split-baseline.json";
-const L6_ROOT = "dev/docs/design/harness/L6-function-design/";
+// 印の無い fixture repo が読む移動前の名前。実 repo の baseline は placed() で実在する 1 か所を引く (#2868)。
+const BASELINE_PATH = c1GovJson("doc-split-baseline");
+const L6_ROOT = c1HarnessDesign("L6-function-design/");
 
 /** baseline の key が実 repo の test-design root (旧配置か移動後) の下か (#2876)。 */
 function isLiveL7Path(path: string): boolean {
@@ -126,7 +129,7 @@ function copyLiveDocsWithBaseline(label: string, mutationPath?: string): Baselin
     mkdirSync(dirname(target), { recursive: true });
     cpSync(join(authorRoot, vmodelRoot), target, { recursive: true });
   }
-  copyFileSync(join(authorRoot, BASELINE_PATH), baselineTarget);
+  copyFileSync(join(authorRoot, placed(BASELINE_PATH)), baselineTarget);
   initializeGit(root);
   commitAll(root, "copy the live repository doc-split baseline");
   pointOriginMainAtHead(root);
@@ -193,7 +196,7 @@ heavyBeforeAll(["git", 60000], () => {
   cliGreenRoot = createCliFixture("cli-green", false);
   cliViolationRoot = createCliFixture("cli-violation", true);
 
-  const liveBaselinePath = join(authorRoot, BASELINE_PATH);
+  const liveBaselinePath = join(authorRoot, placed(BASELINE_PATH));
   if (existsSync(liveBaselinePath)) {
     liveBaseline = parseDocSplitBaseline(
       readFileSync(liveBaselinePath, "utf8"),
@@ -244,10 +247,13 @@ describe("doc-split live repository and CLI integration candidates", () => {
   it("U-DOCSPLIT-020: reports the live checked/over/stale/baseline summary", () => {
     const result = checkDocSplit(authorRoot);
     // 期待件数は src の読み込みに依らず、L6 の走査対象 (resolveVModelRoots の 2 root) を直接数える (#2876)。
+    // 移動先が未決で旧 root に残る文書も対象なので、各 root の旧・新の両方を数える (#2868)。
     const { designRoot, testDesignRoot } = resolveVModelRoots(authorRoot);
-    const expectedChecked =
-      countMarkdownFiles(join(authorRoot, designRoot)) +
-      countMarkdownFiles(join(authorRoot, testDesignRoot));
+    const expectedChecked = [designRoot, testDesignRoot]
+      .flatMap((root) => dualRootDirs(root))
+      .map((root) => join(authorRoot, root))
+      .filter((root) => existsSync(root))
+      .reduce((sum, root) => sum + countMarkdownFiles(root), 0);
     const expectedBaseline = Object.keys(liveBaseline ?? {}).length;
     expect(result.messages).toContain(
       `checked=${expectedChecked} over=0 stale=0 baseline=${expectedBaseline}`,
@@ -255,7 +261,7 @@ describe("doc-split live repository and CLI integration candidates", () => {
   });
 
   it("U-DOCSPLIT-020: has a parseable live doc-split baseline", () => {
-    const baselinePath = join(authorRoot, BASELINE_PATH);
+    const baselinePath = join(authorRoot, placed(BASELINE_PATH));
     expect(existsSync(baselinePath)).toBe(true);
     expect(liveBaseline).not.toBeNull();
   });

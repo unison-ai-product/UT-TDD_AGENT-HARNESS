@@ -1,6 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
 import { dualRootDirs, listDualRootDocPaths } from "../shared/dual-root-docs.ts";
+import { logicalDocPath, logicalName } from "../shared/logical-scan.ts";
+import { pathAtCommit } from "../shared/path-at-commit.ts";
 import { boundedGit, mergeBaseCommit, showAtCommit } from "./bounded-git.ts";
 import { checkDesignDocOwners, type DesignDocOwnerDoc } from "./design-doc-owner.ts";
 
@@ -14,13 +17,27 @@ export function loadDesignDocOwnerDocs(repoRoot: string): DesignDocOwnerDoc[] {
 }
 
 export function loadDesignDocOwnerBaseline(repoRoot: string): string[] {
-  return parseBaseline(readFileSync(join(repoRoot, DESIGN_DOC_OWNER_BASELINE_PATH), "utf8"));
+  return parseBaseline(
+    readFileSync(join(repoRoot, logicalDocPath(repoRoot, DESIGN_DOC_OWNER_BASELINE_PATH)), "utf8"),
+  );
 }
 
 function parseBaseline(text: string): string[] {
   const raw = JSON.parse(text);
   if (!Array.isArray(raw?.grandfathered)) throw new Error("grandfathered must be an array");
   return raw.grandfathered.map(String);
+}
+
+/** 比較元の commit での一覧の path。導入先は論理名だけ、本体は移動の前後のどちらでも引く。 */
+function baselinePathAt(repoRoot: string, commit: string): string {
+  const name = logicalName(DESIGN_DOC_OWNER_BASELINE_PATH);
+  if (!isHarnessSourceCheckout(repoRoot)) return name;
+  const git = (args: readonly string[]): string => {
+    const out = boundedGit(repoRoot, args, "ls_tree_owner_baseline");
+    if (out === null) throw new Error("previous baseline unreadable");
+    return out;
+  };
+  return pathAtCommit(git, commit, name) ?? name;
 }
 
 export interface DesignDocOwnerBase {
@@ -32,7 +49,7 @@ export interface DesignDocOwnerBase {
 export function loadDesignDocOwnerBase(repoRoot: string): DesignDocOwnerBase {
   const commit = mergeBaseCommit(repoRoot);
   if (commit === null) throw new Error("merge-base unresolved");
-  const text = showAtCommit(repoRoot, commit, DESIGN_DOC_OWNER_BASELINE_PATH);
+  const text = showAtCommit(repoRoot, commit, baselinePathAt(repoRoot, commit));
   if (text === null) throw new Error("previous baseline unreadable");
   const tree = boundedGit(
     repoRoot,

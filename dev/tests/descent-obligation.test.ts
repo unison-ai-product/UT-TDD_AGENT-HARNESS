@@ -472,7 +472,7 @@ describe("descent-obligation ledger (PLAN-L6-35 / FR-L1-03)", () => {
 
       expect(artifacts).toHaveLength(1);
       expect(artifacts[0]?.path).toBe(
-        "dev/docs/design/harness/L1-requirements/functional-requirements.md",
+        "docs/design/harness/L1-requirements/functional-requirements.md",
       );
     } finally {
       removeTestTree(root);

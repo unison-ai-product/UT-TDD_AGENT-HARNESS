@@ -21,8 +21,8 @@ function fixture(withRegistry = true): { root: string; commit: string } {
     writeFileSync(full, bytes);
   };
   const { registry, contract } = lrgOk();
-  if (withRegistry) put("dev/docs/process/vmodel-layer-registry.yaml", YAML.stringify(registry));
-  put("dev/docs/process/vmodel-contract.yaml", YAML.stringify(contract));
+  if (withRegistry) put("docs/process/vmodel-layer-registry.yaml", YAML.stringify(registry));
+  put("docs/process/vmodel-contract.yaml", YAML.stringify(contract));
   put("product/guide.md", "L8 結合テスト\n");
   put("product/parts/templates/design/L6-function-spec.md", "retained L6 template\n");
   put("product/opaque.bin", Buffer.from([0, 1, 2]));

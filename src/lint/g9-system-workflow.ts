@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { logicalDocFile, logicalDocPath } from "../shared/logical-scan.ts";
 import { pathExistsInsideRepo } from "./shared.ts";
 
 export interface G9SystemWorkflowInput {
@@ -102,10 +103,19 @@ export function loadG9SystemWorkflowInput(repoRoot = process.cwd()): G9SystemWor
   return {
     repoRoot,
     l9TestDesign: readFileSync(
-      resolve(repoRoot, "dev/docs/test-design/harness/L10-system/L10-system-test-design.md"),
+      resolve(
+        repoRoot,
+        logicalDocPath(
+          repoRoot,
+          "dev/docs/test-design/harness/L10-system/L10-system-test-design.md",
+        ),
+      ),
       "utf8",
     ),
-    gatesMd: readFileSync(resolve(repoRoot, "dev/docs/process/gates.md"), "utf8"),
+    gatesMd: readFileSync(
+      resolve(repoRoot, logicalDocPath(repoRoot, "dev/docs/process/gates.md")),
+      "utf8",
+    ),
     evidenceManifests: loadG9SystemEvidenceManifests(repoRoot),
   };
 }
@@ -401,8 +411,9 @@ export function g9SystemWorkflowMessages(result: G9SystemWorkflowResult): string
 
 export function canLoadG9SystemWorkflowInput(repoRoot: string): boolean {
   return (
-    existsSync(
-      resolve(repoRoot, "dev/docs/test-design/harness/L10-system/L10-system-test-design.md"),
-    ) && existsSync(resolve(repoRoot, "dev/docs/process/gates.md"))
+    logicalDocFile(
+      repoRoot,
+      "dev/docs/test-design/harness/L10-system/L10-system-test-design.md",
+    ) !== null && logicalDocFile(repoRoot, "dev/docs/process/gates.md") !== null
   );
 }

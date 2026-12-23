@@ -244,19 +244,19 @@ describe("Issue #2319 Red: UTV4-AC-111 (b) — 保存先の import の限定", (
     expect(result).toEqual([]);
   });
 
-  it("CANDIDATE-U-FCR-008 許可外の src/ と dev/tests/ の import は storage-direct-import (importer の path 付き)、interface の import は通る", async () => {
+  it("CANDIDATE-U-FCR-008 許可外の src/ と tests/ の import は storage-direct-import (importer の path 付き)、interface の import は通る", async () => {
     const impl = await loadStorage();
     const result = impl.checkStorageImports?.({
       imports: [
         { from: "src/feature/x.ts", specifier: "src/state/file-store.ts" },
-        { from: "dev/tests/y.test.ts", specifier: "src/state/file-store.ts" },
+        { from: "tests/y.test.ts", specifier: "src/state/file-store.ts" },
         { from: "src/feature/x.ts", specifier: "src/state/state-store.ts" },
       ],
       config: CONFIG,
     });
     expect(result).toEqual([
       { rule: "storage-direct-import", subject: "src/feature/x.ts" },
-      { rule: "storage-direct-import", subject: "dev/tests/y.test.ts" },
+      { rule: "storage-direct-import", subject: "tests/y.test.ts" },
     ]);
   });
 

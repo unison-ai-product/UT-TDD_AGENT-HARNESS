@@ -37,16 +37,16 @@ export function makeKeepLineageFixture(duplicateKeep = false): KeepLineageFixtur
     : `prefix\nkeep ${keepText}\n`;
   const moves: Move[] = [
     { from: "docs/readers", to: "dev/docs/readers", kind: "dir" },
-    { from: "dev/docs/archive/plans", to: "dev/docs/archive/plans", kind: "dir" },
+    { from: "docs/archive/plans", to: "dev/docs/archive/plans", kind: "dir" },
   ];
   const s = scenario({
     files: {
       "AGENTS.md": { content: "fixture project rules\n" },
       "CLAUDE.md": { content: "shared fixture rules\n" },
       ".claude/CLAUDE.md": { content: "fixture runtime rules\n" },
-      "dev/docs/governance/README.md": { content: "fixture governance\n" },
+      "docs/governance/README.md": { content: "fixture governance\n" },
       "docs/readers/ref.md": { content: sourceText },
-      "dev/docs/archive/plans/old.md": { content: "immutable archive record\n" },
+      "docs/archive/plans/old.md": { content: "immutable archive record\n" },
     },
     moves,
     rewrites: {},

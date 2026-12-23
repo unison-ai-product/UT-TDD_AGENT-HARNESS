@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { checkTraceGate } from "../../src/doctor/process-quality.ts";
 import { evaluateStaticGate } from "../../src/gate/static.ts";
 import { SCHEMA_VERSION } from "../../src/schema/harness-db.ts";
+import { dualRootDirs } from "../../src/shared/dual-root-docs.ts";
 import { missingTables, rowCounts } from "../../src/state-db/migration.ts";
 import {
   cleanupPlanretS7Fixtures,
@@ -160,9 +161,10 @@ describe("CANDIDATE-U-PLANRET-008 登録の無い PLAN 表の保全", () => {
   });
 });
 
+// gate と doctor の message は論理名で出る。
 const TRACE_MISSING_DOC = {
-  G1: "dev/docs/design/harness/L1-requirements/business-requirements.md",
-  G3: "dev/docs/design/harness/L3-functional/business-detail.md",
+  G1: dualRootDirs("dev/docs/design/harness/L1-requirements/business-requirements.md")[0],
+  G3: dualRootDirs("dev/docs/design/harness/L3-functional/business-detail.md")[0],
 } as const;
 
 describe("CANDIDATE-U-PLANRET-018(h) G1 / G3 trace の直接経路", () => {

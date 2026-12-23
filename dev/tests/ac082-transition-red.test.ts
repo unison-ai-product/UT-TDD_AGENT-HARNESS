@@ -19,15 +19,15 @@ async function analyze(files: TrackedFile[]): Promise<Ac082Scan> {
 describe("AC-082 committed-tree template inventory", () => {
   it("U-A082-001: reports every tracked file still under docs/templates/vmodel", async () => {
     const result = await analyze([
-      { path: "product/parts/templates/design/L6-function-spec.md", content: "template" },
-      { path: "product/parts/templates/optional/guide.md", content: "guide" },
+      { path: "docs/templates/vmodel/L6-function-spec.md", content: "template" },
+      { path: "docs/templates/vmodel/optional/guide.md", content: "guide" },
       { path: "docs/templates/design/L6-function-spec-template.md", content: "template" },
       { path: "docs/templates/vmodel-unrelated/keep.md", content: "keep" },
     ]);
 
     expect(result.vmodelTemplatePaths).toEqual([
-      "product/parts/templates/design/L6-function-spec.md",
-      "product/parts/templates/optional/guide.md",
+      "docs/templates/vmodel/L6-function-spec.md",
+      "docs/templates/vmodel/optional/guide.md",
     ]);
     expect(
       result.findings.some((finding) => finding.code === "ac082.vmodel_templates_remaining"),
@@ -49,12 +49,12 @@ describe("AC-082 committed-tree template inventory", () => {
   it("U-A082-003: counts both known L6 source candidates before preprocessing", async () => {
     const result = await analyze([
       { path: "docs/templates/design/L6-function-spec-template.md", content: "design" },
-      { path: "product/parts/templates/design/L6-function-spec.md", content: "vmodel" },
+      { path: "docs/templates/vmodel/L6-function-spec.md", content: "vmodel" },
     ]);
 
     expect(result.l6TemplatePaths).toEqual([
       "docs/templates/design/L6-function-spec-template.md",
-      "product/parts/templates/design/L6-function-spec.md",
+      "docs/templates/vmodel/L6-function-spec.md",
     ]);
     expect(result.l6TemplatePaths).toHaveLength(2);
     expect(result.findings).toContainEqual({ code: "ac082.l6_template_count", actual: 2 });

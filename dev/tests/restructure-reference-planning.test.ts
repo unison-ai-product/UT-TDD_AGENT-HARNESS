@@ -3,35 +3,31 @@ import { describe, expect, it } from "vitest";
 import { planReferenceRewrites } from "../../src/restructure/reference-rewrite.ts";
 
 const moves = [
-  {
-    from: "product/parts/templates/prompts",
-    to: "product/parts/templates/prompts",
-    kind: "dir" as const,
-  },
+  { from: "docs/templates/prompts", to: "product/parts/templates/prompts", kind: "dir" as const },
 ];
 
 describe("move-aware hit rewrite planning", () => {
   it("maps exact path hits and recomputes relative hits from frozen resolved targets", () => {
     const hits = [
       {
-        file: "product/parts/templates/prompts/index.md",
+        file: "docs/templates/prompts/index.md",
         blob: "b".repeat(40),
         offset: 20,
         end: 20 + Buffer.byteLength("../../design/harness/L6-function-design/api.md"),
         kind: "relative",
-        from: "dev/docs/design/harness/L6-function-design",
+        from: "docs/design/harness/L6-function-design",
         text: "../../design/harness/L6-function-design/api.md",
         replacement: "",
-        resolvedPath: "dev/docs/design/harness/L6-function-design/api.md",
+        resolvedPath: "docs/design/harness/L6-function-design/api.md",
       },
       {
         file: "src/loader.ts",
         blob: "a".repeat(40),
         offset: 10,
-        end: 10 + Buffer.byteLength("product/parts/templates/prompts"),
+        end: 10 + Buffer.byteLength("docs/templates/prompts"),
         kind: "path",
-        from: "product/parts/templates/prompts",
-        text: "product/parts/templates/prompts",
+        from: "docs/templates/prompts",
+        text: "docs/templates/prompts",
         replacement: "",
       },
       {
@@ -40,10 +36,10 @@ describe("move-aware hit rewrite planning", () => {
         offset: 30,
         end: 30 + Buffer.byteLength("../templates/prompts/readme.md"),
         kind: "relative",
-        from: "product/parts/templates/prompts",
+        from: "docs/templates/prompts",
         text: "../templates/prompts/readme.md",
         replacement: "",
-        resolvedPath: "product/parts/templates/prompts/readme.md",
+        resolvedPath: "docs/templates/prompts/readme.md",
       },
     ];
     const result = planReferenceRewrites({ hits, moves, resolutions: [] });
@@ -57,7 +53,7 @@ describe("move-aware hit rewrite planning", () => {
           end: hits[0].end,
           replacement: posix.relative(
             posix.dirname("product/parts/templates/prompts/index.md"),
-            "dev/docs/design/harness/L6-function-design/api.md",
+            "docs/design/harness/L6-function-design/api.md",
           ),
         },
         {
@@ -97,10 +93,10 @@ describe("move-aware hit rewrite planning", () => {
         file: "src/template.ts",
         blob: "d".repeat(40),
         offset: 8,
-        end: 8 + Buffer.byteLength("product/parts/templates/prompts"),
+        end: 8 + Buffer.byteLength("docs/templates/prompts"),
         kind: "path",
-        from: "product/parts/templates/prompts",
-        text: "product/parts/templates/prompts",
+        from: "docs/templates/prompts",
+        text: "docs/templates/prompts",
         replacement: "",
       },
     ];

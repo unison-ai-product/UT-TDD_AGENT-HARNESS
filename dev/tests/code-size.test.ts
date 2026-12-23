@@ -12,6 +12,7 @@ import {
   shrinkCodeSizeBaseline,
 } from "../../src/lint/code-size.ts";
 import { codeSizeMessages } from "../../src/lint/code-size-messages.ts";
+import { logicalTest } from "./support/placed-repo-path.ts";
 
 const source = (path: string, text: string): CodeSizeSource => ({ path, text });
 const lines = (count: number) => "const a = 1;\n".repeat(count);
@@ -172,9 +173,9 @@ describe("code size gate candidate oracles", () => {
       ["src/x.ts", "src"],
       ["src/a/b.tsx", "src"],
       ["src/a/c.mts", "src"],
-      ["tests/x.test.ts", "tests"],
-      ["tests/support/h.ts", "tests"],
-      ["dev/tests/fixtures/f.ts", null],
+      [logicalTest("x.test.ts"), "tests"],
+      [logicalTest("support/h.ts"), "tests"],
+      [logicalTest("fixtures/f.ts"), null],
       ["src/types.d.ts", null],
       ["dev/scripts/x.ts", null],
       ["src/x.js", null],
@@ -209,14 +210,14 @@ describe("code size gate candidate oracles", () => {
       expect(measured.functionExcess).toBe(excess);
       expect(measured.overFunctions.map((item) => item.lines)).toEqual(overLines);
     }
-    const inTests = measureCodeFile(source("dev/tests/x.test.ts", blockWithNoise));
+    const inTests = measureCodeFile(source(logicalTest("x.test.ts"), blockWithNoise));
     expect(inTests.functionExcess).toBeNull();
     expect(inTests.functions).toEqual([]);
     expect(inTests.overFunctions).toEqual([]);
   });
 
   it("U-CODESIZE-004: enforces file line limits at the boundary", () => {
-    for (const path of ["src/x.ts", "dev/tests/x.test.ts"]) {
+    for (const path of ["src/x.ts", logicalTest("x.test.ts")]) {
       expect(analyze([source(path, lines(500))]).findings, `${path} 500`).toHaveLength(0);
       const over = analyze([source(path, lines(501))]);
       expect
@@ -231,7 +232,7 @@ describe("code size gate candidate oracles", () => {
     const over = analyze([source("src/x.ts", fn("f", 121))]);
     expect(reasons(over, "code-size-required")).toContain("new-file-over-limit");
     const callback = `it("x", () => {\n${body(300)}});\n`;
-    expect(analyze([source("dev/tests/x.test.ts", callback)]).findings).toHaveLength(0);
+    expect(analyze([source(logicalTest("x.test.ts"), callback)]).findings).toHaveLength(0);
   });
 
   it("U-CODESIZE-006: lets baseline rows cap growth and requires shrink updates", () => {
@@ -358,9 +359,9 @@ describe("code size gate candidate oracles", () => {
     );
     expect(reasons(kept, "code-size-stale-baseline")).toContain("missing-file");
     for (const [from, to] of [
-      ["src/big.ts", "dev/tests/big.ts"],
-      ["src/big.ts", "dev/scripts/big.ts"],
-      ["dev/tests/a.test.ts", "dev/tests/fixtures/a.ts"],
+      ["src/big.ts", logicalTest("big.ts")],
+      ["src/big.ts", "scripts/big.ts"],
+      [logicalTest("a.test.ts"), logicalTest("fixtures/a.ts")],
     ] as const) {
       const changed = analyze([], {}, { [from]: row(1300) }, null, [{ from, to }]);
       expect(

@@ -132,7 +132,7 @@ export function fixtureFiles(files: Files): Files {
     "AGENTS.md": { content: "fixture project rules\n" },
     "CLAUDE.md": { content: "shared fixture rules\n" },
     ".claude/CLAUDE.md": { content: "fixture runtime rules\n" },
-    "dev/docs/governance/README.md": { content: "fixture governance\n" },
+    "docs/governance/README.md": { content: "fixture governance\n" },
     ...files,
   };
 }

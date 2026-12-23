@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { logicalName } from "../shared/logical-scan.ts";
 import { collectNodeBanFindings, loadNodeBanDocuments } from "./bun-permanent-ban.ts";
 
 export type BunRetirementReason = "reachable_bun_surface" | "indeterminate_bun_surface";
@@ -58,7 +59,19 @@ const PACK_DOCUMENT_PREFIXES = [
   "docs/skills/",
   "docs/templates/adapter/",
   "product/parts/templates/github/",
-];
+].map(logicalName);
+
+// 分類は論理名で行う。本体の移動後の path も、定数の書き換え後の値も同じ名前にそろえる。
+const TESTS = logicalName("dev/tests/");
+const SCRIPTS = logicalName("dev/scripts/");
+const SKILLS = logicalName("product/parts/skills/");
+const EXCLUDED_HISTORY_PREFIXES = [
+  "docs/plans/",
+  "docs/design/",
+  "docs/handover/",
+  "docs/archive/",
+  "docs/governance/",
+].map(logicalName);
 
 const COMPATIBILITY_PATHS = new Set([
   "src/runtime/verb-classify.ts",
@@ -149,9 +162,9 @@ function hasRetainedFixtureEvidence(path: string, line: string): boolean {
     return NON_EXECUTABLE_ARTIFACT.test(path);
   if (path.startsWith("vendor/") || path.includes("/fixtures/") || path.includes("/fixture/"))
     return NON_EXECUTABLE_ARTIFACT.test(path) || TEST_ORACLE_EVIDENCE.test(line);
-  if (path.startsWith("dev/tests/") && /\.(?:test|spec)\.[cm]?[jt]sx?$/iu.test(path))
+  if (path.startsWith(TESTS) && /\.(?:test|spec)\.[cm]?[jt]sx?$/iu.test(path))
     return line.trim().length > 0 && (TEST_ORACLE_EVIDENCE.test(line) || /\bBun\b/iu.test(line));
-  if (path.startsWith("dev/tests/support/")) return line.trim().length > 0;
+  if (path.startsWith(`${TESTS}support/`)) return line.trim().length > 0;
   return false;
 }
 
@@ -203,10 +216,11 @@ function hasBunCodeOutsideStringLiteral(line: string): boolean {
 }
 
 export function classifyTrackedSurface(
-  path: string,
+  trackedPath: string,
   line: string,
   pathOnly = false,
 ): BunRetirementSurface["classification"] {
+  const path = logicalName(trackedPath);
   // A binary/path-only candidate has no semantic evidence.  The root lockfile is
   // an explicit production artifact.  Named launchers and executable setup
   // roots are also production surfaces; every other path-only candidate is
@@ -216,13 +230,14 @@ export function classifyTrackedSurface(
       path === "bun.lock" ||
       path === "bun.lockb" ||
       /(?:^|\/)(?:bun|bunx)(?:\.(?:cmd|exe|bat))?$/iu.test(path) ||
-      /^(?:\.github|\.claude\/hooks|bin|dev\/scripts|src\/setup)\//iu.test(path)
+      /^(?:\.github|\.claude\/hooks|bin|src\/setup)\//iu.test(path) ||
+      path.startsWith(SCRIPTS)
     )
       return "reachable_production";
     return "indeterminate";
   }
   const fixturePath =
-    path.startsWith("dev/tests/") ||
+    path.startsWith(TESTS) ||
     path.startsWith("vendor/") ||
     path.startsWith(".ut-tdd/") ||
     path.includes("/fixtures/") ||
@@ -247,12 +262,7 @@ export function classifyTrackedSurface(
     // Excluded governance history is retained because the clean Pack does not
     // execute it.  Other documentation is classified from its actual line so
     // a newly added Bun command cannot hide behind a broad docs allowlist.
-    const excludedHistory =
-      path.startsWith("docs/plans/") ||
-      path.startsWith("docs/design/") ||
-      path.startsWith("docs/handover/") ||
-      path.startsWith("docs/archive/") ||
-      path.startsWith("docs/governance/");
+    const excludedHistory = EXCLUDED_HISTORY_PREFIXES.some((prefix) => path.startsWith(prefix));
     const activeCommand =
       /\b(?:bun|bunx)(?:\.(?:cmd|exe|bat))?\s+(?:run|install|build|exec|x)\b/iu.test(line) ||
       /\b(?:use|run|install|build|execute|launch|invoke)\b[^\n]*(?:bun|bunx)\b/iu.test(line);
@@ -273,7 +283,7 @@ export function classifyTrackedSurface(
       ? "reachable_production"
       : "ban_enforcement_guard";
   }
-  if (path.startsWith("product/parts/skills/")) {
+  if (path.startsWith(SKILLS)) {
     return ACTIVE_INSTRUCTION.test(line) && !RETIRED_POLICY.test(line)
       ? "reachable_production"
       : "retained_fixture";
@@ -297,7 +307,7 @@ export function classifyTrackedSurface(
   if (
     path.startsWith(".github/") ||
     path.startsWith(".claude/hooks/") ||
-    path.startsWith("dev/scripts/") ||
+    path.startsWith(SCRIPTS) ||
     path.startsWith("src/setup/")
   )
     return "reachable_production";

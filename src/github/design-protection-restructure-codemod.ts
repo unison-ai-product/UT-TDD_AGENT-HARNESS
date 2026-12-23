@@ -6,6 +6,7 @@ import {
   PinnedNodeDependencyError,
   writePinnedNodeDependencyBootstrap,
 } from "../restructure/pinned-node-dependency-bootstrap.ts";
+import { dualRootDirs } from "../shared/dual-root-docs.ts";
 import { movesBaseCommit, readBlob, readTree } from "./design-protection-restructure-inputs.ts";
 import type { RestructureCodemodPort } from "./design-protection-restructure-move.ts";
 import { decodeUtf8, type GitCommandPort, SystemGitCommandPort } from "./git-diff.ts";
@@ -32,6 +33,18 @@ const OVERLAY_PATHS = [
   "docs/design/harness/L6-function-design/design-protection-restructure-move.md",
   "src/github/design-protection.ts",
 ] as const;
+
+/**
+ * pin の入口は移動前の tree の path で、gate は移動 PR の merge 結果 (移動後の code) で動く。
+ * 再編の変換で定数が片方の配置だけになると、正しい pin を拒む。どちらの配置の名前でも同じ判定にする。
+ */
+export function codemodEntryKind(path: string): "internal" | "other" | "rejected" {
+  const root = dualRootDirs("scripts").find((dir) => path.startsWith(`${dir}/`));
+  if (root === undefined) return "rejected";
+  const name = path.slice(root.length + 1);
+  if (name === "codemod-restructure.mjs") return "rejected";
+  return name === "codemod-restructure-internal.mjs" ? "internal" : "other";
+}
 
 interface TempGitCommand {
   repo: string;
@@ -79,7 +92,7 @@ function runIsolatedCodemod({
     });
     if (!effectiveTreeOid) return fail(1, "could not write effective tree");
     const dependencyBootstrap =
-      request.codemodEntryPath === "dev/scripts/codemod-restructure-internal.mjs"
+      codemodEntryKind(request.codemodEntryPath) === "internal"
         ? writePinnedNodeDependencyBootstrap({
             path: join(tempRoot, "pinned-node-dependencies.mjs"),
             lockfilePath: join(repo, "package-lock.json"),
@@ -207,10 +220,7 @@ function readTrustedInputs(
   repo: string,
   request: Parameters<RestructureCodemodPort["buildExpectedTree"]>[0],
 ): { ok: true; baseCommit: string } | { ok: false; exitCode: number; stopReasons: string[] } {
-  if (
-    !request.codemodEntryPath.startsWith("dev/scripts/") ||
-    request.codemodEntryPath === "dev/scripts/codemod-restructure.mjs"
-  )
+  if (codemodEntryKind(request.codemodEntryPath) === "rejected")
     return fail(2, "pinned codemod entry must be a separate script under dev/scripts/");
   const tree = readTree(git, request.codemodCommit);
   const entry = tree.get(request.codemodEntryPath);
