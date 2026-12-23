@@ -3,10 +3,15 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { buildTrackedTargetRegistry } from "../src/disposition/adapters/tracked-target-registry.ts";
+import { resolveCanonicalTarget } from "../src/disposition/domain/target-resolver.ts";
 import { loadRelationGraphSourceSet } from "../src/graph/loader.ts";
 import { artifactRowsForFile } from "../src/lint/descent-obligation.ts";
-import { isRightLungTestDesignEvidence } from "../src/state-db/feedback-projections.ts";
-import { type HarnessDb, openHarnessDb } from "../src/state-db/index.ts";
+import {
+  isRightLungTestDesignEvidence,
+  projectVerificationDefectRoutingRefactorCandidates,
+} from "../src/state-db/feedback-projections.ts";
+import { type HarnessDb, openHarnessDb, upsertRow } from "../src/state-db/index.ts";
 import { migrate } from "../src/state-db/migration.ts";
 import { projectTestCaseCatalog } from "../src/state-db/projection-writer.ts";
 import { hasVmodelAuthoring, projectVmodelAuthoring } from "../src/state-db/vmodel-projections.ts";
@@ -128,9 +133,25 @@ const real = (path: string): string => {
   return readFileSync(found, "utf8");
 };
 
+interface VmodelFixture {
+  readonly extra?: Files;
+  readonly kind?: "harness" | "consumer";
+  /** 旧配置の fixture で、この参照先だけを移動先に置く。 */
+  readonly movedOnly?: string;
+}
+
+function git(root: string, ...args: string[]): void {
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], {
+    cwd: root,
+    stdio: "ignore",
+  });
+}
+
 /** 正本 7 文書と、台帳の参照先の空の文書を置いた git repo。 */
-function vmodelRepo(layout: Layout, extra: Files = {}): string {
-  const place = (path: string): string => (layout === "new" ? movedDoc(path) : path);
+function vmodelRepo(layout: Layout, options: VmodelFixture = {}): string {
+  const { extra = {}, kind = "harness", movedOnly } = options;
+  const place = (path: string): string =>
+    layout === "new" || path === movedOnly ? movedDoc(path) : path;
   const files: Record<string, string> = {};
   const edges = real(`${GOVERNANCE}/vmodel-source-target-edges.md`);
   for (const match of edges.matchAll(/`artifact_(path|family)` \| `([^`]+)`/g)) {
@@ -139,17 +160,11 @@ function vmodelRepo(layout: Layout, extra: Files = {}): string {
     files[place(path)] = "# target\n";
   }
   for (const path of VMODEL_DOCS) files[place(path)] = real(path);
-  const root = repo("harness", { ...files, ...extra });
-  const git = (...args: string[]): void => {
-    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], {
-      cwd: root,
-      stdio: "ignore",
-    });
-  };
-  git("init", "--quiet");
-  git("config", "core.autocrlf", "false");
-  git("add", "-A");
-  git("commit", "--quiet", "-m", "fixture");
+  const root = repo(kind, { ...files, ...extra });
+  git(root, "init", "--quiet");
+  git(root, "config", "core.autocrlf", "false");
+  git(root, "add", "-A");
+  git(root, "commit", "--quiet", "-m", "fixture");
   return root;
 }
 
@@ -250,7 +265,7 @@ describe("logical roots: DB と relation graph (Issue #2868)", () => {
 
   it("CANDIDATE-U-LOGPATH-034: 正本が両配置にあれば失敗する", () => {
     for (const path of [VMODEL_DOCS[0] as string, VMODEL_DOCS[6] as string]) {
-      const both = vmodelRepo("old", { [`dev/${path}`]: real(path) });
+      const both = vmodelRepo("old", { extra: { [`dev/${path}`]: real(path) } });
       expect(() => projected(both)).toThrow(/^dual_root_file_ambiguous/);
     }
   });
@@ -260,14 +275,111 @@ describe("logical roots: DB と relation graph (Issue #2868)", () => {
     expect(rightLung).toHaveLength(5);
     for (const name of rightLung) {
       const path = `${TEST_DESIGN}/${name}`;
-      expect(isRightLungTestDesignEvidence(path), path).toBe(true);
-      expect(isRightLungTestDesignEvidence(movedDoc(path)), movedDoc(path)).toBe(true);
+      expect(isRightLungTestDesignEvidence(path, true), path).toBe(true);
+      expect(isRightLungTestDesignEvidence(movedDoc(path), true), movedDoc(path)).toBe(true);
+      expect(isRightLungTestDesignEvidence(path, false), path).toBe(true);
+      expect(isRightLungTestDesignEvidence(movedDoc(path), false), movedDoc(path)).toBe(false);
     }
     for (const other of [
       `${TEST_DESIGN}/L7-unit-test-design.md`,
       `dev/${TEST_DESIGN}/L9-integration/L9-system-test-design.md`,
       `${TEST_DESIGN}/L8-integration-test-design-archive.md`,
     ])
-      expect(isRightLungTestDesignEvidence(other), other).toBe(false);
+      expect(isRightLungTestDesignEvidence(other, true), other).toBe(false);
+  });
+
+  it("CANDIDATE-U-LOGPATH-034: 導入先の target registry は移動先の文書へ解決しない", () => {
+    const charter = logical("docs/design/harness/L0-planning/charter.md");
+    const attack = `${GOVERNANCE}/attack-only.md`;
+    const family = logical("docs/design/harness/L3-functional/");
+    const header = [
+      "doc_type_id",
+      "layer",
+      "sub_doc",
+      "category",
+      "requirement_class",
+      "applicability",
+      "default_status",
+      "source_doc_family",
+      "authoring_source_path",
+      "projection_table",
+      "profile_controlled",
+      "skip_reason_required",
+    ];
+    const cells = header.map((name) => (name === "authoring_source_path" ? charter : "x"));
+    const table = [header, header.map(() => "---"), cells]
+      .map((row) => `| ${row.join(" | ")} |`)
+      .join("\n");
+    const files = {
+      [`${GOVERNANCE}/vmodel-document-catalog.md`]: `# catalog\n\n${table}\n`,
+      [`dev/${charter}`]: "# charter\n",
+      [`dev/${attack}`]: "# attack\n",
+      [`dev/${family}a.md`]: "# a\n",
+    };
+    const resolved = (kind: "harness" | "consumer") => {
+      const root = repo(kind, files);
+      git(root, "init", "--quiet");
+      git(root, "add", "-A");
+      const registry = buildTrackedTargetRegistry(root, [family], [attack]);
+      return [
+        { kind: "artifact_path" as const, ref: charter },
+        { kind: "artifact_path" as const, ref: attack },
+        { kind: "artifact_family" as const, ref: family },
+      ].map((target) => resolveCanonicalTarget(target, registry).ok);
+    };
+
+    expect(resolved("harness")).toEqual([true, true, true]);
+    expect(resolved("consumer")).toEqual([false, false, false]);
+  });
+
+  it("CANDIDATE-U-LOGPATH-034: 導入先の投影は移動先にしか無い参照先を解決しない", () => {
+    const gates = `${PROCESS}/gates.md`;
+    const harness = vmodelRepo("old", { movedOnly: gates });
+    expect(() => projected(harness)).not.toThrow();
+    const consumer = vmodelRepo("old", { kind: "consumer", movedOnly: gates });
+    expect(() => projected(consumer)).toThrow(/target-existence-missing/);
+  });
+
+  it("CANDIDATE-U-LOGPATH-035: 導入先の移動先の path の finding から refactor 候補を作らない", () => {
+    const path = `${TEST_DESIGN}/L8-integration-test-design.md`;
+    const projectedRows = (kind: "harness" | "consumer", evidencePath: string) => {
+      const root = repo(kind);
+      const db = openHarnessDb(":memory:");
+      try {
+        migrate(db);
+        upsertRow(db, {
+          table: "findings",
+          primaryKey: "finding_id",
+          row: {
+            finding_id: "finding-1",
+            kind: "refactor-structure",
+            severity: "warn",
+            subject_id: "subject-1",
+            source: "review",
+            status: "open",
+            evidence_path: evidencePath,
+          },
+        });
+        projectVerificationDefectRoutingRefactorCandidates(root, db, {
+          nowIso: () => "2026-01-01T00:00:00.000Z",
+          stableId: (prefix, value) => `${prefix}:${value}`,
+          recordProjectionEvent: (target, event) =>
+            upsertRow(target, {
+              table: event.table,
+              primaryKey: event.table === "quality_signals" ? "signal_id" : "candidate_key",
+              row: event.row,
+            }),
+        });
+        return ["refactor_candidates", "quality_signals"].map(
+          (table) => db.prepare(`SELECT * FROM ${table}`).all().length,
+        );
+      } finally {
+        db.close();
+      }
+    };
+
+    expect(projectedRows("harness", movedDoc(path))).toEqual([1, 1]);
+    expect(projectedRows("consumer", path)).toEqual([1, 1]);
+    expect(projectedRows("consumer", movedDoc(path))).toEqual([0, 0]);
   });
 });
