@@ -266,6 +266,95 @@ describe("memory episode archive over a mixed corpus (#963)", () => {
     });
   }
 
+  /** inferred の退避を途中で止め、その後の `--archive` だけの実行を試せる状態にする。 */
+  function stopInferred(root: string, point: MemoryArchiveCheckpointPoint): Seeded {
+    const inferred = project(root, "Handoff PR 11");
+    expect(() =>
+      retire(
+        { repoRoot: root, nowISO: NOW, dryRun: false, includeInferred: true },
+        {
+          resolveGitHubStatus: closed,
+          checkpoint: (at) => {
+            if (at.point === point) throw new Error("stop");
+          },
+        },
+      ),
+    ).toThrow("stop");
+    return inferred;
+  }
+  const eventsOf = (root: string) =>
+    manifestLines(root).map((line) => {
+      const event = JSON.parse(line) as { state: string; memory_id: string };
+      return [event.state, event.memory_id];
+    });
+
+  it("CANDIDATE-U-MEMEPI-017 holds a stopped inferred move until inferred is included again", () => {
+    const root = tempRepo();
+    const inferred = stopInferred(root, "afterIntentAppendBeforeRename");
+    const declared = seedEpisode(root, "A", [pull(11)]);
+    const later = seedEpisode(root, "B", [pull(11)]);
+    const row = memoryRowsJson(root, inferred.memoryId);
+    const bytes = readFileSync(inferred.absolute, "utf8");
+    const declaredOnly = { repoRoot: root, nowISO: NOW, dryRun: false };
+
+    const dry = retire({ ...declaredOnly, dryRun: true }, { resolveGitHubStatus: closed });
+    expect(dry.ok && dry.moved.map((m) => m.memory_id)).toEqual([
+      declared.memoryId,
+      later.memoryId,
+    ]);
+    // 保留中の inferred がある状態で declared も途中で止まり、未完の intent が 2 件になる。
+    expect(() =>
+      retire(declaredOnly, {
+        resolveGitHubStatus: closed,
+        checkpoint: ({ point }) => {
+          if (point === "afterRenameBeforeDbDelete") throw new Error("stop");
+        },
+      }),
+    ).toThrow("stop");
+    const resumed = retire(declaredOnly, { resolveGitHubStatus: closed });
+    expect(resumed.ok && resumed.moved.map((m) => m.memory_id)).toEqual([
+      declared.memoryId,
+      later.memoryId,
+    ]);
+    expect(readFileSync(inferred.absolute, "utf8")).toBe(bytes);
+    expect(memoryRowsJson(root, inferred.memoryId)).toBe(row);
+    expect(existsSync(archivedPath(root, inferred))).toBe(false);
+    expect(eventsOf(root)).toEqual([
+      ["intent", inferred.memoryId],
+      ["intent", declared.memoryId],
+      ["done", declared.memoryId],
+      ["intent", later.memoryId],
+      ["done", later.memoryId],
+    ]);
+
+    const included = retire(
+      { ...declaredOnly, includeInferred: true },
+      { resolveGitHubStatus: closed },
+    );
+    expect(included.ok && included.moved.map((m) => m.memory_id)).toEqual([inferred.memoryId]);
+    expect(readFileSync(archivedPath(root, inferred), "utf8")).toBe(bytes);
+    expect(dbHasRow(root, inferred.memoryId)).toBe(false);
+    expect(eventsOf(root).at(-1)).toEqual(["done", inferred.memoryId]);
+  });
+
+  for (const point of ["afterRenameBeforeDbDelete", "afterDbDeleteBeforeDoneAppend"] as const) {
+    it(`CANDIDATE-U-MEMEPI-014 finishes an already renamed inferred move without the flag (${point})`, () => {
+      const root = tempRepo();
+      const inferred = stopInferred(root, point);
+      const result = retire(
+        { repoRoot: root, nowISO: NOW, dryRun: false },
+        { resolveGitHubStatus: closed },
+      );
+      expect(result.ok && result.moved.map((m) => m.memory_id)).toEqual([inferred.memoryId]);
+      expect(dbHasRow(root, inferred.memoryId)).toBe(false);
+      expect(existsSync(archivedPath(root, inferred))).toBe(true);
+      expect(eventsOf(root)).toEqual([
+        ["intent", inferred.memoryId],
+        ["done", inferred.memoryId],
+      ]);
+    });
+  }
+
   it("CANDIDATE-U-MEMEPI-019 stops the whole run when a half-moved file is altered or lost", () => {
     const root = tempRepo();
     const a = seedEpisode(root, "A", [pull(11)]);
