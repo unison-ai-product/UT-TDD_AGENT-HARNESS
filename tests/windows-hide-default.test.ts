@@ -466,7 +466,7 @@ describe("issue #693 子プロセス windowsHide 既定 (Red)", () => {
           entrySource("src/cli.ts"),
           {
             path: "vitest.config.ts",
-            content: 'export default { test: { setupFiles: ["tests/windows-hide-setup.ts"] } };',
+            content: `export default { test: { setupFiles: ["${TEST_SETUP_ENTRY}"] } };`,
           },
           entrySource("tests/windows-hide-setup.ts"),
         ],
@@ -481,7 +481,7 @@ describe("issue #693 子プロセス windowsHide 既定 (Red)", () => {
           entrySource("src/cli.ts"),
           {
             path: "vitest.config.ts",
-            content: 'export default { test: { globalSetup: ["tests/windows-hide-setup.ts"] } };',
+            content: `export default { test: { globalSetup: ["${TEST_SETUP_ENTRY}"] } };`,
           },
           entrySource("tests/windows-hide-setup.ts"),
         ],

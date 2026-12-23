@@ -19,6 +19,7 @@ import {
   listVModelDocPaths,
   resolveVModelRoots,
 } from "../shared/design-root.ts";
+import { executionLayerViolation } from "./integration-execution-layers.ts";
 
 export interface PairDoc {
   /** repo 相対 path (forward slash 正規化)。 */
@@ -386,13 +387,9 @@ export function analyzeForwardFreezeContracts(docs: PairDoc[]): ForwardFreezeCon
         detail: l8.pairArtifact ?? "missing pair_artifact",
       });
     }
-    if (fmValue(l8.content ?? "", "executed_at_layer") !== "L8") {
-      violations.push({
-        path: L5_TEST_DESIGN,
-        reason: "l8-execution-layer-mismatch",
-        detail: fmValue(l8.content ?? "", "executed_at_layer") ?? "missing executed_at_layer",
-      });
-    }
+    const layer = fmValue(l8.content ?? "", "executed_at_layer");
+    const layerViolation = executionLayerViolation(L5_TEST_DESIGN, layer);
+    if (layerViolation) violations.push(layerViolation);
     for (const path of REQUIRED_L5_VERIFICATION_DOCS) {
       const name = basename(path);
       if (!(l8.content ?? "").includes(name)) {

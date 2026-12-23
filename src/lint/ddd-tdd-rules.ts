@@ -1,8 +1,9 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import ts from "typescript";
 import { resolveVModelRoots } from "../shared/design-root.ts";
 import { listRootFiles, placedDocId } from "../shared/dual-root-docs.ts";
+import { listScopeFiles } from "../shared/logical-scan.ts";
 import { callbackOracleStrength, oracleHelperIndex } from "./oracle-helper-strength.ts";
 import { importedSourceModule, lineOf, normalizePath, sourceModule } from "./shared.ts";
 
@@ -119,23 +120,9 @@ const DISALLOWED_DOMAIN_IMPORTS: Record<string, Set<string>> = {
 };
 
 function collectDocs(repoRoot: string, relDir: string, scope: DddTddDocScope): DddTddDoc[] {
-  const root = join(repoRoot, relDir);
-  if (!existsSync(root)) return [];
-  const docs: DddTddDoc[] = [];
-  const visit = (absDir: string, relPrefix: string): void => {
-    for (const entry of readdirSync(absDir, { withFileTypes: true })) {
-      const relPath = normalizePath(join(relPrefix, entry.name));
-      const absPath = join(absDir, entry.name);
-      if (entry.isDirectory()) {
-        visit(absPath, relPath);
-        continue;
-      }
-      if (!entry.isFile() || !entry.name.endsWith(".ts")) continue;
-      docs.push({ path: relPath, text: readFileSync(absPath, "utf8"), scope });
-    }
-  };
-  visit(root, relDir);
-  return docs.sort((a, b) => a.path.localeCompare(b.path));
+  return listScopeFiles(repoRoot, relDir, /\.ts$/)
+    .map((path) => ({ path, text: readFileSync(join(repoRoot, path), "utf8"), scope }))
+    .sort((a, b) => a.path.localeCompare(b.path));
 }
 
 const resolvePlacedDoc = (root: string, path: string): string =>

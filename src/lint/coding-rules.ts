@@ -1,7 +1,8 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import ts from "typescript";
 import { dualRootDirs, placedDocId, unionDualRootDocs } from "../shared/dual-root-docs.ts";
+import { listScopeFiles } from "../shared/logical-scan.ts";
 import { importedSourceModule, lineOf, normalizePath, sourceModule } from "./shared.ts";
 
 export type CodingRulesScope = "source" | "test";
@@ -253,23 +254,9 @@ function collectTsDocs(
   relDir: string,
   scope: CodingRulesScope,
 ): CodingRulesDoc[] {
-  const root = join(repoRoot, relDir);
-  if (!existsSync(root)) return [];
-  const docs: CodingRulesDoc[] = [];
-  const visit = (absDir: string, relPrefix: string): void => {
-    for (const entry of readdirSync(absDir, { withFileTypes: true })) {
-      const relPath = normalizePath(join(relPrefix, entry.name));
-      const absPath = join(absDir, entry.name);
-      if (entry.isDirectory()) {
-        visit(absPath, relPath);
-        continue;
-      }
-      if (!entry.isFile() || !entry.name.endsWith(".ts")) continue;
-      docs.push({ path: relPath, text: readFileSync(absPath, "utf8"), scope });
-    }
-  };
-  visit(root, relDir);
-  return docs.sort((a, b) => a.path.localeCompare(b.path));
+  return listScopeFiles(repoRoot, relDir, /\.ts$/)
+    .map((path) => ({ path, text: readFileSync(join(repoRoot, path), "utf8"), scope }))
+    .sort((a, b) => a.path.localeCompare(b.path));
 }
 
 export function loadCodingRuleDocs(repoRoot: string = process.cwd()): CodingRulesDoc[] {
