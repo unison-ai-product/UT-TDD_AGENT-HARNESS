@@ -14,9 +14,10 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { ensureDir } from "../shared/fs.ts";
+import { extractScopedVerdict } from "./blind-rereview.ts";
 import { type ReviewContextNamespaces, strictReviewerDenial } from "./review-context-namespace.ts";
 import type { ReviewReceipt } from "./review-dispatch.ts";
-import { extractRoleVerdict, type ReviewVerdictName } from "./review-verdict-contract.ts";
+import type { ReviewVerdictName } from "./review-verdict-contract.ts";
 import {
   appendReviewCustodyAudit,
   assertReviewVerdictPath,
@@ -32,6 +33,7 @@ import {
   recordReviewAttemptVerdictRejection,
   reviewIdentityDigest,
 } from "./review-verdict-custody.ts";
+import { parseReviewVerdictEnvelope } from "./review-verdict-envelope.ts";
 
 export { REVIEW_VERDICT_FILE_ENV } from "./review-verdict-contract.ts";
 
@@ -199,6 +201,9 @@ function writeStrictReceiptWithCompletion(input: {
     exitCode: 0,
     receiptFileDigest,
     verdictDigest: input.verdictDigest,
+    // 次の blind review が再検対象を導くための記録 (L6 self-review-denial §4.1.2)。
+    pr: input.receipt.pr,
+    blockingFindings: input.receipt.blockingFindings,
   };
   mkdirSync(directory, { recursive: true });
   {
@@ -436,6 +441,8 @@ export function projectReviewVerdict(input: {
   request: ReviewAttestationRequest;
   attestation: ReviewAttestation;
   verdictFile: string;
+  /** blind の再検のときの前回指摘の件数。指摘の範囲を検査する。 */
+  rereviewFindingCount?: number;
 }): ReviewVerdictProjectionResult {
   if (input.attestation.exitCode !== 0) {
     if (input.request.reviewRevision.startsWith("rv1-")) {
@@ -527,7 +534,8 @@ export function projectReviewVerdict(input: {
         return rejectedVerdict(input, "verdict_identity_mismatch");
     }
   }
-  const extracted = extractRoleVerdict(verdictText, input.attestation.role);
+  const { role } = input.attestation;
+  const extracted = extractScopedVerdict(verdictText, role, input.rereviewFindingCount);
   if (!extracted.ok) return rejectedVerdict(input, extracted.reasons[0] ?? "verdict_invalid");
 
   const receipt: ReviewReceipt = {
@@ -561,53 +569,4 @@ export function projectReviewVerdict(input: {
   }
   const persisted = persist({ repoRoot: input.repoRoot, category: "receipts", value: receipt });
   return { ok: true, receipt, ...persisted };
-}
-
-function parseReviewVerdictEnvelope(
-  text: string,
-): { ok: true; value: ReviewVerdictEnvelope } | { ok: false; reason: string } {
-  const values = new Map<string, string>();
-  const fields = [
-    "schema_version",
-    "request_digest",
-    "attempt",
-    "pr",
-    "exact_head",
-    "review_revision",
-    "reviewer_provider",
-    "reviewer_model",
-    "invocation_nonce",
-  ];
-  for (const line of text.split(/\r?\n/)) {
-    if (line.trim() === "" || /^VERDICT:/.test(line)) break;
-    const match = /^([a-z_]+):[ \t]*(.*)$/.exec(line);
-    if (!match) continue;
-    if (!fields.includes(match[1])) return { ok: false, reason: "verdict_identity_mismatch" };
-    if (values.has(match[1])) return { ok: false, reason: "verdict_identity_mismatch" };
-    values.set(match[1], match[2].trim());
-  }
-  if (fields.some((field) => !values.has(field)))
-    return { ok: false, reason: "verdict_identity_mismatch" };
-  const attempt = Number(values.get("attempt"));
-  const pr = Number(values.get("pr"));
-  if (!Number.isSafeInteger(attempt) || attempt < 1 || !Number.isSafeInteger(pr) || pr < 1) {
-    return { ok: false, reason: "verdict_identity_mismatch" };
-  }
-  const provider = values.get("reviewer_provider");
-  if (provider !== "codex" && provider !== "claude")
-    return { ok: false, reason: "verdict_identity_mismatch" };
-  return {
-    ok: true,
-    value: {
-      schemaVersion: values.get("schema_version") as typeof REVIEW_VERDICT_SCHEMA_VERSION,
-      requestDigest: values.get("request_digest") as string,
-      attempt,
-      pr,
-      exactHead: values.get("exact_head") as string,
-      reviewRevision: values.get("review_revision") as string,
-      reviewerProvider: provider,
-      reviewerModel: values.get("reviewer_model") as string,
-      invocationNonce: values.get("invocation_nonce") as string,
-    },
-  };
 }

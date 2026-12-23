@@ -61,7 +61,7 @@ async function launchTask(repo: string, head: string): Promise<string> {
       "--role",
       "blind-reviewer",
       "--task",
-      "review task",
+      JSON.stringify({ oraclePaths: [DEFAULT.policyPath] }),
       "--review-pr",
       "7",
       "--review-author-model",
@@ -136,7 +136,7 @@ describe("request の実経路 (CANDIDATE-U-HPG-011〜013、provider へ渡る t
       const task = await launchTask(repo, head);
       expect(task).not.toContain(policyDigest(POLICY_TEXT));
       expect(task).not.toContain("ポリシー判定 (最初に行うこと)");
-      expect(task).toContain("review task");
+      expect(task).toContain("# blind review packet");
     } finally {
       removeTestTree(repo);
     }

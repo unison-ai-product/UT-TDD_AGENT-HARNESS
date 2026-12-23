@@ -17,6 +17,7 @@ import {
   validateAuthoringArtifactSet,
 } from "../src/setup/index.ts";
 import { gatedDispatch } from "./helpers/canary-delegation-record.ts";
+import { seedCanaryBaseline } from "./support/blind-review-repo.ts";
 import {
   CANARY_ASSET_NAMES,
   CANARY_FIXTURE_TAG,
@@ -248,8 +249,7 @@ describe("#418 Pack-only internal canary boundary (PR-1 / first layer)", () => {
     try {
       fixture = await createCanaryFixture();
       const setupEnv = isolatedCanaryEnv(fixture.root);
-      const readme = join(fixture.consumerRoot, "README.md");
-      writeFileSync(readme, "# Isolated consumer fixture\n", "utf8");
+      const baseline = seedCanaryBaseline(fixture.consumerRoot);
       // origin は実在するローカルの bare repo にし、その origin を network URL にする (identity の 1 hop 解決。§6.2 の fetch を実際に成功させる)。
       const originRepo = join(fixture.root, "canary-origin.git");
       const sh = (cwd: string, ...args: string[]) =>
@@ -260,7 +260,7 @@ describe("#418 Pack-only internal canary boundary (PR-1 / first layer)", () => {
       sh(fixture.consumerRoot, "config", "user.email", "test@example.invalid");
       sh(fixture.consumerRoot, "config", "user.name", "UT canary consumer");
       sh(fixture.consumerRoot, "remote", "add", "origin", originRepo);
-      sh(fixture.consumerRoot, "add", "README.md");
+      sh(fixture.consumerRoot, "add", ...baseline);
       sh(fixture.consumerRoot, "commit", "--quiet", "-m", "consumer fixture");
       sh(fixture.consumerRoot, "push", "--quiet", "origin", "HEAD:main");
 
@@ -439,7 +439,7 @@ describe("#418 Pack-only internal canary boundary (PR-1 / first layer)", () => {
         "--kind",
         "feedback",
         "--body",
-        "Review the isolated canary consumer fixture.",
+        "blind-oracle: docs/governance/canary-review-oracle.md",
         "--tags",
         "canary,review",
         "--operation-id",

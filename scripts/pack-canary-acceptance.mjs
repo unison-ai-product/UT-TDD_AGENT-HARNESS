@@ -21,6 +21,7 @@ import { tmpdir } from "node:os";
 export const CANARY_TAG = "v0.2.0-canary.2";
 export const AGENT_E2E_TAG = "v0.2.0-canary.7";
 const CANARY_ISSUE_NUMBER = 418;
+const CANARY_REVIEW_ORACLE = "docs/governance/canary-review-oracle.md";
 const CANARY_CONSUMER_ORIGIN = "https://github.com/example/canary-consumer.git";
 export const PACK_RELEASE_PREFIX =
   "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases/tag/";
@@ -723,7 +724,10 @@ export function main(argv = process.argv.slice(2), deps = {}) {
   runProductGit(run, consumerRoot, ["config", "user.name", "Canary acceptance"]);
   runProductGit(run, consumerRoot, ["remote", "add", "origin", CANARY_CONSUMER_ORIGIN]);
   writeFileSync(join(consumerRoot, "README.md"), "# Isolated canary consumer\n", { flag: "wx" });
-  runProductGit(run, consumerRoot, ["add", "--", "README.md"]);
+  // blind review は oracle を merge-base の版から読むので、baseline commit に置く (#2480 AC-063 b)。
+  mkdirSync(dirname(join(consumerRoot, ...CANARY_REVIEW_ORACLE.split("/"))), { recursive: true });
+  writeFileSync(join(consumerRoot, ...CANARY_REVIEW_ORACLE.split("/")), "# Canary review oracle\n", { flag: "wx" });
+  runProductGit(run, consumerRoot, ["add", "--", "README.md", CANARY_REVIEW_ORACLE]);
   runProductGit(run, consumerRoot, ["commit", "--quiet", "-m", "canary consumer baseline"]);
   const setupArgs = buildInstallerInvocation(directory, record.consumerAnchorDigest, tag);
   const startedAt = now();
@@ -956,6 +960,8 @@ function verifySmoke(parsed, { now, run }) {
       throw new Error("consumer-authoring-document-drift");
     assertIssueFrontmatter(authoringDocument.toString("utf8"));
     runCli("db-rebuild", ["db", "rebuild", "--json"]);
+    // review の対象は identity commit。その親 (baseline) を merge-base にする。
+    runProductGit(run, consumerRoot, ["update-ref", "refs/remotes/origin/main", `${evidence.consumer_head}~1`], 30_000);
     if (!existsSync(join(consumerRoot, ".ut-tdd", "harness.db")))
       throw new Error("consumer-local-db-missing");
     env.PATH = `${reviewProviders.ghBin}${pathSeparator}${env.PATH}`;
@@ -963,7 +969,7 @@ function verifySmoke(parsed, { now, run }) {
     env.UT_TDD_CLAUDE_BIN = reviewProviders.claudeCommand;
     env.CANARY_CLAUDE_MARKER = reviewProviders.claudeMarker;
     const memory = runCli("memory-add", ["memory", "add", "--title", "Canary 418 review task",
-      "--kind", "feedback", "--body", "Review the isolated canary consumer fixture.",
+      "--kind", "feedback", "--body", `blind-oracle: ${CANARY_REVIEW_ORACLE}`,
       "--tags", "canary,review", "--operation-id", "canary-418-memory", "--receipt-json"]);
     const memoryReceipt = JSON.parse(memory.child.stdout.trim().split(/\r?\n/).at(-1));
     if (memoryReceipt.exit_code !== 0 || !memoryReceipt.memory_id?.startsWith("memory:feedback:") ||

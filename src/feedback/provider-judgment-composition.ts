@@ -98,6 +98,10 @@ function exactKeys(value: object, expected: readonly string[]): boolean {
   return keys.length === expected.length && keys.every((key, index) => key === expected[index]);
 }
 
+function isStringArray(value: unknown): boolean {
+  return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+
 function digest(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
 }
@@ -176,10 +180,9 @@ function validReceipt(value: unknown): value is ReviewReceipt {
     isReviewProvider(receipt.reviewerFamily) &&
     receipt.kind === "verdict" &&
     (receipt.verdict === "PASS" || receipt.verdict === "PASS-WEAK" || receipt.verdict === "FLAG") &&
-    Array.isArray(receipt.blockingFindings) &&
     // Finding shape (trim / duplicates) is judged by deriveReceiptFindings as
     // evidence_schema_invalid; here only the receipt document schema is checked.
-    receipt.blockingFindings.every((finding) => typeof finding === "string") &&
+    isStringArray(receipt.blockingFindings) &&
     typeof receipt.at === "string"
   );
 }
@@ -193,9 +196,13 @@ function completedEventStatus(input: {
 }): "valid" | "schema" | "identity" {
   const { event, repoRoot, requestDigest, request, attempt } = input;
   if (event.kind !== "attempt_completed") return "identity";
-  if (!exactKeys(event, COMPLETED_KEYS)) return "schema";
+  // pr と blockingFindings は blind の再検用の任意欄 (L6 self-review-denial §4.1.2)。欄の追加前の記録には無い。
+  const { pr, blockingFindings, ...required } = event;
+  if (!exactKeys(required, COMPLETED_KEYS)) return "schema";
+  if (blockingFindings !== undefined && !isStringArray(blockingFindings)) return "schema";
   if (!isAttemptCompletedEvent(event)) return "schema";
   if (
+    (pr !== undefined && pr !== request.pr) ||
     event.requestDigest !== requestDigest ||
     event.attempt !== attempt ||
     event.exactHead !== request.exactHead ||

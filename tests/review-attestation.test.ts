@@ -28,6 +28,7 @@ import {
   beginReviewAttempt,
   REVIEW_VERDICT_SCHEMA_VERSION,
 } from "../src/feedback/review-verdict-custody.ts";
+import { runInBlindRepo } from "./support/blind-review-repo.ts";
 import { okAttestation } from "./support/review-attestation-namespaces.ts";
 
 const head = "a".repeat(40);
@@ -431,7 +432,7 @@ describe("review attestation (U-RVATT)", () => {
   // これは D3a で踏んだ producer/consumer 乖離と同型なので、単一の定数を根拠にした
   // round-trip フェンスを張る。
   it("U-RVATT-010: review_lane 委譲は consumer-derived repo-local path だけを子へ渡す", async () => {
-    const reviewer = await runDelegation([
+    const reviewer = await runInBlindRepo(runDelegation, [
       "codex",
       "--role",
       "blind-reviewer",
@@ -447,7 +448,7 @@ describe("review attestation (U-RVATT)", () => {
       "claude",
     ]);
     const worker = await runDelegation(["codex", "--role", "be-api", "--task", "implement slice"]);
-    const claudeReviewer = await runDelegation([
+    const claudeReviewer = await runInBlindRepo(runDelegation, [
       "claude",
       "--role",
       "blind-reviewer",
@@ -609,7 +610,7 @@ describe("review attestation (U-RVATT)", () => {
   });
 
   it("U-RVATT-016: dry-run は注入用 temp dir を残さない", async () => {
-    const delegated = await runDelegation([
+    const delegated = await runInBlindRepo(runDelegation, [
       "codex",
       "--role",
       "blind-reviewer",
@@ -743,7 +744,7 @@ describe("review attestation (U-RVATT)", () => {
   });
 
   it("U-RVATT-012: 注入された path をそのまま読み戻して receipt を作れる", async () => {
-    const delegated = await runDelegation([
+    const delegated = await runInBlindRepo(runDelegation, [
       "codex",
       "--role",
       "blind-reviewer",
@@ -787,10 +788,7 @@ describe("refactor judgement receipt projection oracles", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-rvatt-refactor-"));
     try {
       const fixture = strictRefactorVerdictFixture(root, "VERDICT: PASS\nREFACTOR: none-ok\n");
-      const result = projectReviewVerdict({
-        repoRoot: root,
-        ...fixture,
-      });
+      const result = projectReviewVerdict({ repoRoot: root, ...fixture });
       expect(result).toMatchObject({ ok: true, receipt: { refactorJudgement: "none-ok" } });
     } finally {
       rmSync(root, { recursive: true, force: true });

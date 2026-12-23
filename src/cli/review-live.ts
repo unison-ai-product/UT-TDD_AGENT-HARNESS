@@ -92,6 +92,7 @@ const REVIEW_VERDICT_REJECTION_REASONS = new Set([
   "flag_without_findings",
   "findings_on_pass",
   "finding_type_invalid",
+  "rereview_finding_unscoped",
 ]);
 
 function rejectedReviewResult(output: unknown): ReviewVerdictProjectionResult | undefined {
