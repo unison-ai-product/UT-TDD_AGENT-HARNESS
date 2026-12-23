@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { inspectHostedBuildWorkflow } from "./support/hosted-pack-build-workflow.ts";
+import { entry, inspectHostedBuildWorkflow } from "./support/hosted-pack-build-workflow.ts";
 
 // These structural controls only exercise the reader. The admission suite loads the real template.
-const command = "node source/scripts/hosted-pack-build.mjs --input run-input.json";
+const command = `node source/${entry} --input run-input.json`;
 const ref = `\${{ needs.verify.outputs.source_sha }}`;
 const yaml = [
   "on:",
