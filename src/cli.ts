@@ -86,7 +86,9 @@ import { loadChangedFiles, loadStagedFiles } from "./lint/change-impact.ts";
 import { parseNodeGenerationCiEvidence } from "./lint/node-generation-ci-policy.ts";
 import { emitGuardWithRedTeam } from "./redteam/guard-output.ts";
 import { writeVModelTemplates } from "./setup/vmodel-template-writer.ts";
+import { resolveUniqueDualRootDoc } from "./shared/dual-root-docs.ts";
 import { materializeSkillAssets } from "./shared/embedded-skills.ts";
+import { singleLogicalRoot } from "./shared/logical-roots.ts";
 
 export { collectFinalRetirementFindings };
 
@@ -1721,7 +1723,12 @@ skill
           industry: opts.industry,
           description: opts.description,
         },
-        { exists: (rel) => existsSync(join(repoRoot, rel)) },
+        {
+          exists: (rel) => existsSync(join(repoRoot, rel)),
+          ...(opts.category === "project"
+            ? {}
+            : { productSkillRoot: singleLogicalRoot(repoRoot, "skills") }),
+        },
       );
       const collision = result.findings.some((f) => f.startsWith("name-collision"));
       const otherFindings = result.findings.filter((f) => !f.startsWith("name-collision"));
@@ -3134,7 +3141,9 @@ githubPolicy
   .description("GitHub 現物の Rulesets を取得して表示する")
   .action(() => {
     try {
-      const policy = parseRepositoryPolicy(readFileSync(REPOSITORY_POLICY_PATH, "utf8"));
+      const policyPath =
+        resolveUniqueDualRootDoc(process.cwd(), REPOSITORY_POLICY_PATH) ?? REPOSITORY_POLICY_PATH;
+      const policy = parseRepositoryPolicy(readFileSync(policyPath, "utf8"));
       const rulesets = fetchRulesetsViaGh(policy.repository);
       process.stdout.write(`${JSON.stringify(normalizeRulesets(rulesets), null, 2)}\n`);
     } catch (error) {
@@ -3150,7 +3159,9 @@ githubPolicy
   .action((opts: { observedFile?: string }) => {
     let policy: ReturnType<typeof parseRepositoryPolicy>;
     try {
-      policy = parseRepositoryPolicy(readFileSync(REPOSITORY_POLICY_PATH, "utf8"));
+      const policyPath =
+        resolveUniqueDualRootDoc(process.cwd(), REPOSITORY_POLICY_PATH) ?? REPOSITORY_POLICY_PATH;
+      policy = parseRepositoryPolicy(readFileSync(policyPath, "utf8"));
     } catch (error) {
       process.stderr.write(`policy diff failed (authoring source): ${String(error)}\n`);
       process.exitCode = 1;
@@ -3186,7 +3197,7 @@ program
   .option("--apply-branch-protection", "branch protection を対話下で適用 (既定は emit-only)")
   .option(
     "--enable-git-hooks",
-    "core.hooksPath=scripts/git-hooks を明示的に設定 (tracked hook を持つ repo のみ)",
+    "core.hooksPath を tracked hook の配置先に明示設定 (tracked hook を持つ repo のみ)",
   )
   .option("--tl-team <slug>", "CODEOWNERS の TL team slug")
   .option("--qa-team <slug>", "CODEOWNERS の QA team slug")

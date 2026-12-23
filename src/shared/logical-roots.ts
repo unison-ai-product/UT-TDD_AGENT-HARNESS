@@ -7,7 +7,7 @@
  */
 import { statSync } from "node:fs";
 import { join } from "node:path";
-import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
+import { isHarnessSourceCheckout } from "../git/harness-source-checkout.ts";
 import { placedRootDir } from "./design-root.ts";
 import { listRootFiles } from "./dual-root-docs.ts";
 

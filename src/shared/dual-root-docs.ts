@@ -8,7 +8,7 @@
  */
 import { type Dirent, existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
+import { isHarnessSourceCheckout } from "../git/harness-source-checkout.ts";
 import type { TargetPlacementRow } from "../schema/file-placement.ts";
 import { TARGET_PLACEMENT_ROWS } from "../schema/file-placement-table.ts";
 import { normalizePath } from "./source-text.ts";
