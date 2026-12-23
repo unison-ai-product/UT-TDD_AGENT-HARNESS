@@ -74,44 +74,57 @@ export function normalCases(guard, root) {
   ];
 }
 
+// Walks the process table from a root pid. Windows keeps the parent pid of a process after that parent exits, and
+// the number can be reused, so a row created before its supposed parent is not a child of it (#2160). A row stays
+// when either creation time is unknown: a real child must never be dropped.
+export function selectDescendants(rows, rootPid) {
+  const createdMs = new Map(rows.map((r) => [r.pid, r.createdMs]));
+  const found = new Map();
+  const queue = [rootPid];
+  while (queue.length) {
+    const parent = queue.shift();
+    const parentCreatedMs = createdMs.get(parent) ?? null;
+    for (const r of rows) {
+      if (r.ppid !== parent || r.pid === rootPid || found.has(r.pid)) continue;
+      if (parentCreatedMs !== null && r.createdMs !== null && r.createdMs < parentCreatedMs) continue;
+      found.set(r.pid, { pid: r.pid, ppid: r.ppid, match: r.match });
+      queue.push(r.pid);
+    }
+  }
+  return [...found.values()];
+}
+
 // Descendants of a pid as [{ pid, ppid, match }], where match says whether the process command line contains `needle`.
-// The process table is walked inside the shell and only pid and the match flag leave it: no command line is
-// read into this process or printed. Throws when the walk fails: an unreadable table must never look like
-// "no children".
+// Only pids, the creation time and the match flag leave the shell on Windows: no command line is read into this
+// process or printed. Throws when the listing fails: an unreadable table must never look like "no children".
 export function descendants(rootPid, needle) {
   const win = process.platform === "win32";
-  const env = { ...process.env, AT005B_ROOT: String(rootPid), AT005B_NEEDLE: needle };
+  const env = { ...process.env, AT005B_NEEDLE: needle };
   const script =
-    "$all = Get-CimInstance Win32_Process; $queue = @([int]$env:AT005B_ROOT); $seen = @{}; $out = @();" +
-    "while ($queue.Count -gt 0) { $p = $queue[0]; $queue = @($queue | Select-Object -Skip 1);" +
-    "foreach ($c in ($all | Where-Object { $_.ParentProcessId -eq $p })) { if (-not $seen.ContainsKey($c.ProcessId)) {" +
-    "$seen[$c.ProcessId] = $true; $queue += [int]$c.ProcessId;" +
-    "$out += [pscustomobject]@{ pid = [int]$c.ProcessId; ppid = [int]$c.ParentProcessId; match = ([string]$c.CommandLine).Contains($env:AT005B_NEEDLE) } } } };" +
-    "ConvertTo-Json -InputObject @($out) -Compress";
+    "$out = @(Get-CimInstance Win32_Process | ForEach-Object { [pscustomobject]@{" +
+    "pid = [int]$_.ProcessId; ppid = [int]$_.ParentProcessId;" +
+    "createdMs = $(if ($_.CreationDate) { ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() } else { $null });" +
+    "match = ([string]$_.CommandLine).Contains($env:AT005B_NEEDLE) } });" +
+    "ConvertTo-Json -InputObject $out -Compress";
   const listing = win
     ? spawnSync("pwsh", ["-NoProfile", "-Command", script], { encoding: "utf8", windowsHide: true, env })
     : spawnSync("ps", ["-eo", "pid=,ppid=,args="], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   if (listing.status !== 0 || !listing.stdout.trim()) throw new Error("process-table-unavailable");
-  if (win) return JSON.parse(listing.stdout).map((r) => ({ pid: r.pid, ppid: r.ppid, match: r.match === true }));
+  if (win)
+    return selectDescendants(
+      JSON.parse(listing.stdout).map((r) => ({ ...r, match: r.match === true })),
+      rootPid,
+    );
   // POSIX: only pid, ppid and the match flag are kept from each line; the command line is dropped at once.
+  // An orphan is reparented there, so its ppid never names a reused pid and no creation time is needed.
   const rows = listing.stdout
     .trim()
     .split("\n")
     .map((l) => {
       const m = l.trim().match(/^(\d+)\s+(\d+)\s+(.*)$/);
-      return { pid: Number(m?.[1]), ppid: Number(m?.[2]), match: (m?.[3] ?? "").includes(needle) };
+      return { pid: Number(m?.[1]), ppid: Number(m?.[2]), createdMs: null, match: (m?.[3] ?? "").includes(needle) };
     });
-  const found = [];
-  const queue = [rootPid];
-  while (queue.length) {
-    const parent = queue.shift();
-    for (const r of rows)
-      if (r.ppid === parent && !found.some((f) => f.pid === r.pid)) {
-        found.push({ pid: r.pid, ppid: r.ppid, match: r.match });
-        queue.push(r.pid);
-      }
-  }
-  return found;
+  return selectDescendants(rows, rootPid);
 }
 
 // Only ESRCH proves absence; EPERM and any other error mean the process may still exist.
