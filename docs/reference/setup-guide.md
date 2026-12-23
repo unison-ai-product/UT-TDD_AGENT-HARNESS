@@ -38,24 +38,23 @@
 2. 入れたい repository で、次を実行します (Windows の PowerShell でもそのまま使えるように、1 行で書いています)。`<consumer anchor>` には、その版の release notes にある consumer anchor (`sha256:...`) を入れてください。
 
 ```sh
-echo ".ut-tdd/" >> .git/info/exclude   # runtime の状態を git の差分に出さない
 node <フォルダ>/<版>.ut-tdd.mjs setup --solo --consumer-runtime-release <フォルダ> --expected-consumer-digest <consumer anchor>
 ```
-
-Windows PowerShell では、1 行目の代わりに `Add-Content -Encoding ascii .git/info/exclude ".ut-tdd/"` を使ってください (`>>` だと UTF-16 で書き込まれ、git が読めません)。
 
 setup は、asset の SHA-256 が consumer anchor と一致することを最初に確かめます。一致しない場合は
 `consumer_runtime_anchor_mismatch` を出して exit 1 で止まり、ファイルを 1 つも書きません。
 
 setup が作るもの:
 
-- `.ut-tdd/` — runtime と、ハーネスの状態 (`.git/info/exclude` に入れておけば、git の差分には出ません)
+- `.ut-tdd/` — runtime と、ハーネスの状態 (setup が `.gitignore` に `.ut-tdd/` を足すので、git の差分には出ません)
 - `.ut-tdd/bin/ut-tdd.mjs` — 以後の入口になる launcher
 - `.claude/settings.json` / `.codex/hooks.json` — Claude / Codex の hook の配線
 - `AGENTS.md` / `CLAUDE.md` — Codex / Claude 向けの規約 (managed block の中だけをハーネスが管理します)
-- `.github/`、`.gitignore`、`.editorconfig`、`.gitattributes`、`commitlint.config.cjs`、`ut-tdd.project.json` — CI とテンプレート、設定 (既にあるファイルは上書きしません)
+- `.github/`、`.gitignore`、`.editorconfig`、`.gitattributes`、`commitlint.config.cjs`、`ut-tdd.project.json` — CI とテンプレート、設定 (既にあるファイルは上書きしません。既存の `.claude/settings.json` / `.codex/hooks.json` に harness の hook が 1 つも無いときは、あなたの設定を残したまま harness の hook だけを追記します)
 
 作られたファイルは、確認してから commit してください。
+
+`.github/ISSUE_TEMPLATE/` や `.editorconfig` のように使わないファイルは、人の判断で消して commit してかまいません。残りの生成物を commit してあれば、生成 CI の setup は消したファイルを作り直しません。ただし、`AGENTS.md`、`CLAUDE.md`、`.claude/CLAUDE.md`、`.claude/settings.json`、`.codex/`、`ut-tdd.project.json`、`.gitignore`、`.github/workflows/harness-check.yml` はハーネスが動くのに必要なので消さないでください。版上げでは無いファイルがもう一度作られます。使わないものは、消したまま commit してください。
 
 release asset からの導入 (`--consumer-runtime-release`) は `--solo` だけに対応しています (`--team` や `--dry-run` と一緒に指定すると exit 1 で止まります)。
 チーム開発で使う場合は、上の手順で導入したあとに、launcher で次を実行します。まず `--dry-run` を付けて書き込む内容を確かめ、問題なければ `--dry-run` を外して実行してください。
@@ -91,7 +90,7 @@ GitHub で Pack リポジトリを **Watch → Custom → Releases** に設定�
 > - **canary.10 から、入れた runtime を main root でその場の新しい版へ上げられます** ([#930](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/930))。手順は下の「その場で新しい版へ上げる手順」にあります。
 > - **canary.7 より前の版から canary.10 へ上げるときは、launcher の互換が確認できていません。** launcher (`.ut-tdd/bin/ut-tdd.mjs`) は版上げで書き換えません。そのため、既存の launcher が新しい bundle と互換である必要があります。互換の条件は、bundle のファイル集合 (7 ファイル) と、launcher が検査する history の形式が変わらないことです。canary.8 と canary.9 の launcher は同一で、この条件を満たすことを確認しています。**canary.7 の launcher は、公開前の Windows のリハーサル (L12 の AT-CANARY-UPGRADE-001、2026-11-30、source `11864cd3`) で確かめました。** canary.7 の環境を、canary.7 の launcher を 1 byte も変えずに使って canary.10 へその場で上げられ、上げた後の `doctor --setup-smoke` は `checked=23, failed=0` でした。**canary.7 より前の版の launcher との互換は試していません。** canary.6 以前の環境では「新しい clone へ入れ直す手順」を使ってください。
 > - **canary.15 以降への版上げで確かめる起点は canary.14 です** (2026-12-07 の決定。いま使われている最も古い版が canary.14 のため)。canary.14 より前の版から直接上げる経路は確かめていません。古い版から上げてきた canary.14 の環境に残る古い設定 (guard や記録用の hook の登録) の移行は、引き続き版上げが扱います。
-> - linked worktree は版上げの対象外です。main を上げても、worktree は旧版のまま動きます。linked worktree から `--consumer-runtime-release` を指定すると、setup は入口で拒否します (`worktree_entry_options_invalid`、[#2018](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/2018))。
+> - main を上げても、linked worktree は旧版のまま動きます。main の版へ切り替えるには、この変更を含む版から、main root で `node .ut-tdd/bin/ut-tdd.mjs setup --worktree <worktree の絶対パス> --update` を実行します。linked worktree から `--consumer-runtime-release` を指定すると、setup は入口で拒否します (`worktree_entry_options_invalid`、[#2018](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/2018))。
 > - canary.14 以前の runtime には記録の版互換性の検査がありません。setup 経路でその版へ戻しても、戻り先のコードは記録を検査せず、配線を含む新しい版で作られた記録が残っている場合の互換性は確認されません。rollback CLI は未提供です。rollback が利用できる版の公開時に、手順を案内します。
 
 ### その場で新しい版へ上げる手順 (canary.10 以降)
@@ -109,6 +108,7 @@ GitHub で Pack リポジトリを **Watch → Custom → Releases** に設定�
 
    成功すると exit 0 で終わり、`.ut-tdd/runtime/activation/active.json` が新しい版を指します。同じ版を指定した場合は `already-installed` で終わり、bundle、`active.json`、履歴は変わりません。ただし、まだ書き換えていない旧い guard 登録が `.claude/settings.json` に残っている場合は、その登録だけを書き換えます。この書き換えを確定できなかった場合は `consumer_runtime_indeterminate` で止まります (下の「Claude の guard 登録の書き換え」)。
 3. §2 の動作確認チェックリストを実行します (最低限、`node .ut-tdd/bin/ut-tdd.mjs doctor --setup-smoke` が `OK (checked=23, failed=0)` になること)。
+4. setup が `+` で表示したファイルを確認して commit します。commit しないと、生成 CI の差分検査で止まります。
 
 setup は、次の順で進みます。
 
@@ -117,6 +117,7 @@ setup は、次の順で進みます。
 - 検証がすべて通った後にだけ、`active.json` を 1 回の rename で新しい版へ切り替えます。
 - `.ut-tdd/bin/ut-tdd.mjs` は書き換えません。
 - `active.json` の切り替えが成功した後に、`.claude/settings.json` の旧い guard 登録を書き換えます (下の「Claude の guard 登録の書き換え」)。
+- 続けて、`AGENTS.md` / `CLAUDE.md` / `.claude/CLAUDE.md` の管理ブロックと `.gitignore` の管理範囲を新しい版の内容にし、無くなっている生成ファイルを作り直します。管理ブロックの外と、既にあるほかのファイルは変えません。
 
 `active.json` の切り替えより前に失敗した場合は、`active.json` は切り替わらず、旧版がそのまま動きます。切り替えの後に失敗した場合 (後始末や fsync の失敗など) と、旧版へ復元できなかった場合は、`consumer_runtime_indeterminate` で止まります。このとき `active.json` が新しい版を指したままのことがあり、どちらの版が動くかは保証しません。下の表のとおり、同じコマンドを繰り返さずに人に渡してください。
 
@@ -133,21 +134,23 @@ setup は、次の順で進みます。
 | `consumer_runtime_asset_set_mismatch` | 指定したフォルダに 5 つの asset 以外のファイルがあります。5 つだけを入れた空のフォルダを使ってください (§5) |
 | `worktree_entry_options_invalid` | linked worktree で `--consumer-runtime-release` を指定しました。何も書き込まれていません。main root で実行してください |
 | `consumer_runtime_indeterminate` | 切り替えの後始末、復元、または `.claude/settings.json` の書き換えを確定できませんでした。同じコマンドを繰り返さず、標準エラー出力の全文を人に渡してください (§5.1) |
+| `consumer_runtime_lock_busy` | 別の setup が動いているか、中断した setup の lock が残っています。表示された持ち主の process が動いていれば、終わるのを待ちます。`holder unknown` と出たときは、ほかに setup が動いていないことを確かめてから、表示された lock の directory だけを消して流し直します |
+
+**導入先の folder を移動・改名・複製したとき**: launcher が `consumer_runtime_absent` などで止まります。移動先の main root で、入れていた版の asset を使って、最初の導入コマンドを流し直してください。検証済みの asset から runtime を作り直します。版上げの履歴は新しく始まり、古い bundle は消さずに残ります。
 
 ### 新しい clone へ入れ直す手順 (canary.6 以前からの移行、または版上げが失敗したとき)
 
 その場での版上げを使えないときの代わりの手順です (canary.6 以前の版から移るとき、または「その場で新しい版へ上げる手順」が失敗したとき)。プロジェクトの新しい clone を作り、そこへ新しい版を入れ直します。
 
 1. プロジェクトの新しい clone を作ります。commit 済みのファイル (設計文書など) は、clone にそのまま付いてきます (origin から clone する場合は、元の clone の commit を先に push してください)。origin remote が必要な点は §0 と同じです。
-2. 新しい clone で、§1 と同じく `.ut-tdd/` を Git の対象から外します (`echo ".ut-tdd/" >> .git/info/exclude`。Windows PowerShell では §1 の `Add-Content` を使います)。
-3. 新しい版の asset 5 つだけを、新しく作った専用のフォルダに置きます (§1 の手順 1 と同じ表の 5 つです)。
-4. 新しい clone の中で、そのフォルダを指定して setup を実行します。`<consumer anchor>` は、**新しい版の** release notes にあるものを使ってください。
+2. 新しい版の asset 5 つだけを、新しく作った専用のフォルダに置きます (§1 の手順 1 と同じ表の 5 つです)。
+3. 新しい clone の中で、そのフォルダを指定して setup を実行します。`<consumer anchor>` は、**新しい版の** release notes にあるものを使ってください。
 
    ```sh
    node <フォルダ>/<版>.ut-tdd.mjs setup --solo --consumer-runtime-release <フォルダ> --expected-consumer-digest <consumer anchor>
    ```
 
-5. §2 の動作確認チェックリストを実行します (最低限、`node .ut-tdd/bin/ut-tdd.mjs doctor --setup-smoke` が `OK (checked=23, failed=0)` になること)。
+4. §2 の動作確認チェックリストを実行します (最低限、`node .ut-tdd/bin/ut-tdd.mjs doctor --setup-smoke` が `OK (checked=23, failed=0)` になること)。
 
 動作確認が通るまで、元の clone は消さずに残してください。
 
@@ -184,7 +187,7 @@ asset を置いたフォルダに、5 つ以外のファイルやフォルダが
 | setup が `consumer_runtime_anchor_mismatch` で止まる | `--expected-consumer-digest` の値が、その版の release notes の consumer anchor と違います。asset が途中で壊れていないかも確認してください。ファイルは 1 つも書かれていません |
 | setup が exit 2 で `identity_repository_unbound` と出る | origin remote がありません。runtime はすでに入っているので、最初の導入コマンドを流し直しても `already installed` で終わるだけです。`git remote add origin <url>` のあと、`node .ut-tdd/bin/ut-tdd.mjs setup --solo` を実行してください。案内が出たら、`ut-tdd.project.json` を commit します |
 | setup が `consumer_runtime_asset_set_mismatch` で止まる | asset を置いたフォルダに、5 つの asset 以外のファイルがあります。5 つだけを入れた空のフォルダを使ってください |
-| setup が `consumer_runtime_update_unsupported` で止まる | linked worktree で、main と違う版の runtime が入っています。版上げは main root で行います (§3) |
+| setup が `consumer_runtime_update_unsupported` で止まる | linked worktree で、main と違う版の runtime が入っています。main の版へ切り替えるには、`setup --worktree <path>` に `--update` を付けます (§3) |
 | setup が `worktree_entry_options_invalid` で止まる | linked worktree で `--consumer-runtime-release` を指定しました。何も書き込まれていません。main root で実行してください (§3) |
 | setup が `consumer_runtime_indeterminate` で止まる | 版上げの途中で、切り替えの後始末または復元を確定できませんでした。同じコマンドを繰り返さず、標準エラー出力の全文を人に渡してください (§3、§5.1) |
 | setup が止まっているように見える | 対話シェルで、上書きの確認 (`[y/N]`) を待っています。Enter (=N) を押せば、既存のファイルを残したまま進みます |
@@ -221,7 +224,7 @@ node .ut-tdd/bin/ut-tdd.mjs doctor --setup-smoke
 | `wrapper-launcher-contract` | launcher の起動方法が契約と違います (shell 経由になっている等)。手で直さず、人に聞きます |
 | `claude-hooks-json`、`codex-hooks-json` | hook 設定の JSON が読めません。ファイルの先頭と末尾を見て、壊れた箇所を人に示します。Windows では `>>` で書いた UTF-16 のファイルでないかも見ます (§1) |
 | `claude-hook:<コマンド>`、`codex-hook:<コマンド>` | その hook が設定に無い、または形が違います。`.claude/settings.json` / `.codex/hooks.json` が setup の出力のままか、`git diff` で確かめます |
-| `portable-hook-paths` | hook が `.ut-tdd/bin/ut-tdd.mjs` 以外の場所を指しています (絶対パス、環境変数など)。手で直さず、人に聞きます |
+| `portable-hook-paths` | harness を呼ぶ hook が `.ut-tdd/bin/ut-tdd.mjs` 以外の場所を指しています (絶対パス、環境変数など)。手で直さず、人に聞きます |
 
 **手順 2: エラーコードを表で引く**
 
@@ -236,8 +239,8 @@ setup や launcher の標準エラー出力に、`consumer_runtime_...` また�
 | `consumer_runtime_schema_invalid` | `<版>.consumer-runtime.json` が JSON として読めない、または schema が違う | ファイルが途中で切れていないか |
 | `consumer_runtime_identity_mismatch` | Release tag が `v<SemVer>` でない、またはファイル名の版と runtime 文書の版が一致しない | 異なる版の asset を混ぜていないか。Release tag に `v` 接頭辞があるか確認する |
 | `consumer_runtime_self_digest_mismatch` | 実行した `<版>.ut-tdd.mjs` が、runtime 文書の digest と一致しない。ファイル名が `<版>.ut-tdd.mjs` の形でない場合にも出る | 入口のファイル名を変えていないか。asset を取り直すかは人に確認する |
-| `consumer_runtime_update_unsupported` | linked worktree で、main と違う版の runtime が入っている (§3) | 版上げは main root で行う。既存の runtime を消さない |
-| `consumer_runtime_receipt_mismatch` | 入っている runtime が、この repository・この版の記録と合わない | `.ut-tdd/` を手で触らず、人に聞く |
+| `consumer_runtime_update_unsupported` | linked worktree で、main と違う版の runtime が入っている (§3) | main の版へ切り替えるには、`setup --worktree <path>` に `--update` を付ける。既存の runtime を消さない |
+| `consumer_runtime_receipt_mismatch` | 入っている runtime が、この repository・この版の記録と合わない | folder を移動・複製した場合は、同じ版の asset で導入コマンドを流し直す (§3)。それでも出るときは `.ut-tdd/` を手で触らず、人に聞く |
 | `consumer_runtime_absent` | launcher が参照する activation pointer (`.ut-tdd/runtime/activation/active.json`) が無い | `.ut-tdd/runtime/` があるか。無ければ setup が終わっていないので、手順 3 に進む |
 | `consumer_runtime_resolution_denied`、`consumer_runtime_external_path` | runtime の場所の解決が拒否された (repository の外を指している、またはリンク等) | `.ut-tdd/` の中にシンボリックリンクや junction が無いか見る。消さずに人に報告する |
 | `consumer_runtime_permission` | runtime のファイルへの権限が足りない | 権限を変える前に、人に聞く (手順 4) |
