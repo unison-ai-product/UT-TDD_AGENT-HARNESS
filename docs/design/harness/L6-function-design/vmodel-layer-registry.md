@@ -11,7 +11,7 @@ created: 2026-12-07
 issue: 2338
 ---
 
-> **L6 contract marker**: `checkLayerRegistry(input) => LayerRegistryResult` (v4 の層の registry と契約を読み、L7〜L14 の並びと名称、左右の対、L11 総合レビューの各層 gate への分割を機械で検査する純関数。`src/vmodel-contract/application/layer-registry.ts` に置く) と、doctor check `layer-registry` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよいが、契約の意味は変えない)。pre: `input.registry` と `input.contract` は YAML を parse した未検証の値で、入力を書き換えない。post: 違反は finding の配列で返し、例外を投げない。invariant: 検査は file を読まず、gate・証跡・pair_layers の正本を複製しない。oracle は `docs/test-design/harness/L7-vmodel-layer-registry-test-design.md` の `U-LRG-001`〜`023` と `CANDIDATE-U-LRG-024`〜`030` が固定する。
+> **L6 contract marker**: `checkLayerRegistry(input) => LayerRegistryResult` (v4 の層の registry と契約を読み、L7〜L14 の並びと名称、左右の対、L11 総合レビューの各層 gate への分割を機械で検査する純関数。`src/vmodel-contract/application/layer-registry.ts` に置く) と、doctor check `layer-registry` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよいが、契約の意味は変えない)。pre: `input.registry` と `input.contract` は YAML を parse した未検証の値で、入力を書き換えない。post: 違反は finding の配列で返し、例外を投げない。invariant: 検査は file を読まず、gate・証跡・pair_layers の正本を複製しない。oracle は `docs/test-design/harness/L7-vmodel-layer-registry-test-design.md` の `U-LRG-001`〜`030` が固定する。
 
 # v4 の層の registry と対の検査 — 関数設計 (Issue #2338、親 #2196)
 
@@ -92,7 +92,7 @@ finding は `code:` の文字列で辞書順に返す。メッセージは「何
 
 | Function | Signature | pre | post | invariant | oracle |
 |---|---|---|---|---|---|
-| `checkLayerRegistry` | `checkLayerRegistry(input: { registry: unknown, contract: unknown }) => LayerRegistryResult` | 2 つとも YAML の parse 結果 (未検証) | `{ ok: boolean, findings: string[] }`。`ok` は finding が 0 件のときだけ true。finding は §4 の閉じた一覧で辞書順 | 例外を投げず、入力を書き換えず、file を読まない。同じ入力は同じ出力 | U-LRG-001〜019、021、022、CANDIDATE-U-LRG-024〜030 |
+| `checkLayerRegistry` | `checkLayerRegistry(input: { registry: unknown, contract: unknown }) => LayerRegistryResult` | 2 つとも YAML の parse 結果 (未検証) | `{ ok: boolean, findings: string[] }`。`ok` は finding が 0 件のときだけ true。finding は §4 の閉じた一覧で辞書順 | 例外を投げず、入力を書き換えず、file を読まない。同じ入力は同じ出力 | U-LRG-001〜019、021、022、024〜030 |
 | `loadLayerRegistryInputs` | `loadLayerRegistryInputs(repoRoot: string) => { registry: unknown, contract: unknown }` | `repoRoot` が repo のルート | §5 の 2 file を読んで parse した値を返す。読めなければ `LayerRegistryUnreadable` を投げる | この 2 file 以外を読まない | U-LRG-020、022、023 |
 | `checkLayerRegistryDoctor` | `checkLayerRegistryDoctor(repoRoot: string) => { messages: string[], ok: boolean }` | なし | §5 の形式で報告する。loader の失敗は `ok: false` | pass を既定にしない (fail-close) | U-LRG-020 |
 
@@ -104,4 +104,4 @@ finding は `code:` の文字列で辞書順に返す。メッセージは「何
 
 ## 9. oracle
 
-oracle は `docs/test-design/harness/L7-vmodel-layer-registry-test-design.md` の `U-LRG-001`〜`023` と `CANDIDATE-U-LRG-024`〜`030` が正本である。
+oracle は `docs/test-design/harness/L7-vmodel-layer-registry-test-design.md` の `U-LRG-001`〜`030` が正本である。
