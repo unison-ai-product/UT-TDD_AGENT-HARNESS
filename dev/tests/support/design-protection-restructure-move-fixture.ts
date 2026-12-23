@@ -158,7 +158,9 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
       ...(options.postMoveTestDesign || options.productionMoveTable
         ? [{ path: "src/a.ts", reason: "fixture implementation edit" }]
         : []),
-      ...(protectedMove ? [{ path: at("dev/tests/t.test.ts"), reason: "fixture manual edit" }] : []),
+      ...(protectedMove
+        ? [{ path: at("dev/tests/t.test.ts"), reason: "fixture manual edit" }]
+        : []),
       ...(protectedMove && options.secondManualEdit
         ? [{ path: at("dev/tests/u.test.ts"), reason: "fixture second manual edit" }]
         : []),

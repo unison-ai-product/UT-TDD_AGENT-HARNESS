@@ -275,8 +275,12 @@ const REQUIRED_L5_VERIFICATION_DOCS = [
   "dev/docs/design/harness/L5-detailed-design/ui-detail.md",
 ].map(logicalName);
 
-const L2_TEST_DESIGN = logicalName("dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md");
-const L5_TEST_DESIGN = logicalName("dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md");
+const L2_TEST_DESIGN = logicalName(
+  "dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md",
+);
+const L5_TEST_DESIGN = logicalName(
+  "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md",
+);
 const L5_DESIGN_DIR = logicalName("dev/docs/design/harness/L5-detailed-design/");
 
 function normalizedStatus(doc: PairDoc | undefined): string {

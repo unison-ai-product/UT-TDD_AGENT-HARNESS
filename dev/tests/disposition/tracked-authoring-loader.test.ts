@@ -31,7 +31,11 @@ describe("tracked checked V-model authoring loader", () => {
       ["source_id", "source_title", "disposition", "target", "profile / 判断理由"],
       109,
     );
-    rows("dev/docs/governance/vmodel-semantic-item-catalog.md", ["category_id", "category_name"], 21);
+    rows(
+      "dev/docs/governance/vmodel-semantic-item-catalog.md",
+      ["category_id", "category_name"],
+      21,
+    );
     rows(
       "dev/docs/governance/vmodel-semantic-item-catalog.md",
       ["item_id", "item_name", "category_id", "source_status", "source_ref", "source_file"],
