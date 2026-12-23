@@ -78,7 +78,7 @@
   "tests/pack-internal-canary-boundary.test.ts": { "lines": 665, "functionExcess": null },
   "tests/pack-publication-adapter.test.ts": { "lines": 2666, "functionExcess": null },
   "tests/pack-publication-admission.test.ts": { "lines": 624, "functionExcess": null },
-  "tests/persistent-db-cleanup-contract.test.ts": { "lines": 616, "functionExcess": null },
+  "tests/persistent-db-cleanup-contract.test.ts": { "lines": 612, "functionExcess": null },
   "tests/projection-writer.test.ts": { "lines": 2159, "functionExcess": null },
   "tests/provider-judgment-composition.test.ts": { "lines": 930, "functionExcess": null },
   "tests/relation-graph-loader.test.ts": { "lines": 753, "functionExcess": null },
