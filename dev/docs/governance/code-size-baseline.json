@@ -59,7 +59,7 @@
   "dev/tests/consumer-node-runtime.test.ts": { "lines": 758, "functionExcess": null },
   "dev/tests/db-currency.test.ts": { "lines": 816, "functionExcess": null },
   "dev/tests/db-projection-coverage.test.ts": { "lines": 561, "functionExcess": null },
-  "dev/tests/ddd-tdd-rules.test.ts": { "lines": 509, "functionExcess": null },
+  "dev/tests/ddd-tdd-rules.test.ts": { "lines": 506, "functionExcess": null },
   "dev/tests/design-protection.test.ts": { "lines": 806, "functionExcess": null },
   "dev/tests/distribution-acceptance.test.ts": { "lines": 900, "functionExcess": null },
   "dev/tests/doctor.test.ts": { "lines": 2073, "functionExcess": null },
