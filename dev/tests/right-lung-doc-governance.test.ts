@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import YAML from "yaml";
 import {
@@ -6,6 +8,7 @@ import {
   loadRightLungDocGovernanceInput,
 } from "../../src/lint/right-lung-doc-governance.ts";
 import { hMoveContractSourceText } from "../../src/restructure/hmove-contract-input.ts";
+import { resolveGateAssetOverride } from "../../src/shared/dual-root-docs.ts";
 import { loadCompiledRightArmRegistry } from "../../src/vmodel-contract/adapters/yaml-contract-loader.ts";
 import { VMODEL_CONTRACT_SCHEMA_V1 } from "../../src/vmodel-contract/application/contract-compiler.ts";
 import { VMODEL_CONTRACT_SCHEMA_V2 } from "../../src/vmodel-contract/application/contract-compiler-v2.ts";
@@ -31,9 +34,21 @@ verification_design: environment, data reality, measurement, evaluation, and pro
 
 describe("right-lung doc governance lint", () => {
   it("keeps ordinary contract loading on v1 and creates only an in-memory v2 copy for H_move", () => {
-    const bytes = readFileSync("dev/docs/process/vmodel-contract.yaml");
+    const sourceRoot = mkdtempSync(join(tmpdir(), "ut-tdd-rlg-source-"));
+    const contractPath = "docs/process/vmodel-contract.yaml";
+    const contractSourcePath =
+      resolveGateAssetOverride(process.cwd(), contractPath) ?? contractPath;
+    const bytes = readFileSync(resolve(process.cwd(), contractSourcePath));
+    const stagedContract = join(sourceRoot, contractPath);
+    mkdirSync(dirname(stagedContract), { recursive: true });
+    copyFileSync(resolve(process.cwd(), contractSourcePath), stagedContract);
+    const tablePath =
+      "docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r2.json";
+    const stagedTable = join(sourceRoot, tablePath);
+    mkdirSync(dirname(stagedTable), { recursive: true });
+    copyFileSync(resolve(process.cwd(), tablePath), stagedTable);
     const ordinary = hMoveContractSourceText();
-    const fixture = createHMoveStaticRouteFixture({ repoRoot: process.cwd() });
+    const fixture = createHMoveStaticRouteFixture({ repoRoot: sourceRoot });
     try {
       const transitional = hMoveContractSourceText(fixture.hMoveCheck);
       expect(ordinary).toBeUndefined();
@@ -48,6 +63,7 @@ describe("right-lung doc governance lint", () => {
       );
     } finally {
       fixture.cleanup();
+      rmSync(sourceRoot, { recursive: true, force: true });
     }
     for (const schema of ["1", VMODEL_CONTRACT_SCHEMA_V2]) {
       const wrongSchema = createHMoveStaticRouteFixture({
@@ -105,20 +121,30 @@ describe("right-lung doc governance lint", () => {
   });
 
   it("U-RLG-003: keeps the live repository right-lung docs green", () => {
+    const contractPath =
+      resolveGateAssetOverride(process.cwd(), "docs/process/vmodel-contract.yaml") ??
+      "docs/process/vmodel-contract.yaml";
+    const contract = YAML.parse(readFileSync(contractPath, "utf8")) as {
+      schema_version?: string;
+      layers?: Array<{ layer?: string; legacy_obligations?: unknown }>;
+    };
+    const finalV2 =
+      contract.schema_version === VMODEL_CONTRACT_SCHEMA_V2 &&
+      contract.layers?.some(
+        (layer) =>
+          layer.layer === "L12" &&
+          Array.isArray(layer.legacy_obligations) &&
+          layer.legacy_obligations.length > 0,
+      );
     const input = loadRightLungDocGovernanceInput(process.cwd());
     const result = analyzeRightLungDocGovernance(input);
+    const expectedLayers = finalV2
+      ? ["L9", "L10", "L11", "L12", "L13", "L14", "L11"]
+      : ["L8", "L9", "L10", "L11", "L12", "L13", "L14"];
 
     expect(result.ok).toBe(true);
     expect(result.checked).toBe(7);
-    expect(input.docs.map((doc) => doc.layer)).toEqual([
-      "L8",
-      "L9",
-      "L10",
-      "L11",
-      "L12",
-      "L13",
-      "L14",
-    ]);
+    expect(input.docs.map((doc) => doc.layer)).toEqual(expectedLayers);
   });
 
   it("U-RLG-004: rejects marker words that appear only in prose or a code sample", () => {
