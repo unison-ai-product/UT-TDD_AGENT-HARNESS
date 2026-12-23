@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { openHarnessDb } from "../src/state-db/index.ts";
@@ -186,8 +186,8 @@ describe("#1128 CANDIDATE-U-DBREBUILD-001..007 (AC-012 Red)", () => {
   it("resolves MODULE_SPEC to src/state-db under a synthetic repository fixture", async () => {
     const moduleFixtureRoot = mkdtempSync(join(tmpdir(), "ut-tdd-ac012-module-resolution-"));
     try {
-      mkdirSync(join(moduleFixtureRoot, "tests"), { recursive: true });
-      mkdirSync(join(moduleFixtureRoot, "src", "state-db"), { recursive: true });
+      mkdirSync(dirname(join(moduleFixtureRoot, TEST_PATH)), { recursive: true });
+      mkdirSync(dirname(join(moduleFixtureRoot, MODULE_PATH)), { recursive: true });
       writeFileSync(join(moduleFixtureRoot, TEST_PATH), "// synthetic import anchor\n");
       writeFileSync(
         join(moduleFixtureRoot, MODULE_PATH),

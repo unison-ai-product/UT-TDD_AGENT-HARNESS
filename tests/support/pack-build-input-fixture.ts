@@ -32,6 +32,8 @@ export function copyPackFiles(
  * Copies the Pack build inputs (pack-build-inputs.md §3) of `sourceRoot` into a fixture repository
  * that stands in for a tagged source. The selection stays in `selectPackBuildInputs` (single
  * source); a fixture that lacks an input fails here, with the reason code.
+ * The source may be before or after the restructure move: each input is read from its source path
+ * and written under its Pack (C1) name, the same layout `copyPackFiles` writes (#2868).
  */
 export function copyPackBuildInputs(
   sourceRoot: string,
@@ -40,9 +42,9 @@ export function copyPackBuildInputs(
 ): void {
   const selection = selectPackBuildInputs(sourcePaths);
   if (!selection.ok) throw new Error(`fixture build inputs: ${JSON.stringify(selection.reasons)}`);
-  for (const rel of selection.paths) {
-    const to = join(targetRoot, ...rel.split("/"));
+  for (const { sourcePath, c1Name } of selection.mappings) {
+    const to = join(targetRoot, ...c1Name.split("/"));
     mkdirSync(dirname(to), { recursive: true });
-    cpSync(join(sourceRoot, ...rel.split("/")), to);
+    cpSync(join(sourceRoot, ...sourcePath.split("/")), to);
   }
 }

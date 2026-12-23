@@ -4,6 +4,7 @@ import {
   type HMoveContractCheckInput,
   hMoveContractSourceText,
 } from "../restructure/hmove-contract-input.ts";
+import { resolveGateAssetOverride } from "../shared/dual-root-docs.ts";
 import {
   loadCompiledRightArmRegistry,
   VMODEL_CONTRACT_PATH,
@@ -65,8 +66,9 @@ export function canLoadRightLungDocGovernanceInput(
   repoRoot = process.cwd(),
   hMoveCheck?: HMoveContractCheckInput,
 ): boolean {
-  const contractPath = hMoveCheck?.contractPath ?? VMODEL_CONTRACT_PATH;
-  if (!existsSync(resolve(repoRoot, contractPath))) return false;
+  const contractPath =
+    hMoveCheck?.contractPath ?? resolveGateAssetOverride(repoRoot, VMODEL_CONTRACT_PATH);
+  if (contractPath === null || !existsSync(resolve(repoRoot, contractPath))) return false;
   try {
     return loadRightLungDocDefinitions(repoRoot, hMoveCheck).every((doc) =>
       existsSync(resolve(repoRoot, doc.path)),
