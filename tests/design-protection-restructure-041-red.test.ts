@@ -71,7 +71,7 @@ function headSnapshotFile(path: string): string {
 function placementCandidates(logicalPath: string): string[] {
   const candidates = new Set([logicalPath]);
   for (const row of TARGET_PLACEMENT_ROWS) {
-    if (!row.source) continue;
+    if (!("source" in row) || !row.source) continue;
     const directorySource = row.source.endsWith("/");
     if (
       logicalPath !== row.source &&
