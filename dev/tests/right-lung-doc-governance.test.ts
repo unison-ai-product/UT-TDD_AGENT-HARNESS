@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -12,7 +12,10 @@ import { resolveGateAssetOverride } from "../../src/shared/dual-root-docs.ts";
 import { loadCompiledRightArmRegistry } from "../../src/vmodel-contract/adapters/yaml-contract-loader.ts";
 import { VMODEL_CONTRACT_SCHEMA_V1 } from "../../src/vmodel-contract/application/contract-compiler.ts";
 import { VMODEL_CONTRACT_SCHEMA_V2 } from "../../src/vmodel-contract/application/contract-compiler-v2.ts";
-import { createHMoveStaticRouteFixture } from "./support/hmove-static-route-fixture.ts";
+import {
+  createHMoveStaticRouteFixture,
+  preMoveContractBytes,
+} from "./support/hmove-static-route-fixture.ts";
 
 const completeDoc = `
 ## §6 G12-WORKFLOW
@@ -36,14 +39,15 @@ describe("right-lung doc governance lint", () => {
   it("keeps ordinary contract loading on v1 and creates only an in-memory v2 copy for H_move", () => {
     const sourceRoot = mkdtempSync(join(tmpdir(), "ut-tdd-rlg-source-"));
     const contractPath = "docs/process/vmodel-contract.yaml";
-    const contractSourcePath =
-      resolveGateAssetOverride(process.cwd(), contractPath) ?? contractPath;
-    const bytes = readFileSync(resolve(process.cwd(), contractSourcePath));
-    const stagedContract = join(sourceRoot, contractPath);
-    mkdirSync(dirname(stagedContract), { recursive: true });
-    copyFileSync(resolve(process.cwd(), contractSourcePath), stagedContract);
     const tablePath =
       "docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r2.json";
+    const sourceTable = JSON.parse(
+      readFileSync(resolve(process.cwd(), tablePath), "utf8"),
+    ) as Parameters<typeof preMoveContractBytes>[0];
+    const bytes = preMoveContractBytes(sourceTable);
+    const stagedContract = join(sourceRoot, contractPath);
+    mkdirSync(dirname(stagedContract), { recursive: true });
+    writeFileSync(stagedContract, bytes);
     const stagedTable = join(sourceRoot, tablePath);
     mkdirSync(dirname(stagedTable), { recursive: true });
     copyFileSync(resolve(process.cwd(), tablePath), stagedTable);
