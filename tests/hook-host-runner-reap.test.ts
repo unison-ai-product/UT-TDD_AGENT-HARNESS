@@ -13,8 +13,9 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  createListingDeadline,
   newDescendants,
   type ProcessLister,
   type ProcessRow,
@@ -128,6 +129,66 @@ describe("Issue #2752: 一覧の行の解析 (実際の CIM の一覧の形)", (
     for (const line of ["", "END", "1,2", "1,2,3,4", "a,2,3", "-1,2,3", "1,,3", "1.5,2,3"]) {
       expect(parseProcessRow(line)).toBeUndefined();
     }
+  });
+});
+
+describe("Issue #3066: 準備と一覧の上限を別々に数える (偽の timer)", () => {
+  const withDeadline = (
+    check: (d: ReturnType<typeof createListingDeadline>, e: string[]) => void,
+  ) => {
+    vi.useFakeTimers();
+    try {
+      const errors: string[] = [];
+      const deadline = createListingDeadline({ prepareMs: 100, listMs: 100 }, (error) =>
+        errors.push(error.message),
+      );
+      check(deadline, errors);
+    } finally {
+      vi.useRealTimers();
+    }
+  };
+
+  it("準備と一覧がそれぞれ上限内なら、合計が上限を超えても時間切れにしない", () => {
+    withDeadline((deadline, errors) => {
+      deadline.start();
+      vi.advanceTimersByTime(70);
+      expect(deadline.readPreparation("STARTED")).toBe(true);
+      expect(deadline.readPreparation("READY")).toBe(true);
+      expect(vi.getTimerCount()).toBe(1);
+      vi.advanceTimersByTime(70);
+      expect(errors).toEqual([]);
+      expect(deadline.readPreparation("1,2,3")).toBe(false);
+      deadline.stop();
+      expect(vi.getTimerCount()).toBe(0);
+      vi.advanceTimersByTime(1000);
+      expect(errors).toEqual([]);
+    });
+  });
+
+  it("準備の後の一覧は、READY から一覧の上限で時間切れになる", () => {
+    withDeadline((deadline, errors) => {
+      deadline.start();
+      vi.advanceTimersByTime(70);
+      deadline.readPreparation("READY");
+      vi.advanceTimersByTime(99);
+      expect(errors).toEqual([]);
+      vi.advanceTimersByTime(1);
+      expect(errors).toEqual([
+        "process listing timed out (phase: listing, limit 100ms, 170ms since start)",
+      ]);
+    });
+  });
+
+  it("STARTED では数え直さず、準備の上限で時間切れになる", () => {
+    withDeadline((deadline, errors) => {
+      deadline.start();
+      vi.advanceTimersByTime(70);
+      deadline.readPreparation("STARTED");
+      vi.advanceTimersByTime(30);
+      expect(errors).toEqual([
+        "process listing timed out (phase: first CIM query, limit 100ms, 100ms since start)",
+      ]);
+    });
   });
 });
 
