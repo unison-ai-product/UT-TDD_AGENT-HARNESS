@@ -17,7 +17,7 @@ function withTempRepo(run: (root: string) => void, withHooksDir = true): void {
   const root = mkdtempSync(join(tmpdir(), "ut-tdd-hooks-path-"));
   try {
     spawnSync("git", ["init", "-q"], { cwd: root });
-    if (withHooksDir) mkdirSync(join(root, "scripts", "git-hooks"), { recursive: true });
+    if (withHooksDir) mkdirSync(join(root, TRACKED_HOOKS_PATH), { recursive: true });
     run(root);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -28,10 +28,10 @@ describe("CANDIDATE-U-AUTOFIX-029 pointsAtTrackedHooks / checkGitHooksPath (FR-0
   it("scripts/git-hooks を指す設定 (相対・./ 付き・区切り違い・同じ場所の絶対 path) を受理する", () => {
     withTempRepo((root) => {
       for (const value of [
-        "scripts/git-hooks",
-        "./scripts/git-hooks/",
-        "scripts\\git-hooks",
-        join(root, "scripts", "git-hooks"),
+        TRACKED_HOOKS_PATH,
+        `./${TRACKED_HOOKS_PATH}/`,
+        TRACKED_HOOKS_PATH.replaceAll("/", "\\"),
+        join(root, TRACKED_HOOKS_PATH),
       ]) {
         expect(pointsAtTrackedHooks(value, root), value).toBe(true);
         expect(checkGitHooksPath(root, () => value).messages[0]).toContain("git-hooks-path - OK");
@@ -44,8 +44,8 @@ describe("CANDIDATE-U-AUTOFIX-029 pointsAtTrackedHooks / checkGitHooksPath (FR-0
       for (const value of [
         null,
         ".git/hooks",
-        "scripts/git-hooks-old",
-        "other/scripts/git-hooks",
+        `${TRACKED_HOOKS_PATH}-old`,
+        `other/${TRACKED_HOOKS_PATH}`,
       ]) {
         expect(pointsAtTrackedHooks(value, root), String(value)).toBe(false);
         const result = checkGitHooksPath(root, () => value);
@@ -65,8 +65,8 @@ describe("CANDIDATE-U-AUTOFIX-029 pointsAtTrackedHooks / checkGitHooksPath (FR-0
 });
 
 function trackHook(root: string): void {
-  writeFileSync(join(root, "scripts", "git-hooks", "pre-push"), "#!/usr/bin/env bash\n");
-  spawnSync("git", ["add", "scripts/git-hooks/pre-push"], { cwd: root });
+  writeFileSync(join(root, TRACKED_HOOKS_PATH, "pre-push"), "#!/usr/bin/env bash\n");
+  spawnSync("git", ["add", `${TRACKED_HOOKS_PATH}/pre-push`], { cwd: root });
 }
 
 function setLocal(root: string, value: string): void {
@@ -123,14 +123,14 @@ describe("CANDIDATE-U-AUTOFIX-030 ensureTrackedHooksPath (setup は信頼済み�
       expect(readCoreHooksPath(root)).toBeNull();
     }, false);
     withTempRepo((root) => {
-      rmSync(join(root, "scripts", "git-hooks"), { recursive: true });
-      writeFileSync(join(root, "scripts", "git-hooks"), "not a directory\n");
-      spawnSync("git", ["add", "scripts/git-hooks"], { cwd: root });
+      rmSync(join(root, TRACKED_HOOKS_PATH), { recursive: true });
+      writeFileSync(join(root, TRACKED_HOOKS_PATH), "not a directory\n");
+      spawnSync("git", ["add", TRACKED_HOOKS_PATH], { cwd: root });
       expect(ensureTrackedHooksPath(root, { explicit: true }).status).toBe("skipped");
       expect(readCoreHooksPath(root)).toBeNull();
     });
     withTempRepo((root) => {
-      writeFileSync(join(root, "scripts", "git-hooks", "pre-push"), "#!/usr/bin/env bash\n");
+      writeFileSync(join(root, TRACKED_HOOKS_PATH, "pre-push"), "#!/usr/bin/env bash\n");
       const result = ensureTrackedHooksPath(root, { explicit: true });
       expect(result.status).toBe("skipped");
       expect(result.reason).toContain("追跡されていません");
@@ -141,9 +141,9 @@ describe("CANDIDATE-U-AUTOFIX-030 ensureTrackedHooksPath (setup は信頼済み�
   it("(d) 入れ子 root (親 repo の中の directory) では親 repo の設定を書き換えない", () => {
     withTempRepo((parent) => {
       const nested = join(parent, "pkg");
-      mkdirSync(join(nested, "scripts", "git-hooks"), { recursive: true });
-      writeFileSync(join(nested, "scripts", "git-hooks", "pre-push"), "#!/usr/bin/env bash\n");
-      spawnSync("git", ["add", "pkg/scripts/git-hooks/pre-push"], { cwd: parent });
+      mkdirSync(join(nested, TRACKED_HOOKS_PATH), { recursive: true });
+      writeFileSync(join(nested, TRACKED_HOOKS_PATH, "pre-push"), "#!/usr/bin/env bash\n");
+      spawnSync("git", ["add", `pkg/${TRACKED_HOOKS_PATH}/pre-push`], { cwd: parent });
       // nested 側で追跡されている pre-push を装うため、親から見た path は pkg/ 付きになる。
       const result = ensureTrackedHooksPath(nested, { explicit: true });
       expect(result.status).toBe("skipped");
