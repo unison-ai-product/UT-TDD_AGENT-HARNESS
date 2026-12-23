@@ -340,6 +340,8 @@ describe("V-model root dual candidate (issue #2237)", () => {
         "| `DOC-L0-CHARTER` | `L0` | `charter` | `planning` | `core` | `in_scope` | `required` | `vmodel-core` | `docs/design/harness/L0-planning/charter.md` | `spec_defs` | `false` | `false` |";
       mkdirSync(join(root, "docs/governance"), { recursive: true });
       mkdirSync(join(root, "dev/docs/design/harness/L0-planning"), { recursive: true });
+      // 移動先への別名は本体だけに作る (logical-path-roots.md §4)。移動後の本体の印を置く。
+      writeFileSync(join(root, "package.json"), '{"utTdd":{"artifactProfile":"source"}}\n');
       writeFileSync(
         join(root, "docs/governance/vmodel-document-catalog.md"),
         `# catalog\n\n${header}\n${divider}\n${row}\n`,

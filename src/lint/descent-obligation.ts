@@ -1,8 +1,10 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { parse as parseYaml } from "yaml";
+import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
 import { resolveDesignRoot } from "../shared/design-root.ts";
 import { listDualRootDocPaths } from "../shared/dual-root-docs.ts";
+import { toLogicalPath } from "../shared/logical-roots.ts";
 import {
   type ArtifactRole,
   type ArtifactStatus,
@@ -188,11 +190,11 @@ function inferDocRole(path: string, layer: Layer): ArtifactRole {
   return "design";
 }
 
-function artifactRowsForFile(repoRoot: string, path: string): TraceKeyedArtifact[] {
+export function artifactRowsForFile(repoRoot: string, path: string): TraceKeyedArtifact[] {
   const content = readFileSync(path, "utf8");
   const metadata = frontmatter(content);
   const rel = normalizePath(relative(repoRoot, path));
-  const isTest = rel.startsWith("tests/");
+  const isTest = toLogicalPath(rel, isHarnessSourceCheckout(repoRoot)).startsWith("tests/");
   const isSource = rel.startsWith("src/");
   const layer = isTest || isSource ? "L7" : inferDocLayer(rel);
   if (!layer) return [];
@@ -469,14 +471,11 @@ export function analyzeDescentObligations(
     })
     .sort((a, b) => a.traceKey.localeCompare(b.traceKey));
 
-  // thin-coverage advisory (warn-first、ok に算入しない): L7 で satisfied と判定されたが、
-  // L7 unit-test-design 側の被覆が blanket FR レンジ展開のみ (focused oracle 不在) の trace key を
-  // 可視化する。descent-obligation 機構自身の false-confidence (coverage≠substance) を surface する。
-  // descent-obligation の scope は design⇔test-design pairing (loader は tests/ を走査しない —
-  // 実 test 引用の検査は oracle-test-trace の領分)。L7 で satisfied だが unit-test-design 側の被覆が
-  // blanket FR レンジ展開のみ由来 (focused oracle 行が無く、fr-unit-coverage.md への redirect に依存)
-  // の trace key を thin-coverage advisory として surface する。oracle 正本 (fr-unit-coverage.md)
-  // による substance 検証は `filterSubstanceVerifiedAdvisories` で後段合成する (3 引数を保つため)。
+  // thin-coverage advisory (warn-first、ok に算入しない): L7 で satisfied だが、L7 unit-test-design 側の
+  // 被覆が blanket FR レンジ展開のみ由来 (focused oracle 行が無く fr-unit-coverage.md への redirect に依存)
+  // の trace key を surface し、descent-obligation 機構自身の false-confidence (coverage≠substance) を示す。
+  // scope は design⇔test-design pairing (loader は tests/ を走査しない — 実 test 引用は oracle-test-trace)。
+  // oracle 正本による substance 検証は `filterSubstanceVerifiedAdvisories` で後段合成する (3 引数を保つため)。
   const advisories: ThinCoverageAdvisory[] = [];
   const advisorySeen = new Set<string>();
   for (const obligation of graded) {
