@@ -101,12 +101,15 @@ interface PlannedMove {
 
 /** 新規に選んだ 1 件を検査する。衝突や索引の不一致は、何も書く前に conflict とする。 */
 function planNewMove(
-  input: { repoRoot: string; nowISO: string },
   episode: RetirableEpisode,
-  manifest: EpisodeManifestState,
-  db: MemoryArchiveDbPort,
+  input: {
+    repoRoot: string;
+    nowISO: string;
+    manifest: EpisodeManifestState;
+    db: MemoryArchiveDbPort;
+  },
 ): PlannedMove {
-  const { repoRoot, nowISO } = input;
+  const { repoRoot, nowISO, manifest, db } = input;
   const memoryId = episode.entry.memory_id;
   if (manifest.archivedIds.has(memoryId)) failRecovery();
   const sourcePath = memorySourcePath(repoRoot, episode.name);
@@ -238,7 +241,7 @@ function runRetirement(
   const plan = [
     ...planPendingMove(manifest, tracked, ports.db),
     ...selected.map((episode) =>
-      planNewMove({ repoRoot, nowISO: input.nowISO }, episode, manifest, ports.db),
+      planNewMove(episode, { repoRoot, nowISO: input.nowISO, manifest, db: ports.db }),
     ),
   ];
   if (!input.dryRun && plan.length > 0) {
