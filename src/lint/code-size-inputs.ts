@@ -6,6 +6,8 @@
 
 import { type Dirent, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
+import { dualRootDirs } from "../shared/dual-root-docs.ts";
 import { boundedGit, mergeBaseCommit, showAtCommit } from "./bounded-git.ts";
 import {
   analyzeCodeSize,
@@ -71,19 +73,46 @@ export function loadPreviousCodeSizeBaseline(
   return baseline === null ? { kind: "unreadable" } : { kind: "found", baseline };
 }
 
+/**
+ * merge-base の code file を読む。本体の tests は再編で置き場が変わるので旧・新の両方を調べ、
+ * 両方にあれば読めないとする (logical-path-roots.md §5.6)。
+ */
+function codeFileAtCommit(
+  repoRoot: string,
+  commit: string,
+  path: string,
+  harness: boolean,
+): { path: string; text: string } | "absent" | null {
+  const logical = harness ? path.replace(/^dev\/(?=tests\/)/, "") : path;
+  const placements =
+    harness && logical.startsWith("tests/")
+      ? dualRootDirs("tests").map((root) => logical.replace("tests", root))
+      : [path];
+  const found: string[] = [];
+  for (const placement of placements) {
+    const text = showAtCommit(repoRoot, commit, placement);
+    if (text === null) return null;
+    if (text !== "absent") found.push(text);
+  }
+  const [text, ...rest] = found;
+  if (text === undefined) return "absent";
+  return rest.length > 0 ? null : { path: logical, text };
+}
+
 export function loadCodeSizeMergeBaseMeasures(
   repoRoot: string,
   paths: readonly string[],
 ): { kind: "found"; measures: CodeSizeBaseline } | { kind: "unreadable" } {
   const commit = mergeBaseCommit(repoRoot);
   if (commit === null) return { kind: "unreadable" };
+  const harness = isHarnessSourceCheckout(repoRoot);
   const measures: Record<string, { lines: number | null; functionExcess: number | null }> = {};
   for (const path of paths) {
-    if (classifyCodeFile(path) === null) continue;
-    const text = showAtCommit(repoRoot, commit, path);
-    if (text === null) return { kind: "unreadable" };
-    if (text === "absent") continue;
-    const record = recordForm(measureCodeFile({ path, text }));
+    if (classifyCodeFile(harness ? path.replace(/^dev\/(?=tests\/)/, "") : path) === null) continue;
+    const file = codeFileAtCommit(repoRoot, commit, path, harness);
+    if (file === null) return { kind: "unreadable" };
+    if (file === "absent") continue;
+    const record = recordForm(measureCodeFile(file));
     if (record.lines !== null || record.functionExcess !== null) measures[path] = record;
   }
   return { kind: "found", measures };
