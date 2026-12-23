@@ -12,6 +12,8 @@ import { gitTextRaw as git } from "./git.ts";
 import { productionPlacementInventory } from "./production-placement-inventory.ts";
 
 export interface MoveFixtureOptions {
+  /** 合成 repo を移動前の配置で作る (下の fixtureLayoutPath)。 */
+  preMove?: boolean;
   protectedMove?: boolean;
   ordinaryProtectedEdit?: boolean;
   poison?: PoisonedInput;
@@ -92,6 +94,14 @@ const PRODUCTION_CODEMOD_FILES = [
   "src/restructure/reference-tree-plan.ts",
 ] as const;
 
+/**
+ * 合成 repo 内の path。移動の書き換え (codemod) はこの file の path 文字列を移動後の名前に変えるが、
+ * `preMove` の fixture は移動前の tree を表すので、書き換えで付いた `dev/` を外して返す (#2868)。
+ */
+export function fixtureLayoutPath(options: MoveFixtureOptions, path: string): string {
+  return options.preMove ? path.replace(/^dev\//, "") : path;
+}
+
 /** Build the original fixture commit and its trusted bookkeeping skeleton. */
 export function initializeMoveFixtureRepository({
   root,
@@ -106,6 +116,7 @@ export function initializeMoveFixtureRepository({
   helperPath: string;
   bookkeeping: readonly [string, string, string];
 }): { original: string } {
+  const at = (path: string): string => fixtureLayoutPath(options, path);
   git(root, "init", "--quiet");
   git(root, "config", "user.email", "test@example.invalid");
   git(root, "config", "user.name", "UT-TDD test");
@@ -122,7 +133,7 @@ export function initializeMoveFixtureRepository({
   if (!options.productionInventory) writeRepoFile(root, "docs/design/harness/x.md", "original\n");
   writeRepoFile(
     root,
-    "docs/design/harness/L6-function-design/design-protection-diff-gate.md",
+    at("docs/design/harness/L6-function-design/design-protection-diff-gate.md"),
     "frozen fixture design\n",
   );
   if (!options.productionInventory)
@@ -139,10 +150,15 @@ export function initializeMoveFixtureRepository({
       "trn 014\n",
     );
   }
+  const structure = readFileSync(
+    join(process.cwd(), "docs/governance/repository-structure.md"),
+    "utf8",
+  );
   writeRepoFile(
     root,
-    "docs/governance/repository-structure.md",
-    readFileSync(join(process.cwd(), "docs/governance/repository-structure.md"), "utf8"),
+    at("docs/governance/repository-structure.md"),
+    // 移動後の実 repo の判定 path の表は `dev/scripts/` になる。移動前の fixture では戻す。
+    options.preMove ? structure.replace(/`dev\/(scripts\/)`/, "`$1`") : structure,
   );
   writeRepoFile(root, "src/a.ts", 'export const design = "docs/design/harness/x.md";\n');
   if (options.moveExtraCodemodSource)
@@ -155,7 +171,7 @@ export function initializeMoveFixtureRepository({
     writeRepoFile(root, "docs/templates/p/template.txt", "template\n");
     writeRepoFile(root, "docs/templates/v.json", '{"version":1}\n');
   }
-  writeRepoFile(root, "tests/t.test.ts", 'test("original", () => {});\n');
+  writeRepoFile(root, at("tests/t.test.ts"), 'test("original", () => {});\n');
   if (options.crlfProbe) {
     writeRepoFile(root, ".gitattributes", "scripts/crlf-probe.ps1 text eol=crlf\n");
     writeRepoFile(root, "scripts/crlf-probe.ps1", "Write-Output 'crlf-probe'\n");
@@ -198,7 +214,7 @@ export function initializeMoveFixtureRepository({
     writeRepoFile(root, bookkeeping[1], fixtureMoveDesign(null));
   writeRepoFile(root, bookkeeping[2], fixturePinSource(null));
   if (options.secondManualEdit)
-    writeRepoFile(root, "tests/u.test.ts", 'test("original-u", () => {});\n');
+    writeRepoFile(root, at("tests/u.test.ts"), 'test("original-u", () => {});\n');
   if (options.gateModuleHandEdit || options.modifyGateModule)
     writeRepoFile(root, "src/github/design-protection.ts", "export const pin = null;\n");
   if (options.modifyPackageLock) writeRepoFile(root, "package-lock.json", "{}\n");
