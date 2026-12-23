@@ -7,7 +7,7 @@ artifact_role: topic_privacy_scan
 pair_artifact: docs/test-design/harness/L7-privacy-scan-test-design.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 next_pair_freeze: L7
-issue: 3037
+issue: 1391
 ---
 
 > **L6 contract marker**: `analyzePrivacyScan(input: PrivacyScanInput) => PrivacyScanResult` は unit-test-granularity contract である (未実装の目標契約。実装は本書の凍結後)。DbC pre/post/invariant は §12 にまとめる。oracle の詳細 (正式 oracle `U-PRIVSCAN-001`〜`018`。候補 ID から昇格済みで、実装と Green の結果は示さない) は専用の `docs/test-design/harness/L7-privacy-scan-test-design.md` が固定する。共有の `L7-unit-test-design.md` と `function-spec.md` には索引行を足さない。
@@ -38,7 +38,7 @@ issue: 3037
 | `pack` | Pack の配布物の artifact の全て (拡張子で絞らない。`runDistributionSecretScan` と同じ artifact の列で、team の yaml は同じく追跡中の blob の写しを読む) と、その path の文字列 | `ut-tdd distribution sync-pack` / `package` の、書き出しの前 | 必須 (§5) | 適用しない |
 
 - **`diff` が commit ごとに読む理由**: この repo は merge commit で取り込むので、PR の途中の commit も main の履歴に残る。途中の commit で足して後の commit で消した漏れは、HEAD の木 (`tree`) には現れないが、merge すると公開の履歴に残り、書き換えない (PO 決定)。`scripts/git-hooks/secret-scan-diff.ts` が commit ごとの blob を読むのと同じ理由である。追加行の行番号は、その commit の差分の hunk 見出し (`+c,d`) から求めた、その commit の時点のファイルの行番号である。
-- **PR 範囲の確定**: `<base>` と `<head>` の merge base が 1 個以上あることを確認する。走査対象 commit は `git rev-list <head> --not <base>` と同じ到達可能性の集合、すなわち head から到達でき base から到達できない commit である。merge base が複数ある履歴でも、任意の 1 個を選ばない。base 側から到達できる commit は、どの merge base が Git の既定選択になったかにかかわらず走査対象外になる。共通の祖先が無い、または Git の実行・出力を検証できない場合は入力を unreadable として fail-close する。commit の集合を確定した後の各 commit の差分は引き続き first parent との比較とし、author、committer、message も全て走査する。これにより、head 固有の履歴で追加して後で削除した内容と commit metadata の検出を保つ。
+- **PR 範囲の確定 (issue #3037)**: `<base>` と `<head>` の merge base が 1 個以上あることを確認する。走査対象 commit は `git rev-list <head> --not <base>` と同じ到達可能性の集合、すなわち head から到達でき base から到達できない commit である。merge base が複数ある履歴でも、任意の 1 個を選ばない。base 側から到達できる commit は、どの merge base が Git の既定選択になったかにかかわらず走査対象外になる。共通の祖先が無い、または Git の実行・出力を検証できない場合は入力を unreadable として fail-close する。commit の集合を確定した後の各 commit の差分は引き続き first parent との比較とし、author、committer、message も全て走査する。merge commit の first-parent 差分に含まれる他方の親のファイル内容も従来どおり走査し、除外されるのは base から到達できる commit 自体の追加行と metadata である。これにより、head 固有の履歴で追加して後で削除した内容と commit metadata の検出を保つ。
 - hunk は `@@ -<old-start>[,<old-count>] +<new-start>[,<new-count>] @@` で始める。省略された count は `1` とする。hunk 内では context 行 (先頭が空白) は旧・新の残 count を 1 ずつ、削除行 (`-` で始まる行。`--- ` を含む) は旧の残 count だけを、追加行 (`+` で始まる行。`+++ ` を含む) は新の残 count だけを消費し、両方の残 count が `0` になった時点で hunk を終える。`\ No newline at end of file` は count を消費しない。hunk 内の `--- ` は削除内容として走査せず、`+++ ` は追加内容として先頭の diff marker 1 文字を除いた行を通常の追加行として走査し、その commit の行番号を付ける。`--- ` / `+++ ` の path header は hunk 外でのみ認識し、hunk 外の `+++ ` path header は内容として走査しない。
 - この境界の回帰 oracle は `docs/test-design/harness/L7-privacy-scan-diff-hunk-test-design.md` の正式 oracle `U-PRIVDIFF-001`〜`003` を参照する。`002` は追加 commit の内容を後続 commit で削除しても finding が残ることを、`003` は同一 hunk 内の `--- ` 削除行の直後に追加された内容が、その追加 commit の finding として残ることを検証する。
 - **merge commit の内容も読む**: PR の範囲に merge commit があるときは、その merge commit と **first parent との差分** (`git diff <M>^1 <M>`) の追加行を、通常の commit と同じく読む。衝突の解消で入れた行は、この差分にだけ現れる。merge commit を飛ばすと、解消で入れて後の commit で消した漏れ (merge commit M で入れ、後の commit B で消す) が、どの commit の追加行にも木にも現れないまま公開の履歴に残る。first parent との差分は、取り込んだ側 (多くは main) の変更も含む。それらは main に入るときに同じ検査を通っているので、ふつうは当たらない。
