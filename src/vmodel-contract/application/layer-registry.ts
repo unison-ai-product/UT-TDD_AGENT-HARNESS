@@ -178,12 +178,12 @@ function parseContract(contract: unknown, out: Parsed, errors: string[]): void {
       errors.push("lr.schema_invalid:contract.layers L11 is required");
   }
 
-  const reviewSource = resolveContractReviewLayers(
+  const reviewSource = resolveContractReviewLayers({
     contract,
-    contractLayers,
-    out.contractReviewLayers,
+    layers: contractLayers,
+    v1Layers: out.contractReviewLayers,
     errors,
-  );
+  });
   out.contractReviewLayers = reviewSource.layers;
   if (reviewSource.finalV2) {
     for (const retired of out.retired) {
@@ -204,12 +204,13 @@ const V1_SCHEMA = "ut-tdd.vmodel-contract/v1";
 const V2_SCHEMA = "ut-tdd.vmodel-contract/v2";
 
 /** Resolve the review source using the same stage discriminator as the v2 compiler. */
-function resolveContractReviewLayers(
-  contract: unknown,
-  layers: unknown[] | null,
-  v1Layers: string[],
-  errors: string[],
-): { layers: string[]; finalV2: boolean } {
+function resolveContractReviewLayers(input: {
+  contract: unknown;
+  layers: unknown[] | null;
+  v1Layers: string[];
+  errors: string[];
+}): { layers: string[]; finalV2: boolean } {
+  const { contract, layers, v1Layers, errors } = input;
   if (!isRec(contract)) return { layers: v1Layers, finalV2: false };
   const schemaVersion = contract.schema_version;
   if (schemaVersion === undefined || schemaVersion === V1_SCHEMA) {
