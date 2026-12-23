@@ -1,3 +1,6 @@
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import YAML from "yaml";
 import { loadCompiledRightArmRegistry } from "../src/vmodel-contract/adapters/yaml-contract-loader.ts";
@@ -207,6 +210,58 @@ describe("layer-gate-transition compiler v2", () => {
       expect(() => compileRightArmContract(contract), `${layerId}=${role}`).toThrow(
         new RegExp(`${layerId}\\.role expected=`),
       );
+    }
+  });
+
+  it("CANDIDATE-U-LGTRANS-008/014–021: resolves consumer governance artifacts through placement rows", () => {
+    const root = mkdtempSync(join(tmpdir(), "ut-tdd-v2-consumer-paths-"));
+    try {
+      writeFileSync(join(root, "package.json"), JSON.stringify({ utTdd: { artifactProfile: "consumer" } }));
+      const contract = finalV2();
+      const legacy = g11Of(contract);
+      legacy.governance_artifact = "dev/docs/process/evidence/g11-uat-review-design.md";
+      layer(contract, "L13").governance_artifact =
+        "dev/docs/test-design/harness/L13-post-deploy/L13-post-deploy-verification-test-design.md";
+      const expected = {
+        L8: "docs/test-design/harness/L7-unit/L7-l8-discrepancy-register-test-design.md",
+        L9: "docs/test-design/harness/L8-integration-test-design.md",
+        L10: "docs/test-design/harness/L9-system-test-design.md",
+        L11: "docs/test-design/harness/L10-ux-validation-test-design.md",
+        L12: "docs/test-design/harness/L12-acceptance-test-design.md",
+        L13: "docs/test-design/harness/L13-post-deploy-verification-test-design.md",
+        L14: "docs/test-design/harness/L14-vmodel-engine-swap-operational-test-design.md",
+      };
+      for (const artifact of [...Object.values(expected), "docs/process/evidence/g11-uat-review-design.md"]) {
+        const path = join(root, artifact);
+        mkdirSync(join(path, ".."), { recursive: true });
+        writeFileSync(path, `logical fixture ${artifact}`);
+      }
+      const compiled = loadCompiledRightArmRegistry(root, YAML.stringify(contract));
+      for (const [layerId, path] of Object.entries(expected)) {
+        const artifact = compiled.obligations.find((entry) => entry.layer === layerId)?.governanceArtifact;
+        expect(artifact, layerId).toBe(path);
+        expect(existsSync(join(root, artifact ?? "")), layerId).toBe(true);
+      }
+      expect(compiled.obligations.find((entry) => entry.layer === "L12")?.legacyObligations?.[0]?.governanceArtifact)
+        .toBe("docs/process/evidence/g11-uat-review-design.md");
+
+      const sourceRoot = mkdtempSync(join(tmpdir(), "ut-tdd-v2-source-paths-"));
+      try {
+        writeFileSync(join(sourceRoot, "package.json"), JSON.stringify({ utTdd: { artifactProfile: "source" } }));
+        const sourceCompiled = loadCompiledRightArmRegistry(sourceRoot, YAML.stringify(contract));
+        expect(sourceCompiled.obligations.find((entry) => entry.layer === "L9")?.governanceArtifact)
+          .toBe("dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md");
+      } finally {
+        rmSync(sourceRoot, { recursive: true, force: true });
+      }
+
+      rmSync(join(root, expected.L10), { force: true });
+      const missing = loadCompiledRightArmRegistry(root, YAML.stringify(contract));
+      const missingArtifact = missing.obligations.find((entry) => entry.layer === "L10")?.governanceArtifact;
+      expect(missingArtifact).toBe(expected.L10);
+      expect(existsSync(join(root, missingArtifact ?? ""))).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   });
 
