@@ -5,7 +5,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "../github/gh-command.ts";
 import type { PolicyGuardConfig } from "../github/policy-guard.ts";
 import { DEFAULT_POLICY_GUARD_CONFIG } from "../github/policy-guard-cli.ts";
@@ -17,7 +17,11 @@ import {
   type PolicyStatusFact,
   parsePolicyIds,
 } from "../github/policy-guard-review.ts";
-import { isAttemptCompletedEvent, readReviewCustodyAudit } from "./review-verdict-custody.ts";
+import {
+  isAttemptCompletedEvent,
+  readReviewCustodyAudit,
+  retainedReview,
+} from "./review-verdict-custody.ts";
 
 /** gh から読む事実。変更 path は rename の旧 path を含む。 */
 export interface PolicyPrFacts {
@@ -55,7 +59,10 @@ export function readPolicyCustody(
     const corrupt: PolicyCustodyRecord = { exactHead: headSha, verdictText: "", independent: true };
     let text: string | null = null;
     try {
-      const bytes = readFileSync(event.verdictPath);
+      // 審査した worktree を畳んだ後は file が無いので、audit の控えを読む。
+      const bytes = existsSync(event.verdictPath)
+        ? readFileSync(event.verdictPath)
+        : Buffer.from(retainedReview(event)?.verdict ?? "", "utf8");
       if (createHash("sha256").update(bytes).digest("hex") === event.verdictDigest)
         text = bytes.toString("utf8");
     } catch {

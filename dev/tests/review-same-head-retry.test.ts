@@ -1,0 +1,342 @@
+// 同じ head で審査をやり直せること、判定が worktree の場所に縛られないこと、FLAG が消えないこと。
+// oracle: dev/docs/test-design/harness/L7-unit/L7-review-verdict-rejection-recovery-test-design.md (CANDIDATE-U-RVREJ-011〜021)
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { readPolicyCustody } from "../../src/feedback/policy-gate-facts.ts";
+import {
+  canonicalizeReviewRequest,
+  issueReviewRequest,
+  projectReviewVerdict,
+  type ReviewAttestationRequest,
+} from "../../src/feedback/review-attestation.ts";
+import { evaluateMergeGate, loadReviewInputs } from "../../src/feedback/review-merge-gate.ts";
+import {
+  beginReviewAttempt,
+  readReviewCustodyAudit,
+  reviewCustodyAuditPath,
+  reviewIdentityDigest,
+} from "../../src/feedback/review-verdict-custody.ts";
+import { okAttestation } from "./support/review-attestation-namespaces.ts";
+
+// 実 git を何度も起動するので、混んだ PC では既定の 5 秒に収まらない。
+vi.setConfig({ testTimeout: 60_000 });
+
+const HEAD = "a".repeat(40);
+const PR = 77;
+const roots: string[] = [];
+type Family = "codex" | "claude";
+type Verdict = "PASS" | "FLAG";
+const opposite = (family: Family): Family => (family === "codex" ? "claude" : "codex");
+const MODEL = { claude: "claude-opus-5-5", codex: "gpt-6.1-sol" } as const;
+
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+function repo(): string {
+  const root = mkdtempSync(join(tmpdir(), "ut-rv-retry-"));
+  roots.push(root);
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: root, stdio: "ignore" });
+  git("init", "--quiet");
+  git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "--allow-empty", "-qm", "x");
+  return root;
+}
+
+function addWorktree(root: string, name: string): string {
+  const path = `${root}-${name}`;
+  roots.push(path);
+  execFileSync("git", ["worktree", "add", "--quiet", "--detach", path], {
+    cwd: root,
+    stdio: "ignore",
+  });
+  return path;
+}
+
+function foldWorktree(root: string, path: string): void {
+  execFileSync("git", ["worktree", "remove", "--force", path], { cwd: root, stdio: "ignore" });
+  expect(existsSync(path)).toBe(false);
+}
+
+function request(
+  authorFamily: Family = "codex",
+  requestedAt = "2026-12-24T00:00:00.000Z",
+  memoryId = "memory:retry",
+): ReviewAttestationRequest {
+  return canonicalizeReviewRequest({
+    memoryId,
+    pr: PR,
+    exactHead: HEAD,
+    reviewRevision: "r1",
+    authorFamily,
+    requestedAt,
+  });
+}
+
+function begin(root: string, value: ReviewAttestationRequest) {
+  const provider = opposite(value.authorFamily);
+  return beginReviewAttempt({ repoRoot: root, request: value, provider, model: MODEL[provider] });
+}
+
+/** 依頼を保存して attempt を始める (委譲 CLI と同じ順)。 */
+function start(root: string, value: ReviewAttestationRequest): { attempt: number; path: string } {
+  const issued = issueReviewRequest({ repoRoot: root, request: value, strict: true });
+  if (!issued.ok) throw new Error(issued.reason);
+  const attempt = begin(root, value);
+  if (!attempt.ok) throw new Error(attempt.reason);
+  return attempt;
+}
+
+function verdictText(value: ReviewAttestationRequest, attempt: number, verdict: Verdict): string {
+  const provider = opposite(value.authorFamily);
+  return [
+    "schema_version: ut-tdd.review-verdict/v1",
+    `request_digest: ${reviewIdentityDigest(value)}`,
+    `attempt: ${attempt}`,
+    `pr: ${value.pr}`,
+    `exact_head: ${value.exactHead}`,
+    `review_revision: ${value.reviewRevision}`,
+    `reviewer_provider: ${provider}`,
+    `reviewer_model: ${MODEL[provider]}`,
+    `invocation_nonce: ${value.invocationNonce}`,
+    "",
+    `VERDICT: ${verdict}`,
+    ...(verdict === "FLAG" ? ["FINDING[correctness]: broken"] : []),
+  ].join("\n");
+}
+
+function finish(input: {
+  root: string;
+  value: ReviewAttestationRequest;
+  started: { attempt: number; path: string };
+  verdict: Verdict;
+  at?: string;
+  exitCode?: number;
+}) {
+  const { root, value, started, verdict } = input;
+  const provider = opposite(value.authorFamily);
+  writeFileSync(started.path, verdictText(value, started.attempt, verdict), "utf8");
+  return projectReviewVerdict({
+    repoRoot: root,
+    request: value,
+    attestation: {
+      provider,
+      model: MODEL[provider],
+      pr: value.pr,
+      head: value.exactHead,
+      reviewRevision: value.reviewRevision,
+      startedAt: value.requestedAt,
+      completedAt: input.at ?? "2026-12-24T01:00:00.000Z",
+      ...okAttestation(input.exitCode ?? 0, "reviewer"),
+      attempt: started.attempt,
+      invocationNonce: value.invocationNonce,
+    },
+    verdictFile: started.path,
+  });
+}
+
+function gate(root: string) {
+  return evaluateMergeGate({
+    ...loadReviewInputs(root),
+    pr: PR,
+    now: "2026-12-24T09:00:00.000Z",
+    facts: {
+      pr: PR,
+      headSha: HEAD,
+      evaluatedHeadSha: HEAD,
+      state: "OPEN",
+      checksGreen: true,
+      isDraft: false,
+      mergeable: "MERGEABLE",
+      mergeStateStatus: "CLEAN",
+    } as never,
+  });
+}
+
+describe("A01: 途中で止まった審査を同じ head でやり直す", () => {
+  it("CANDIDATE-U-RVREJ-011: 判定の無い attempt の後に次の attempt を始められ、PASS で merge できる", () => {
+    const root = repo();
+    const value = request();
+    expect(start(root, value).attempt).toBe(1);
+    expect(gate(root).reasons).toContain("pending_request_for_head");
+
+    const second = start(root, value);
+    expect(second.attempt).toBe(2);
+    expect(gate(root).reasons).toContain("pending_request_for_head");
+    expect(finish({ root, value, started: second, verdict: "PASS" })).toMatchObject({ ok: true });
+    expect(gate(root)).toMatchObject({ ok: true, verdict: "PASS" });
+  });
+
+  it("CANDIDATE-U-RVREJ-012: FLAG を書いて記録の前に止まった attempt は、やり直しで消せない", () => {
+    const root = repo();
+    const value = request();
+    const first = start(root, value);
+    writeFileSync(first.path, verdictText(value, 1, "FLAG"), "utf8");
+    expect(begin(root, value)).toEqual({ ok: false, reason: "attempt_outcome_indeterminate" });
+    const other = addWorktree(root, "b");
+    expect(begin(other, value)).toEqual({ ok: false, reason: "attempt_outcome_indeterminate" });
+    expect(gate(root).ok).toBe(false);
+  });
+
+  it("CANDIDATE-U-RVREJ-013: 次の attempt の開始の直後に止まっても、その次を始められる", () => {
+    const root = repo();
+    const value = request();
+    start(root, value);
+    const second = start(root, value);
+    rmSync(join(second.path, ".."), { recursive: true });
+    expect(begin(root, value)).toMatchObject({ ok: true, attempt: 3 });
+  });
+
+  it.each([
+    ["PASS", "FLAG"],
+    ["FLAG", "PASS"],
+  ] as const)("CANDIDATE-U-RVREJ-014: 並んで走った 2 つの attempt が %s と %s なら merge を拒否する", (first, second) => {
+    const root = repo();
+    const value = request();
+    const one = start(root, value);
+    const two = start(root, value);
+    finish({ root, value, started: one, verdict: first });
+    finish({ root, value, started: two, verdict: second, at: "2026-12-24T01:05:00.000Z" });
+    const decision = gate(root);
+    expect(decision.ok).toBe(false);
+    expect(decision.reasons).toContain("flagged");
+  });
+
+  it("CANDIDATE-U-RVREJ-014: 並んで走った 2 つの attempt がどちらも PASS なら merge できる", () => {
+    const root = repo();
+    const value = request();
+    const one = start(root, value);
+    const two = start(root, value);
+    finish({ root, value, started: two, verdict: "PASS" });
+    finish({ root, value, started: one, verdict: "PASS", at: "2026-12-24T01:05:00.000Z" });
+    expect(gate(root)).toMatchObject({ ok: true, verdict: "PASS" });
+  });
+
+  it("CANDIDATE-U-RVREJ-015: 前の attempt の FLAG が未記録で残る間、後の attempt の PASS は receipt にならない", () => {
+    const root = repo();
+    const value = request();
+    const one = start(root, value);
+    const two = start(root, value);
+    writeFileSync(one.path, verdictText(value, 1, "FLAG"), "utf8");
+    expect(finish({ root, value, started: two, verdict: "PASS" })).toEqual({
+      ok: false,
+      reason: "attempt_outcome_indeterminate",
+    });
+    expect(gate(root).ok).toBe(false);
+  });
+});
+
+describe("A03: 判定は審査した worktree の場所に縛られない", () => {
+  it("CANDIDATE-U-RVREJ-016: PASS の後に worktree を畳んでも merge でき、やり直しは終端として拒否される", () => {
+    const root = repo();
+    const tree = addWorktree(root, "review");
+    const value = request();
+    expect(
+      finish({ root: tree, value, started: start(tree, value), verdict: "PASS" }),
+    ).toMatchObject({ ok: true });
+    foldWorktree(root, tree);
+
+    expect(gate(root)).toMatchObject({ ok: true, verdict: "PASS" });
+    expect(issueReviewRequest({ repoRoot: root, request: value, strict: true })).toEqual({
+      ok: false,
+      reason: "review_receipt_already_exists",
+    });
+    const policy = readPolicyCustody(root, PR, HEAD);
+    expect(policy).toHaveLength(1);
+    expect(policy[0]?.verdictText).toContain("VERDICT: PASS");
+  });
+
+  it("CANDIDATE-U-RVREJ-017: FLAG の後に worktree を畳んでも FLAG は残り、別の依頼の PASS で消えない", () => {
+    const root = repo();
+    const tree = addWorktree(root, "review");
+    const value = request();
+    finish({ root: tree, value, started: start(tree, value), verdict: "FLAG" });
+    foldWorktree(root, tree);
+    expect(begin(root, value)).toEqual({ ok: false, reason: "review_receipt_already_exists" });
+
+    const later = request("claude", "2026-12-24T02:00:00.000Z");
+    finish({
+      root,
+      value: later,
+      started: start(root, later),
+      verdict: "PASS",
+      at: "2026-12-24T03:00:00.000Z",
+    });
+    const decision = gate(root);
+    expect(decision.ok).toBe(false);
+    expect(decision.reasons).toContain("flagged");
+  });
+
+  it("CANDIDATE-U-RVREJ-018: 失敗した attempt の worktree を畳んだ後、別の場所で次の attempt を始められる", () => {
+    const root = repo();
+    const tree = addWorktree(root, "review");
+    const value = request();
+    const first = start(tree, value);
+    expect(finish({ root: tree, value, started: first, verdict: "PASS", exitCode: 7 }).ok).toBe(
+      false,
+    );
+    foldWorktree(root, tree);
+    const second = start(root, value);
+    expect(second.attempt).toBe(2);
+    expect(finish({ root, value, started: second, verdict: "PASS" })).toMatchObject({ ok: true });
+    expect(gate(root).ok).toBe(true);
+  });
+
+  it("CANDIDATE-U-RVREJ-019: 控えの本文が digest と合わなければ判定として使わない", () => {
+    const root = repo();
+    const tree = addWorktree(root, "review");
+    const value = request();
+    finish({ root: tree, value, started: start(tree, value), verdict: "FLAG" });
+    foldWorktree(root, tree);
+    const path = reviewCustodyAuditPath(root);
+    const text = readFileSync(path, "utf8");
+    const forged = text.replaceAll('\\"verdict\\": \\"FLAG\\"', '\\"verdict\\": \\"PASS\\"');
+    expect(forged).not.toBe(text);
+    writeFileSync(path, forged, "utf8");
+    expect(gate(root)).toMatchObject({ ok: false, verdict: null });
+  });
+});
+
+describe("A02: 著者 family を誤った依頼", () => {
+  const wrong = () => request("claude", "2026-12-24T00:00:00.000Z");
+  const right = () => request("codex", "2026-12-24T00:30:00.000Z");
+
+  it("CANDIDATE-U-RVREJ-020: 同じ memoryId の後の依頼が PASS すれば、判定の無い前の依頼は merge を止めない", () => {
+    const root = repo();
+    start(root, wrong());
+    const value = right();
+    const started = start(root, value);
+    expect(gate(root).reasons).toContain("pending_request_for_head");
+    finish({ root, value, started, verdict: "PASS" });
+    expect(gate(root)).toMatchObject({ ok: true, verdict: "PASS" });
+    expect(readReviewCustodyAudit(root).length).toBeGreaterThan(0);
+  });
+
+  it("CANDIDATE-U-RVREJ-021: 前の依頼に FLAG があれば、記録済みでも未記録でも置き換わらない", () => {
+    for (const recorded of [true, false]) {
+      const root = repo();
+      const old = wrong();
+      const first = start(root, old);
+      if (recorded) finish({ root, value: old, started: first, verdict: "FLAG" });
+      else writeFileSync(first.path, verdictText(old, 1, "FLAG"), "utf8");
+      const value = right();
+      finish({ root, value, started: start(root, value), verdict: "PASS" });
+      expect(gate(root).ok, `recorded=${recorded}`).toBe(false);
+    }
+  });
+
+  it("CANDIDATE-U-RVREJ-021: PASS より後に出た依頼と、memoryId の違う依頼は置き換わらない", () => {
+    for (const pending of [
+      request("claude", "2026-12-24T02:00:00.000Z"),
+      request("claude", "2026-12-24T00:00:00.000Z", "memory:other"),
+    ]) {
+      const root = repo();
+      const value = right();
+      finish({ root, value, started: start(root, value), verdict: "PASS" });
+      start(root, pending);
+      expect(gate(root).reasons).toContain("pending_request_for_head");
+    }
+  });
+});

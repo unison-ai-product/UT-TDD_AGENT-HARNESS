@@ -71,19 +71,18 @@ describe("(a) blind 入口は拒否される宛先の packet を生成しない"
     expect(built.ok).toBe(true);
   });
 
-  it("CANDIDATE-U-SRDEN-003: model の下限と tier も生成前に止まる", () => {
+  it("CANDIDATE-U-SRDEN-003: model の下限も生成前に止まり、author の順位では止まらない", () => {
     const base = { packet: PACKET, authorFamily: "codex" as const, provider: "claude" as const };
     expect(buildBlindReviewPacketForReviewer({ ...base, model: MODEL_IDS.claude.sonnet })).toEqual({
       ok: false,
       reasons: ["reviewer_model_below_floor"],
     });
-    expect(
-      buildBlindReviewPacketForReviewer({
-        ...base,
-        model: MODEL_IDS.claude.opus,
-        authorModel: MODEL_IDS.codex.frontier,
-      }),
-    ).toEqual({ ok: false, reasons: ["reviewer_tier_below_author"] });
+    for (const authorModel of [MODEL_IDS.codex.frontier, "astra"]) {
+      expect(
+        buildBlindReviewPacketForReviewer({ ...base, model: MODEL_IDS.claude.opus, authorModel }),
+        authorModel,
+      ).toEqual(buildBlindReviewPacket(PACKET));
+    }
   });
 
   it("CANDIDATE-U-SRDEN-004: 入口の判定は reviewerAdmissionDenial と一致する", () => {

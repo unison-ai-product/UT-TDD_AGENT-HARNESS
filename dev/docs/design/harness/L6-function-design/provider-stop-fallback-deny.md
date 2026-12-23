@@ -27,7 +27,7 @@ UTV4-AC-034 (b) は negative の受入である。期待値は「利用上限に
 |---|---|---|
 | review custody の reviewer 起動 | `reviewerAdmissionDenial` (`src/feedback/review-admission-check.ts`) が author と同じ family の reviewer を `same_family_reviewer_denied` で拒否する。`review-verdict-custody.ts` と `review-attestation.ts` も strict request で同じ reason を返す。 | 既に deny。本書は AC-034 (b) の証跡として oracle を付けるだけで、挙動を変えない。 |
 | merge gate | `review-dispatch.ts` は同族 reviewer の verdict だけがある場合に `same_family_reviewer` を reason に積み、`evaluateMergeGate` (`src/feedback/review-merge-gate.ts`) はそれを deny にする。 | 既に deny。変更しない。 |
-| hybrid の reviewer model 選択 | `selectReviewerModel` (`src/team/reviewer-tier.ts`) と live review は利用上限で止まっても別 model へ降格しない。 | 既に格下げしない。変更しない。 |
+| hybrid の reviewer model 選択 | live review (`consumeLiveReview`) は `REVIEW_LANE_MODELS` の model を渡し、利用上限で止まっても別 model へ降格しない。 | 既に格下げしない。変更しない。 |
 | `ut-tdd gate <id> --mode <mode>` | `cli.ts` は `opts.mode ?? detectMode().mode` で mode を決める。検出が `hybrid` でも、呼び出し元が `--mode claude-only` / `codex-only` を宣言すると `evaluateGateReview` は single-runtime の規則 (checklist と `intra_runtime_subagent`) で判断ゲートを pass させる。 | **未対策の格下げ経路**。本書 §3 で deny にする。 |
 
 `detectMode` は provider CLI の起動可能性で判定するため、利用上限で止まった provider も起動可能のままで、検出結果は `hybrid` に留まる。従って gate で hybrid から single-runtime へ下がる経路は、呼び出し元の `--mode` 宣言だけである。
