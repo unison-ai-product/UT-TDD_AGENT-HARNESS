@@ -46,7 +46,7 @@ UTV4-FR-077 (ハーネス自身のレッドチーム) と UTV4-FR-078 (製品の
 
 ## 3. 脅威とシナリオの対応表の検査 (`lintThreatScenarioMap`、AC-092 (a)(b)(f))
 
-入力: `threats` (`{ id }` の列)、`scenarios` (§2 の形の列)、`testPaths` (実在する回帰 test の path の集合)、`trustedBaseline` (**必須**。信頼できる revision が持っていた `{ threatIds, scenarios: [{ id, regressionTest }], surfacePaths }` (`surfacePaths` は §6 の面ごとの path の一覧)。呼び出し側は検査対象の変更の外にある revision (PR の base) から取る)。省略・型の不一致は fail-close で `baseline_missing` を返し、他の検査は続ける。出力: `{ ok, findings }`。`findings` は `{ rule, subject }` の列で、rule・subject の昇順に並べる。
+入力: `threats` (`{ id }` の列)、`scenarios` (§2 の形の列)、`testPaths` (実在する回帰 test の path の集合)、`trustedBaseline` (**必須**。信頼できる revision が持っていた `{ threatIds, scenarios: [{ id, regressionTest }], surfacePaths }` (`surfacePaths` は §6 の面ごとの path の一覧)。呼び出し側は検査対象の変更の外にある revision (PR の base) から取る)。省略・型の不一致は fail-close で `baseline_missing` を返し、他の検査は続ける。任意の `movedTests` (baseline の path から現在の path への対応) は、ディレクトリ再編で動いた回帰 test を同じ test と扱うための入力で、作り方は §11 に定める。省略時は空で、path の完全一致だけを認める。出力: `{ ok, findings }`。`findings` は `{ rule, subject }` の列で、rule・subject の昇順に並べる。
 
 | rule | 条件 |
 | --- | --- |
@@ -58,7 +58,7 @@ UTV4-FR-077 (ハーネス自身のレッドチーム) と UTV4-FR-078 (製品の
 | `threat_removed` | baseline の脅威 ID が、現在の脅威に無い (a) |
 | `scenario_removed` | baseline のシナリオ ID が、現在のシナリオに無い。同じ面に別のシナリオが残っていても止める (f) |
 | `surface_path_removed` | baseline の `surfacePaths` にあった path が、現在の `surfacePaths` に無い。subject は `<面>:<path>` (§6 の一覧から path を消して再実行の要求を逃れる経路を止める) |
-| `regression_test_removed` | baseline のシナリオと同じ ID のシナリオの `regressionTest` が、baseline と異なる (f)。detail に baseline の path |
+| `regression_test_removed` | baseline のシナリオと同じ ID のシナリオの `regressionTest` が、baseline と異なり、`movedTests` の baseline の path の移動先でもない (f)。detail に baseline の path |
 
 ## 4. 攻撃の記録の受理 (`attackRecordAdmissionDenial`、`lintAttackRecord`、AC-093 / AC-094 (b)(d)(e))
 
@@ -98,7 +98,7 @@ UTV4-FR-077 (ハーネス自身のレッドチーム) と UTV4-FR-078 (製品の
 
 ## 8. 公開関数・入力・結果
 
-- `lintThreatScenarioMap(input) => { ok, findings }` (§3。oracle `CANDIDATE-U-REDTEAM-001`〜`005`、`021`)
+- `lintThreatScenarioMap(input) => { ok, findings }` (§3。oracle `CANDIDATE-U-REDTEAM-001`〜`005`、`021`、`028`)
 - `attackRecordAdmissionDenial(input) => string | undefined` (§4。oracle `CANDIDATE-U-REDTEAM-006`〜`008`)
 - `lintAttackRecord(record, ctx) => { ok, findings }` (§4。oracle `CANDIDATE-U-REDTEAM-009`〜`012`)
 - `evaluateRedTeamReleaseGate(input) => { ok, reasons }` (§5。oracle `CANDIDATE-U-REDTEAM-013`〜`016`)
@@ -121,6 +121,7 @@ UTV4-FR-077 (ハーネス自身のレッドチーム) と UTV4-FR-078 (製品の
 §3〜§6 の判定は、実際の PR の経路から呼ばれなければ gate にならない。`evaluateRedTeamRepoGate({ git, baseRef, records, resolutions, baseline })` は、repo の実体の読み取りを `git` port (`diffNames(from, to)`・`resolveCommit(ref)`・`pathExists(path)`) に閉じ込め、§3〜§6 の純粋関数を順に呼んで `findings` を合算する。`ut-tdd github guard` (CI の harness-check が全 PR で実行する) の結果へ合算し、1 件でも finding があれば guard を失敗させる。
 
 - 登録簿と baseline の検査 (§3): `trustedBaseline` は PR の **base 側** の `docs/governance/redteam-baseline.json` を `git show` で読む。base にこの file も登録簿も無い (本機構の導入 PR) ときだけ、作業 tree の file を使う。base に登録簿があって baseline が無い、または読めないときは `baseline_missing`。
+- 再編で動いた回帰 test (#2868): `movedTests` に baseline の path (旧) → 移動先 (新) を入れるのは、次のすべてを満たす組だけである。(1) 新は、移動表による旧の写し (`placedAuthoringSourcePath(旧)`)。(2) 旧は head に無く、新は base に無い。(3) 両側の中身を比較の形にそろえると完全に一致する。比較の形は、相対参照 (`./`・`../` で始まる語) をその file の場所から repo の path に解決し、続けて path の語を移動表で写したものである。git の類似度は使わない。差が移動による path の書き換えだけのときに限るので、test の削除、空にした移動、assertion の stub 化、skip 化、一部の削除、参照先の差し替え、別の置き場への移動、旧 path が残る複製は、これまでどおり `regression_test_removed` になる。移動先の file が作業 tree に無ければ `regression_test_missing` である。同じ PR で test の中身も変える場合は対応にしないので、移動と内容の変更は別の PR に分ける。読み取りは既存の port の `showAtRef` を使う。§6 の再実行の要求は変えない (防御の file の変更が path の文字列の書き換えだけでも、その面の再実行が要る)。
 - 成功の記録は追記だけ (削除・改変の禁止): base の `.ut-tdd/audit/redteam/records/` も同じ port で読み、base にある `outcome = succeeded` の記録は、(`scenarioId`, `targetRevision`) の同じ組が head にも `succeeded` で残らなければならない (file 名の変更は問わず、内容の組で照合する)。残らなければ、有効な resolution の有無にかかわらず `record_removed` (subject は `<scenarioId>@<targetRevision>`) とする。記録の file の削除、`blocked` への書き換え、revision の書き換えのいずれも同じ。解決済みの成功も履歴として残す。base の記録 dir を読めない (git の失敗)、または base の記録 file の JSON が不正なときは、`base_record_unreadable` (fail-close)。base に記録 dir が無ければ記録は 0 件として扱う。
 - 記録の検査 (§4・§5): 記録は `.ut-tdd/audit/redteam/records/*.json`、resolution は `.ut-tdd/audit/redteam/resolutions.json`。読めない・JSON として不正・型が崩れた file は `record_file_invalid` (file 名が subject) とし、握りつぶさない。`highImpactProduct` は本 repo では偽。
 - PR の再実行の検査 (§6): `changedPaths` は `diffNames(base, HEAD)`。あるシナリオを「再実行済み」とするのは、そのシナリオの受理できる記録が、解決できる commit R を `targetRevision` に持ち、かつ `diffNames(R, HEAD)` が `.ut-tdd/audit/redteam/` の外でそのシナリオの面の `surfacePaths` に当たらないときだけである (攻撃の後に防御を変えたら再実行にならない)。
