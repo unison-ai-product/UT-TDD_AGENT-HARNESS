@@ -6,7 +6,7 @@ artifact_type: test_design
 pair_artifact: dev/docs/design/harness/L6-function-design/
 status: confirmed
 owner: PM
-updated: 2026-12-18
+updated: 2026-12-23
 issue: 2237
 ---
 
@@ -15,6 +15,8 @@ issue: 2237
 本改訂は Issue #2237 の切替前 L6/L7 列挙と命名 lint 契約を定め、これ以前に confirmed となった codemod oracle を維持する。移動・実装・consumer 変更は本 PR の対象外である。候補 oracle の記述は実装済み・Green・実行済みのテストを意味しない。実装の PR (#2235・#2237・#2238) で候補番号を `U-RCODEMOD-*` に昇格し、Red を先に記録する。番号は昇格の前後で変えない。実装入力として使うのは、対に含まれるすべての L6/L7 文書の `status` が `confirmed` で、その確定 revision が `main` に合流した後に限る。
 
 改訂履歴: 2026-12-04 初版 (草案)。対の L6 の初版と同時に置く。理由は L6 の改訂履歴と同じ (PO 決定 C'、2026-12-07 の移動表の凍結に合わせた review の材料)。2026-12-07 r1 の review (PR #2254) の FLAG に合わせ、006 (除外と特殊 blob の交差)、011・012 の接頭辞の無い相対 link、027 (解決表を codemod の commit から読む) を足し、033・037 を 3 つの入力に改めた。同日 r3 の review の FLAG に合わせ、014 に他 repo の `raw.githubusercontent.com` の URL を足し、028 (解決表の改訂の連鎖) を足した。同日の pair-freeze (Issue #2237) で、L6 の凍結の改訂 (L6 の改訂履歴の最終行) に合わせ、007 (移動表の読み込みと sha256)、008 (入力の欠落)、029 (止める理由の並び)、039 (終了コード)、045 (検査 4 の場所と例外の禁止) を足し、022・023・024・035・036・037 に止める理由の名前と境界の case を足した。同日 r1 の review (PR #2328) の FLAG に合わせ、035 に作業用の repo の外の属性 (`info/attributes`・`core.attributesFile`・system の `gitattributes`) の対照 (iv)〜(vi) を足した。 2026-12-08 Issue #2336 で、system の `*.docx diff=astextplain` が有効でも差が出るよう、035 の対照を `x.docx` → `y/x.txt` に改め、属性 probe 子 process の環境から変数を除く seam 変異の期待結果を加えた。2026-12-08 Issue #2323 の決定は045〜048の基礎にあたり、今回の#2323提案拡張で094〜098を追加する。
+
+2026-12-23 #2868 `scripts` directory move の子孫 pin literal 全体を保持し、T0 nullでもgate-authorized T0'のpinを独立検査6がHと照合する oracle 099・100 を追加する。
 
 2026-12-18 #2323 proposal comment `c7836181948` に基づき、094〜098でD導出・path/tree先行受入・部分補正・最終0・#2848 compiler責務分離を追加した。監査時の仮fixture件数を正式T0の固定値とせず、両文書はpair-freezeまでdraftとする。
 
@@ -164,6 +166,8 @@ failure oracle は、個別指定が無い限り `reasons` の完全一致でな
 | CANDIDATE-U-RCODEMOD-096 (#2323: 層ごとの部分補正) | 094 fixtureを3回使い、各回は3層の1層だけfile-level mismatchを1件補正する | 各回の残存tupleを再導出し、未補正層だけの `layer_uncovered` とともに `H_partial` をfailにする。例示6+2=8は固定値でなく、H_moveの例外やtree hash passを流用しない |
 | CANDIDATE-U-RCODEMOD-097 (#2323: 全補正後は新規error 0) | H_moveのD対象を全て正しい`executed_at_layer`へ補正した`H_final`と、未補正/余分finding/他kind errorを各1件残す対照を作る | H_finalではDを適用せず、同一headのbase差分doctor error multisetが空で全体Green。対照は失敗し、head identityが異なる結果を再利用しない (#2855/#2858 TDNROOT-019) |
 | CANDIDATE-U-RCODEMOD-098 (#2323/#2848: 配布後compiler責務の分離) | H_final後の配布後compiler受入を行い、本L6検査4の入力へcompiler findingを混入する対照も作る | 配布後のL0-L14 compiler、FR-066 bridge/registry、必須fieldは#2848 `layer-gate-transition` L6/L7のoracleとownerで判定する。本書はcompiler契約を複製せず、検査4への混入を拒否する |
+| CANDIDATE-U-RCODEMOD-099 (#2868: authorized T0' の directory move 子孫 pin literal と独立検査6) | 実際の `scripts` → `dev/scripts` の `kind: dir` 移動を fixture にする。T0 は pin `null`、TB の `src/github/design-protection.ts` は唯一の `RESTRUCTURE_MOVE_PIN.codemodEntryPath = "scripts/codemod-restructure-internal.mjs"` を持ち、gate が §4 に許可された exact bookkeeping path としてこの TB blob だけを T0' に overlay する。H も同じ literal を持つ。property literal より前に UTF-8 multibyte bytes を置き、source/head offset を異ならせる | T0 の null を理由に拒否せず、gate-authorized T0' value を active source として codemod は `scripts` prefix hit だけでなく literal contents 全体を byte-for-byte 保持する。report `excluded` に `kind=excluded_pinned` の exact raw-hit span を1件出す (`contract_classes` / no-op list には入れない)、resolution row は不要。check6 は producer/report module を使わず T0'/H declaration・property・value・byte spans を独立導出し、head の literal 先頭にある `scripts` raw hit だけを許可して pass。他の unmodified hit は許可しない |
+| CANDIDATE-U-RCODEMOD-100 (#2868: pin occurrence の producer / check6 fail-close 境界) | 099 の fixture を基に、ケースごとに (a) same value の ordinary reference、(b) same-named field in another declaration、(c) same literal in another file、(d) pin literal か別位置の second unmodified old-path hit、(e) T0'/H literal value mismatch、(f) T0 null で有効 overlay が無く T0'=T0 のまま、H に unmodified old hit を残す、(g) §4 が許可しない path/source から pin blob を overlay しようとする、(h) declaration/property missing/duplicate/malformed、(i) T0'/H の single-quoted string / template / identifier / call expression を1つずつ作る | (a)〜(f)(h)〜(i) は pin 例外を広げず、残る old hit があれば check6 `unpermitted_old_path_occurrence` で fail。source/head で値や byte-span を証明できない場合も fail-close。(g) は gate が codemod 起動前に `restructure-bookkeeping-invalid` で拒否し、T0' に未許可 overlay を渡さない。(i) は既存 literal-only parser の受理条件外で保持しない。単一引用符 / template / 式を受け入れ、または duplicate declaration/property の1件を都合よく選ぶ変異を赤にする |
 
 ## 7. 検証実行の境界
 

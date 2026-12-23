@@ -333,7 +333,6 @@ function evaluateHarnessEvidenceGate(
         gate: input.gate,
         repoRoot,
         approvalRole: obligation.approvalRole,
-        hMoveCheck: input.hMoveCheck,
         withHMoveResolver,
       });
     }

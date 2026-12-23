@@ -13,7 +13,6 @@ import {
   g10UxWorkflowMessages,
   loadG10UxWorkflowInput,
 } from "../lint/g10-ux-workflow.ts";
-import { evaluateRightArmStaticGate } from "./right-arm-static.ts";
 
 type WorkflowInput = { evidencePathExists?: (path: string) => boolean };
 
@@ -22,10 +21,9 @@ export function evaluateFinalV2WorkflowGate(input: {
   key: string;
   repoRoot: string;
   approvalRole: string;
-  hMoveCheck?: Parameters<typeof evaluateRightArmStaticGate>[2];
   withHMoveResolver<T extends WorkflowInput>(workflowInput: T): T;
 }): { gate: string; applicable: true; passed: boolean; messages: string[] } {
-  const { key, repoRoot, gate, approvalRole, hMoveCheck, withHMoveResolver } = input;
+  const { key, repoRoot, gate, approvalRole, withHMoveResolver } = input;
   let workflowPassed: boolean;
   let messages: string[];
   if (key === "G9") {
@@ -43,11 +41,10 @@ export function evaluateFinalV2WorkflowGate(input: {
     workflowPassed = result.ok;
     messages = g10UxWorkflowMessages(result);
   }
-  const slotResult = evaluateRightArmStaticGate(key, repoRoot, hMoveCheck);
   return {
     gate,
     applicable: true,
-    passed: workflowPassed && slotResult.passed,
-    messages: [...messages, ...slotResult.messages, `未判定 (review): ${approvalRole}`],
+    passed: workflowPassed,
+    messages: [...messages, `未判定 (review): ${approvalRole}`],
   };
 }

@@ -3,6 +3,7 @@
  * zod を single source とし、実行時検証 + 型推論を 1 本化する (enum drift を型で抑止)。
  * 最終同期: requirements v1.2 §1.2-§1.8 / §7.8.4
  */
+
 import { z } from "zod";
 
 /** §1.3 VALID_KINDS (13 種) */
@@ -275,6 +276,12 @@ export interface CrossAgentModelCheck {
   reviewerProvider: ModelProvider;
 }
 
+/** 系列名の写し (schema は shared を参照しない)。正本 CODEX_MODEL_SERIES との一致は test が照合する。 */
+export const CODEX_SERIES_ALIASES: readonly string[] = ["astra", "sol", "terra", "luna"];
+export function isCodexSeriesAlias(model: string): boolean {
+  return CODEX_SERIES_ALIASES.includes(model);
+}
+
 export function modelProviderFromId(modelId: string | undefined): ModelProvider {
   const normalized = modelId?.trim().toLowerCase() ?? "";
   if (!normalized) return "unknown";
@@ -288,7 +295,11 @@ export function modelProviderFromId(modelId: string | undefined): ModelProvider 
   ) {
     return "claude";
   }
-  if (normalized.startsWith("codex") || normalized.startsWith("gpt-")) {
+  if (
+    normalized.startsWith("codex") ||
+    normalized.startsWith("gpt-") ||
+    isCodexSeriesAlias(normalized)
+  ) {
     return "codex";
   }
   return "unknown";

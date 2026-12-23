@@ -587,7 +587,7 @@ describe("issue #1002 agent-guard と委譲の境界", () => {
           expect(result.message).toContain(provider);
           expect(result.message).toContain(model);
           // 下限 model (L6 §5.1): claude は opus 級、codex は gpt-6.1-sol を示す。
-          expect(result.message).toContain(provider === "claude" ? "opus" : "gpt-6.1-sol");
+          expect(result.message).toContain(provider === "claude" ? "opus" : "sol");
         }
       }
       for (const [provider, model] of [

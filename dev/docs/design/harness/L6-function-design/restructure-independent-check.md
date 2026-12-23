@@ -11,7 +11,7 @@ owner: PM
 issue: 2238
 ---
 
-> **L6 contract marker**: `checkPostMoveReferences(input) => IndependentCheck6And8Result` は Issue #2238 の独立検査 6・8 の slice result を返す。no-op 座標の独立導出と URL / absolute path 分類を定める。oracle は対の L7 `L7-restructure-codemod-test-design.md` §6 の CANDIDATE-U-RCODEMOD-083〜088。
+> **L6 contract marker**: `checkPostMoveReferences(input) => IndependentCheck6And8Result` は Issue #2238 の独立検査 6・8 の slice result を返す。no-op 座標の独立導出、pin literal の残存に対する独立な exact occurrence 証明、および URL / absolute path 分類を定める。oracle は対の L7 `L7-restructure-codemod-test-design.md` §6 の CANDIDATE-U-RCODEMOD-083〜088・099・100。
 
 この契約を実装入力として使うのは、対に含まれるすべての L6/L7 文書の `status` が `confirmed` で、その確定 revision が `main` に合流した後に限る。
 
@@ -76,6 +76,17 @@ head_end    = head_offset + UTF-8 byte length(source.text)
 
 解決表 `keep` の source tuple も `T0'` 上で検証し、§9.6 の独立 lineage 規則で H の head span に対応させる。keep の証跡には T0、effective tree (あれば)、C、H の oid、移動前後 path、source/target blob oid と offset/end/text、および先行置換による byte delta を残す。
 
+### 4.3 再編 pin の唯一の旧 path hit
+
+`src/github/design-protection.ts` の `RESTRUCTURE_MOVE_PIN.codemodEntryPath` に含まれる旧 path hit は、検査 8 の no-op list や変換器 report を根拠にしない。pin の source tree は有効入力 `T0'` (§2.1) であり、gate が B から作り §4 で許可した exact bookkeeping path だけを重ねたと検証した tree に限る。pin path が §4 の許可対象でない場合は T0 の値を使い、手で作った tree や未許可 overlay は source として受理しない。検査 6 は T0' と H の Git blob bytes を独立に読み、両方で次の条件を満たすときだけ raw scan の 1 hit を残存許可の対象にする。したがって T0 の pin が `null` でも、§4 で許可された `B` の blob が T0' に反映されて active pin を与える場合は判定対象になる。T0' が T0 のままなら null pin は許可しない。
+
+1. T0' と H の `src/github/design-protection.ts` に `RESTRUCTURE_MOVE_PIN` variable declaration がちょうど 1 件あり、その declaration に属する `codemodEntryPath` property がちょうど 1 件ある。各 property value は既存 parser が認識する double-quoted string literal で、expression / identifier / single-quoted string / template literal ではない。
+2. T0' と H の literal contents の UTF-8 bytes が同一で、path 全体が移動表の file `from` と等しいか、`kind: dir` の `from` に `/` boundary で続く子孫 path である。
+3. 独立 checker 自身の構文読取りから各 tree の literal content byte span を導き、T0' と H で declaration 名、property 名、literal value を照合する。H の raw old-path occurrence はその literal value の先頭にある 1 span だけで、head file/blob/offset/end/text と T0' source file/blob/offset/end/text の対応が一意である。`scripts` → `dev/scripts` の場合は preserved literal 全体が `scripts/codemod-restructure-internal.mjs`、許可する raw hit は literal contents 先頭の `scripts` prefix である。
+4. T0' / H の pin property / literal が、上記から外れて欠落・重複・不正・値不一致になった場合、または H の別位置 / 別 file にもう 1 つ旧 path hit が残る場合は、特例を広げず `unpermitted_old_path_occurrence` で検査 6 を fail にする。
+
+この証明は report `excluded` の `kind: excluded_pinned` entry とは独立に行う。entry が無い場合や誤った span を示す場合もそれだけで残存許可にならず、別途 report の整合性違反を検査 8 で扱う。逆に変換器 report の正しい entry だけでは check 6 を pass させない。検査 6 は codemod の parser / scanner / planner / rewrite module を import・共有せずにこの判定を行う。
+
 ## 5. URL 内の old path
 
 URL を filesystem absolute spelling の判定より先に構文分類する。認識 host は `github.com` と `raw.githubusercontent.com`。まず URL から owner/repo を取り出し、判別できる異なる owner/repo は route/ref を問わず foreign とする。同じ repo は、以下の既知形を認識する: `github.com/<owner>/<repo>/(blob|tree|raw|blame|commits)/<ref>/<path>` と `raw.githubusercontent.com/<owner>/<repo>/<ref>/<path>`。path component だけを分類し、query/fragment は対象にしない。ref の文字列だけで分類し、ネットワークへ問い合わせて branch/tag/ref の存在や内容を推測しない。
@@ -104,4 +115,4 @@ raw scan が candidate movable old full path を含むと認めた URL 以外の
 
 ## 7. 対の L7
 
-`L7-restructure-codemod-test-design.md` §6 の候補 083〜089 が、本書の座標写像、失敗時の fail-close、URL/path 分類、slice result の完全性を固定する。これらはテスト設計の oracle であり、この docs-only clarification PR による実装変更・人の acknowledgement は求めない。
+`L7-restructure-codemod-test-design.md` §6 の候補 083〜089 と 099〜100 が、本書の座標写像、pin literal の独立な exact-span 許可、失敗時の fail-close、URL/path 分類、slice result の完全性を固定する。検査 6 の pin 許可は変換器の parser / scanner / planner / rewrite 実装と code を共有しない。

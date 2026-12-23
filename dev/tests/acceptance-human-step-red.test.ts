@@ -176,7 +176,7 @@ describe("Issue #2067 Red: 受入文書の検査 (AC-101 (c))", () => {
 
   it("precondition: 004 の fixture の repo は作成でき、参照先と AT ID の引用が在る", () => {
     const { root, doc } = buildRepo004();
-    const tests = readFileSync(join(root, "dev/tests/ok.test.ts"), "utf8");
+    const tests = readFileSync(join(root, OK_TEST), "utf8");
     for (const id of CITED_004) expect(tests).toContain(id);
     expect(tests).not.toContain("AT-R11");
     expect(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8")).toContain(

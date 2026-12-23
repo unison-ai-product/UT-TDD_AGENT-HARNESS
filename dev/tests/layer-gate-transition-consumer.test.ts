@@ -16,6 +16,7 @@ const G11_DECISION = ".ut-tdd/evidence/g11-uat/artifacts/po-uat-decision.json";
 function root(): string {
   const path = mkdtempSync(join(tmpdir(), "ut-tdd-v2-consumer-gates-"));
   cpSync(FIXTURE_ROOT, path, { recursive: true });
+  cpSync(join(path, "runtime-evidence"), join(path, ".ut-tdd"), { recursive: true });
   writeFileSync(
     join(path, "package.json"),
     JSON.stringify({ utTdd: { artifactProfile: "consumer" } }),
@@ -29,11 +30,18 @@ function writeContract(repoRoot: string, value: unknown): void {
 }
 
 function runG12(mutate: (root: string) => void): { passed: boolean; messages: string[] } {
+  return runGate("G12", mutate);
+}
+
+function runGate(
+  gate: string,
+  mutate: (root: string) => void,
+): { passed: boolean; messages: string[] } {
   const repoRoot = root();
   try {
     writeContract(repoRoot, finalV2());
     mutate(repoRoot);
-    return evaluateStaticGate({ gate: "G12", repoRoot });
+    return evaluateStaticGate({ gate, repoRoot });
   } finally {
     rmSync(repoRoot, { recursive: true, force: true });
   }
@@ -94,10 +102,24 @@ describe("final v2 gates on an old-placement consumer", () => {
       "untraced requirement",
       (root: string) => updateJson(root, G11_TRACE, (value) => (value.requirements = [])),
     ],
+    [
+      "one omitted trace requirement",
+      (root: string) =>
+        updateJson(root, G11_TRACE, (value) => {
+          if (Array.isArray(value.requirements)) value.requirements.pop();
+        }),
+    ],
     ["duplicate UAT case", (root: string) => duplicateUatCase(root)],
   ])("rejects G12 when retained G11 has %s", (_name, mutate) => {
-    const result = runG12(mutate);
-    expect(result.passed).toBe(false);
+    expect(runG12(mutate).passed).toBe(false);
+    const repoRoot = root();
+    try {
+      writeContract(repoRoot, v1());
+      mutate(repoRoot);
+      expect(evaluateRightArmStaticGate("G11", repoRoot).passed).toBe(false);
+    } finally {
+      rmSync(repoRoot, { recursive: true, force: true });
+    }
   });
 
   it("requires the exact legacy G11 engine-swap manifest", () => {
@@ -106,6 +128,79 @@ describe("final v2 gates on an old-placement consumer", () => {
       const misplaced = path.replace("engine-swap.json", "ok.json");
       writeFileSync(misplaced, readFileSync(path, "utf8"));
       rmSync(path);
+    });
+    expect(result.passed).toBe(false);
+  });
+
+  it("checks every legacy G11 manifest and matches the old v1 exit-code rejection", () => {
+    const finalResult = runG12(failLegacyOkManifest);
+    expect(finalResult.passed).toBe(false);
+    expect(finalResult.messages.join("\n")).toContain(
+      ".ut-tdd/evidence/g11-uat/ok.json: command cmd-consumer-uat exit_code is non-zero",
+    );
+
+    const repoRoot = root();
+    try {
+      writeContract(repoRoot, v1());
+      failLegacyOkManifest(repoRoot);
+      const oldResult = evaluateRightArmStaticGate("G11", repoRoot);
+      expect(oldResult.passed).toBe(false);
+      expect(oldResult.messages.join("\n")).toContain(
+        ".ut-tdd/evidence/g11-uat/ok.json: command cmd-consumer-uat exit_code is non-zero",
+      );
+    } finally {
+      rmSync(repoRoot, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    ["G8", "docs/process/l8-discrepancy-register.yaml"],
+    ["G9", "docs/test-design/L8-integration-test-design.md"],
+    ["G10", "docs/test-design/L9-system-test-design.md"],
+    ["G11", "docs/test-design/L10-ux-validation-test-design.md"],
+    ["G12", "docs/test-design/L12-acceptance-test-design.md"],
+    ["G13", "docs/process/evidence/g13-post-deploy-verification-design.md"],
+  ])("rejects consumer %s when its required target is absent", (gate, path) => {
+    const repoRoot = root();
+    try {
+      writeContract(repoRoot, finalV2());
+      rmSync(join(repoRoot, path));
+      const result = evaluateStaticGate({ gate, repoRoot });
+      expect(result.passed, `${gate}: ${result.messages.join("; ")}`).toBe(false);
+    } finally {
+      rmSync(repoRoot, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    ["G9", ".ut-tdd/evidence/g8-integration/ok.json", "G9"],
+    ["G10", ".ut-tdd/evidence/g9-system/ok.json", "G10"],
+    ["G11", ".ut-tdd/evidence/g10-ux/ok.json", "G11"],
+  ])("rejects %s evidence when its manifest gate is rewritten to the runtime gate", (gate, path, badGate) => {
+    const result = runGate(gate, (repoRoot) =>
+      updateJson(repoRoot, path, (value) => (value.gate = badGate)),
+    );
+    expect(result.passed).toBe(false);
+  });
+
+  it("allows an unknown non-empty consumer evidence profile", () => {
+    const repoRoot = root();
+    try {
+      writeContract(repoRoot, finalV2());
+      writeFileSync(
+        join(repoRoot, "package.json"),
+        JSON.stringify({ utTdd: { artifactProfile: "custom-consumer-profile" } }),
+      );
+      const result = evaluateStaticGate({ gate: "G12", repoRoot });
+      expect(result.passed, result.messages.join("; ")).toBe(true);
+    } finally {
+      rmSync(repoRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects G12 when its acceptance result file is absent", () => {
+    const result = runG12((repoRoot) => {
+      rmSync(join(repoRoot, "tests/fixtures/g12-consumer/acceptance-results.txt"));
     });
     expect(result.passed).toBe(false);
   });
@@ -139,4 +234,13 @@ function duplicateUatCase(root: string): void {
   const row = content.match(/^\|.*UAT-CONSUMER-01.*\|$/m)?.[0];
   if (!row) throw new Error("G11 fixture case row missing");
   writeFileSync(path, content.replace(row, `${row}\n${row}`));
+}
+
+function failLegacyOkManifest(root: string): void {
+  updateJson(root, ".ut-tdd/evidence/g11-uat/ok.json", (value) => {
+    const commands = value.commands;
+    if (!Array.isArray(commands) || typeof commands[0] !== "object" || commands[0] === null)
+      throw new Error("G11 fixture command missing");
+    (commands[0] as Record<string, unknown>).exit_code = 1;
+  });
 }

@@ -27,7 +27,6 @@ import {
   resolveClaudeProjectDir,
   summarizeRunUsage,
 } from "../../src/state-db/token-tracker.ts";
-import { MODEL_IDS } from "../../src/team/model-policy.ts";
 
 describe("computeClaudeCostUsd", () => {
   it("computes cost from CLAUDE_PRICING (input + cache multipliers + output)", () => {
@@ -116,7 +115,8 @@ describe("computeCodexCostUsd (OPENAI_PRICING, 公式単価)", () => {
     ).toBeCloseTo(0.0175, 6);
     expect(
       computeCodexCostUsd({
-        model: MODEL_IDS.codex.frontier,
+        // 費用は記録済みの世代付き ID で引く。系列名は価格表に無い (L6 codex-model-series-resolution §7)。
+        model: "gpt-6.1-sol",
         inputTokens: 1_000,
         cachedInputTokens: 0,
         outputTokens: 1_000,
