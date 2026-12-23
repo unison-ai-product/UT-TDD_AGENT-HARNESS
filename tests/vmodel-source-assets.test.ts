@@ -1,15 +1,9 @@
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import YAML from "yaml";
+import { readCandidateDocuments } from "./support/l7-candidate-documents.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const repoRoot = process.cwd();
@@ -79,22 +73,6 @@ function collectCandidateIds(text: string): string[] {
   }
 
   return candidateIds;
-}
-
-function readCandidateDocuments(root: string): [string, ...string[]] {
-  const harnessDir = resolve(root, "docs/test-design/harness");
-  const indexName = "L7-unit-test-design.md";
-  const entries = readdirSync(harnessDir, { withFileTypes: true });
-  const indexEntry = entries.find((entry) => entry.isFile() && entry.name === indexName);
-  if (!indexEntry) throw new Error(`Missing regular index document: ${indexName}`);
-  const documentNames = entries
-    .filter((entry) => entry.isFile() && /^L7-.*\.md$/.test(entry.name) && entry.name !== indexName)
-    .map((entry) => entry.name)
-    .sort();
-  return [
-    readFileSync(resolve(harnessDir, indexName), "utf8"),
-    ...documentNames.map((name) => readFileSync(resolve(harnessDir, name), "utf8")),
-  ];
 }
 
 function withCandidateDocuments(
