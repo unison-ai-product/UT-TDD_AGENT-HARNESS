@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import { singleLogicalRoot } from "../shared/logical-roots.ts";
 import { isHarnessSourceCheckout } from "./harness-source-checkout.ts";
+import { singleLogicalRoot } from "./logical-root-placement.ts";
 
 export { isHarnessSourceCheckout } from "./harness-source-checkout.ts";
 
@@ -11,7 +11,7 @@ export const TRACKED_HOOKS_PATH = "scripts/git-hooks";
 
 /** Resolve the tracked hook directory at the filesystem boundary. */
 export function trackedHooksPath(repoRoot: string): string {
-  return singleLogicalRoot(repoRoot, "scripts") + "/git-hooks";
+  return `${singleLogicalRoot(repoRoot, "scripts")}/git-hooks`;
 }
 
 /** `git config --get core.hooksPath` の値。未設定なら null。 */
