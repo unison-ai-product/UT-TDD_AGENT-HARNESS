@@ -16,10 +16,7 @@ function headPrTemplates(): [string, string] {
   const root = headSnapshotRoot();
   return [
     readFileSync(join(root, ".github", "PULL_REQUEST_TEMPLATE.md"), "utf8"),
-    readFileSync(
-      join(root, "docs", "templates", "github", "common", "PULL_REQUEST_TEMPLATE.md"),
-      "utf8",
-    ),
+    readFileSync(join(root, "docs/templates/github/common/PULL_REQUEST_TEMPLATE.md"), "utf8"),
   ];
 }
 

@@ -1,7 +1,8 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { listVModelDocPaths, resolveVModelRoots } from "../shared/design-root.ts";
+import { resolveGateAssetOverride, resolveUniqueDualRootDoc } from "../shared/dual-root-docs.ts";
 import { fmValue } from "./shared.ts";
 
 declare const __UT_TDD_BUNDLED__: boolean;
@@ -38,15 +39,15 @@ const EMBEDDED_GATE_ASSETS: readonly EmbeddedGateAsset[] = bundled
   : [];
 
 export function readGateAssetText(repoRoot: string, path: GateAssetPath): string {
-  const consumerPath = join(repoRoot, path);
-  if (existsSync(consumerPath)) return readFileSync(consumerPath, "utf8");
+  const override = resolveGateAssetOverride(repoRoot, path);
+  if (override !== null) return readFileSync(join(repoRoot, override), "utf8");
   if (bundled) {
     const asset = EMBEDDED_GATE_ASSETS.find((candidate) => candidate.path === path);
     if (!asset) throw new Error(`embedded gate asset is missing from the Node bundle: ${path}`);
     return asset.content;
   }
   const sourceRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-  return readFileSync(resolve(sourceRoot, path), "utf8");
+  return readFileSync(join(sourceRoot, resolveUniqueDualRootDoc(sourceRoot, path) ?? path), "utf8");
 }
 
 export interface GateStatus {

@@ -36,6 +36,9 @@ const LEAK_LINE = `${["pass", "word"].join("")} = q7w8e9r0t1y2u3`;
 const BASELINE_PATH = "docs/governance/privacy-scan-baseline.json";
 const DENYLIST = [".ut-tdd", "privacy-denylist.txt"];
 const TAG = "v0.0.0-test";
+// The fixture is in the Pack (C1) layout, so skill artifacts stay under the Pack root even when
+// the move rewrites the literals below to the source layout (#2868).
+const packPath = (path: string): string => path.replace(/^product\/parts\//, "");
 
 let authorRoot = "";
 let scratchRoot = "";
@@ -418,8 +421,8 @@ describe("privacy scan candidate oracles (distribution)", () => {
   // #1454 r1 FINDING 1 (L6 §8 / §12): a hit artifact path must not leak through the export plan,
   // the next commands, or the sync-pack evidence. #1454 r2: also when a command shell-escapes it.
   it.each([
-    { label: "plain", hitPath: `skills/${D}-note.md` },
-    { label: "shell-escaped", hitPath: `skills/$${D}-note.md` },
+    { label: "plain", hitPath: packPath(`skills/${D}-note.md`) },
+    { label: "shell-escaped", hitPath: packPath(`skills/$${D}-note.md`) },
   ])("U-PRIVSCAN-018 (regression): masks a hit artifact path in sync-pack output and evidence ($label)", ({
     label,
     hitPath,
@@ -460,7 +463,7 @@ describe("privacy scan candidate oracles (distribution)", () => {
     args,
   }) => {
     const home = makeHome(`b-home-${label}`, `${D}\n`);
-    const hitPath = `skills/${D}-note.md`;
+    const hitPath = packPath(`skills/${D}-note.md`);
     const source = cleanSource(`b-source-${label}`, "plain line", {
       [hitPath]: `${LEAK_LINE}\n`,
     });
@@ -490,8 +493,8 @@ describe("privacy scan candidate oracles (distribution)", () => {
   it("U-PRIVSCAN-018 (regression): reports no artifact path when an artifact is unreadable", () => {
     const home = makeHome("u-home", `${D}\n`);
     const source = cleanSource("u-source", "plain line");
-    const hitPath = `skills/${D}-note.md`;
-    const missingPath = "skills/zz-missing-note.md";
+    const hitPath = packPath(`skills/${D}-note.md`);
+    const missingPath = packPath("skills/zz-missing-note.md");
     write(source, hitPath, "plain\n");
     write(source, missingPath, "plain\n");
     git(source, ["add", "--", hitPath, missingPath]);

@@ -29,6 +29,7 @@ import {
   projectedBuildInputMappings,
 } from "./support/pack-build-inputs-wiring-oracle.ts";
 import { tagRelease } from "./support/pack-wiring-release.ts";
+import { c1Gov } from "./support/placed-repo-path.ts";
 import {
   useSyntheticPrivacyHome,
   writeSyntheticPrivacyDenylist,
@@ -240,11 +241,12 @@ describe("U-PKBIN sync-pack / package wiring", () => {
       for (const rel of pureBuildInputs) {
         expect(artifactPaths).not.toContain(rel);
       }
-      for (const { sourcePath, c1Name } of seedBuildInputMappings) {
+      // source は seed の clone なので、ビルド入力は Pack の名前 (c1Name) で置かれている。
+      for (const { c1Name } of seedBuildInputMappings) {
         expect(existsSync(join(packDir, c1Name))).toBe(true);
-        expect(
-          readFileSync(join(packDir, c1Name)).equals(readFileSync(join(source, sourcePath))),
-        ).toBe(true);
+        expect(readFileSync(join(packDir, c1Name)).equals(readFileSync(join(source, c1Name)))).toBe(
+          true,
+        );
       }
       for (const rel of overlap) expect(existsSync(join(packDir, rel))).toBe(true);
       const nextCommands =
@@ -320,7 +322,8 @@ describe("U-PKBIN sync-pack / package wiring", () => {
         c1Name.endsWith("L11-trace-uat.md"),
       );
       if (!missing) throw new Error("fixture has no moved L11 trace template mapping");
-      const l12C1Name = "docs/templates/vmodel/L12-acceptance-test-design.md";
+      // seed は Pack の名前で置くので、移動の書き換えに掛からない形で C1 名を作る (#2868)。
+      const l12C1Name = missing.c1Name.replace("L11-trace-uat.md", "L12-acceptance-test-design.md");
       const movedL11 = "product/parts/templates/test-design/L12-trace-uat.md";
       const movedL12 = "product/parts/templates/test-design/L12-acceptance-test-design.md";
       const source = cloneSource("c021", (root) => {
@@ -400,7 +403,7 @@ describe("U-PKBIN sync-pack / package wiring", () => {
 
   it("U-PKBIN-009: package はビルド入力の欠落を install の前に理由コードで止め outDir を空に保つ", async () => {
     const source = cloneSource("c009", (root) => {
-      git(root, ["rm", "-q", "--", "docs/governance/vmodel-document-catalog.md"]);
+      git(root, ["rm", "-q", "--", c1Gov("vmodel-document-catalog")]);
     });
     tagRelease(source, TAG, git, write);
     const outDir = mkdtempSync(join(tmpdir(), "pkbin-009-out-"));
