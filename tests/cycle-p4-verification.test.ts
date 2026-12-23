@@ -193,4 +193,9 @@ describe("cycle-p4-verification lint", () => {
       removeTestTree(repo);
     }
   });
+
+  it("CANDIDATE-U-LGTRANS-012: a missing moved citation is not dropped", () => {
+    const { violations } = analyzeCited("new", { evidence: "`dev/tests/not-there.test.ts`" });
+    expect(violations).toEqual(missingFirstRow);
+  });
 });

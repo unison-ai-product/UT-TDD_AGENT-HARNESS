@@ -274,4 +274,14 @@ describe("l14-close-audit", () => {
       { file: "A.md", item: "system-foundation", reason: "missing_required_evidence_path" },
     ]);
   });
+
+  it("CANDIDATE-U-LGTRANS-012: a missing moved citation is not dropped", () => {
+    const missing = "dev/tests/not-there.test.ts";
+    const cells = "| l11-uat-boundary | L11 UAT boundary is explicit. | ";
+    const content = compliant.replace(cells, `${cells}\`package.json\`, \`${missing}\`, `);
+    const result = analyzeCited("new", [], content);
+    expect(result.violations).toEqual([
+      { file: "A.md", item: "l11-uat-boundary", reason: "missing_evidence_path" },
+    ]);
+  });
 });
