@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { gitBlobOid } from "../disposition/domain/authoring-provenance.ts";
 import type { MoveTableMove } from "../restructure/move-table-validation.ts";
 import type { ReferenceCodemodReport } from "../restructure/reference-codemod.ts";
 import {
@@ -205,8 +205,7 @@ export function matchesRenumberedEntry(input: {
     `${text.slice(0, end - input.layers.to.length)}${input.layers.from}${text.slice(end)}`,
     "latin1",
   );
-  const oid = createHash("sha1").update(`blob ${restored.length}\0`).update(restored).digest("hex");
-  return oid === input.expected.oid;
+  return gitBlobOid(restored) === input.expected.oid;
 }
 
 export function evaluateRestructureMove(input: {
