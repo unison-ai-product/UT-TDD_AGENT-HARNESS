@@ -243,31 +243,123 @@ export function removeSnapshot(snapshotRoot: string, remove = rmSync): void {
 type ProcessListRunner = (
   command: string,
   args: string[],
-  options: { encoding: "utf8"; timeout: number; windowsHide: true },
+  options: { encoding: "utf8"; timeout: number; maxBuffer: number; windowsHide: true },
 ) => { status: number | null; stdout: string | null };
+
+export interface HolderScope {
+  runnerPid: number;
+  runnerStartedAt: number;
+  roots: string[];
+  /** log に出してよい repo 相対 path。command line からはこの一覧にある文字列だけを出す。 */
+  knownPaths: string[];
+}
+
+interface ProcessRow {
+  ProcessId: number;
+  ParentProcessId: number;
+  Name: string | null;
+  Started: string | null;
+  Command: string | null;
+}
+
+/** runner の子孫か。途中の親が終了していれば、runner より後に起動した孤児も含める。 */
+function startedByThisRun(
+  row: ProcessRow,
+  table: Map<number, ProcessRow>,
+  scope: HolderScope,
+): boolean {
+  let current = row;
+  for (const seen = new Set<number>(); !seen.has(current.ProcessId); ) {
+    seen.add(current.ProcessId);
+    if (current.ParentProcessId === scope.runnerPid) return true;
+    const parent = table.get(current.ParentProcessId);
+    if (!parent) return Date.parse(current.Started ?? "") >= scope.runnerStartedAt;
+    current = parent;
+  }
+  return false;
+}
+
+/** 生の command line は返さない。固定の項目と、照合できた既知の path だけを組み立てる。 */
+function holderLine(row: ProcessRow, underSnapshot: boolean, knownPaths: string[]): string {
+  const command = ` ${(row.Command ?? "").replaceAll("\\", "/").replaceAll('"', " ")} `;
+  const script = knownPaths.find(
+    (path) => command.includes(`/${path} `) || command.includes(` ${path} `),
+  );
+  const started = /^[\d\-T:.+Z]+$/.test(row.Started ?? "") ? row.Started : "unknown";
+  return (
+    `pid=${Number(row.ProcessId)} ppid=${Number(row.ParentProcessId)} started=${started} ` +
+    `under-snapshot=${underSnapshot} script=${script ?? "unknown"}`
+  );
+}
 
 /**
  * cleanup の失敗時に、directory を掴んでいる可能性のある node process を log に残す (#2868)。
- * 診断だけで process は止めない。取れなくても元の失敗は変えない。
+ * 診断だけで process は止めない。引数は secret や個人の path を含みうるので出さない。
  */
 export function describeNodeProcesses(
+  scope: HolderScope,
   platform: NodeJS.Platform = process.platform,
   list: ProcessListRunner = spawnSync,
 ): string[] {
   if (platform !== "win32") return [];
   const script =
-    "Get-CimInstance Win32_Process | Where-Object Name -eq 'node.exe' | " +
-    "ForEach-Object { 'pid={0} ppid={1} {2}' -f $_.ProcessId, $_.ParentProcessId, $_.CommandLine }";
-  const result = list("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
-    encoding: "utf8",
-    timeout: 15_000,
-    windowsHide: true,
-  });
-  if (result.status !== 0) return ["node process list is unavailable"];
-  return (result.stdout ?? "")
-    .split(/\r?\n/)
-    .filter((line) => line.length > 0)
-    .map((line) => line.slice(0, 300));
+    "Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId, Name, " +
+    "@{n='Started';e={if ($_.CreationDate) { $_.CreationDate.ToUniversalTime().ToString('o') }}}, " +
+    "@{n='Command';e={if ($_.Name -eq 'node.exe') { $_.CommandLine }}} | ConvertTo-Json -Compress";
+  try {
+    const result = list("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
+      encoding: "utf8",
+      timeout: 15_000,
+      maxBuffer: 16 * 1024 * 1024,
+      windowsHide: true,
+    });
+    if (result.status !== 0) throw new Error("process query failed");
+    const rows = JSON.parse(result.stdout ?? "") as ProcessRow[];
+    const table = new Map(rows.map((row) => [row.ProcessId, row]));
+    // 8.3 形式の path でも照合できるよう、実行ごとに一意な directory 名で比べる。
+    const rootNames = scope.roots.map((root) => win32.basename(root));
+    const lines: string[] = [];
+    let unrelated = 0;
+    for (const row of rows) {
+      if (row.Name !== "node.exe" || row.ProcessId === scope.runnerPid) continue;
+      const underSnapshot = rootNames.some((name) => row.Command?.includes(name));
+      if (underSnapshot || startedByThisRun(row, table, scope))
+        lines.push(holderLine(row, underSnapshot, scope.knownPaths));
+      else unrelated += 1;
+    }
+    return [...lines, `unrelated-node-processes=${unrelated}`];
+  } catch {
+    return ["node process list is unavailable"];
+  }
+}
+
+/** 診断が失敗しても、元の cleanup の error をそのまま投げる。 */
+export function rethrowWithHolders(
+  cleanupError: unknown,
+  describe: () => string[],
+  write = (line: string): void => {
+    process.stderr.write(`snapshot-cleanup-holder ${line}\n`);
+  },
+): never {
+  try {
+    for (const line of describe()) write(line);
+  } catch {
+    // 診断の失敗は、元の error を置き換えない。
+  }
+  throw cleanupError;
+}
+
+/** repo の script・source・test の相対 path。移動の前後どちらの配置も見る。 */
+function knownRepoPaths(repoRoot: string): string[] {
+  return ["", "dev"].flatMap((base) =>
+    ["scripts", "src", "tests"].flatMap((dir) => {
+      const root = join(repoRoot, base, dir);
+      if (!existsSync(root)) return [];
+      return readdirSync(root, { recursive: true, encoding: "utf8" })
+        .filter((file) => /\.(?:ts|mjs|js)$/.test(file))
+        .map((file) => `${dir}/${file.replaceAll("\\", "/")}`);
+    }),
+  );
 }
 
 export function createSnapshot(
@@ -669,7 +761,7 @@ export function runSnapshotStages(
   } catch (error) {
     primaryError = error;
   }
-  finishSnapshotRun(roots, primaryError, sealedReferenceFingerprint);
+  finishSnapshotRun({ ...roots, repoRoot }, primaryError, sealedReferenceFingerprint);
 }
 
 /** Pick exactly one snapshot config; duplicate paths must have identical bytes. */
@@ -694,7 +786,7 @@ export function buildSnapshotVitestArgs(snapshotRoot: string, args: readonly str
 
 /** reference の照合と後片付け。どちらかが失敗すれば最初の失敗に重ねて投げる。 */
 function finishSnapshotRun(
-  { snapshotRoot, referenceRoot, cacheRoot }: SnapshotWorkRoots,
+  { snapshotRoot, referenceRoot, cacheRoot, repoRoot }: SnapshotWorkRoots & { repoRoot: string },
   error: unknown,
   sealedReferenceFingerprint: string | undefined,
 ): void {
@@ -720,9 +812,14 @@ function finishSnapshotRun(
       ]),
     );
   } catch (cleanupError) {
-    for (const line of describeNodeProcesses())
-      process.stderr.write(`snapshot-cleanup-holder ${line}\n`);
-    throw cleanupError;
+    rethrowWithHolders(cleanupError, () =>
+      describeNodeProcesses({
+        runnerPid: process.pid,
+        runnerStartedAt: Date.now() - process.uptime() * 1000,
+        roots: [snapshotRoot, referenceRoot, cacheRoot],
+        knownPaths: knownRepoPaths(repoRoot),
+      }),
+    );
   }
   if (primaryError) throw primaryError;
 }
