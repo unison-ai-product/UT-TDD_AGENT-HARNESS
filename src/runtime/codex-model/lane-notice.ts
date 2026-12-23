@@ -92,7 +92,7 @@ function settingWarnings(
   const newer = newerThan(setting.model, latest);
   if (newer) {
     warnings.push(
-      `${label}のモデルは古い世代の ${setting.model} です。${newer.source === "refreshed" ? "最新は" : "最後に確かめた ID は"} ${newer.model} です。Codex の GUI の選択欄で切り替えてください。`,
+      `${label}のモデルは古い世代の ${setting.model} です。${newer.source === "refreshed" ? "最新は" : "今わかる最も新しい ID は"} ${newer.model} です。Codex の GUI の選択欄で切り替えてください。`,
     );
   }
   if (setting.effort !== undefined && setting.effort !== BASE_EFFORT) {
@@ -103,7 +103,7 @@ function settingWarnings(
   return warnings;
 }
 
-/** 知っている ID の行。今回確かめられなかった ID は、最新と書かず、確かめた時刻を添える (L6 §4.3)。 */
+/** 知っている ID の行。今回確かめられなかった ID は、最新と書かず、一覧を最後に確かめた時刻を添える (L6 §4.3)。 */
 function knownModelLines(known: readonly KnownModel[]): string[] {
   if (known.length === 0) return [];
   const ids = (source: KnownModel["source"], text: (entry: KnownModel) => string) =>
@@ -118,7 +118,9 @@ function knownModelLines(known: readonly KnownModel[]): string[] {
   );
   return [
     ...(current ? [`Codex の最新の ID: ${current}`] : []),
-    ...(stale ? [`最後に確かめた ID と時刻 (今も最新かは未確認): ${stale}`] : []),
+    ...(stale
+      ? [`今わかる ID (最新かは未確認。かっこ内は一覧を最後に確かめた時刻): ${stale}`]
+      : []),
     `subagent には \`model\` にこの ID、\`reasoning_effort\` に \`${BASE_EFFORT}\`、\`fork_turns\` に \`none\` を渡す。`,
   ];
 }
