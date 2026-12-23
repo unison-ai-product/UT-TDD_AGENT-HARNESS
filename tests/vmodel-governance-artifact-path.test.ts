@@ -25,6 +25,7 @@ describe("契約の governance_artifact の path 判定", () => {
           mkdirSync(join(root, dir), { recursive: true });
           writeFileSync(join(root, dir, name), "a\n");
         }
+        for (const dir of [docsRoot, foreign]) mkdirSync(join(root, dir, "governance"));
         writeFileSync(join(root, "README.md"), "a\n");
         writeFileSync(
           join(root, "package.json"),
@@ -41,6 +42,8 @@ describe("契約の governance_artifact の path 判定", () => {
           `${docsRoot}a.md`.replaceAll("/", "\\"),
           "",
           `${docsRoot}missing.md`,
+          `${docsRoot}governance`,
+          `${foreign}governance`,
           `${foreign}b.md`,
         ]) {
           expect(isPlacedDoc(root, rejected, docsRoot), rejected).toBe(false);

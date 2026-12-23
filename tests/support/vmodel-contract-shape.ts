@@ -1,3 +1,5 @@
+import { statSync } from "node:fs";
+import { join } from "node:path";
 import { logicalDocFile } from "../../src/shared/logical-scan.ts";
 
 /** U-VMSRC-006 が読む、契約の相互参照の例外の形。 */
@@ -17,7 +19,7 @@ export function placedDocsRoot(repoRoot: string): string {
 }
 
 /**
- * 配置の根の下にあり、実在する文書と一致する path だけを認める。もう一方の配置の書き方は認めない。
+ * 配置の根の下にあり、実在する通常の file と一致する path だけを認める (ディレクトリは認めない)。もう一方の配置の書き方は認めない。
  * 空・`.`・`..` の要素と逆斜線は、根の外を指せるので拒否する。
  */
 export function isPlacedDoc(
@@ -31,6 +33,7 @@ export function isPlacedDoc(
     docsRoot !== "" &&
     !irregular &&
     path.startsWith(docsRoot) &&
-    logicalDocFile(repoRoot, path) === path
+    logicalDocFile(repoRoot, path) === path &&
+    statSync(join(repoRoot, path)).isFile()
   );
 }
