@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_layer_gate_transition
 pair_artifact: docs/test-design/harness/L7-layer-gate-transition-test-design.md
@@ -11,11 +11,11 @@ issue: 2876
 owner: PM
 ---
 
-> **L6 contract marker（v1 と v2 を明示する。v1 と H_move のパス移動のみの挙動は維持する。最終版 v2 のゲート判定は 014〜021 で検証する）**
+> **L6 contract marker（v1 と v2 を明示する。v1 と H_move のパス移動のみの挙動は維持する。最終版 v2 のゲート判定は 014〜021、左腕の pair_layers は 022 で検証する）**
 >
 > | 関数 | Signature | pre | post | invariant | oracle |
 > |---|---|---|---|---|---|
-> | `scanReferences` → `planReferenceRewrites` → `evaluateStaticGate` / `evaluateRightArmStaticGate` → `loadCompiledRightArmRegistry` → `compileRightArmContract` | `scanReferences({ repo, baseCommit, moves, effectiveTree? }) => ReferenceScan`; `planReferenceRewrites({ hits, moves, resolutions }) => ReferenceRewritePlan`; `evaluateStaticGate(input: StaticGateInput & { hMoveCheck?: HMoveContractCheckInput; hMoveContext?: HMoveEvidenceContext }) => StaticGateResult`; `evaluateRightArmStaticGate(gate, repoRoot, hMoveCheck?) => { passed: boolean; messages: string[] }`; `loadCompiledRightArmRegistry(repoRoot = process.cwd(), sourceText?: string) => CompiledRightArmRegistry`; `compileRightArmContract(raw) => CompiledRightArmRegistry` | 凍結済み Git T0、#2323 が参照する placement move table、正本 v1 contract、FR-066 mapping がある。未解決の reference hit がない | H_move の移動対象・書換先・契約YAMLの読取pathは凍結 move table の実 `from` / `to` のみから導く。H_move は schema v1 のまま保持する。schema v2 の path-only compiler 入力は H_move 契約の一時 copy で作り、schema marker 以外の値を変えない。最終層切替入力は schema v2 とし L0-L14 と G11/G12 の統合を検査する | full vmodel contract は `schema_version` が正確に `ut-tdd.vmodel-contract/v1` または `ut-tdd.vmodel-contract/v2` の場合だけ dispatch する。欠落・空・null・未知 marker は拒否し、v1 branch へ fallback しない。v1 `compileRightArmContract` の入力/出力と `docs/` path 検査は不変。v2 は正規 `docs/` / `dev/docs/` と、path-only旧 topology / 最終 layer topology を各段階で検査する。H_move の doctor/gate 経路も表で契約YAML pathを選び、保存済みpathを一度だけ読み、T0から独立導出した期待値と比較する。新 G8 discrepancy register、新 G9 integration、新 G10 system、新 G11 UX の個別必須条件と、旧 G11/G12 両証跡・L3-L12 正本 pair を保つ。#3026 で旧 G8/G9/G10 manifest の original `gate` identity は維持し、runtime gate dispatch の新 G9/G10/G11 と別フィールドとして扱う | `CANDIDATE-U-LGTRANS-001`〜`009`、`014`〜`021` |
+> | `scanReferences` → `planReferenceRewrites` → `evaluateStaticGate` / `evaluateRightArmStaticGate` → `loadCompiledRightArmRegistry` → `compileRightArmContract` | `scanReferences({ repo, baseCommit, moves, effectiveTree? }) => ReferenceScan`; `planReferenceRewrites({ hits, moves, resolutions }) => ReferenceRewritePlan`; `evaluateStaticGate(input: StaticGateInput & { hMoveCheck?: HMoveContractCheckInput; hMoveContext?: HMoveEvidenceContext }) => StaticGateResult`; `evaluateRightArmStaticGate(gate, repoRoot, hMoveCheck?) => { passed: boolean; messages: string[] }`; `loadCompiledRightArmRegistry(repoRoot = process.cwd(), sourceText?: string) => CompiledRightArmRegistry`; `compileRightArmContract(raw) => CompiledRightArmRegistry` | 凍結済み Git T0、#2323 が参照する placement move table、正本 v1 contract、FR-066 mapping がある。未解決の reference hit がない | H_move の移動対象・書換先・契約YAMLの読取pathは凍結 move table の実 `from` / `to` のみから導く。H_move は schema v1 のまま保持する。schema v2 の path-only compiler 入力は H_move 契約の一時 copy で作り、schema marker 以外の値を変えない。最終層切替入力は schema v2 とし L0-L14 と G11/G12 の統合を検査する | full vmodel contract は `schema_version` が正確に `ut-tdd.vmodel-contract/v1` または `ut-tdd.vmodel-contract/v2` の場合だけ dispatch する。欠落・空・null・未知 marker は拒否し、v1 branch へ fallback しない。v1 `compileRightArmContract` の入力/出力と `docs/` path 検査は不変。v2 は正規 `docs/` / `dev/docs/` と、path-only旧 topology / 最終 layer topology を各段階で検査する。H_move の doctor/gate 経路も表で契約YAML pathを選び、保存済みpathを一度だけ読み、T0から独立導出した期待値と比較する。新 G8 discrepancy register、新 G9 integration、新 G10 system、新 G11 UX の個別必須条件と、旧 G11/G12 両証跡・L3-L12 正本 pair を保つ。#3026 で旧 G8/G9/G10 manifest の original `gate` identity は維持し、runtime gate dispatch の新 G9/G10/G11 と別フィールドとして扱う | `CANDIDATE-U-LGTRANS-001`〜`009`、`014`〜`022` |
 > | 記録が引用した path の実在 | `citedPathExists(repoRoot: string, citedPath: string) => boolean` | `citedPath` は記録の原文の repo 相対 path | `resolveTemplateSourcePath` が返す path が実在すれば真。新旧どちらの配置にも無ければ偽 | 写しは既存の目標構造の行だけから導く。記録の本文を変えない。移動前の結果は不変 | `CANDIDATE-U-LGTRANS-010`〜`013` |
 
 # vmodel 層番号切替と gate 証跡保全 — 機能設計 (Issue #2848)
