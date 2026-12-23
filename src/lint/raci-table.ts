@@ -1,6 +1,6 @@
 /**
  * UTV4-FR-002 / UTV4-AC-003 (Issue #770): 工程 × 役割の RACI 表の A 数 lint (純関数)。
- * 契約: docs/design/harness/L6-function-design/raci-table-lint.md §2〜§3。
+ * 契約: dev/docs/design/harness/L6-function-design/raci-table-lint.md §2〜§3。
  * 表は最初の markdown 表。file を読まず、cell の値の意味 (role の実在) は判定しない。
  */
 

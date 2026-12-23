@@ -3,7 +3,7 @@
 - **Status**: accepted
 - **Date**: 2026-06-01
 - **Deciders**: PM (Opus) + PO (ユーザー)
-- **関連**: `ADR-001` (TS 再実装) / [ADR-003](./ADR-003-runtime-adapter-boundary-subscription-cli.md) (runtime adapter 境界、IMP-031 Web サーバ境界) / [ADR-004](./ADR-004-internal-asset-ts-control-boundary.md) (内部資産 TS 制御境界) / `docs/governance/ut-tdd-agent-harness-concept_v3.1.md` §2.1.0 (ルール同一性) / superseded distribution plan (配布単位、本 ADR D1 で置換) / `docs/design/harness/L1-requirements/screen-requirements.md` (15 画面、PM-06 設計書ビューア含む) / archived source cutover notes / `../reference/ai-agent-harness-directory-reference.md` (PO 作成 参考、docs/reference 配下・正本外、3 層モデル)
+- **関連**: `ADR-001` (TS 再実装) / [ADR-003](./ADR-003-runtime-adapter-boundary-subscription-cli.md) (runtime adapter 境界、IMP-031 Web サーバ境界) / [ADR-004](./ADR-004-internal-asset-ts-control-boundary.md) (内部資産 TS 制御境界) / `dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md` §2.1.0 (ルール同一性) / superseded distribution plan (配布単位、本 ADR D1 で置換) / `dev/docs/design/harness/L1-requirements/screen-requirements.md` (15 画面、PM-06 設計書ビューア含む) / archived source cutover notes / `../reference/ai-agent-harness-directory-reference.md` (PO 作成 参考、docs/reference 配下・正本外、3 層モデル)
 
 ## 背景
 
@@ -66,7 +66,7 @@
 
 - **L1 技術要求**: 「配布 = GitHub-pull / 更新 channel = tag-pin bump」を technical sub-doc §1 に追記し L3 で FR 化。
 - **screen-requirements 更新**: Web UI を「中央・全 project 横断 (team server)」と明示 (現状は project 文脈で記述)。
-- **repository-structure.md / ディレクトリ構成要件**: 3 層 (① engine repo[GitHub-pull] / ② project 投影[adapter via setup] / ③ 中央 UI service) を反映。工程/駆動モデル定義の home (`docs/process/` 候補) と機能 home (`src/<domain>/`) を要件化。
+- **repository-structure.md / ディレクトリ構成要件**: 3 層 (① engine repo[GitHub-pull] / ② project 投影[adapter via setup] / ③ 中央 UI service) を反映。工程/駆動モデル定義の home (`dev/docs/process/` 候補) と機能 home (`src/<domain>/`) を要件化。
 - **legacy cutover**: 本配布モデルは legacy personal global workspace の「作って差し替え」対象。cutover-strategy に沿って `.claude/CLAUDE.md` の legacy CLI routeを `ut-tdd` GitHub-pull 導線へ置換。
 - **IMP-031 更新**: `ADR-003-runtime-adapter-boundary-subscription-cli.md` Follow-ups §IMP-031 (L52) に「Web サーバ配置方針は ADR-005 D2 を参照」を追記。
 - **Phase B server sync 方向 (PO 2026-06-10、direction-only / 未 freeze)**: 中央 UI の同期方式を以下の方向で具体化 (technical-requirements §2 carry note の「PGlite + ElectricSQL 候補」を refine。実装は Phase B PLAN で起票)。

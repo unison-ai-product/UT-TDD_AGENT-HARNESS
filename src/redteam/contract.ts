@@ -1,5 +1,5 @@
 // レッドチームの仕組みの判定 (UTV4-AC-092 / 093 / 094、Issue #2482)。
-// 契約: docs/design/harness/L6-function-design/redteam-mechanism.md
+// 契約: dev/docs/design/harness/L6-function-design/redteam-mechanism.md
 // 純粋関数。file・環境変数・時刻に触れない。判定は fail-close で、不正な入力でも例外を投げない。
 
 export const ATTACK_SURFACES = [

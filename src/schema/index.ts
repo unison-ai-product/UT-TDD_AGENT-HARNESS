@@ -47,7 +47,7 @@ export const layerSchema = z.enum(VALID_LAYERS);
 export type Layer = z.infer<typeof layerSchema>;
 
 // L4 標準成果物カタログ = 外部設計成果物。report/batch/notification/code-value の grounding と
-// 区分 (② プロダクト選択) は docs/governance/document-system-map.md §1b を正本とする。
+// 区分 (② プロダクト選択) は dev/docs/governance/document-system-map.md §1b を正本とする。
 // security は PLAN-L4-16 で L4 slot として confirmed。認証/認可/秘密情報/監査境界を扱う
 // security/privacy work の降下先であり、L6-62 docs 横断 secret-scan の上流正本になる。
 // FE/UI 設計 doc カタログ (左腕、各 L の per-layer フロント設計 doc) の grounding は §1c を正本とする:

@@ -1,6 +1,6 @@
 /**
  * backflow 重複検査の実入口 (#2477、UTV4-AC-060 (a))。
- * 契約は docs/design/harness/L6-function-design/label-control-hold-backflow.md §4.1。
+ * 契約は dev/docs/design/harness/L6-function-design/label-control-hold-backflow.md §4.1。
  * 2 件目以降の backflow は、正の Issue への 1 件のコメント (event) として集める。
  */
 
