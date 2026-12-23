@@ -2,8 +2,9 @@ import type { Command } from "commander";
 import { createGhBackflowPorts, runBackflowCheck } from "../github/backflow-check.ts";
 import { runDesignProtectionCommandWithFreezeGate } from "../github/design-protection.ts";
 import { SystemGitCommandPort } from "../github/git-diff.ts";
+import { registerPoDirectivesCommand } from "./po-directives.ts";
 
-/** `ut-tdd github` 配下のガード系コマンド (design-protection、backflow-check)。 */
+/** `ut-tdd github` 配下のガード系コマンド (design-protection、backflow-check、po-directives)。 */
 export function registerGithubGuardCommands(github: Command): void {
   github
     .command("design-protection")
@@ -30,4 +31,6 @@ export function registerGithubGuardCommands(github: Command): void {
       for (const finding of outcome.findings) process.stdout.write(`${finding}\n`);
       process.exitCode = outcome.exitCode;
     });
+
+  registerPoDirectivesCommand(github);
 }
