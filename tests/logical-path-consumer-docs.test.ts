@@ -111,7 +111,8 @@ let scratch = "";
 beforeAll(() => {
   scratch = mkdtempSync(join(tmpdir(), "logpath-docs-"));
 });
-afterAll(() => removeTestTree(scratch));
+// 3 配置の tree を検査ごとに作るので、後始末は hook の既定の 10 秒を超えうる。
+afterAll(() => removeTestTree(scratch), 120_000);
 
 function tree(files: Record<string, string>): string {
   const root = mkdtempSync(join(scratch, "tree-"));
