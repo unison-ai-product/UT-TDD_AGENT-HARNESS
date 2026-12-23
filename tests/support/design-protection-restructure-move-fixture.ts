@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { BOOKKEEPING_PATHS } from "../../src/github/design-protection-restructure-inputs.ts";
 import { aggregateContractReport } from "../../src/restructure/contract-report-aggregation.ts";
 import type { ReferenceCodemodReport } from "../../src/restructure/reference-codemod.ts";
 import {
@@ -56,11 +57,7 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
       : "scripts/fixture-codemod.mjs",
   );
   const helperPath = at("scripts/fixture-codemod-lib.mjs");
-  const bookkeeping = [
-    at("docs/design/harness/L4-basic-design/repository-placement.md"),
-    at("docs/design/harness/L6-function-design/design-protection-restructure-move.md"),
-    "src/github/design-protection.ts",
-  ] as const;
+  const bookkeeping = BOOKKEEPING_PATHS;
   const resolutionPath =
     "docs/governance/candidates/v4-roadmap/migration/issue9999-move-resolutions-fixture.json";
   const sha256 = (value: string): string =>
