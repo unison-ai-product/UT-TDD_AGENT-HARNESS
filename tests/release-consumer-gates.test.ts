@@ -1644,13 +1644,15 @@ describe("PR-GR consumer G8 predicates", () => {
     });
     expect(harnessResult.passed).toBe(true);
     expect(harnessResult.messages).toContain("未判定 (review): QA/TL");
-    const l8Design = "docs/test-design/harness/L8-integration-test-design.md";
-    writeFixtureDoc(root, l8Design, readFileSync(join(repositoryRoot, l8Design), "utf8"));
-    writeFixtureDoc(
-      root,
-      "docs/process/gates.md",
-      readFileSync(join(repositoryRoot, "docs/process/gates.md"), "utf8"),
-    );
+    // 導入先の形の fixture なので、置く先は論理名のままにする (移動の書き換えに掛けない)。
+    const logicalDocs = [
+      placement.c1HarnessTestDesign("L8-integration-test-design.md"),
+      `docs/${"process"}/gates.md`,
+    ];
+    for (const path of logicalDocs)
+      writeFixtureDoc(root, path, placement.readPlaced(repositoryRoot, path));
+    // 切替後の契約は、設計の root で harness の配置と判定する。
+    writeFixtureDoc(root, placement.c1HarnessDesign("README.md"), "");
     const sourceManifestPath = join(
       repositoryRoot,
       ".ut-tdd/evidence/g8-integration/20260626-it-module-state-minimum.json",
@@ -1677,9 +1679,8 @@ describe("PR-GR consumer G8 predicates", () => {
       ...manifest.commands.map((command) => command.evidence_path),
       ...manifest.coverage.flatMap((entry) => entry.evidence_paths),
     ]);
-    for (const path of evidencePaths) {
-      writeFixtureDoc(root, path, readFileSync(join(repositoryRoot, path), "utf8"));
-    }
+    for (const path of evidencePaths)
+      writeFixtureDoc(root, path, placement.readPlaced(repositoryRoot, path));
     writeFixtureDoc(
       root,
       ".ut-tdd/evidence/g8-integration/consumer-family-negative.json",
@@ -2864,7 +2865,7 @@ describe("PR-G13 consumer G13 predicates", () => {
     const flatPath = join(root, "docs/test-design/L12-acceptance-test-design.md");
     writeFixtureDoc(
       root,
-      "docs/test-design/harness/L12-acceptance-test-design.md",
+      placement.c1HarnessTestDesign("L12-acceptance-test-design.md"),
       readFileSync(flatPath, "utf8"),
     );
     rmSync(flatPath);
