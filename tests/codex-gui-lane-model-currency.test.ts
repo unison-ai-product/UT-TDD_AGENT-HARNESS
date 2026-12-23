@@ -1,7 +1,8 @@
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { analyzeCodexHookAdapter } from "../src/lint/codex-hook-adapter.ts";
+import { codexCommandString } from "../src/lint/hook-invocation.ts";
 import { evaluateAgentGuard } from "../src/runtime/agent-guard.ts";
 import {
   createGuiCodexModelLookup,
@@ -23,6 +24,7 @@ import {
   GUI_ROOT,
   LATEST,
   MATCHER,
+  PROMPT_HOOK,
   REPO,
   resolved,
   sessionMeta,
@@ -58,7 +60,15 @@ describe("Codex GUI lane の subagent の検査 (Issue #2939)", () => {
       ]);
     }
     // 配布先の UserPromptSubmit は U-CGENI-010 と CANDIDATE-U-HOOKBUDGET-003 が 0 件に固定している。
-    expect(own).toContain("hook user-prompt-submit");
+    const prompt = (
+      JSON.parse(own) as {
+        hooks: { UserPromptSubmit: Array<{ hooks: Array<{ command: string }> }> };
+      }
+    ).hooks.UserPromptSubmit;
+    expect(prompt.flatMap((entry) => entry.hooks.map((hook) => hook.command))).toEqual([
+      codexCommandString([PROMPT_HOOK]),
+    ]);
+    expect(existsSync(join(REPO, PROMPT_HOOK))).toBe(true);
   });
 
   it("CANDIDATE-U-CXGUI-004: 指定なしと未知は拒否し、指定なしには Luna の最新を返す", () => {
@@ -266,6 +276,7 @@ describe("Codex GUI lane への知らせ (Issue #2939)", () => {
     expect(notice).toContain(
       `一覧を最後に確かめた時刻): astra=gpt-6.4-astra (${record.resolvedAt})`,
     );
+    expect(notice).not.toContain(`astra=${LATEST.astra}`);
     expect(notice).toContain("最新かは未確認");
     expect(notice).not.toContain("確かめた ID");
     expect(notice).not.toContain("最新は gpt-");

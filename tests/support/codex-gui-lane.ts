@@ -9,6 +9,8 @@ import type { CodexModelSeries } from "../../src/shared/codex-model-series.ts";
 import { NOW, type RecordTable, recordOf } from "./codex-model-fixture.ts";
 
 export const REPO = process.cwd();
+/** UserPromptSubmit の入口。`.codex/hooks.json` の呼び出しと一致させる。 */
+export const PROMPT_HOOK = "src/runtime/codex-model/prompt-hook.ts";
 export const MATCHER = "collaborationspawn_agent|spawn_agent|spawn_agents_on_csv";
 export const LATEST: Readonly<Record<CodexModelSeries, string>> = {
   astra: "gpt-6.3-astra",

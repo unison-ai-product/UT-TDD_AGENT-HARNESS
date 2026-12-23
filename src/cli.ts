@@ -1161,7 +1161,7 @@ hook
     },
   );
 
-registerCodexLaneHooks(hook, { readStdin, readHookInput });
+registerCodexLaneHooks(hook, { readStdin });
 
 hook
   .command("work-guard")

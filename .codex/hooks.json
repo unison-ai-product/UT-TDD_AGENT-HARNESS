@@ -42,7 +42,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$(git rev-parse --show-toplevel)/src/cli.ts\" hook user-prompt-submit",
+            "command": "node \"$(git rev-parse --show-toplevel)/src/runtime/codex-model/prompt-hook.ts\"",
             "timeout": 60,
             "statusMessage": "codex lane: latest model notice (fail-open)"
           }

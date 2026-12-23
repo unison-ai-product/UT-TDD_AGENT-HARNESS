@@ -11,6 +11,7 @@ import {
   check,
   GUI_ROOT,
   LATEST,
+  PROMPT_HOOK,
   REPO,
   sessionMeta,
   spawnInput,
@@ -53,14 +54,17 @@ describe("hook の command を通した検査 (Issue #2939)", () => {
       rmSync(path, { recursive: true, force: true });
     }
   };
-  const run = (args: string[], input: unknown) =>
-    spawnSync(process.execPath, [join(REPO, "src/cli.ts"), ...args], {
+  const runScript = (script: string, args: string[], input: string) =>
+    spawnSync(process.execPath, [join(REPO, script), ...args], {
       cwd: box.repo,
       env: box.env,
-      input: JSON.stringify(input),
+      input,
       encoding: "utf8",
       windowsHide: true,
     });
+  const run = (args: string[], input: unknown) =>
+    runScript("src/cli.ts", args, JSON.stringify(input));
+  const prompt = (input: unknown) => runScript(PROMPT_HOOK, [], JSON.stringify(input));
   const spawnAgent = (model?: string, effort?: string) =>
     run(["hook", "agent-guard"], spawnInput(model, effort));
   const transcript = (name: string, text: string): string => {
@@ -166,15 +170,12 @@ describe("hook の command を通した検査 (Issue #2939)", () => {
     reset();
     box.setEngine({ exitCode: 1 });
     const path = transcript("failure.jsonl", sessionMeta(GUI_ROOT) + turnContext("medium"));
-    const failed = run(["hook", "user-prompt-submit"], lane("failure", path));
+    const failed = prompt(lane("failure", path));
     expect(failed.status, failed.stderr).toBe(0);
     expect(failed.stdout).toContain("最新を確かめられません");
     expect(failed.stdout).toContain("起動は拒否されることがあります");
     expect(failed.stdout).not.toMatch(/gpt-\d/);
-    const absent = run(
-      ["hook", "user-prompt-submit"],
-      lane("absent", join(box.root, "missing.jsonl")),
-    );
+    const absent = prompt(lane("absent", join(box.root, "missing.jsonl")));
     expect(absent.status, absent.stderr).toBe(0);
     expect(absent.stdout).not.toContain("effort は");
     const filler = `${JSON.stringify({ type: "event_msg", payload: "x".repeat(1000) })}\n`;
@@ -182,10 +183,26 @@ describe("hook の command を通した検査 (Issue #2939)", () => {
       "large.jsonl",
       sessionMeta(GUI_ROOT) + turnContext("low") + filler.repeat(10_000),
     );
-    const big = run(["hook", "user-prompt-submit"], lane("large", large));
+    const big = prompt(lane("large", large));
     expect(big.status, big.stderr).toBe(0);
     expect(big.stdout).toContain("[ut-tdd codex-lane]");
     expect(big.stdout).not.toContain("effort は");
+  }, 180_000);
+
+  it("CANDIDATE-U-CXGUI-011: 読めない標準入力と処理の例外でも、入力を止めず何も出さない", () => {
+    reset();
+    const quiet = (result: ReturnType<typeof runScript>, label: string) => {
+      expect(result.status, label + result.stderr).toBe(0);
+      expect(result.stdout, label).toBe("");
+    };
+    for (const text of ["", "{", "null", "[]", '{"transcript_path":1}']) {
+      quiet(runScript(PROMPT_HOOK, [], text), text);
+    }
+    // session_id が文字列でないと、対象の thread の知らせを作る途中で例外になる。
+    const path = transcript("broken.jsonl", sessionMeta(GUI_ROOT) + turnContext("medium"));
+    const broken = prompt({ ...lane("broken", path), session_id: { broken: true } });
+    quiet(broken, "例外");
+    expect(broken.stderr).toContain("codex-lane-notice: skipped");
   }, 180_000);
 
   it("CANDIDATE-U-CXGUI-015: SessionStart が 1 回の取得で 4 系列の記録を作る", () => {

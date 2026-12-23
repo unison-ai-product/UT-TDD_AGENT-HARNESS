@@ -1,19 +1,16 @@
 import type { Command } from "commander";
 import { type AgentGuardInput, evaluateAgentGuard } from "../runtime/agent-guard.ts";
 import { nodeAgentSlotsDeps, recordGuardFire } from "../runtime/agent-slots.ts";
-import { codexLaneNoticeForHook } from "../runtime/codex-model/lane-notice.ts";
 import { nodeCodexSpawnCheck } from "../runtime/codex-model/spawn-check.ts";
 import { beginE4GuardReceipt } from "../runtime/e4-guard-receipt.ts";
 import { requireRuntimeRepoRoot } from "../runtime/repo-root.ts";
-import type { SessionHookInput } from "../runtime/session-log.ts";
 import { parseHookInput } from "./guard-hook-input.ts";
 
 export interface CodexLaneHookDeps {
   readonly readStdin: () => string;
-  readonly readHookInput: (defaultEvent: string) => SessionHookInput;
 }
 
-/** subagent の起動の検査と、Codex の GUI lane への知らせ (Issue #2939)。 */
+/** subagent の起動の検査 (Issue #2939)。 */
 export function registerCodexLaneHooks(hook: Command, deps: CodexLaneHookDeps): void {
   hook
     .command("agent-guard")
@@ -46,14 +43,5 @@ export function registerCodexLaneHooks(hook: Command, deps: CodexLaneHookDeps): 
       }
       finishReceipt?.(input, decision.code, decision.message);
       process.exitCode = decision.code;
-    });
-
-  hook
-    .command("user-prompt-submit")
-    .description("UserPromptSubmit(Codex GUI lane): surface the latest Codex models (fail-open)")
-    .action(() => {
-      const input = deps.readHookInput("UserPromptSubmit");
-      const repoRoot = requireRuntimeRepoRoot({ allowCwdFallback: true });
-      process.stdout.write(codexLaneNoticeForHook(repoRoot, "UserPromptSubmit", input));
     });
 }
