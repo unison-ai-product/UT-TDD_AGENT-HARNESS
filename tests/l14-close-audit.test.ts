@@ -8,6 +8,7 @@ import {
   loadL14CloseAuditDocs,
 } from "../src/lint/l14-close-audit.ts";
 import { placedAuthoringSourcePath } from "../src/shared/design-root.ts";
+import { logicalName } from "../src/shared/logical-scan.ts";
 import { citedPathsOf, OLD_TESTS, withCitedTree } from "./support/cited-evidence-tree.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
@@ -43,9 +44,9 @@ function createAuditFixture(content: string = compliant): string {
       .map((match) => match[1] ?? "")
       .filter(
         (path) =>
-          !path.startsWith("docs/plans/") &&
+          !logicalName(path).startsWith("docs/plans/") &&
           ([".ut-tdd/", ".claude/", ".codex/", "docs/", "src/", "tests/", ".github/"].some(
-            (prefix) => path.startsWith(prefix),
+            (prefix) => logicalName(path).startsWith(prefix),
           ) ||
             ["package.json", "LICENSE", "README.md", "AGENTS.md", "CLAUDE.md"].includes(path)),
       ),

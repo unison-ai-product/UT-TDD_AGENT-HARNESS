@@ -26,6 +26,7 @@ import {
   resolveDesignRoot,
   resolveVModelRoots,
 } from "../src/shared/design-root.ts";
+import { logicalName } from "../src/shared/logical-scan.ts";
 import { analyzeDesignDocCrossIntegrity } from "../src/state-db/spec-ir-projections.ts";
 import { lintVmodel, loadPairDocs } from "../src/vmodel/lint.ts";
 import { gitTextRaw as git } from "./support/git.ts";
@@ -286,6 +287,10 @@ describe("V-model root dual candidate (issue #2237)", () => {
   it("CANDIDATE-U-VROOT-008: exact-match consumers accept both the catalog path and its placement", () => {
     const def = (spec_id: string, source_path: string) =>
       ({ spec_id, source_path, owner_path: source_path }) as never;
+    // 旧 path は、移動後の名前から論理名へ戻して作る。
+    const oldPath = logicalName(
+      "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md",
+    );
     const result = analyzeDesignDocCrossIntegrity({
       defs: [
         def("FR-1", "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md"),
@@ -294,7 +299,7 @@ describe("V-model root dual candidate (issue #2237)", () => {
       relations: [],
       catalog_entries: [
         {
-          authoring_source_path: "docs/test-design/harness/L8-integration-test-design.md",
+          authoring_source_path: oldPath,
         } as never,
       ],
     });
@@ -304,13 +309,13 @@ describe("V-model root dual candidate (issue #2237)", () => {
     const withOldPath = analyzeDesignDocCrossIntegrity({
       defs: [
         def("FR-1", "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md"),
-        def("FR-3", "docs/test-design/harness/L8-integration-test-design.md"),
+        def("FR-3", oldPath),
         def("FR-2", "dev/docs/design/harness/L6-function-design/other.md"),
       ],
       relations: [],
       catalog_entries: [
         {
-          authoring_source_path: "docs/test-design/harness/L8-integration-test-design.md",
+          authoring_source_path: oldPath,
         } as never,
       ],
     });
@@ -318,14 +323,11 @@ describe("V-model root dual candidate (issue #2237)", () => {
 
     // 移動前の不変: 写した path の def が無ければ、旧 path の def だけが対象で結果は変わらない。
     const preMove = analyzeDesignDocCrossIntegrity({
-      defs: [
-        def("FR-3", "docs/test-design/harness/L8-integration-test-design.md"),
-        def("FR-2", "docs/design/harness/L6-function-design/other.md"),
-      ],
+      defs: [def("FR-3", oldPath), def("FR-2", "docs/design/harness/L6-function-design/other.md")],
       relations: [],
       catalog_entries: [
         {
-          authoring_source_path: "docs/test-design/harness/L8-integration-test-design.md",
+          authoring_source_path: oldPath,
         } as never,
       ],
     });

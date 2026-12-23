@@ -15,6 +15,7 @@ import {
   evaluateStaticGate,
   readCoverageSummary,
 } from "../src/gate/static.ts";
+import { logicalName } from "../src/shared/logical-scan.ts";
 import type { PairDoc } from "../src/vmodel/lint.ts";
 import { createTraceGateFixture, G1_G3_REQUIRED_DOC_CASES } from "./support/g1-g3-trace-fixture.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
@@ -290,7 +291,7 @@ describe("static gates", () => {
           expect(messages).toContain(traceMessage);
         } else {
           expect(result.passed).toBe(false);
-          expect(messages).toContain(`required doc not created: ${missingPath}`);
+          expect(messages).toContain(`required doc not created: ${logicalName(missingPath)}`);
         }
       } finally {
         removeTestTree(root);

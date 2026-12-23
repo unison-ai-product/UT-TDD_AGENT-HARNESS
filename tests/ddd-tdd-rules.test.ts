@@ -8,7 +8,16 @@ import {
   dddTddRulesMessages,
   loadDddTddInputs,
 } from "../src/lint/ddd-tdd-rules.ts";
+import { logicalName } from "../src/shared/logical-scan.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
+
+const RULE_IDS = [
+  "domain-boundary",
+  "invariant-test-trace",
+  "test-oracle-strength",
+  "integration-gwt",
+  "unit-oracle-substance",
+];
 
 function createDddTddSplitL7Fixture(): string {
   const root = mkdtempSync(join(tmpdir(), "ddd-tdd-split-l7-"));
@@ -42,6 +51,7 @@ function createDddTddSplitL7Fixture(): string {
   return root;
 }
 
+// 検査は論理名で要求を引く (本番の loader も論理名で返す)。
 function baseInputs(overrides: Partial<DddTddInputs> = {}): DddTddInputs {
   return {
     policy: {
@@ -54,32 +64,26 @@ function baseInputs(overrides: Partial<DddTddInputs> = {}): DddTddInputs {
 - id: unit-oracle-substance
 - id: DDD-INV-001; oracle: U-DDDTDD-002
 `,
-      ruleIds: [
-        "domain-boundary",
-        "invariant-test-trace",
-        "test-oracle-strength",
-        "integration-gwt",
-        "unit-oracle-substance",
-      ],
+      ruleIds: RULE_IDS,
     },
     workflowDocs: [
       {
-        path: "docs/governance/ddd-tdd-rules.md",
+        path: logicalName("docs/governance/ddd-tdd-rules.md"),
         exists: true,
         text: "Workflow Placement\nForward L6\nAdd-feature\nL7 Red\n",
       },
       {
-        path: "docs/process/forward/L00-L06-design-phase.md",
+        path: logicalName("docs/process/forward/L00-L06-design-phase.md"),
         exists: true,
         text: "DDD-TDD-WORKFLOW docs/governance/ddd-tdd-rules.md",
       },
       {
-        path: "docs/process/modes/add-feature.md",
+        path: logicalName("docs/process/modes/add-feature.md"),
         exists: true,
         text: "DDD-TDD-WORKFLOW docs/governance/ddd-tdd-rules.md add-design add-impl",
       },
       {
-        path: "docs/process/modes/README.md",
+        path: logicalName("docs/process/modes/README.md"),
         exists: true,
         text: "DDD-TDD-WORKFLOW docs/governance/ddd-tdd-rules.md",
       },
@@ -229,13 +233,7 @@ describe("U-DDDTDD DDD/TDD strictness lint", () => {
 - id: unit-oracle-substance
 - tests/weak-oracle.test.ts:2 test-oracle-strength
 `,
-          ruleIds: [
-            "domain-boundary",
-            "invariant-test-trace",
-            "test-oracle-strength",
-            "integration-gwt",
-            "unit-oracle-substance",
-          ],
+          ruleIds: RULE_IDS,
         },
         docs: [
           {

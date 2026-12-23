@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -9,6 +9,7 @@ import {
   ROUTABLE_DOCS,
   suggestSections,
 } from "../src/context/doc-router.ts";
+import { logicalDocFile } from "../src/shared/logical-scan.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const SYNTHETIC = [
@@ -116,7 +117,8 @@ describe("doc-router 実 canonical doc 統合", () => {
   });
   it("ルーティング対象 doc が実在し索引化できる", () => {
     for (const p of ROUTABLE_DOCS) {
-      expect(existsSync(p)).toBe(true);
+      // 対象は論理名。本体では移動の前後の実在する配置を引く。
+      expect(logicalDocFile(process.cwd(), p)).not.toBeNull();
       const idx = loadDocIndex(process.cwd(), p);
       expect(idx).not.toBeNull();
       expect(idx?.sections.length).toBeGreaterThan(0);
