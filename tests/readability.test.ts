@@ -14,6 +14,7 @@ import {
   readabilityMessages,
   runtimeReadabilityMessages,
 } from "../src/lint/readability.ts";
+import { c1Gov, placed } from "./support/placed-repo-path.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 describe("readability lint (freeze doc mojibake guard)", () => {
@@ -47,7 +48,7 @@ describe("readability lint (freeze doc mojibake guard)", () => {
     if (existsSync(join(process.cwd(), "docs", "plans"))) {
       expect(paths).toContain("docs/plans/PLAN-M-00-verify-cutover.md");
     }
-    expect(paths).toContain("docs/governance/README.md");
+    expect(paths).toContain(placed(c1Gov("README")));
     if (existsSync(join(process.cwd(), "CLAUDE.md"))) {
       expect(paths).toContain("CLAUDE.md");
     }
