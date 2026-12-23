@@ -382,7 +382,7 @@ export function runCliHelp(dir: string, ghLog: string): CliRun & { error?: Error
   };
 }
 
-export const ROADMAP_PATH = "dev/docs/governance/roadmap.json";
+export const ROADMAP_PATH = "docs/governance/roadmap.json";
 /** 内容は読まれない前提の破損した cache (JSON でない)。有効な snapshot の形は L6 が定めていない。 */
 export const SNAPSHOT_PATH = ".ut-tdd/state/roadmap-snapshot.json";
 
