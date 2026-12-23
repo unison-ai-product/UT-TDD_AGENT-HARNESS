@@ -8,7 +8,7 @@
  */
 import { type Dirent, existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
+import { isHarnessSourceCheckout } from "../git/harness-source-checkout.ts";
 import type { TargetPlacementRow } from "../schema/file-placement.ts";
 import { TARGET_PLACEMENT_ROWS } from "../schema/file-placement-table.ts";
 import { normalizePath } from "./source-text.ts";
@@ -80,6 +80,13 @@ export function resolveUniqueDualRootDoc(repoRoot: string, path: string): string
   const found = dualRootPlacements(path).filter((form) => existsSync(join(repoRoot, form)));
   if (found.length > 1) throw new Error(`dual_root_file_ambiguous: ${found.join(", ")}`);
   return found[0] ?? null;
+}
+
+/** Resolve moved single-document paths only in the harness source checkout. */
+export function resolveLogicalRootDoc(repoRoot: string, path: string): string {
+  return isHarnessSourceCheckout(repoRoot)
+    ? (resolveUniqueDualRootDoc(repoRoot, path) ?? path)
+    : path;
 }
 
 /**

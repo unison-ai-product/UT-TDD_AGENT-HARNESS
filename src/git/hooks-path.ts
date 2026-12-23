@@ -1,9 +1,18 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
+import { isHarnessSourceCheckout } from "./harness-source-checkout.ts";
+import { singleLogicalRoot } from "./logical-root-placement.ts";
+
+export { isHarnessSourceCheckout } from "./harness-source-checkout.ts";
 
 /** repo が tracked の git hook を置く場所 (FR-084)。`core.hooksPath` はここを指す。 */
 export const TRACKED_HOOKS_PATH = "scripts/git-hooks";
+
+/** Resolve the tracked hook directory at the filesystem boundary. */
+export function trackedHooksPath(repoRoot: string): string {
+  return `${singleLogicalRoot(repoRoot, "scripts")}/git-hooks`;
+}
 
 /** `git config --get core.hooksPath` の値。未設定なら null。 */
 export type HooksPathReader = (repoRoot: string) => string | null;
@@ -31,17 +40,22 @@ function normalize(value: string): string {
 /** 設定値が repo の tracked hook directory を指すか。相対 (`scripts/git-hooks`) と、同じ場所を指す絶対 path を受理する。 */
 export function pointsAtTrackedHooks(configured: string | null, repoRoot: string): boolean {
   if (configured === null) return false;
-  if (normalize(configured) === TRACKED_HOOKS_PATH) return true;
-  if (!isAbsolute(configured)) return false;
-  return normalize(relative(resolve(repoRoot), resolve(configured))) === TRACKED_HOOKS_PATH;
+  try {
+    const expected = trackedHooksPath(repoRoot);
+    return (
+      normalize(
+        isAbsolute(configured) ? relative(resolve(repoRoot), resolve(configured)) : configured,
+      ) === expected
+    );
+  } catch {
+    return false;
+  }
 }
 
 export interface EnsureHooksPathResult {
   status: "set" | "already" | "skipped";
   reason?: string;
 }
-
-const TRACKED_HOOK_PROBE = `${TRACKED_HOOKS_PATH}/pre-push`;
 
 function gitOutput(repoRoot: string, args: string[]): string | null {
   try {
@@ -64,26 +78,14 @@ function sameDirectory(a: string, b: string): boolean {
   }
 }
 
-/** harness 自身の checkout の印: package.json の utTdd.artifactProfile が "source"。 */
-export function isHarnessSourceCheckout(repoRoot: string): boolean {
-  try {
-    const pkg = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8")) as {
-      utTdd?: { artifactProfile?: unknown };
-    };
-    return pkg.utTdd?.artifactProfile === "source";
-  } catch {
-    return false;
-  }
-}
-
 /** 信頼済みの harness checkout か (tracked の hook directory を持ち、git の toplevel が root と一致する)。 */
-function untrustedReason(repoRoot: string): string | null {
-  const hooksDir = join(repoRoot, TRACKED_HOOKS_PATH);
+function untrustedReason(repoRoot: string, hooksPath: string): string | null {
+  const hooksDir = join(repoRoot, hooksPath);
   if (!existsSync(hooksDir) || !statSync(hooksDir).isDirectory()) {
-    return `${TRACKED_HOOKS_PATH} がディレクトリではありません`;
+    return `${hooksPath} がディレクトリではありません`;
   }
-  if (gitOutput(repoRoot, ["ls-files", "--error-unmatch", TRACKED_HOOK_PROBE]) === null) {
-    return `${TRACKED_HOOKS_PATH} が git に追跡されていません`;
+  if (gitOutput(repoRoot, ["ls-files", "--error-unmatch", `${hooksPath}/pre-push`]) === null) {
+    return `${hooksPath} が git に追跡されていません`;
   }
   const toplevel = gitOutput(repoRoot, ["rev-parse", "--show-toplevel"]);
   if (toplevel === null || !sameDirectory(toplevel, repoRoot)) {
@@ -110,7 +112,13 @@ export function ensureTrackedHooksPath(
         "harness source の印 (package.json utTdd.artifactProfile=source) も --enable-git-hooks も無いため設定しません",
     };
   }
-  const untrusted = untrustedReason(repoRoot);
+  let hooksPath: string;
+  try {
+    hooksPath = trackedHooksPath(repoRoot);
+  } catch (error) {
+    return { status: "skipped", reason: String(error) };
+  }
+  const untrusted = untrustedReason(repoRoot, hooksPath);
   if (untrusted !== null) return { status: "skipped", reason: untrusted };
   const configured = read(repoRoot);
   if (pointsAtTrackedHooks(configured, repoRoot)) return { status: "already" };
@@ -121,7 +129,7 @@ export function ensureTrackedHooksPath(
     };
   }
   try {
-    execFileSync("git", ["config", "--local", "core.hooksPath", TRACKED_HOOKS_PATH], {
+    execFileSync("git", ["config", "--local", "core.hooksPath", hooksPath], {
       cwd: repoRoot,
       stdio: ["ignore", "ignore", "ignore"],
     });

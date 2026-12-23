@@ -6,13 +6,14 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
 import {
   listVModelDocPaths,
   resolveVModelRoots,
   selectVModelRoots,
   type VModelRoots,
 } from "../shared/design-root.ts";
-import { placedDocId } from "../shared/dual-root-docs.ts";
+import { placedDocId, resolveUniqueDualRootDoc } from "../shared/dual-root-docs.ts";
 import { boundedGit, fileAtCommit, mergeBaseCommit, showAtCommit } from "./bounded-git.ts";
 import {
   analyzeDocSplit,
@@ -163,9 +164,13 @@ const baseUnreadable = (reason: string): DocSplitFinding =>
 
 /** 作業木の baseline。ファイルが無ければ空、読めない・解釈できなければ null。 */
 function loadCurrentBaseline(repoRoot: string): DocSplitBaseline | null {
-  const path = join(repoRoot, DOC_SPLIT_BASELINE_PATH);
-  if (!existsSync(path)) return {};
   try {
+    // 本体は旧・新の 1 か所から読む。両方にあれば例外になり、解釈できない baseline として扱う。
+    const found = isHarnessSourceCheckout(repoRoot)
+      ? resolveUniqueDualRootDoc(repoRoot, DOC_SPLIT_BASELINE_PATH)
+      : null;
+    const path = join(repoRoot, found ?? DOC_SPLIT_BASELINE_PATH);
+    if (!existsSync(path)) return {};
     return parseDocSplitBaseline(readFileSync(path, "utf8"), resolveVModelRoots(repoRoot));
   } catch {
     return null;

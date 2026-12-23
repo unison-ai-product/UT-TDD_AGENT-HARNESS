@@ -13,11 +13,13 @@
  * 2 桁番号・ST/P/M prefix・多 segment 名が丸ごと視野外だった。拡張で可視化された既存債務
  * 344 件は `ORACLE_TEST_TRACE_WIDENED_BASELINE` へ ratchet した (既存 89 とは別集合)。
  */
-import { readdirSync, readFileSync, statSync } from "node:fs";
+
+import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { readRegularFileSync } from "../shared/fs.ts";
+import { listLogicalRootFiles } from "../shared/logical-roots.ts";
 import {
   collectDeclarationSitesUnder,
   normalizeDescription,
@@ -35,6 +37,7 @@ import {
   oracleLayerMirrorMessages,
 } from "./oracle-layer-mirror.ts";
 import { ORACLE_LAYER_MIRROR_BASELINE } from "./oracle-layer-mirror-baseline.ts";
+import { orphanRemediation } from "./oracle-orphan-remediation.ts";
 import { collectOracleCitationSites, type OracleCitationSite } from "./oracle-test-citation.ts";
 
 declare const __UT_TDD_BUNDLED__: boolean;
@@ -524,18 +527,11 @@ function analyzeDeclarationUniqueness(
   return { duplicates, staleDuplicateBaseline };
 }
 
-function collectIds(dir: string, ext: string, acc: Set<string>): void {
-  let entries: string[];
-  try {
-    entries = readdirSync(dir);
-  } catch {
-    return;
-  }
-  for (const e of entries) {
-    const full = join(dir, e);
-    const file = e.endsWith(ext) ? readRegularFileSync(full) : undefined;
-    if (file?.kind === "file") for (const id of oracleMatches(file.bytes.toString())) acc.add(id);
-    else if (statSync(full).isDirectory()) collectIds(full, ext, acc);
+/** tests の file にある oracle ID を集める。走査の失敗は空の集合にせず、例外のまま返す。 */
+function collectTestIds(repoRoot: string, acc: Set<string>): void {
+  for (const path of listLogicalRootFiles(repoRoot, "tests", /\.ts$/)) {
+    const file = readRegularFileSync(join(repoRoot, path));
+    if (file.kind === "file") for (const id of oracleMatches(file.bytes.toString())) acc.add(id);
   }
 }
 
@@ -556,7 +552,7 @@ export function collectOracleIds(repoRoot: string): {
   const declarationSites = collectOracleDeclarationSites(repoRoot);
   const declared = new Set(declarationSites.map((site) => site.id));
   const referenced = new Set<string>();
-  collectIds(join(repoRoot, "tests"), ".ts", referenced);
+  collectTestIds(repoRoot, referenced);
   return {
     declared,
     referenced,
@@ -592,22 +588,11 @@ export function loadOracleTestTraceInput(
   };
 }
 
-/**
- * failure 出力が是正手順を自分で案内する (issue #158 の発見可能性対策)。
- *
- * `CANDIDATE-*` 規約は 1300 行の test-design doc の 1 行にしか無く、2026-08-05 に 3 本の PR
- * (#234 / #237 / #226) が両ランタイム独立に同じ壁へ突っ込んだ。ゲートが直し方を言えば
- * doc の発見に依存しない。
- */
-const ORPHAN_REMEDIATION =
-  "未実装 oracle は `CANDIDATE-*` で宣言し、実装 PR で Red test と同時に正規 ID へ昇格する " +
-  "(正本: docs/test-design/harness/L7-unit-test-design.md の CANDIDATE 節)。";
-
-export function oracleTestTraceMessages(r: OracleTestTraceResult): string[] {
+export function oracleTestTraceMessages(r: OracleTestTraceResult, repoRoot?: string): string[] {
   const messages: string[] = [];
   if (r.orphans.length > 0) {
     messages.push(
-      `oracle-test-trace — ⚠ tests 未 citation の宣言 oracle ${r.orphans.length} 件 (baseline 外): ${r.orphans.join(", ")}。${ORPHAN_REMEDIATION}`,
+      `oracle-test-trace — ⚠ tests 未 citation の宣言 oracle ${r.orphans.length} 件 (baseline 外): ${r.orphans.join(", ")}。${orphanRemediation(repoRoot)}`,
     );
   }
   if (r.duplicates.length > 0) {
