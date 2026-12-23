@@ -1,6 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
 import { parseIssueUrl } from "../shared/issue-ref.ts";
+import type {
+  CompiledLegacyObligation,
+  CompiledVerificationObligation,
+} from "../vmodel-contract/application/contract-compiler.ts";
 
 type JsonRecord = Record<string, unknown>;
 function isRecord(value: unknown): value is JsonRecord {
@@ -8,6 +12,25 @@ function isRecord(value: unknown): value is JsonRecord {
 }
 function stringValue(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
+}
+
+export function retainedG11Obligation(
+  legacy: CompiledLegacyObligation,
+  pairLayers: readonly string[],
+): CompiledVerificationObligation {
+  return {
+    ruleId: "legacy:G11",
+    issueUrl: legacy.issueUrl,
+    layer: legacy.sourceLayer,
+    gate: legacy.sourceGate,
+    pairLayers: [...pairLayers],
+    requiredArtifacts: legacy.requiredArtifacts,
+    evidenceFamilies: legacy.evidenceFamilies,
+    approvalRole: legacy.approvalRole,
+    governanceArtifact: legacy.governanceArtifact,
+    caseIdPrefix: legacy.caseIdPrefix,
+    evidenceManifest: legacy.evidenceManifest,
+  };
 }
 export function resolveRepoFile(repoRoot: string, path: unknown): string | null {
   const value = stringValue(path);

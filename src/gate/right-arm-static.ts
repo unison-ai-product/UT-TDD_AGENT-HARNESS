@@ -26,6 +26,7 @@ import {
   checkG13Artifacts,
   checkG14Artifacts,
   resolveRepoFile,
+  retainedG11Obligation,
   validateG11Artifacts,
 } from "./right-arm-static-evidence.ts";
 
@@ -1094,9 +1095,11 @@ function validateRightArmEvidence(input: {
   obligation: CompiledVerificationObligation;
   caseIds: ReadonlySet<string>;
   g11RequirementIds: ReadonlySet<string> | undefined;
+  legacyPairLayers: readonly string[];
   violations: string[];
 }): number {
-  const { key, repoRoot, obligation, caseIds, g11RequirementIds, violations } = input;
+  const { key, repoRoot, obligation, caseIds, g11RequirementIds, legacyPairLayers, violations } =
+    input;
   const evidenceDirectory = dirname(obligation.evidenceManifest).replaceAll("\\", "/");
   const files = manifestFiles(repoRoot, evidenceDirectory);
   if (files.length === 0) violations.push(`evidence manifest missing under ${evidenceDirectory}`);
@@ -1142,19 +1145,7 @@ function validateRightArmEvidence(input: {
       continue;
     }
     try {
-      const legacyObligation: CompiledVerificationObligation = {
-        ruleId: "legacy:G11",
-        issueUrl: legacy.issueUrl,
-        layer: legacy.sourceLayer,
-        gate: legacy.sourceGate,
-        pairLayers: [],
-        requiredArtifacts: legacy.requiredArtifacts,
-        evidenceFamilies: legacy.evidenceFamilies,
-        approvalRole: legacy.approvalRole,
-        governanceArtifact: legacy.governanceArtifact,
-        caseIdPrefix: legacy.caseIdPrefix,
-        evidenceManifest: legacy.evidenceManifest,
-      };
+      const legacyObligation = retainedG11Obligation(legacy, legacyPairLayers);
       const [legacySlot] = loadRightArmSlot(legacy.sourceGate, repoRoot, legacyObligation);
       if (!legacySlot) violations.push("missing slot DOC-L11-TRACE-UAT");
       const legacyCases = validateRightArmCases({
@@ -1245,6 +1236,9 @@ export function evaluateRightArmStaticGate(
     obligation,
     caseIds: cases[0],
     g11RequirementIds: cases[1],
+    legacyPairLayers:
+      registry.pairExceptions.find((exception) => exception.layer === "L12")?.allowedPairLayers ??
+      [],
     violations,
   });
   const messages =
