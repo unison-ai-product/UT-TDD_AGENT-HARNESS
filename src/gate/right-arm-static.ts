@@ -1134,13 +1134,10 @@ function validateRightArmEvidence(input: {
   for (const id of caseIds) if (!evidenced.has(id)) violations.push(`missing row evidence ${id}`);
   for (const legacy of obligation.legacyObligations ?? []) {
     const legacyDoc = resolveAuthoringSourceAbsolutePath(repoRoot, legacy.governanceArtifact);
-    if (!existsSync(legacyDoc))
-      violations.push(`legacy G11 governance artifact missing ${legacy.governanceArtifact}`);
+    if (!existsSync(legacyDoc)) violations.push(`missing G11 source ${legacy.governanceArtifact}`);
     const legacyDirectory = dirname(legacy.evidenceManifest).replaceAll("\\", "/");
-    const legacyFiles = manifestFiles(repoRoot, legacyDirectory).filter(
-      (file) => manifestPath(repoRoot, file) === legacy.evidenceManifest,
-    );
-    if (legacyFiles.length !== 1) {
+    const legacyFiles = manifestFiles(repoRoot, legacyDirectory);
+    if (!legacyFiles.some((file) => manifestPath(repoRoot, file) === legacy.evidenceManifest)) {
       violations.push(`legacy G11 evidence manifest missing ${legacy.evidenceManifest}`);
       continue;
     }
@@ -1155,23 +1152,26 @@ function validateRightArmEvidence(input: {
         content: legacySlot,
         violations,
       });
-      const legacyResult = checkManifest({
-        repoRoot,
-        absolutePath: legacyFiles[0] as string,
-        evidenceDirectory: legacyDirectory,
-        obligation: legacyObligation,
-        caseIds: legacyCases[0],
-        g11RequirementIds: legacyCases[1],
-        deferCaseIdField: "uat_id",
-        sourceGate: legacy.sourceGate,
-        violations,
-      });
-      const evidencedLegacy = new Set([...legacyResult.mandatoryIds, ...legacyResult.deferredIds]);
-      for (const id of legacyCases[0]) {
-        if (!evidencedLegacy.has(id)) violations.push(`missing row evidence ${id}`);
+      const evidencedLegacy = new Set<string>();
+      for (const file of legacyFiles) {
+        const legacyResult = checkManifest({
+          repoRoot,
+          absolutePath: file,
+          evidenceDirectory: legacyDirectory,
+          obligation: legacyObligation,
+          caseIds: legacyCases[0],
+          g11RequirementIds: legacyCases[1],
+          deferCaseIdField: "uat_id",
+          sourceGate: legacy.sourceGate,
+          violations,
+        });
+        for (const id of [...legacyResult.mandatoryIds, ...legacyResult.deferredIds])
+          evidencedLegacy.add(id);
       }
-    } catch {
-      violations.push(`${legacy.evidenceManifest}: invalid legacy G11 JSON`);
+      for (const id of legacyCases[0])
+        if (!evidencedLegacy.has(id)) violations.push(`missing row evidence ${id}`);
+    } catch (error) {
+      violations.push(`${legacy.evidenceManifest}: invalid legacy G11 evidence: ${String(error)}`);
     }
   }
   return files.length;
