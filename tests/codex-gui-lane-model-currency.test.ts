@@ -53,6 +53,7 @@ describe("Codex GUI lane の subagent の検査 (Issue #2939)", () => {
         { hook: "agent-guard", reason: "missing_hook" },
       ]);
     }
+    // 配布先の UserPromptSubmit は U-CGENI-010 と CANDIDATE-U-HOOKBUDGET-003 が 0 件に固定している。
     expect(own).toContain("hook user-prompt-submit");
   });
 
@@ -211,6 +212,39 @@ describe("Codex GUI lane への知らせ (Issue #2939)", () => {
     expect(clean).not.toContain("PO に");
     for (const text of [older, effort, clean])
       expect(text).not.toMatch(/切り替えました|変更しました/);
+  });
+
+  it("CANDIDATE-U-CXGUI-011: 更新できないときは最新と書かず、理由・直し方・確かめた時刻を出す", () => {
+    const directory = temporaryDirectory();
+    const transcriptPath = join(directory, "rollout.jsonl");
+    writeFileSync(transcriptPath, sessionMeta(GUI_ROOT) + turnContext("medium"), "utf8");
+    const ports = memoryPorts({ gui: freshRecords() });
+    const prompt = () =>
+      runCodexLaneNotice({
+        event: "UserPromptSubmit",
+        sessionId: "s1",
+        transcriptPath,
+        model: "gpt-6.2-astra",
+        stateDir: join(directory, "state"),
+        configPath: join(directory, "config.toml"),
+        ports,
+      });
+    expect(prompt()).toContain("Codex の最新の ID");
+    // ID は同じで、記録だけが 3 日前になり、一覧も取得できない。
+    Object.assign(ports.gui, freshRecords(3 * DAY_MS));
+    const stale = prompt();
+    expect(stale).not.toContain("Codex の最新の ID");
+    expect(stale).not.toContain("最新は gpt-");
+    for (const model of Object.values(LATEST)) expect(stale).toContain(model);
+    expect(stale).toContain(recordOf(LATEST.luna, 3 * DAY_MS).resolvedAt);
+    expect(stale).toContain("codex_model_list_unavailable");
+    expect(stale).toContain("起動は拒否されることがあります");
+    expect(stale).toContain("ログイン");
+    expect(stale).toContain("古い世代の gpt-6.2-astra");
+    expect(prompt()).toBe("");
+    // 確かめ直せたら、ID が同じでも出し直す。
+    Object.assign(ports.gui, freshRecords());
+    expect(prompt()).toContain("Codex の最新の ID");
   });
 
   it("CANDIDATE-U-CXGUI-009: 同じ内容は 1 回だけ出し、最新が変われば出し直す", () => {
