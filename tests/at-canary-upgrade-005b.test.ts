@@ -23,6 +23,11 @@ interface Runner {
     rows: { pid: number; ppid: number; createdMs: number | null; match: boolean }[],
     rootPid: number,
   ): { pid: number; ppid: number; match: boolean }[];
+  dropReusedPids(
+    pids: number[],
+    recordedMs: Map<number, number | null>,
+    rows: { pid: number; createdMs: number | null }[],
+  ): number[];
   waitForSurvivorsGone(
     pids: number[],
     o: { deadlineMs: number; pollMs?: number },
@@ -172,6 +177,25 @@ describe("AT-CANARY-UPGRADE-005B runner", () => {
     expect(pids([host, guard, ...unrelated, ...real]).sort()).toEqual([200, 300, 301, 302, 400]);
     // A root that is missing from the table gives no time to compare, so its children stay.
     expect(pids([guard, row(300, 200, 7000)])).toEqual([200, 300]);
+  });
+
+  it("does not call an unrelated process that reused a hook pid a survivor (#2160)", async () => {
+    const { dropReusedPids } = await load();
+    const recorded = new Map([
+      [200, 6000],
+      [300, 7000],
+      [301, null],
+      [302, 7000],
+      [303, 7000],
+    ]);
+    const rows = [
+      { pid: 200, createdMs: 9000 }, // the pid now belongs to another process
+      { pid: 300, createdMs: 7000 }, // the recorded process itself
+      { pid: 301, createdMs: 9000 }, // no recorded time
+      { pid: 302, createdMs: null }, // no current time
+    ];
+    // Only a proven change of identity removes a pid; 303 is missing from the table and stays.
+    expect(dropReusedPids([200, 300, 301, 302, 303], recorded, rows)).toEqual([300, 301, 302, 303]);
   });
 
   it("reads the host stream for the tool request and its result", async () => {
