@@ -176,6 +176,33 @@ if (process.platform === "win32") {
     );
   });
 
+  describe("Issue #3066: 準備の待ちと一覧の取得を別々の上限で閉じる", () => {
+    it.each([
+      {
+        name: "準備が上限を超える",
+        limits: { prepareMs: 1, listMs: CASE_MS },
+        phase: /timed out \(phase: (shell start|first CIM query), limit 1ms/,
+      },
+      {
+        name: "準備の後の一覧が上限を超える",
+        limits: { prepareMs: CASE_MS, listMs: 1 },
+        phase: /timed out \(phase: listing, limit 1ms/,
+      },
+    ])(
+      "$name と、段階を示して一覧も回収も reject する",
+      async ({ limits, phase }) => {
+        const lister = startProcessLister(undefined, limits);
+        try {
+          await expect(lister.list()).rejects.toThrow(phase);
+          await expect(reapProcessTree(2 ** 30, Date.now(), lister)).rejects.toThrow(phase);
+        } finally {
+          lister.close();
+        }
+      },
+      CASE_MS,
+    );
+  });
+
   describe("Issue #2752: runner は回収を確かめてから返す", () => {
     const LIST_DELAY_MS = 2000;
     const runFixture = (
