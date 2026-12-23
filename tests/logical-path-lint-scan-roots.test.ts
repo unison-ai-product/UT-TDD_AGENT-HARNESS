@@ -48,14 +48,17 @@ function fixture(layout: Layout): Files {
     `| AT-X-2 | \`ut-tdd status\` を実行する | \`${place(layout, TEST)}\` |`,
     "",
   ].join("\n");
+  // entry の最初の import は wrapper。相対 path は置き場の深さで変わる。
+  const up = layout === "moved" ? "../../" : "../";
+  const wrapper = `import "${up}src/runtime/windows-hide.ts";\n`;
   const logical: Files = {
     [at("src", "a.ts")]: "export const a = 1;\n",
     [at("src", "cli.ts")]: 'import "./runtime/windows-hide.ts";\n',
     [at("src", "runtime", "windows-hide.ts")]: "export {};\n",
     [at(".claude", "hooks", "h.ts")]: 'import "../../src/runtime/windows-hide.ts";\n',
     [TEST]: "// AT-X-1 AT-X-2\n",
-    [SETUP]: "export {};\n",
-    [TOOL]: 'import "node:child_process";\n',
+    [SETUP]: wrapper,
+    [TOOL]: `${wrapper}import "node:child_process";\n`,
     [SHELL]: "echo x\n",
     [CONFIG]: `export default { test: { setupFiles: ["${place(layout, SETUP)}"] } };\n`,
     [L12]: table,
