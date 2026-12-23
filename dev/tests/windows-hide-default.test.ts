@@ -127,11 +127,7 @@ function windowsHideCheck(repoRoot: string) {
 
 function writeValidWindowsHideFixture(fixtureRoot: string, omitCliImport = false): void {
   // 本体の印を付け、移動 (#2868) の前後どちらの配置の入口も doctor が走査するようにする。
-  writeFixtureFile(
-    fixtureRoot,
-    "package.json",
-    JSON.stringify({ utTdd: { artifactProfile: "source" } }),
-  );
+  writeFixtureFile(fixtureRoot, "package.json", '{"utTdd":{"artifactProfile":"source"}}');
   const wrapper = wrapperSource();
   writeFixtureFile(fixtureRoot, wrapper.path, wrapper.content);
   for (const path of STATIC_ENTRIES) {
