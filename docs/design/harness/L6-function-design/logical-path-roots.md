@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 owner: PM
 sub_doc: function-spec
 artifact_role: topic_logical_path_roots
@@ -12,7 +12,7 @@ created: 2026-12-22
 issue: 2868
 ---
 
-> **L6 contract marker**: `logicalRootDirs(repoRoot: string, root: LogicalRoot) => string[]` は unit-test 粒度の contract である。DbC は §7。oracle は `docs/test-design/harness/L7-logical-path-roots-test-design.md` の `CANDIDATE-U-LOGPATH-001`〜`046` が固定する (欠番あり)。本書は契約だけであり、実装は別の実装 PR で入れる。
+> **L6 contract marker**: `logicalRootDirs(repoRoot: string, root: LogicalRoot) => string[]` は unit-test 粒度の contract である。DbC は §7。oracle は `docs/test-design/harness/L7-logical-path-roots-test-design.md` の `CANDIDATE-U-LOGPATH-001`〜`051` が固定する (欠番あり)。本書は契約だけであり、実装は別の実装 PR で入れる。
 
 # 本体と導入先で同じ code が path を引く規則 - 機能設計 (Issue #2868)
 
@@ -55,7 +55,9 @@ issue: 2868
 - **例外を握りつぶさない**: 走査の失敗を空の結果に変えている読み手 (`src/graph/loader.ts` の fail-open など) は、上の例外だけは伝搬させる。
 - **表示**: finding、案内、DB の行に出す path は実際の path とする。照合に使う key は論理名とする。
 
-`dualRootDirs` は、渡した path の先頭の `dev/` を外してから旧・新の候補を作る。変換で書き換わった値を渡しても `dev/dev/...` にならない。旧の形を渡したときの結果は変わらない。
+`dualRootDirs` に渡せるのは、移動する root の論理名か、その移動先だけである。移動先を渡したときは先頭の `dev/` を外してから旧・新の候補を作るので、変換で書き換わった値を渡しても `dev/dev/...` にならない。論理名を渡したときの結果は変わらない。
+
+`dualRootDirs` は path を分類せず、渡された値が移動表にあるかも調べない。移動表に無い `dev/` の下の path を渡さないことは、呼び出し側の責任である。出所が定数でない path を分類するときは `toLogicalPath` を使う。
 
 ## 5. 個別の契約
 
@@ -99,14 +101,25 @@ issue: 2868
 
 - code-size が merge-base の file を測り直すときは、対象の `tests/` の file も旧・新の両方を調べる。同じ論理名が両方にあれば、実測を `unreadable` とする。
 - **設計書保護**: 比較元の file を 1 つ選んで読む処理は無い。機能退役の判定 (`design-protection-retirement.md`) は旧・新の両方から ID を集め、同じ文書の内容が違えば失敗する。変更は要らない。
-- **対の退役記録** (`src/gate/pair-retirement.ts`): 記録が新しく足されたかは、実際の path ではなく文書 ID で決める。旧から新への移動だけの記録を、新しい宣言として数えない。merge-base か head の tree に同じ記録が旧・新の両方あれば、例外にする。
+- **対の退役** (`src/gate/pair-retirement.ts`): 2 つの commit を比べる gate の契約は §5.7 に置く。
+
+### 5.7 設計とテスト設計の対の退役
+
+`src/gate/pair-retirement.ts` は merge-base の対と head の対を比べ、宣言の無い喪失と余分な宣言を失敗にする。置き場の移動 (`dev/` の付け外しと、層の直下の文書の改番) は、喪失にも新しい対にもしない。
+
+- **照合の key**: 設計とテスト設計の path をそれぞれ文書 ID (`placedDocId`) にし、`canonicalizeVModelPath` で揃えた組とする。merge-base の対、head の対、退役記録の `design`・`testDesign` に同じ関数を使う。記録に旧の path を書いても新の path を書いても同じ対を指す。1 つの比較で同じ対を 2 回宣言すれば、表記が違っても失敗する。
+- **対象の文書**: 選んだ V-model root の下を読む。新 root を選んだときは、経過措置で旧 root に残る文書も読む (`isVModelDocPath`)。
+- **喪失の検出**: merge-base にあって head に無い key は、移動を含む差分でも、宣言が無ければ失敗する。
+- **同じ文書 ID が 2 つある tree**: merge-base と head のそれぞれで、旧・新の `docs/design`・`docs/test-design` の下の `.md` をすべて集める。照合の key にする値が同じ path が 2 つ以上あれば、`pair_document_ambiguous` で始まる失敗にする。同じ文書の旧・新の copy も、別の文書が同じ ID になる場合も、内容によらず失敗する。選んだ root の外にある copy も数える。一方を選ぶと、残した copy が対の喪失を隠すためである。
+- **退役記録**: 旧・新の両方の置き場を引き、記録が新しく足されたかは実際の path ではなく文書 ID で決める。移動だけの記録は新しい宣言に数えない。merge-base か head の tree に同じ記録が旧・新の両方あれば、`retirement_record_ambiguous` で始まる失敗にする。
+- **表示**: 失敗の message には、key ではなく tree の実際の path か、記録に書かれた path を出す。
 
 ## 6. 実装の分割
 
 | 群 | 対象 | 候補 ID |
 |---|---|---|
 | 0 | `src/shared/logical-roots.ts` (新規)、`src/shared/dual-root-docs.ts` の `dualRootDirs` | `CANDIDATE-U-LOGPATH-001`〜`009` |
-| 1 | 検査 (code-size、oracle、autofix、作業木と過去の commit の baseline の読み取り、設計書保護、退役記録、quality、task classify の実在確認) | `CANDIDATE-U-LOGPATH-010`〜`029` |
+| 1 | 検査 (code-size、oracle、autofix、作業木と過去の commit の baseline の読み取り、設計書保護、退役記録と対の喪失、quality、task classify の実在確認) | `CANDIDATE-U-LOGPATH-010`〜`029`、`047`〜`051` |
 | 2 | DB と relation graph | `CANDIDATE-U-LOGPATH-030`〜`035` |
 | 3 | CLI、regenerate、roadmap、skill の出力先、hook の位置 | `CANDIDATE-U-LOGPATH-040`〜`046` |
 
@@ -124,7 +137,9 @@ issue: 2868
 | `toLogicalPath(path, harness)` | post | `harness` が真なら、移動先の root の下の path を論理名に戻す。偽、または当たらない path はそのまま返す。 |
 | | invariant | 2 回適用しても結果が変わらない。`dev/` を無条件に外さない。 |
 | `pathAtCommit(git, commit, path)` (変更分) | post | commit に文書 ID が同じ path が 2 つ以上あれば、`path` 自身があっても例外 (§5.6)。 |
-| `dualRootDirs(rel)` | post | `rel` が旧の形でも新の形でも、同じ `[旧, 新]` を返す。 |
+| `dualRootDirs(rel)` | pre | `rel` は移動する root の論理名か、その移動先。呼び出し側が保証する。 |
+| | post | `rel` が旧の形でも新の形でも、同じ `[旧, 新]` を返す。 |
+| `checkPairRetirement(repoRoot, base, head)` | post | 宣言の無い喪失、余分な宣言、同じ文書 ID や記録が 2 つある tree、読めない入力のどれかがあれば `ok: false` (§5.7)。 |
 
 どの関数も読み取りだけを行う。
 

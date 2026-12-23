@@ -2,7 +2,7 @@
 layer: L7
 executed_at_layer: L7
 artifact_type: test_design
-status: confirmed
+status: draft
 owner: QA
 sub_doc: unit-test-design
 artifact_role: topic_logical_path_roots_test_design
@@ -77,6 +77,18 @@ test は `tests/logical-roots.test.ts` に置く。
 | `CANDIDATE-U-LOGPATH-027` | 負例: merge-base の旧・新の両方に、(a) doc-split、privacy-scan、design-doc-owner の baseline、(b) 同じ論理名の `tests/` の file を置く | (a) はそれぞれ比較元を読めない違反、(b) は merge-base の実測が `unreadable`。「無し」とは扱わない。(c) 決定台帳を両方に置き、台帳が採用を認めた新しい依存を足した差分は違反になる | 例外を「無し」に変える。`tests/` では片方だけを測る |
 | `CANDIDATE-U-LOGPATH-028` | 負例: (a) 第一親、(b) merge commit の旧・新の両方に oracle の baseline を置く。(c) base の旧・新の両方に redteam の baseline を置く | (a) と (b) は `git_object_read_failed`。(c) は検査が失敗し、作業木の baseline を使わない | 渡した path を優先する。初回の導入とみなす |
 | `CANDIDATE-U-LOGPATH-029` | 対の退役記録を (a) 旧から新へ移すだけの差分、(b) 移動と同時に別の記録を足す差分、(c) merge-base の旧・新の両方に置いた tree、(d) head の両方に置いた tree | (a) は新しい宣言が 0 件、(b) は足した 1 件だけ、(c) と (d) は例外 | 実際の path で新規かどうかを決める |
+
+#### 対の退役 (設計 §5.7)
+
+旧の形と新の形の path を持つ tree を、一時の git repo の 2 commit として作る。テスト設計には、移動で層番号が変わる名前 (`L8-integration-test-design.md`) を含める。
+
+| ID | 入力 | 期待 | 落とす mutation |
+|---|---|---|---|
+| `CANDIDATE-U-LOGPATH-047` | 対を持つ設計とテスト設計を、内容を保ったまま H旧 から H新 へ移す差分。層番号が変わるテスト設計の対を含む | `ok: true`。喪失も余分な宣言も出ない | 実際の path で照合する。`dev/` の付け外しだけを吸収し、改番を吸収しない |
+| `CANDIDATE-U-LOGPATH-048` | 負例: 047 の移動と同時に、(a) 対を持つ設計を 1 つ消す、(b) 別の 1 つから `pair_artifact` を外し、同じ数の新しい対を足す | (a)(b) とも、失われた対だけが宣言の無い喪失になる | 移動を含む差分では比較を省く。対の数だけを比べる |
+| `CANDIDATE-U-LOGPATH-049` | 負例: 同じ文書の旧・新の copy を、(a) merge-base、(b) head に置き、内容が同じ場合と違う場合を試す。正例として、経過措置で旧 root にだけ残る文書の対を置く | (a)(b) は `pair_document_ambiguous`。正例は失敗せず、その対を比較する | 選んだ root だけを読み、他方の copy を無視する。同じ内容なら許す |
+| `CANDIDATE-U-LOGPATH-050` | 負例: 別の内容の 2 文書を、旧の名前 (`L8-integration-test-design.md`) と改番後の名前の path に置き、文書 ID が同じになる tree | `pair_document_ambiguous` | 後から読んだ文書で上書きする |
+| `CANDIDATE-U-LOGPATH-051` | 移動と同時に対を退役させ、記録の path を (a) 旧、(b) 新で書く。(c) 同じ対を旧と新の表記で 2 回宣言する | (a)(b) は `ok: true`。(c) は重複の宣言で失敗する | 記録の path を文字列のまま照合する |
 
 ### 3.3 群 2: DB と relation graph
 
