@@ -433,12 +433,12 @@ describe("design-protection contract Red", () => {
       ]);
       expect(plainRun.error?.message ?? "", "production CLI must start").toBe("");
       expect(plainRun.status).toBe(1);
-      expect(plainRun.stdout).toContain("design-protection: BLOCK");
-      expect(plainRun.stdout).toContain("protected-modified");
-      expect(plainRun.stdout).toContain("protected-deleted");
-      expect(plainRun.stdout).toContain("protected-renamed");
-      expect(plainRun.stdout).toContain("別 PR");
-      expect(plainRun.stdout.trim().split(/\r?\n/)).toHaveLength(5);
+      const lines = plainRun.stdout.trim().split(/\r?\n/);
+      expect(lines[0]).toBe("design-protection: BLOCK");
+      expect(lines.filter((line) => line.startsWith("  [protected-"))).toEqual(
+        result.violations.map(({ code, path }) => `  [${code}] ${path}`),
+      );
+      expect(lines.filter((line) => line.includes("別 PR"))).toHaveLength(1);
     } finally {
       removeRepo(root);
     }
