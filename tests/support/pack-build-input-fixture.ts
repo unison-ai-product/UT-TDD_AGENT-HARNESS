@@ -1,30 +1,50 @@
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
   cleanDistributionSourceResolver,
   transformCleanDistributionArtifact,
 } from "../../src/setup/distribution.ts";
 import { selectPackBuildInputs } from "../../src/setup/pack-build-inputs.ts";
+import { createPackArtifactRenderer } from "../../src/setup/pack-reference-projection.ts";
 
 /**
  * Copies Pack artifact paths of `sourceRoot` into a fixture repository (the layout `sync-pack`
- * reads). `package.json` is transformed like the real Pack when `transformPackageJson` is set.
+ * reads). After the restructure move the sources sit deeper than their Pack (C1) names, so the
+ * references inside each file are projected by the same renderer the real Pack uses (#2868).
+ * `transformPackageJson` rewrites `package.json`; true applies the real Pack transform.
  */
 export function copyPackFiles(
   sourceRoot: string,
   targetRoot: string,
   artifactPaths: readonly string[],
   sourcePaths: readonly string[],
-  transformPackageJson = false,
+  transformPackageJson: boolean | ((path: string, text: string) => string) = false,
 ): void {
   const sourcePathOf = cleanDistributionSourceResolver(sourcePaths);
-  for (const rel of artifactPaths) {
-    const from = join(sourceRoot, ...sourcePathOf(rel).split("/"));
-    const to = join(targetRoot, ...rel.split("/"));
+  const pairs = artifactPaths.map((path) => ({
+    artifactPath: path,
+    sourcePath: sourcePathOf(path),
+  }));
+  const keep = (_path: string, text: string): string => text;
+  const transform =
+    typeof transformPackageJson === "function"
+      ? transformPackageJson
+      : transformPackageJson
+        ? transformCleanDistributionArtifact
+        : keep;
+  const renderer = createPackArtifactRenderer({ treePaths: sourcePaths, pairs, transform });
+  for (const pair of pairs) {
+    const from = join(sourceRoot, ...pair.sourcePath.split("/"));
+    const to = join(targetRoot, ...pair.artifactPath.split("/"));
     mkdirSync(dirname(to), { recursive: true });
-    if (transformPackageJson && rel === "package.json")
-      writeFileSync(to, transformCleanDistributionArtifact(rel, readFileSync(from, "utf8")));
-    else cpSync(from, to, { recursive: true });
+    if (!renderer.renders(pair.artifactPath) || !lstatSync(from).isFile()) {
+      cpSync(from, to, { recursive: true });
+      continue;
+    }
+    const rendered = renderer.render(pair, readFileSync(from));
+    if (!rendered.ok)
+      throw new Error(`fixture Pack references: ${JSON.stringify(rendered.reasons)}`);
+    writeFileSync(to, rendered.bytes, { mode: lstatSync(from).mode });
   }
 }
 
