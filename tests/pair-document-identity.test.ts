@@ -105,6 +105,12 @@ describe("対の照合の文書 ID", () => {
     expect(result.findings.join("\n")).toContain("pair_document_ambiguous");
   });
 
+  it("CANDIDATE-U-LOGPATH-049 設計とテスト設計の外の Markdown が旧・新の両方にあっても止めない", () => {
+    const readme = at("docs", "governance", "design-pair-retirements", "README.md");
+    const both = { [readme]: "# 旧\n", [`${DEV}${readme}`]: "# 新\n" };
+    expect(run({ ...before, ...both }, { ...moved, ...both })).toEqual({ ok: true, findings: [] });
+  });
+
   it("CANDIDATE-U-LOGPATH-051 退役の宣言は旧・新のどちらの表記でも同じ対を指す", () => {
     const retired = without(moved, `${DEV}${designA}`);
     for (const pair of [
