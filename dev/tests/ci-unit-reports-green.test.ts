@@ -23,7 +23,7 @@ const SHA = "a".repeat(40);
 const expr = (body: string): string => ["$", "{{ ", body, " }}"].join("");
 // Synthetic absolute report paths retain their original value without embedding an absolute path literal.
 // 判定の対象は本体の tests の実際の置き場 (移動の前後で変わる) なので、fixture も実在する root で組む (#2868)。
-const testRootSegment = singleLogicalRoot(process.cwd(), "tests");
+const testRootSegment = singleLogicalRoot(headSnapshotRoot(), "tests");
 const absolutePosix = (...segments: string[]) => `/${segments.join("/")}`;
 const absoluteWindows = (...segments: string[]) => segments.join("\\");
 const TRACKED = [

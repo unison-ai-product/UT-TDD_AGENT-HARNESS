@@ -1152,7 +1152,7 @@ describe("refactor judgement receipt validation oracles", () => {
       now: at,
     });
 
-  it.fails("U-REFACTORGATE-059: 不正な verdict 判定値を拒否する", () => {
+  it("U-REFACTORGATE-059: 不正な verdict 判定値を拒否する", () => {
     const invalid = analyzeRefactorReceipt({
       ...receipt("verdict", { verdict: "PASS" }),
       refactorJudgement: "maybe",
@@ -1161,7 +1161,7 @@ describe("refactor judgement receipt validation oracles", () => {
     expect(invalid.entries[0].state).not.toBe("merge_ready");
   });
 
-  it.fails("U-REFACTORGATE-059: verdict 以外に判定欄があるreceiptを拒否する", () => {
+  it("U-REFACTORGATE-059: verdict 以外に判定欄があるreceiptを拒否する", () => {
     const unexpected = analyzeRefactorReceipt({
       ...receipt("in_review"),
       refactorJudgement: "none-ok",
@@ -1169,7 +1169,7 @@ describe("refactor judgement receipt validation oracles", () => {
     expect(unexpected.entries[0].reasons).toContain("unexpected_verdict_fields");
   });
 
-  it.fails("U-REFACTORGATE-060: 判定欄だけ異なる receipt は競合として保持する", () => {
+  it("U-REFACTORGATE-060: 判定欄だけ異なる receipt は競合として保持する", () => {
     const first = { ...receipt("verdict", { verdict: "PASS" }), refactorJudgement: "none-ok" };
     const second = {
       ...receipt("verdict", { verdict: "PASS" }),
@@ -1185,7 +1185,7 @@ describe("refactor judgement receipt validation oracles", () => {
     expect(result.entries[0].state).not.toBe("merge_ready");
   });
 
-  it.fails("U-REFACTORGATE-061: 有効な判定欄を dispatch entry に写す", () => {
+  it("U-REFACTORGATE-061: 有効な判定欄を dispatch entry に写す", () => {
     const result = analyzeRefactorReceipt({
       ...receipt("verdict", { verdict: "PASS" }),
       refactorJudgement: "commit-ok",
