@@ -224,7 +224,11 @@ export function roster(): RosterBinding[] {
 export function routeToAdapterPlan(
   decision: RoutingDecision,
   task: string,
-  options: { mode: ExecutionMode; contextInjection?: AdapterContextInjection },
+  options: {
+    mode: ExecutionMode;
+    contextInjection?: AdapterContextInjection;
+    resolvedModel?: string;
+  },
 ): AdapterPlan | null {
   if (decision.status !== "ready" || decision.model === null) return null;
   return buildAdapterPlan(
@@ -236,6 +240,7 @@ export function routeToAdapterPlan(
       // ワーカー帯の effort を adapter へ実注入する (A-183: codex effort 非注入の穴を塞ぐ)。
       effort: decision.effort,
       contextInjection: options.contextInjection,
+      resolvedModel: options.resolvedModel,
     },
     options.mode,
   );
