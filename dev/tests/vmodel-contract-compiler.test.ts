@@ -29,7 +29,7 @@ function issueBackedContract(): ContractRecord {
   for (const layer of raw.layers) {
     const layerId = String(layer.layer);
     if (!/^L(?:[89]|1[0-4])$/.test(layerId)) continue;
-    if (layerId !== "L9")
+    if (layerId !== "L9" && layerId !== "L12")
       layer.verification_issue = `https://github.com/example/vmodel/issues/${layerId.slice(1)}`;
     delete layer.verification_plan_id;
   }
@@ -139,7 +139,9 @@ describe("V-model contract compiler", () => {
       RIGHT_ARM_LAYERS.map((layer) =>
         layer === "L9"
           ? "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1579"
-          : `https://github.com/example/vmodel/issues/${layer.slice(1)}`,
+          : layer === "L12"
+            ? "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1583"
+            : `https://github.com/example/vmodel/issues/${layer.slice(1)}`,
       ),
     );
     expect(raw.layers.filter((layer) => "verification_issue" in layer)).toHaveLength(7);

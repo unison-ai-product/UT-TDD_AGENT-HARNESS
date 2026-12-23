@@ -83,6 +83,9 @@ function v1(): Contract {
     case_id_prefix: "UAT-",
     evidence_manifest: ".ut-tdd/evidence/g11-uat/engine-swap.json",
   });
+  Object.assign(layers[13], {
+    governance_artifact: "docs/process/evidence/g13-post-deploy-verification-design.md",
+  });
   Object.assign(layers[12], {
     pair_layers: ["L3"],
     required_artifacts: ["deploy_receipt", "acceptance_results", "rollback_readiness"],
@@ -604,6 +607,9 @@ describe("layer-gate-transition compiler v2", () => {
       R2_MOVES.L8,
     );
     expect(loadCompiledRightArmRegistry(process.cwd()).contractRevision).toBe(
+      VMODEL_CONTRACT_SCHEMA_V2,
+    );
+    expect(loadCompiledRightArmRegistry(process.cwd(), YAML.stringify(v1())).contractRevision).toBe(
       "ut-tdd.vmodel-contract/v1",
     );
   });
