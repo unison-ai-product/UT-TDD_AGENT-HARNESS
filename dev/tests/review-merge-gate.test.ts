@@ -836,7 +836,7 @@ describe("D2-B PR merge gate", () => {
 });
 
 describe("refactor judgement merge integration candidates", () => {
-  it.fails("U-REFACTORGATE-073: 対象で判定欄なしなら intent を書かず merge しない", () => {
+  it("U-REFACTORGATE-073: 対象で判定欄なしなら intent を書かず merge しない", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-rvmg-refactor-deny-"));
     let merges = 0;
     try {
@@ -867,7 +867,7 @@ describe("refactor judgement merge integration candidates", () => {
     }
   });
 
-  it.fails("U-REFACTORGATE-074: review deny と判定欄 deny の reason を併記する", () => {
+  it("U-REFACTORGATE-074: review deny と判定欄 deny の reason を併記する", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-rvmg-refactor-both-"));
     let merges = 0;
     try {
@@ -932,7 +932,7 @@ describe("refactor judgement merge integration candidates", () => {
     }
   });
 
-  it.fails("U-REFACTORGATE-076: changes 取得失敗はfail-closeでdenyする", () => {
+  it("U-REFACTORGATE-076: changes 取得失敗はfail-closeでdenyする", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-rvmg-refactor-unavailable-"));
     let merges = 0;
     try {
@@ -984,7 +984,7 @@ describe("refactor judgement merge integration candidates", () => {
     }
   });
 
-  it.fails("U-REFACTORGATE-077: CLI は判定欄 deny を固定形式で出力する", async () => {
+  it("U-REFACTORGATE-077: CLI は判定欄 deny を固定形式で出力する", async () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-rvmg-refactor-cli-"));
     const priorExitCode = process.exitCode;
     let stdout = "";
@@ -1014,7 +1014,7 @@ describe("refactor judgement merge integration candidates", () => {
     }
   });
 
-  it.fails("U-REFACTORGATE-078: 新 HEAD の entry だけを使い旧 receipt を保持する", () => {
+  it("U-REFACTORGATE-078: 新 HEAD の entry だけを使い旧 receipt を保持する", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-rvmg-refactor-head-"));
     const nextHead = "c".repeat(40);
     try {
@@ -1085,11 +1085,7 @@ describe("refactor judgement merge integration candidates", () => {
         facts: facts({ headSha: nextHead, evaluatedHeadSha: nextHead }),
         now,
       });
-      // L6 §4 / L7 C078 require this public decision field; the cast bridges only its intentional
-      // absence in the current Red-stage source and must disappear when the contract is implemented.
-      expect(
-        (decision as unknown as { entriesForHead: Array<{ exactHead: string }> }).entriesForHead,
-      ).toEqual([expect.objectContaining({ exactHead: nextHead })]);
+      expect(decision.entriesForHead).toEqual([expect.objectContaining({ exactHead: nextHead })]);
       const result = runPrMerge({
         repoRoot: root,
         pr: 465,
