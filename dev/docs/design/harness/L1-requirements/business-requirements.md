@@ -2,7 +2,7 @@
 layer: L1
 owner: PM
 sub_doc: business
-status: confirmed
+status: draft
 pair_artifact: dev/docs/test-design/harness/L14-operational/L14-operational-test-design.md
 related_l0: dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 next_pair_freeze: L3
@@ -61,7 +61,7 @@ UX 要求 (UX-01〜03):
 
 | 体系要素 | 採用内容 | 正本 |
 |----------|---------|------|
-| **工程構造** | V-model L0-L14 + V-model 左右 pair (L1↔L14 / L2↔L10 / L3↔L12 / L4↔L9 / L5↔L8 / L6↔L7) | concept §3 / requirements §1.4 |
+| **工程構造** | V-model L0-L14 + `dev/docs/process/vmodel-contract.yaml` v2 の `pair_layers` (L1↔L14 / L2↔L11 / L3↔L12 / L4↔L8・L10 / L5↔L8・L9 / L6↔L7・L8) | vmodel-contract v2 / `dev/docs/process/vmodel-layer-registry.yaml` |
 | **入口 mode** | 9-mode ecosystem (Forward / Reverse / Discovery / Refactor / Retrofit / Recovery / Scrum / Incident / Add-feature) + 工程専門 2 (screen-design / frontend-design) | concept §2.5 |
 | **駆動タイプ** | 9 駆動 (be / fe / fullstack / db / agent / scrum / reverse / poc / troubleshoot)、各駆動で L2-L14 挙動が変わる | concept §3.7 / requirements §1.6 |
 | **PLAN 構造** | 機能 (doc) 単位、PLAN 内蔵物原則 (工程表 + 実装計画 + review Step 固定) | concept §3.6 / requirements §1.10.G.4 |
@@ -95,9 +95,9 @@ UX 要求 (UX-01〜03):
 L0 企画 → G0.5 → L1 業務要求 → G1 → L2 画面設計 → G2
 → L3 機能要件 → G3 → L4 基本設計 → G4 → L5 詳細設計 → G5
 → L6 機能設計 → G6 → L7 スプリント → G7
-→ L8 結合テスト → G8 → L9 システムテスト → G9
-→ L10 UX → G10 → L11 総合レビュー+UAT → G11
-→ L12 テスト設計 → G12 → L13 リリース → G13 → L14 運用 → G14
+→ L8 乖離確認 → G8 → L9 結合テスト → G9 → L10 システムテスト → G10
+→ L11 UX 検証 → G11 → L12 受入/UAT → G12 (デプロイの証跡も G12 で確かめる)
+→ L13 デプロイ後検証 → G13 → L14 運用・価値検証 → G14
 ```
 
 Forward フロー: `plan → pair-freeze → implement → trace-freeze → review → accept`

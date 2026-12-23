@@ -2,7 +2,7 @@
 layer: L3
 owner: PM
 sub_doc: functional
-status: confirmed
+status: draft
 pair_artifact: dev/docs/test-design/harness/L12-acceptance/L12-acceptance-test-design.md
 related_l0: dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 related_br: dev/docs/design/harness/L1-requirements/business-requirements.md
@@ -58,7 +58,7 @@ L1 機能要求 (FR-L1-*、ユーザー視点の「何の機能が必要か」) 
 | FR-26 | FR-L1-26 (workflow core、A-50) | PM-02 (Retrofit) | Retrofit (主) | all | retrofit-matrix 承認 (TL) / 段階 rollback 判断 (PO) |
 | FR-27 | FR-L1-27 (workflow core、A-50) | GD-01 (ADR) / PM-02 | Research (主) | all | ADR 採用判断 (PO/TL) / generates skip 判断 |
 | FR-29 | FR-L1-29 (workflow core、A-50) | PM-02 (L2 工程) | screen-design (専門) | fe / fullstack / all | L2 sub-doc 起票判断 (TL) / wireframe 外部依頼 (PO) |
-| FR-30 | FR-L1-30 (workflow core、A-50) | PM-02 (L10 工程) | frontend-design (専門) | fe / fullstack | token SSOT 承認 (TL/uiux) / a11y warn 受容判断 (PO) |
+| FR-30 | FR-L1-30 (workflow core、A-50) | PM-02 (L11 工程) | frontend-design (専門) | fe / fullstack | token SSOT 承認 (TL/uiux) / a11y warn 受容判断 (PO) |
 | FR-45 | FR-L1-45 (BR-08 派生、A-49 back-propagation) | PM-03 / HM-05 | 全 mode (大規模 doc 改定 trigger) | all | doc-reviewer 召喚判断 / bypass (PO 専属 S-03) |
 
 ---
@@ -673,30 +673,30 @@ L1 機能要求 (FR-L1-*、ユーザー視点の「何の機能が必要か」) 
 #### AC-FR-29-03 (境界系: wireframe 外部依頼)
 - **Given**: PLAN-L2-03 wireframe で外部依頼選択 (Figma / Excalidraw 等)
 - **When**: 外部成果物が戻る → harness レビュー
-- **Then**: L1 screen / business / functional と照合 / 不整合あれば **要件 back-propagation** (G1-trace 再検証必須、A-40 整合) / L10 UX refinement へ
+- **Then**: L1 screen / business / functional と照合 / 不整合あれば **要件 back-propagation** (G1-trace 再検証必須、A-40 整合) / L11 UX 検証へ
 
 ---
 
-### FR-30: フロントデザイン UX ワークフロー (L10、workflow core、A-50)
+### FR-30: フロントデザイン UX ワークフロー (L11、workflow core、A-50)
 
 - **L1 上流**: FR-L1-30
-- **入力**: L9 総合テスト結果、L2 ワイヤーフレーム、デザイントークン候補
-- **出力**: L10 成果物、デザイントークン SSOT、a11y チェック結果、ビジュアル回帰結果
-- **振る舞い**: L10 UX 磨きで visual design → token SSOT → a11y → visual regression → L11 引き渡し
+- **入力**: L10 システムテスト結果、L2 ワイヤーフレーム、デザイントークン候補
+- **出力**: L11 成果物、デザイントークン SSOT、a11y チェック結果、ビジュアル回帰結果
+- **振る舞い**: L11 UX 検証で visual design → token SSOT → a11y → visual regression → L12 引き渡し
 
 #### AC-FR-30-01 (正常系)
-- **Given**: L9 G9 通過後、L10 UX 起票
-- **When**: `ut-tdd plan draft --layer L10 --sub-doc visual-design`
-- **Then**: デザイントークン SSOT (`docs/design/harness/L10-ux/tokens.yaml`) 生成 / a11y チェック script 配置 / 終了コード 0
+- **Given**: L10 G10 通過後、L11 UX 起票
+- **When**: `ut-tdd plan draft --layer L10 --sub-doc visual-design` (当時の CLI の例。層番号は v3.1 で、現行の L11 に当たる。`plan draft` は現行の CLI に無い)
+- **Then**: L4 の既存 token SSOT (`dev/docs/design/harness/L4-basic-design/tokens.yaml`) を参照し、L11 UX の a11y チェック script を配置 / 終了コード 0
 
 #### AC-FR-30-02 (異常系: token 二重定義)
-- **Given**: L10 で既存 token 名と衝突 (例: `color.primary` 重複)
+- **Given**: token SSOT で既存 token 名と衝突 (例: `color.primary` 重複)
 - **When**: token SSOT lint を実行
 - **Then**: fail-close `Error: token 名衝突 (color.primary は既定義、FR-30)` / 終了コード 1
 
 #### AC-FR-30-03 (境界系: a11y warn 多発)
 - **Given**: WCAG 2.1 AA チェックで warn 10 件以上
-- **When**: G10 ゲート (UX 検証完了確認)
+- **When**: G11 ゲート (UX 検証完了確認)
 - **Then**: warn 集約レポート出力 / 通過は許可 (warn は block しない) / next_action `critical 操作の keyboard 操作対応優先`
 
 ---
@@ -818,7 +818,7 @@ screen §5 G1-trace マトリクスを継承し、L3 FR-* × 15 画面 (PM/HM/GD
 | **Add-feature** | **FR-24 (専用、A-50)** | parent PLAN requires 接続、差分追補 |
 | **Scrum** | **FR-23 (専用、A-50)** | inkrement → reverse fullback → V モデル昇華 |
 | **screen-design (L2 専門)** | **FR-29 (専用、A-50)** | L2 IA → 画面一覧 → 遷移 → wireframe |
-| **frontend-design (L10 専門)** | **FR-30 (専用、A-50)** | visual → token SSOT → a11y → visual regression |
+| **frontend-design (L11 専門)** | **FR-30 (専用、A-50)** | visual → token SSOT → a11y → visual regression |
 | Research | **FR-27 (専用、A-50)** | kind=research、generates=ADR |
 
 > **9 mode + 工程専門 2 = 11 mode 全件 L3 で直接被覆達成 (A-50)**。PO 指摘「ワークフローがガードレールだからハーネスとしてのコア」反映、L4 carry → L3 直接詳細化に格上げ。
