@@ -1,6 +1,6 @@
 # 統制 record の置き場 (ops-controls)
 
-consumer 向け本番運用の統制 record を置く場所。形は `docs/design/harness/L6-function-design/consumer-operations-controls.md` §3 が正本で、ここへ写さない。1 領域 1 ファイル (`<domain>.json`)、中身は record の配列である。置き場の判断と理由は同書 §15 に記録する。
+consumer 向け本番運用の統制 record を置く場所。形は `dev/docs/design/harness/L6-function-design/consumer-operations-controls.md` §3 が正本で、ここへ写さない。1 領域 1 ファイル (`<domain>.json`)、中身は record の配列である。置き場の判断と理由は同書 §15 に記録する。
 
 ## 現在の record
 
@@ -37,4 +37,4 @@ consumer 向け本番運用の統制 record を置く場所。形は `docs/desig
 
 - 2 本で統制の列は同一で、違うのは `tools` と `controlMap` だけである (契約 §8.4)。
 - `OPS-SEC-005` と `OPS-SEC-006` は `proof: runtime` なので、どちらの preset も `runtime` の entry を持つ (契約 §5.2 の 6)。
-- 配布は未配線である。`scripts/build-node.mjs` が束ねるのは `docs/templates/vmodel/*.md` だけなので、本ディレクトリの JSON は後続の実装 PR が配布経路へ足す。
+- 配布は未配線である。`dev/scripts/build-node.mjs` が束ねるのは `docs/templates/vmodel/*.md` だけなので、本ディレクトリの JSON は後続の実装 PR が配布経路へ足す。

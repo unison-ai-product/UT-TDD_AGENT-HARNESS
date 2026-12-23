@@ -10,7 +10,7 @@
  * 5. 1 件の破損が全件読みを落とさない (per-entry 隔離)。
  *
  * 旧経路 (`selectMemoryEntries(db)`) は DB 側 body を読む read model だった。本 service が
- * 読み路を引き継ぐため、呼び元は service を通す (境界は tests/memory-service.test.ts が固定)。
+ * 読み路を引き継ぐため、呼び元は service を通す (境界は dev/tests/memory-service.test.ts が固定)。
  */
 
 import { createHash } from "node:crypto";
@@ -361,7 +361,7 @@ export function loadMemoryCorpus(repoRoot: string): MemoryCorpus {
  * filter / 順位 / limit の唯一の実装。
  *
  * 旧 SQL (`ORDER BY updated_at DESC, memory_id` + JS 側の部分一致 filter + slice) と同一
- * 意味論。等価性は tests/memory-service.test.ts の golden 比較で固定する。
+ * 意味論。等価性は dev/tests/memory-service.test.ts の golden 比較で固定する。
  */
 export function queryMemoryEntries(
   entries: readonly MemoryEntry[],

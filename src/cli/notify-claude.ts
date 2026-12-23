@@ -1,6 +1,6 @@
 /**
  * `memory add --notify-claude` の発行処理 (Pack#46、issue #1062)。
- * 契約: docs/design/harness/L6-function-design/notification-kind.md §2。
+ * 契約: dev/docs/design/harness/L6-function-design/notification-kind.md §2。
  * noticeKind の検査は writeMemory より前に呼ぶ (memory 本体だけが書かれて通知が失敗する状態を作らない)。
  */
 import type { MemoryEntry } from "../memory/index.ts";

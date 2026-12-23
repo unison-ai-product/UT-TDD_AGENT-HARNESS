@@ -124,7 +124,7 @@ Issue #152の後続sliceへ残す。D0-Rはnative custodyとそのcompanion bund
 
 ## 検証対応
 
-L4設計のpairは`docs/test-design/harness/L9-system-test-design.md` §9である。L9はWindows/Linux実機について、
+L4設計のpairは`dev/docs/test-design/harness/L10-system/L10-system-test-design.md` §9である。L9はWindows/Linux実機について、
 bundle署名・protocol不一致・binary欠落・権限不足の開始前fail-closeと、custodian/broker crash、timeout、budget超過、
 rollback後を含むcustody empty / orphan zeroを証明する。L5/L8はprotocol・service/broker・packaging故障注入、
 L6/L7はmanifest/capability negotiation/state reductionのpure contractを受け持つ。
