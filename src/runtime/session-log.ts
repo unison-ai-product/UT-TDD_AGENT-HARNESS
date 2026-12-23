@@ -40,6 +40,7 @@ export interface SessionEvent {
 export interface SessionHookInput {
   hook_event_name?: string;
   session_id?: string;
+  source?: string;
   transcript_path?: string;
   plan_id?: string | null;
   tool_name?: string;
