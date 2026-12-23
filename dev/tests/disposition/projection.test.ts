@@ -498,25 +498,14 @@ function createDocsGitFixture(fixtureOptions: { ensureTracked?: string }): strin
       stdio: "ignore",
     },
   );
-  execFileSync(
-    "git",
-    [
-      "-c",
-      "user.name=UT-TDD test",
-      "-c",
-      "user.email=ut-tdd-test@example.invalid",
-      "-c",
-      "commit.gpgsign=false",
-      "commit",
-      "-m",
-      "test fixture",
-    ],
-    { cwd: root, stdio: "ignore" },
-  );
+  commitFixtureIndex(root, "test fixture");
   return root;
 }
 
-function commitFixtureIndex(root: string): void {
+function commitFixtureIndex(
+  root: string,
+  message = "add disposition target boundary fixtures",
+): void {
   execFileSync(
     "git",
     [
@@ -528,7 +517,7 @@ function commitFixtureIndex(root: string): void {
       "commit.gpgsign=false",
       "commit",
       "-m",
-      "add disposition target boundary fixtures",
+      message,
     ],
     { cwd: root, stdio: "ignore" },
   );
