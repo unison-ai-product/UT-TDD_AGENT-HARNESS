@@ -193,16 +193,16 @@ describe("issue #2344 L6 static pin table and pure parser", () => {
     expect(parsedLiteral(source)).toEqual({ valid: true, pin: PIN_ONE });
   });
 
-  it.each(["entryPath", "getCodemodEntryPath()"])(
-    "CANDIDATE-U-RCODEMOD-100: rejects a computed pin entry path (%s)",
-    (expression) => {
-      const source = literalSource(PIN_ONE).replace(
-        JSON.stringify(PIN_ONE.codemodEntryPath),
-        expression,
-      );
-      expect(parsedLiteral(source)).toBeNull();
-    },
-  );
+  it.each([
+    "entryPath",
+    "getCodemodEntryPath()",
+  ])("CANDIDATE-U-RCODEMOD-100: rejects a computed pin entry path (%s)", (expression) => {
+    const source = literalSource(PIN_ONE).replace(
+      JSON.stringify(PIN_ONE.codemodEntryPath),
+      expression,
+    );
+    expect(parsedLiteral(source)).toBeNull();
+  });
 
   it.fails("CANDIDATE-U-DPROT-066: actual parser follows the allowed pin lifecycle", () => {
     const rp = headSnapshotFile(RP_PATH);

@@ -132,6 +132,29 @@ function hitOrder(left: RewriteInputHit, right: RewriteInputHit): number {
   );
 }
 
+function countsAfterPinnedEntryExclusion({
+  counts,
+  originalHits,
+  retainedHits,
+  excludedCount,
+}: {
+  counts: BuildRestructureCommitInput["counts"];
+  originalHits: readonly RewriteInputHit[];
+  retainedHits: readonly RewriteInputHit[];
+  excludedCount: number;
+}): BuildRestructureCommitInput["counts"] {
+  const adjusted = { ...counts };
+  for (const [key, value] of Object.entries(counts)) {
+    if (key === "excluded_pinned") continue;
+    const delta =
+      originalHits.filter((hit) => hit.kind === key).length -
+      retainedHits.filter((hit) => hit.kind === key).length;
+    if (delta > 0) adjusted[key] = Math.max(0, value - delta);
+  }
+  if (excludedCount > 0) adjusted.excluded_pinned = (adjusted.excluded_pinned ?? 0) + excludedCount;
+  return adjusted;
+}
+
 function orderStops(stops: readonly CodemodStop[]): CodemodStop[] {
   const order = new Map(REASON_ORDER.map((reason, index) => [reason, index]));
   const grouped = new Map<CodemodStop["reason"], CodemodStop>();
@@ -311,16 +334,12 @@ export function buildRestructureCommit(
     hits: input.hits,
   });
   const hits = pinResult.hits;
-  const counts = { ...input.counts };
-  for (const [key, value] of Object.entries(input.counts)) {
-    if (key === "excluded_pinned") continue;
-    const delta =
-      input.hits.filter((hit) => hit.kind === key).length -
-      hits.filter((hit) => hit.kind === key).length;
-    if (delta > 0) counts[key] = Math.max(0, value - delta);
-  }
-  if (pinResult.excludedCount > 0)
-    counts.excluded_pinned = (counts.excluded_pinned ?? 0) + pinResult.excludedCount;
+  const counts = countsAfterPinnedEntryExclusion({
+    counts: input.counts,
+    originalHits: input.hits,
+    retainedHits: hits,
+    excludedCount: pinResult.excludedCount,
+  });
   const reportInput = { ...input, hits, counts };
   const resolution = inspectResolutions<RewriteInputHit>({
     moveTableSha256: input.moveTableSha256,

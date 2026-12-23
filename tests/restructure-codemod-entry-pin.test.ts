@@ -27,6 +27,11 @@ function git(root: string, args: readonly string[], input?: Buffer): Buffer {
   return execFileSync("git", ["-C", root, ...args], { input, stdio: ["pipe", "pipe", "pipe"] });
 }
 
+function replaceUnique(text: string, from: string, to: string): string {
+  expect(text.split(from)).toHaveLength(2);
+  return text.replace(from, to);
+}
+
 describe("restructure codemod entry pin", () => {
   it("CANDIDATE-U-RCODEMOD-099: preserves only the active pin entry field", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-restructure-pin-entry-"));
@@ -389,11 +394,14 @@ describe("malformed active pin shapes", () => {
 });
 
 describe("H_move production codemod pin preservation", () => {
-  it("null T0 plus B pin keeps the three bookkeeping blobs in H_move", async () => {
+  it("null T0 plus B pin preserves the pin and rewrites ordinary H_move references", async () => {
     const fixture = makeMoveFixture({
       protectedMove: true,
       moveScriptsDirectory: true,
       includeProductionCodemod: true,
+      includeResolutionTable: true,
+      resolutionFile: "docs/governance/repository-structure.md",
+      resolutionAction: "keep",
     });
     try {
       const pinPath = "src/github/design-protection.ts";
@@ -424,25 +432,68 @@ describe("H_move production codemod pin preservation", () => {
       expect(result).toMatchObject({
         ok: true,
         classification: "restructure-move",
-        restructure: { expectedTree: fixture.expectedTree, reasons: [] },
+        restructure: { reasons: [] },
       });
       expect(requests).toHaveLength(1);
       const request = requests[0] as { effectiveTree?: { path: string }[] };
       expect(request.effectiveTree?.map((entry) => entry.path)).toEqual(BOOKKEEPING_PATHS);
       if (!built?.ok) throw new Error("production codemod did not produce expected tree");
-      for (const path of BOOKKEEPING_PATHS) {
-        expect(fixtureGit(fixture.root, "rev-parse", `${fixture.expectedTree}:${path}`)).toBe(
-          fixtureGit(fixture.root, "rev-parse", `${fixture.base}:${path}`),
-        );
-      }
-      expect(fixtureGit(fixture.root, "show", `${fixture.expectedTree}:${pinPath}`)).toContain(
-        fixture.codemodEntryPath,
+      const expectedTree = result.restructure?.expectedTree;
+      expect(expectedTree).toBe(built.treeOid);
+      if (!expectedTree) throw new Error("gate omitted its expected tree");
+      const l4Path = BOOKKEEPING_PATHS[0];
+      const l6Path = BOOKKEEPING_PATHS[1];
+      const repositoryStructurePath = "docs/governance/repository-structure.md";
+      const baseL6 = fixtureGit(fixture.root, "show", `${fixture.base}:${l6Path}`);
+      expect(fixtureGit(fixture.root, "show", `${expectedTree}:${l4Path}`)).toBe(
+        fixtureGit(fixture.root, "show", `${fixture.base}:${l4Path}`),
       );
+      expect(fixtureGit(fixture.root, "show", `${expectedTree}:${l6Path}`)).toBe(
+        baseL6.replace(
+          "scripts/codemod-restructure-internal.mjs",
+          "dev/scripts/codemod-restructure-internal.mjs",
+        ),
+      );
+      expect(fixtureGit(fixture.root, "show", `${expectedTree}:${pinPath}`)).toBe(
+        fixtureGit(fixture.root, "show", `${fixture.base}:${pinPath}`),
+      );
+      const baseStructure = fixtureGit(
+        fixture.root,
+        "show",
+        `${fixture.base}:${repositoryStructurePath}`,
+      );
+      const expectedStructure = [
+        [
+          "├── scripts/                      # ★ 薄い wrapper のみ",
+          "├── dev/scripts/                   # ★ 薄い wrapper のみ",
+        ],
+        [
+          "| OS entrypoint | `scripts/` | **薄い wrapper のみ**。",
+          "| OS entrypoint | `dev/scripts/` | **薄い wrapper のみ**。",
+        ],
+        ["| `scripts/` | §2 の OS entrypoint |", "| `dev/scripts/` | §2 の OS entrypoint |"],
+        [
+          "`docs/` (archive 含む) `scripts/` `package.json`",
+          "`docs/` (archive 含む) `dev/scripts/` `package.json`",
+        ],
+        ["OS 差は `scripts/` の薄い wrapper", "OS 差は `dev/scripts/` の薄い wrapper"],
+      ].reduce((text, [from, to]) => replaceUnique(text, from, to), baseStructure);
+      expect(fixtureGit(fixture.root, "show", `${expectedTree}:${repositoryStructurePath}`)).toBe(
+        expectedStructure,
+      );
+      const baseCodemod = fixtureGit(
+        fixture.root,
+        "show",
+        `${fixture.base}:scripts/codemod-restructure.mjs`,
+      );
+      expect(
+        fixtureGit(fixture.root, "show", `${expectedTree}:dev/scripts/codemod-restructure.mjs`),
+      ).toBe(baseCodemod.replaceAll('"../src/', '"../../src/'));
       expect(
         fixtureGit(
           fixture.root,
           "ls-tree",
-          fixture.expectedTree,
+          expectedTree,
           "dev/scripts/codemod-restructure-internal.mjs",
         ),
       ).not.toBe("");
