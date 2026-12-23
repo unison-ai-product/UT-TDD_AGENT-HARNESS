@@ -50,7 +50,7 @@ forward 側の `referenced` 集合は既存契約を維持する。reverse 側�
 `collectOracleCitationSites(repoRoot) => OracleCitationSite[]` は、`repoRoot/tests/` を読み取り、
 静的 test label の ID・相対 path・行番号・`kind` を返す純粋な収集境界である。
 
-- **pre**: `repoRoot` は検査対象リポジトリの root で、`tests/` が存在する。
+- **pre**: `repoRoot` は検査対象リポジトリの root で、`tests/` が存在する。`tests/` は論理名であり、再編後の本体での走査先は `logical-path-roots.md` §4・§5.2 に従う。
 - **post**: 返却 site は相対 POSIX path・1-origin 行番号・許可された oracle ID のみを持ち、
   同一 label の再走査で重複しない。
 - **invariant**: コメント・fixture/body・baseline・dynamic label の ID は返却集合へ混入しない。
