@@ -71,7 +71,12 @@ function fixture(): string {
     "| SMOKE-PLANRET-01 | deploy smoke | exit 0 | AT-FR-01-01 |",
     "",
   ].join("\n");
-  write(root, "docs/process/evidence/g13-post-deploy-verification-design.md", design);
+  // 導入先は配布名 (移動前の名前) の置き場だけを読む。再編の変換が書き換えても論理名で置く。
+  write(
+    root,
+    `${dualRootDirs("docs/process/evidence")[0]}/g13-post-deploy-verification-design.md`,
+    design,
+  );
   write(root, `${EVIDENCE_DIR}/smoke.txt`, "passed\n");
   write(root, `${EVIDENCE_DIR}/command.txt`, "passed\n");
   write(
