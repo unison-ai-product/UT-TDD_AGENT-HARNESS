@@ -22,6 +22,7 @@ import {
   buildAdapterPlan,
   buildProviderInvocation,
 } from "../runtime/adapter.ts";
+import type { CodexModelPorts } from "../runtime/codex-model/resolution.ts";
 import { detectMode } from "../runtime/detect.ts";
 import {
   assessReviewSession,
@@ -29,7 +30,7 @@ import {
   reviewGuardMessages,
 } from "../runtime/review-guard.ts";
 import { dispatch, type nodeDeps, type SessionHookInput } from "../runtime/session-log.ts";
-import { resolveDelegationRouting } from "../team/delegation-routing.ts";
+import { routeDelegation } from "./codex-launch.ts";
 import {
   adapterExecutionEnv,
   beginRuntimeRecord,
@@ -118,6 +119,8 @@ export interface AdapterExecutionResult {
 }
 
 export interface DelegationCommandDeps extends AdapterExecutionDeps {
+  /** test 用。省略時は実 CLI の一覧と git common dir の記録を使う (#2939)。 */
+  codexModelPorts?: CodexModelPorts;
   resolveTaskText: (opts: { task?: string; taskFile?: string }) => string | null;
   taskFileOptionDescription: string;
 }
@@ -236,22 +239,6 @@ function runAdapterPlan(
   };
 }
 
-function routingAuditLine(routing: {
-  model: string;
-  model_source: string;
-  effort: string;
-  effort_source: string;
-  review_lane?: string | null;
-  task_intent?: string | null;
-}): string {
-  return (
-    `delegation-routing: model=${routing.model} (${routing.model_source}) ` +
-    `effort=${routing.effort} (${routing.effort_source})` +
-    (routing.review_lane ? ` lane=${routing.review_lane}` : "") +
-    (routing.task_intent ? ` intent=${routing.task_intent}` : "")
-  );
-}
-
 function runtimeCommand(
   program: Command,
   provider: AdapterProvider,
@@ -299,20 +286,16 @@ function runtimeCommand(
           return;
         }
         const detection = detectMode();
-        // role 検証 + role/intent ベースの model/effort routing (PLAN-L7-255)。
-        // 明示 --model/--effort は routing より常に優先される。
-        const routing = resolveDelegationRouting({
-          provider,
-          role: opts.role,
-          task,
-          model: opts.model,
-          effort: opts.effort,
+        // role 検証 + model/effort routing (PLAN-L7-255)。codex の実起動は 1 回だけ解決する (#2939)。
+        const request = { provider, role: opts.role, task, model: opts.model, effort: opts.effort };
+        const execute = Boolean(opts.execute);
+        const launch = routeDelegation({
+          ...request,
+          execute,
+          codexModelPorts: deps.codexModelPorts,
         });
-        if (!routing.ok) {
-          process.stderr.write(`${routing.message}\n`);
-          process.exitCode = 1;
-          return;
-        }
+        if (!launch) return;
+        const { routing, resolvedModel } = launch;
         // レビュー識別子は opt-in。識別子を 1 つでも渡した時点で「verdict を出す宣言」とみなし、
         // 部分指定は fail-close する (どの成果物への verdict か不明な receipt を作らせない)。
         // 未宣言レビューは breach 判定の対象にならず、merge_ready に届かないだけである (D2 の責務)。
@@ -328,7 +311,6 @@ function runtimeCommand(
         const startedAt = deps.now?.() ?? nowIso();
         const repoRoot = resolveRepositoryRoot(process.cwd());
         const jsonOut = Boolean(opts.json);
-        const routingAudit = routingAuditLine(routing);
         // 著者族は provider から独立した事実 (委譲を実行している runtime) から取る。判別できなければ落とす。
         const authorFamily = reviewIdentityRequested
           ? resolveReviewAuthorFamily({
@@ -410,6 +392,7 @@ function runtimeCommand(
               model: routing.model,
               effort: routing.effort,
               execute: Boolean(opts.execute),
+              resolvedModel,
             },
             detection.mode,
           );
@@ -424,7 +407,7 @@ function runtimeCommand(
             }
             nextPlan.args.push("--allowedTools", editRule);
           }
-          nextPlan.messages.push(routingAudit);
+          nextPlan.messages.push(...launch.auditLines);
           if (verdictFile) {
             nextPlan.env = { ...(nextPlan.env ?? {}), [REVIEW_VERDICT_FILE_ENV]: verdictFile };
           }

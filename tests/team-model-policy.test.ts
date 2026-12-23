@@ -26,10 +26,10 @@ describe("team model policy", () => {
     expect(MODEL_IDS.codex).toEqual({
       frontier: "gpt-6.1-sol",
       worker: "gpt-6-luna",
-      luna: "gpt-6-luna",
-      spark: "gpt-6-luna",
-      mini: "gpt-6-luna",
-      codex: "gpt-6-luna",
+      luna: "luna",
+      spark: "luna",
+      mini: "luna",
+      codex: "luna",
     });
   });
 
@@ -233,8 +233,8 @@ describe("team model policy", () => {
     const codex = buildAdvisorDecision({
       task: "advise on uncertain implementation close",
       mode: "codex-only",
-      provider: "codex",
       execute: true,
+      resolvedModel: "gpt-6.2-sol",
     });
 
     expect(codex).toMatchObject({
@@ -244,7 +244,7 @@ describe("team model policy", () => {
       consultation_mode: "consult",
       adapterPlan: {
         provider: "codex",
-        model: MODEL_IDS.codex.frontier,
+        model: "gpt-6.2-sol",
         dry_run: false,
       },
     });

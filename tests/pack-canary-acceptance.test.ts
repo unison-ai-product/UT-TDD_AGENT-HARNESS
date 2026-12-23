@@ -1923,7 +1923,7 @@ describe("manual canary acceptance publish-record boundary", () => {
         expect(cliArgs).toContain("--role");
         expect(cliArgs).toContain("se");
         expect(cliArgs).toContain("--model");
-        expect(cliArgs).toContain("gpt-6-luna");
+        expect(cliArgs).toContain("luna");
         const path = "docs/design/L1-requirements/business-requirements.md";
         mkdirSync(join(root, "docs", "design", "L1-requirements"), { recursive: true });
         writeFileSync(

@@ -3,7 +3,9 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildAdapterPlan } from "../src/runtime/adapter.ts";
 import { resolveCodexLaunchModel } from "../src/runtime/codex-model/launch.ts";
+import { CODEX_SERIES_ALIASES } from "../src/schema/index.ts";
 import { modelOverrideSchema } from "../src/schema/team.ts";
+import { CODEX_MODEL_SERIES_NAMES } from "../src/shared/codex-model-series.ts";
 import { authorModelDenial } from "../src/team/author-model.ts";
 import { resolveDelegationRouting } from "../src/team/delegation-routing.ts";
 import { isReviewFloorModel, MODEL_IDS } from "../src/team/model-policy.ts";
@@ -34,9 +36,14 @@ describe("U-CXSER: CLI の起動経路の解決 (#2939)", () => {
   it("選択値は系列名で、判断ゲートの routing は系列名を返す", () => {
     expect(MODEL_IDS.codex.frontier).toBe("sol");
     expect(MODEL_IDS.codex.worker).toBe("luna");
-    const routing = resolveDelegationRouting({ provider: "codex", role: "blind-reviewer", task: "t" });
+    const routing = resolveDelegationRouting({
+      provider: "codex",
+      role: "blind-reviewer",
+      task: "t",
+    });
     expect(routing.ok && routing.model).toBe("sol");
     expect(modelOverrideSchema.safeParse("sol").success).toBe(true);
+    expect([...CODEX_SERIES_ALIASES]).toEqual([...CODEX_MODEL_SERIES_NAMES]);
   });
 
   it("CANDIDATE-U-CXSER-012: 解決結果の無い codex の execute は起動できない", () => {

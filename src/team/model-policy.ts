@@ -1,8 +1,8 @@
 import type { AdapterProvider } from "../runtime/adapter.ts";
 import { recommendModelEffort } from "../workflow/contracts.ts";
-import { canonicalModelId } from "./canonical-model-id.ts";
+import { modelTierKey } from "./canonical-model-id.ts";
 
-const CODEX_WORKER_MODEL_ID = "gpt-6-luna";
+const CODEX_WORKER_MODEL_ID = "luna";
 
 /**
  * 正本モデル ID カタログ (SSoT)。tier-router の `TIER_TABLE` と本ファイルの `modelForProvider`
@@ -23,7 +23,7 @@ export const MODEL_IDS = {
   },
   codex: {
     /** T0 フロンティア (検証/設計/相談の最上位帯)。 */
-    frontier: "gpt-6.1-sol",
+    frontier: "sol",
     /** T1 フロンティア以外の Codex worker role 共通実 ID (PO 指定 #911)。 */
     worker: CODEX_WORKER_MODEL_ID,
     luna: CODEX_WORKER_MODEL_ID,
@@ -39,7 +39,7 @@ export type TaskDifficulty = (typeof TASK_DIFFICULTIES)[number];
 /**
  * オーケストラパターン分岐 — 標準パターンの想定 orchestrator モデル (PO 2026-07-14 / #911):
  * Claude Code は設計タスク時 Opus / 設計タスク完了時 Sonnet、Codex は設計タスク時 Sol /
- * worker role 実作業時 gpt-6-luna を想定する。想定を下回るモデル選定で走る場合は advisor 機能を多用する
+ * worker role 実作業時 luna を想定する。想定を下回るモデル選定で走る場合は advisor 機能を多用する
  * (`advisorHeavyUseRecommended`)。worker lane のタスク種別差は同じ実モデルIDを使うため effort も共有し、
  * こちらは「orchestrator セッション自身が何で走っているか」の期待値。
  */
@@ -81,7 +81,7 @@ export function advisorHeavyUseRecommended(input: {
   >;
   const expected = expectation[input.phase];
   if (!expected) return false;
-  const currentRank = MODEL_CAPABILITY_RANK[canonicalModelId(input.currentModel)];
+  const currentRank = MODEL_CAPABILITY_RANK[modelTierKey(input.currentModel)];
   const expectedRank = MODEL_CAPABILITY_RANK[expected];
   if (currentRank === undefined || expectedRank === undefined) return true;
   return currentRank < expectedRank;
@@ -108,8 +108,8 @@ export const REVIEW_LANE_MODELS: Record<ReviewLane, { claude: string; codex: str
  */
 export function isReviewFloorModel(provider: "claude" | "codex", model: string): boolean {
   const ids: readonly string[] = Object.values(MODEL_IDS[provider]);
-  if (!ids.includes(canonicalModelId(model))) return false;
-  const rank = MODEL_CAPABILITY_RANK[canonicalModelId(model)];
+  if (!ids.includes(modelTierKey(model))) return false;
+  const rank = MODEL_CAPABILITY_RANK[modelTierKey(model)];
   if (rank === undefined) return false;
   const floor = Math.min(
     ...REVIEW_LANES.map((lane) => MODEL_CAPABILITY_RANK[REVIEW_LANE_MODELS[lane][provider]]),
@@ -131,7 +131,7 @@ export const PLAN_AGENT_MODELS = {
  * と orchestrator が判断した時の引き上げ先。escalate は shallow でもなお浅い時の
  * モデル乗り換え先。基準は実モデル ID ごとに一件だけ定義する。
  *
- * base: Sol / Fable = low、Opus / Sonnet = middle、gpt-6-luna = high。
+ * base: Sol / Fable = low、Opus / Sonnet = middle、luna = high。
  * haiku は未指定のため Claude 既定 (high)。
  *
  * **`xhigh` はラダーの基準値・shallow 値として使わない** (PO 2026-07-28:
@@ -175,14 +175,14 @@ export const MODEL_EFFORT_LADDER: Record<
  * 「回答が浅い」時の次段。まず同モデルで shallow effort へ、それでも浅ければ escalate
  * (モデル乗り換え) へ。次段が無ければ null (それ以上は advisor / 人間判断)。
  *
- * base=high 帯 (gpt-6-luna) は shallow を持たない — そこから深さを買うなら
+ * base=high 帯 (luna) は shallow を持たない — そこから深さを買うなら
  * `xhigh` ではなくモデル上げが PO 方針 (2026-07-28) なので、base から直接 escalate する。
  */
 export function escalateShallowResponse(input: {
   model: string;
   currentEffort: ReasoningEffort;
 }): { model: string; effort: ReasoningEffort } | null {
-  const ladder = MODEL_EFFORT_LADDER[canonicalModelId(input.model)];
+  const ladder = MODEL_EFFORT_LADDER[modelTierKey(input.model)];
   if (!ladder) return null;
   if (ladder.shallow && input.currentEffort === ladder.base) {
     return { model: input.model, effort: ladder.shallow };
@@ -253,7 +253,7 @@ export const PROPOSAL_SUBAGENT_LANES: Record<ProposalSubagentLaneName, ProposalS
   },
   "T1-worker": {
     tier: "T1-worker",
-    // Codex task-kind role aliases share the gpt-6-luna real model ID (#911).
+    // Codex task-kind role aliases share the luna real model ID (#911).
     model: MODEL_IDS.codex.luna,
     max_parallel: 2,
     closing_authority: false,
@@ -427,7 +427,7 @@ function modelForProvider(input: {
   const cheap = input.difficulty === "trivial" || input.difficulty === "simple";
   if (input.provider === "local") return { model: "local", source: "policy" };
   if (input.provider === "codex") {
-    // task-kind role aliases resolve to gpt-6-luna (#911); design/review remains gpt-6.1-sol.
+    // task-kind role aliases resolve to luna (#911); design/review remains sol.
     // intent 割当はdifficulty由来modelFamilyより優先する — task-kind が正本。
     if (input.intent === "review" || input.intent === "design")
       return { model: MODEL_IDS.codex.frontier, source: "policy" };
@@ -506,7 +506,7 @@ function policyEffort(input: {
   // UI/UX は xhigh (PO 指示 2026-07-08、ラダー未改定の task-kind 例外)。
   if (input.intent === "uiux") return "xhigh";
   // モデル別 effort 基準ラダー (PO 指示 2026-07-14) が最優先の既定。
-  const ladder = MODEL_EFFORT_LADDER[canonicalModelId(input.model)];
+  const ladder = MODEL_EFFORT_LADDER[modelTierKey(input.model)];
   if (ladder) return ladder.base;
   // ラダー外 (haiku / local / custom) は従来既定。
   if (input.intent === "review") return "high";

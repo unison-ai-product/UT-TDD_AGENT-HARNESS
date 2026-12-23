@@ -86,7 +86,14 @@ describe("delegation record reserve and commit (#2522)", () => {
       writeFileSync(delegationRecordDir(root), "blocker", "utf8");
       const spawnSync = vi.fn(() => ({ status: 0, signal: null }));
       const plan = buildAdapterPlan(
-        { provider: "codex", role: "se", task: "probe", model: "gpt-6.1-sol", execute: true },
+        {
+          provider: "codex",
+          role: "se",
+          task: "probe",
+          model: "gpt-6.1-sol",
+          resolvedModel: "gpt-6.1-sol",
+          execute: true,
+        },
         "codex-only",
       );
       const result = executeAdapterPlanForCli(
@@ -129,7 +136,14 @@ describe("delegation record reserve and commit (#2522)", () => {
     const moved = `${directory}-moved`;
     try {
       const plan = buildAdapterPlan(
-        { provider: "codex", role: "se", task: "probe", model: "gpt-6.1-sol", execute: true },
+        {
+          provider: "codex",
+          role: "se",
+          task: "probe",
+          model: "gpt-6.1-sol",
+          resolvedModel: "gpt-6.1-sol",
+          execute: true,
+        },
         "codex-only",
       );
       const spawnSync = vi.fn(() => {

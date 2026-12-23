@@ -169,7 +169,7 @@ const hasText = (value) => typeof value === "string" && value.trim().length > 0;
 
 /** Validate recorded Codex authorship and the distinct pre-subject baseline revision. */
 export function verifyAgentAuthoringEvidence(value) {
-  if (!agentEvidenceObject(value) || value.provider !== "codex" || value.model !== "gpt-6-luna" ||
+  if (!agentEvidenceObject(value) || value.provider !== "codex" || !/^gpt-\d+(?:\.\d+)*-luna$/.test(value.model) ||
       value.template_source !== "pack-template" || value.provenance !== "live-provider" ||
       value.template_slot !== "DOC-L1-REQUIREMENTS" ||
       !Array.isArray(value.invocation) ||
@@ -358,7 +358,7 @@ export function runAgentAuthoringAndGates(input) {
     "Write one user requirement for the signup screen; include business ID BR-01 traced to baseline PM-01 (the signup screen, not a different feature).",
     "Set frontmatter layer: L1, sub_doc: business, status: confirmed, and pair_artifact: docs/test-design/L12-acceptance-test-design.md.",
   ].join("\n");
-  const authorInvocation = ["ut-tdd", "codex", "--role", "se", "--model", "gpt-6-luna",
+  const authorInvocation = ["ut-tdd", "codex", "--role", "se", "--model", "luna",
     "--effort", "high", "--task", task, "--execute", "--json"];
   const authorResult = runAgentCli(root, cliPath, authorInvocation.slice(1), run, 1_800_000);
   const authorTranscript = requireCommandSuccess(authorResult, "agent-authoring-codex");
