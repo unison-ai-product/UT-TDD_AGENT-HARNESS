@@ -78,15 +78,15 @@ setup の再実行は**非破壊**です。あなたが所有するファイル�
 > [!WARNING]
 > 最新の canary 版には、次の既知の制約があります。版ごとの変更点と解消状況は、各版の release notes を見てください。
 > - release asset から入れた環境では、`ut-tdd status` の更新通知が動きません。`update: check skipped (harness package.json unreadable)` と表示されます ([#867](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/867))。
-> - 一度入れた runtime を、新しい版の asset で上書き (その場で更新) することはできません。setup が `consumer_runtime_update_unsupported` で止まり、元の版のまま残ります ([#930](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/930))。新しい版へ移るには、[新しい clone へ入れ直す手順](docs/reference/setup-guide.md#新しい-clone-へ入れ直す手順) に従ってください。
+> - その場での版上げは main root で行います。linked worktree は旧版のまま残るので、`setup --worktree <path> --update` で切り替えます。専用の rollback command と、切り替え後の自動の rollback はありません ([#481](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/481))。手で戻す手順は [セットアップガイド §3](docs/reference/setup-guide.md#戻し方) にあります。
 > - hybrid (Claude と Codex の併用) では、相手ランタイムの返事が、対話中のセッションに自動では届きません (Pack の Issue #13)。送る側は、返事を書いたあとに `ut-tdd memory add --notify-claude ...` で知らせてください (導入先の `AGENTS.md` にも同じ案内が入ります)。受け取る側が自分で気づく仕組みは、まだありません ([#1970](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1970))。
-> - 記録用 hook の所要時間が長い環境があります (Pack の Issue #12)。hook の上限は 30 秒に上げ、SessionStart の処理は軽くしました ([#1938](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1938))。ただし、hook の中身の軽量化は途中です ([#1057](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1057))。負荷の高い環境では、まだ上限を超えて cancel されることがあります。
+> - 記録用 hook の所要時間が長い環境があります (Pack の Issue #12)。hook の上限は 60 秒です。ただし、hook の中身の軽量化は途中です ([#1057](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1057))。負荷の高い環境では、まだ上限を超えて cancel されることがあります。
 
 ## 🔄 バージョン更新
 
 新しい版は、Pack の [Releases](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases) で公開します。変更点は、各版の release notes に書きます。
 新しい版を知るには、GitHub で Pack リポジトリを **Watch → Custom → Releases** に設定してください。公開したときに通知が届きます。
-その場での更新はできないため、新しい版へは入れ直します (上の「いまの版の制約」を見てください)。
+導入済みの runtime は、main root で新しい版の asset の setup を流すと、その場で版上げできます。手順、版上げの前に保存するもの、戻し方は [セットアップガイド §3](docs/reference/setup-guide.md#3-新しい版への対応) にあります。
 
 ## 🐞 バグ報告
 
@@ -182,7 +182,7 @@ AI には、ありがちな悪癖があります。UT-TDD Agent Harness は、�
 
 設計の降下(左腕)とテストの上昇(右腕)が **pair-freeze** で1対1に対応します。
 
-設計の降下 (L0 要求から L7 実装まで) と、テストの上昇 (L8 結合から L14 運用検証まで) が対応します。図は下の「図の元 (mermaid)」にあります。
+設計の降下 (L0 要求から L7 実装まで) と、テストの上昇 (L8 as-built 仕様書から L14 運用検証まで) が対応します。図は下の「図の元 (mermaid)」にあります。
 
 ### 駆動モデル
 
@@ -239,7 +239,7 @@ flowchart TB
 
 ```mermaid
 flowchart TB
-    L0["L0 企画"]:::d --> L1["L1 要求"]:::d --> L3["L3 要件"]:::d --> L46["L4–L6 設計"]:::d --> L7["L7 実装"]:::impl --> L89["L8–L9 結合 / システム試験"]:::t --> L1012["L10–L12 受入 / 本番"]:::t --> L1314["L13–L14 運用検証"]:::t
+    L0["L0 企画"]:::d --> L1["L1 要求"]:::d --> L3["L3 要件"]:::d --> L46["L4–L6 設計"]:::d --> L7["L7 実装"]:::impl --> L89["L8 as-built / L9–L10 結合・システム試験"]:::t --> L1012["L11–L12 UX 検証・受入"]:::t --> L1314["L13–L14 運用検証"]:::t
     L0 -. pair-freeze .-> L1314
     L1 -. pair .-> L1012
     L3 -. pair .-> L89
@@ -284,7 +284,7 @@ flowchart LR
 | `ut-tdd distribution sync-pack --repo-dir <Pack checkout>` | 既存 Pack checkout へ clean artifact set だけを同期 (余剰ファイルは `--prune-local` 明示時のみ削除) |
 | `ut-tdd distribution package --out .ut-tdd/release` | clean 配布 tarball / sha256 / manifest をローカル生成 (署名・公開は外部承認が必要) |
 
-Pack 反映は source 開発 repo から直接 push しません。`sync-pack` は Pack checkout へファイルをコピーし、`git status` / `commit` / `push` の次コマンドを表示するだけです。`docs/plans`、`docs/design`、`docs/test-design`、`.ut-tdd`、dogfood 監査 doc、runtime DB、開発 UI は Pack artifact に入りません。`docs/skills/*` は Pack では root `product/parts/skills/*` に写像されます。
+Pack 反映は source 開発 repo から直接 push しません。`sync-pack` は Pack checkout へファイルをコピーし、`git status` / `commit` / `push` の次コマンドを表示するだけです。`docs/plans`、`docs/design`、`docs/test-design`、`.ut-tdd`、dogfood 監査 doc、runtime DB、開発 UI は Pack artifact に入りません。source の `product/parts/skills/*` は、Pack では root の `skills/*` に入ります。
 
 <details>
 <summary><b>ハーネス自体を開発・検証するとき (Pack checkout)</b></summary>

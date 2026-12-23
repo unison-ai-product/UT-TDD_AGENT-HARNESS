@@ -101,11 +101,18 @@ GitHub で Pack リポジトリを **Watch → Custom → Releases** に設定�
 > - **canary.7 より前の版から canary.10 へ上げるときは、launcher の互換が確認できていません。** launcher (`.ut-tdd/bin/ut-tdd.mjs`) は版上げで書き換えません。そのため、既存の launcher が新しい bundle と互換である必要があります。互換の条件は、bundle のファイル集合 (7 ファイル) と、launcher が検査する history の形式が変わらないことです。canary.8 と canary.9 の launcher は同一で、この条件を満たすことを確認しています。**canary.7 の launcher は、公開前の Windows のリハーサル (L12 の AT-CANARY-UPGRADE-001、2026-11-30、source `11864cd3`) で確かめました。** canary.7 の環境を、canary.7 の launcher を 1 byte も変えずに使って canary.10 へその場で上げられ、上げた後の `doctor --setup-smoke` は `checked=23, failed=0` でした。**canary.7 より前の版の launcher との互換は試していません。** canary.6 以前の環境では「新しい clone へ入れ直す手順」を使ってください。
 > - **canary.15 以降への版上げで確かめる起点は canary.14 です** (2026-12-07 の決定。いま使われている最も古い版が canary.14 のため)。canary.14 より前の版から直接上げる経路は確かめていません。古い版から上げてきた canary.14 の環境に残る古い設定 (guard や記録用の hook の登録) の移行は、引き続き版上げが扱います。
 > - main を上げても、linked worktree は旧版のまま動きます。main の版へ切り替えるには、この変更を含む版から、main root で `node .ut-tdd/bin/ut-tdd.mjs setup --worktree <worktree の絶対パス> --update` を実行します。linked worktree から `--consumer-runtime-release` を指定すると、setup は入口で拒否します (`worktree_entry_options_invalid`、[#2018](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/2018))。
-> - canary.14 以前の runtime には記録の版互換性の検査がありません。setup 経路でその版へ戻しても、戻り先のコードは記録を検査せず、配線を含む新しい版で作られた記録が残っている場合の互換性は確認されません。rollback CLI は未提供です。rollback が利用できる版の公開時に、手順を案内します。
+> - canary.14 以前の runtime には記録の版互換性の検査がありません。setup でその版へ戻しても、戻り先のコードは記録を検査せず、新しい版で作られた記録が残っている場合の互換性は確認されません。専用の rollback command はありません。戻すときは下の「戻し方」の手順を使います。
 
 ### その場で新しい版へ上げる手順 (canary.10 以降)
 
 導入済みの runtime を、main root の中で新しい版へ上げます。新しい clone は作りません。
+
+**版上げの前に**、次の 2 つを行います。
+
+- 作業中の変更を commit します。版上げで setup が書き換えた tracked なファイルを、後で見分けて戻せるようにするためです。
+- `.ut-tdd/runtime/activation/active.json`、`.claude/settings.json`、`.ut-tdd/harness.db` を、repository の外に写して保存します (「戻し方」で使います)。
+
+チームで使う場合は、1 人が版上げして結果を commit し、他の人はその commit を **pull してから** 同じ版の setup を流します。逆の順にすると、setup が tracked な `.claude/settings.json` などを書き換えて、pull が止まります。
 
 版上げを行うのは、**新しい版の asset に入っている setup** です。canary.10 以降の asset で流したときだけ版上げになります。canary.9 以前の asset の setup は、main root でも `consumer_runtime_update_unsupported` で止まります (#930 より前の動き)。
 
@@ -118,7 +125,7 @@ GitHub で Pack リポジトリを **Watch → Custom → Releases** に設定�
 
    成功すると exit 0 で終わり、`.ut-tdd/runtime/activation/active.json` が新しい版を指します。同じ版を指定した場合は `already-installed` で終わり、bundle、`active.json`、履歴は変わりません。ただし、まだ書き換えていない旧い guard 登録が `.claude/settings.json` に残っている場合は、その登録だけを書き換えます。この書き換えを確定できなかった場合は `consumer_runtime_indeterminate` で止まります (下の「Claude の guard 登録の書き換え」)。
 3. §2 の動作確認チェックリストを実行します (最低限、`node .ut-tdd/bin/ut-tdd.mjs doctor --setup-smoke` が `OK (checked=23, failed=0)` になること)。
-4. setup が `+` で表示したファイルを確認して commit します。commit しないと、生成 CI の差分検査で止まります。
+4. setup が `+` で表示したファイルと `git status` の差分を確認し、版上げだけの 1 つの commit にします。commit しないと、生成 CI の差分検査で止まります。
 
 setup は、次の順で進みます。
 
@@ -135,9 +142,21 @@ setup は、次の順で進みます。
 
 **旧版の残し方**: 切り替え後も、旧版の bundle は消さずに残ります。残す世代数の上限と、古い版の掃除はまだ決めていません ([#481](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/481))。
 
-**戻し方**: 戻す手順は定めていません。切り替え後の起動確認と自動の rollback は [#481](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/481) で扱います。
+#### 戻し方
 
-**エラーの意味**
+専用の rollback command はなく、手で戻します。切り替え後の起動確認と自動の rollback は [#481](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/481) で扱います。
+
+1. **runtime を戻します。** どちらか一方を行います。
+   - **標準**: 元の版の公開 asset 5 つを空のフォルダに置き、元の版の consumer anchor を指定して、main root で版上げと同じ `setup --solo` のコマンドを実行します。
+   - **元の版の asset が手に入らないとき**: `.ut-tdd/runtime/activation/active.json` を削除してから (読み取り専用なので、上書きできません)、保存した `active.json` を置き、保存した `.claude/settings.json` を戻します。
+2. **版上げで書き換わった tracked なファイルを戻します。** runtime を戻すだけでは、管理ブロック (`AGENTS.md` / `CLAUDE.md` / `.claude/CLAUDE.md`)、生成 CI の版の指定、hook の設定は新しい版のまま残ることがあります。版上げの commit を `git revert` で取り消します (commit の前なら `git status` で確かめて `git restore`)。ただし `.gitignore` の `.ut-tdd/` の行は残してください。消すと runtime が git の差分に出ます。
+3. **DB を戻します (必要な場合)。** 版上げで `harness.db` の版が上がった場合、runtime を戻しても DB の版は戻りません。元の版に合わせるときは、保存した `harness.db` を戻します。
+4. `node .ut-tdd/bin/ut-tdd.mjs status` と `node .ut-tdd/bin/ut-tdd.mjs doctor --setup-smoke` で確かめます。
+
+**もう一度新しい版へ上げるとき**は、新しい版の setup を上の手順のとおり流し直します。どちらの方法で戻した後でも同じです。
+
+
+#### 版上げのエラーの意味
 
 | 符号 | 意味と対処 |
 |---|---|
