@@ -1056,7 +1056,6 @@ TVMS-011 は VMS-011 の `forward-freeze-contracts` gate が fail-close fixture 
 | U-FREEZE-CONTRACT-002 | `analyzeForwardFreezeContracts(input)` | L2 confirmed docs without G2/PO/prototype agreement evidence produce `l2-prototype-evidence-missing`. |
 | U-FREEZE-CONTRACT-003 | `analyzeForwardFreezeContracts(input)` | L8 verification design missing a L5 detail basename or GWT table produces `l8-coverage-missing` / `l8-gwt-missing`. |
 | U-FREEZE-CONTRACT-004 | `checkForwardFreezeContractsResult(repoRoot)` | Real repo returns `forward-freeze-contracts - OK` and is wired into doctor full profile. |
-| CANDIDATE-U-FREEZE-CONTRACT-005 | `integrationExecutionLayers(testDesignPath)` / `analyzeForwardFreezeContracts(input)` | 結合テスト設計の `executed_at_layer` に許す値は、旧配置 (file 名の層が L8) では L8 だけ、移動後 (file 名の層が L9) では L8 と L9 とする。旧配置の L9、どちらの配置でも L7・L10・欠落は `l8-execution-layer-mismatch`。移動後に残った L8 を拒むのは `test-design-naming` で、本検査は重ねて拒まない (移動の commit の新しい違反を、codemod 契約 §9 の集合 D だけに保つ)。殺す mutation: L9 を旧配置でも許す / 移動後に L9 だけを許す / 値の検査を外す |
 
 ### TVMS-012 refactor / QA release 契約設計 oracle
 
@@ -2748,7 +2747,7 @@ mutation M1–M7は正本§5と同一: exactly-oneへの退行、集合一致へ
 
 ## 設計書保護 diff gate (Issue #898) — 索引
 
-L6 契約は `docs/design/harness/L6-function-design/design-protection-diff-gate.md`。再編移動 PR の分類 (Issue #2344) の L6 契約は `docs/design/harness/L6-function-design/design-protection-restructure-move.md` で、正式 oracle U-DPROT-033〜040・CANDIDATE-U-DPROT-041・U-DPROT-042〜050・CANDIDATE-U-DPROT-054・CANDIDATE-U-DPROT-055〜060・CANDIDATE-U-DPROT-062〜066 は専用文書 §6 に置く。U-DPROT-061 は #2494 の gate-module scope 追加後に昇格する。移動表から計算した `executed_at_layer` の振り直しだけを移動 PR に許す候補 oracle (CANDIDATE-U-DPROT-077〜085) も専用文書 §6 に置く。diff 基点を merge-base にする改訂 (2026-12-08、草案) の候補 oracle (CANDIDATE-U-DPROT-051〜053: main 先行は PASS・CI 形 `H^1`/`H` と一致、枝自身の設計書変更は BLOCK のまま、merge-base が無ければ fail-close) は専用文書 §3 に置く。機能退役 PR の分類 (Issue #1084、草案) の L6 契約は `design-protection-retirement.md`、候補 oracle (CANDIDATE-U-DPROT-067〜076) は `L7-design-protection-retirement-test-design.md` に置く。oracle の詳細 (入力・期待・殺す mutation・fixture・required evidence) は各専用 L7 文書に置き、本節は索引だけを持つ。
+L6 契約は `docs/design/harness/L6-function-design/design-protection-diff-gate.md`。再編移動 PR の分類 (Issue #2344) の L6 契約は `docs/design/harness/L6-function-design/design-protection-restructure-move.md` で、正式 oracle U-DPROT-033〜040・CANDIDATE-U-DPROT-041・U-DPROT-042〜050・CANDIDATE-U-DPROT-054・CANDIDATE-U-DPROT-055〜060・CANDIDATE-U-DPROT-062〜066 は専用文書 §6 に置く。U-DPROT-061 は #2494 の gate-module scope 追加後に昇格する。移動表から計算した `executed_at_layer` の振り直しだけを移動 PR に許す候補 oracle (CANDIDATE-U-DPROT-077〜085、CANDIDATE-U-FREEZE-CONTRACT-005) も専用文書 §6 に置く。diff 基点を merge-base にする改訂 (2026-12-08、草案) の候補 oracle (CANDIDATE-U-DPROT-051〜053: main 先行は PASS・CI 形 `H^1`/`H` と一致、枝自身の設計書変更は BLOCK のまま、merge-base が無ければ fail-close) は専用文書 §3 に置く。機能退役 PR の分類 (Issue #1084、草案) の L6 契約は `design-protection-retirement.md`、候補 oracle (CANDIDATE-U-DPROT-067〜076) は `L7-design-protection-retirement-test-design.md` に置く。oracle の詳細 (入力・期待・殺す mutation・fixture・required evidence) は各専用 L7 文書に置き、本節は索引だけを持つ。
 
 | 範囲 | 検証面 | 詳細 |
 | --- | --- | --- |

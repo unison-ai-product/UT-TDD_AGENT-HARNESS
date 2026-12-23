@@ -194,3 +194,9 @@ temp の実 git repository で共通 commit O に既存の設計 x.md と実装 
 | `CANDIDATE-U-DPROT-085` | 対象の範囲: (a) 保護の範囲の外の `docs/templates/vmodel/L8-t-test-design.md` を `product/parts/templates/test-design/L9-t-test-design.md` へ動かす行を足し、H でその値だけを変える、(b) pin を `null` にして振り直した H を渡す、(c) 移動を伴わない実装 PR (`src/a.ts` の変更) で保護対象の test-design の `executed_at_layer` だけを変える (pin あり)、(d) 移動表の行の順を逆にして `executedLayerRenumbers` を呼ぶ | (a) `ok=false`、理由は `restructure-outside-mismatch` の 1 件。(b) 本体の違反が残り、`restructure.evaluated=false`。(c) `ok=false`、`protected-modified` が残る。(d) 元の順と同じ写像 | 保護の範囲の外へ規則を広げる / 通常の実装 PR に振り直しを許す |
 
 - 077 の実物での確認 (本番の移動表から導いた対象が、doctor の `test-design-naming` の集合 D の file の集合と一致し、振り直した head で D が 0 件になる) は、移動 PR を作る前の使い捨ての branch で行う。fixture の 077 は本番の証明の代わりにしない。
+
+別文書 §5 の「`forward-freeze-contracts` との分担」の oracle は次の 1 件である。同じ検査の既存の oracle `U-FREEZE-CONTRACT-001`〜`004` は `L7-unit-test-design.md` に置いたまま変えない。
+
+| ID | Target | Oracle |
+| --- | --- | --- |
+| CANDIDATE-U-FREEZE-CONTRACT-005 | `integrationExecutionLayers(testDesignPath)` / `analyzeForwardFreezeContracts(input)` | 結合テスト設計の `executed_at_layer` に許す値は、旧配置 (file 名の層が L8) では L8 だけ、移動後 (file 名の層が L9) では L8 と L9 とする。旧配置の L9、どちらの配置でも L7・L10・欠落は `l8-execution-layer-mismatch`。移動後に残った L8 を拒むのは `test-design-naming` で、本検査は重ねて拒まない (移動の commit の新しい違反を、codemod 契約 §9 の集合 D だけに保つ)。殺す mutation: L9 を旧配置でも許す / 移動後に L9 だけを許す / 値の検査を外す |
