@@ -6,6 +6,7 @@ import {
   analyzeCycleP4Verification,
   cycleP4VerificationMessages,
 } from "../src/lint/cycle-p4-verification.ts";
+import { placedAuthoringSourcePath } from "../src/shared/design-root.ts";
 import { citedPathsOf, OLD_TESTS, withCitedTree } from "./support/cited-evidence-tree.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
@@ -163,5 +164,33 @@ describe("cycle-p4-verification lint", () => {
       const { violations } = analyzeCited(placement, { evidence: cell, extra });
       expect(violations).toEqual(missingFirstRow);
     });
+  });
+
+  it.each([
+    "old",
+    "new",
+  ] as const)("CANDIDATE-U-LGTRANS-011: a legacy term in the roadmap is reported in the %s placement", (placement) => {
+    const roadmap = "docs/design/harness/L3-functional/roadmap.md";
+    const actual = placement === "new" ? placedAuthoringSourcePath(roadmap) : roadmap;
+    const repo = mkdtempSync(join(tmpdir(), "ut-tdd-cp4-placement-"));
+    try {
+      // 本体の checkout は移動の前後を読む。
+      writeFileSync(
+        join(repo, "package.json"),
+        JSON.stringify({ utTdd: { artifactProfile: "source" } }),
+      );
+      const path = join(repo, actual ?? roadmap);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, `${legacyRuntimeName} to UT cutover`);
+
+      const result = analyzeCycleP4Verification([{ file: "A.md", content: compliant }], repo);
+
+      expect(result.violations).toContainEqual({
+        file: roadmap,
+        reason: "forbidden_legacy_source_term",
+      });
+    } finally {
+      removeTestTree(repo);
+    }
   });
 });

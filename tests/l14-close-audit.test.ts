@@ -7,6 +7,7 @@ import {
   l14CloseAuditMessages,
   loadL14CloseAuditDocs,
 } from "../src/lint/l14-close-audit.ts";
+import { placedAuthoringSourcePath } from "../src/shared/design-root.ts";
 import { citedPathsOf, OLD_TESTS, withCitedTree } from "./support/cited-evidence-tree.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
@@ -252,5 +253,25 @@ describe("l14-close-audit", () => {
     ]);
     const row = result.rows.find((entry) => entry.item === "l11-uat-boundary");
     expect(row?.evidencePaths).toContain(missing);
+  });
+
+  const movedCitations = compliant.replace(
+    /`((?:docs|tests)\/[^`]+)`/g,
+    (_match, path: string) => `\`${placedAuthoringSourcePath(path) ?? path}\``,
+  );
+
+  it("CANDIDATE-U-LGTRANS-011: a record citing moved paths satisfies the required evidence", () => {
+    expect(analyzeCited("new", [], movedCitations).violations).toEqual([]);
+  });
+
+  it.each([
+    ["old", compliant, "tests/doctor.test.ts"],
+    ["new", movedCitations, "dev/tests/doctor.test.ts"],
+  ] as const)("CANDIDATE-U-LGTRANS-011: a dropped required citation is reported (%s)", (placement, record, cited) => {
+    const content = record.replace(`\`${cited}\`, `, "");
+    expect(content).not.toBe(record);
+    expect(analyzeCited(placement, [], content).violations).toEqual([
+      { file: "A.md", item: "system-foundation", reason: "missing_required_evidence_path" },
+    ]);
   });
 });
