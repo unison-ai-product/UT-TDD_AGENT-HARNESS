@@ -1056,6 +1056,7 @@ TVMS-011 は VMS-011 の `forward-freeze-contracts` gate が fail-close fixture 
 | U-FREEZE-CONTRACT-002 | `analyzeForwardFreezeContracts(input)` | L2 confirmed docs without G2/PO/prototype agreement evidence produce `l2-prototype-evidence-missing`. |
 | U-FREEZE-CONTRACT-003 | `analyzeForwardFreezeContracts(input)` | L8 verification design missing a L5 detail basename or GWT table produces `l8-coverage-missing` / `l8-gwt-missing`. |
 | U-FREEZE-CONTRACT-004 | `checkForwardFreezeContractsResult(repoRoot)` | Real repo returns `forward-freeze-contracts - OK` and is wired into doctor full profile. |
+| CANDIDATE-U-FREEZE-CONTRACT-005 | `integrationExecutionLayers(testDesignPath)` / `analyzeForwardFreezeContracts(input)` | 結合テスト設計の `executed_at_layer` に許す値は、旧配置 (file 名の層が L8) では L8 だけ、移動後 (file 名の層が L9) では L8 と L9 とする。旧配置の L9、どちらの配置でも L7・L10・欠落は `l8-execution-layer-mismatch`。移動後に残った L8 を拒むのは `test-design-naming` で、本検査は重ねて拒まない (移動の commit の新しい違反を、codemod 契約 §9 の集合 D だけに保つ)。殺す mutation: L9 を旧配置でも許す / 移動後に L9 だけを許す / 値の検査を外す |
 
 ### TVMS-012 refactor / QA release 契約設計 oracle
 

@@ -155,6 +155,7 @@ interface RestructureMovePin {
 - 不一致はどれも `restructure-protected-mismatch` で、新しい理由 code は足さない。
 - **照合の方法**: `TE` の blob は codemod の一時の object dir にだけあり、repository から読めないことがある。gate は `TH` の blob を読み、値の行の形と値が `to` の層であることを確かめ、値を `from` の層へ戻した bytes の git blob の oid が `TE` の entry の oid と等しいことで照合する。戻した bytes が `TE` の blob と一致することは、`TH` が期待 entry と一致することと同じである。object は書かない。
 - **`TE` は変えない**: 振り直しは §5 の比較にだけ効く。`restructure.expectedTree`、codemod の報告、`buildTrustedRestructureExpectedTree` の戻り値は `TE` のままとする。codemod 契約 §9 の検査 4 は `H_move` の commit で行い、doctor の新しい違反が集合 D と完全に一致することを求める。tree hash の照合 (#2238) も `H_move` の commit で行う。D は後の head に使わないので、振り直しを終えた移動 PR の head では違反が 0 件になる。これは RP §4.1 と codemod 契約 §9 の要求そのものである。
+- **`forward-freeze-contracts` との分担**: 結合テスト設計の `executed_at_layer` を見る `forward-freeze-contracts` は、移動の後の file では旧い層 (L8) と新しい層 (L9) の両方を許す。`H_move` で D 以外の違反を出さず、振り直した head でも通すためである。旧い層が残った head は `test-design-naming` が拒む。
 - **変えないもの**: 対象でない path の一致の条件、手編集の一覧が保護の範囲と gate の module を使えないこと (§4)、発火の条件 (§2)。pin が `null` のとき、非実装 PR、移動を伴わない実装 PR の保護は変わらない。
 - **残りの振り直し**: 表題や本文の表示名の層番号は、移動 PR の merge の後に、src を含まない別の PR (非実装 PR) で入れる。移動 PR に含めれば `restructure-protected-mismatch` である。
 
