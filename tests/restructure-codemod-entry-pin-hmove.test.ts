@@ -59,9 +59,19 @@ describe("H_move production codemod pin preservation", () => {
           },
         },
       });
-      if (!preparedTree?.ok) throw new Error("production codemod did not prepare H_move tree");
-      for (const path of preparedTree.treeEntries.keys())
-        git(fixture.root, ["checkout", preparedTree.treeOid, "--", path]);
+      if (!preparedTree?.ok || !preparedTree.treeEntries)
+        throw new Error("production codemod did not prepare H_move tree entries");
+      const expectedPaths = git(fixture.root, [
+        "ls-tree",
+        "-r",
+        "--name-only",
+        "-z",
+        preparedTree.treeOid,
+      ])
+        .toString("utf8")
+        .split("\0")
+        .filter(Boolean);
+      git(fixture.root, ["checkout", preparedTree.treeOid, "--", ...expectedPaths]);
       writeFileSync(join(fixture.root, "tests/t.test.ts"), 'test("manual", () => {});\n');
       git(fixture.root, ["add", "--", "tests/t.test.ts"]);
       git(fixture.root, ["commit", "--quiet", "-m", "fixture transformed H_move with manual edit"]);
