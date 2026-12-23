@@ -18,7 +18,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { VALID_SUB_DOCS } from "../schema/index.ts";
 
-export const DOCUMENT_SYSTEM_MAP_PATH = "docs/governance/document-system-map.md";
+export const DOCUMENT_SYSTEM_MAP_PATH = "dev/docs/governance/document-system-map.md";
 
 /** §1c の per-layer FE 設計 doc カバレッジ正本 (gate が enforce する canonical 定義)。 */
 export interface FeCoverageLayer {
@@ -36,7 +36,7 @@ export interface FeCoverageLayer {
  * consumer 向け UI 標準の正本 (vmodel テンプレート、#1226)。`ut-tdd vmodel template` が consumer の
  * `docs/design/L4-basic-design/ui-standard.md` へ配る。harness 自身の design doc は検査対象にしない。
  */
-export const CONSUMER_UI_STANDARD_TEMPLATE = "docs/templates/vmodel/L4-ui-standard.md";
+export const CONSUMER_UI_STANDARD_TEMPLATE = "product/parts/templates/design/L4-ui-standard.md";
 
 /**
  * §1c FE/UI 設計 doc カバレッジ正本。document-system-map §1c の表と 1:1 同期する

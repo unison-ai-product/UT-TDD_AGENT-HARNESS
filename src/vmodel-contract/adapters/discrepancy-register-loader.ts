@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import YAML from "yaml";
 
-export const DISCREPANCY_REGISTER_PATH = "docs/process/l8-discrepancy-register.yaml";
+export const DISCREPANCY_REGISTER_PATH = "dev/docs/process/l8-discrepancy-register.yaml";
 
 export class DiscrepancyRegisterUnreadable extends Error {
   constructor(message: string) {

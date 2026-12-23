@@ -97,7 +97,7 @@ export function analyzeBranchKind(input: BranchKindInput): BranchKindResult {
   const findings: BranchKindFinding[] = [];
 
   if (kind === "docs" || kind === "chore") {
-    const touchesSkillDocs = changedPaths.some((p) => /^(?:skills|docs\/skills)\/.+\.md$/.test(p));
+    const touchesSkillDocs = changedPaths.some((p) => /^(?:product\/parts\/skills|docs\/skills)\/.+\.md$/.test(p));
     if (touchesSkillDocs && plans.length === 0) {
       findings.push({
         code: "skill_doc_plan_missing",

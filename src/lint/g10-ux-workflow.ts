@@ -96,10 +96,10 @@ export function loadG10UxWorkflowInput(repoRoot = process.cwd()): G10UxWorkflowI
     repoRoot,
     // UXV 正本 = 右腕層テスト設計 doc (旧 visual-design.md 同居は PLAN-RECOVERY-09 で移設)
     l10Design: readFileSync(
-      resolve(repoRoot, "docs/test-design/harness/L10-ux-validation-test-design.md"),
+      resolve(repoRoot, "dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md"),
       "utf8",
     ),
-    gatesMd: readFileSync(resolve(repoRoot, "docs/process/gates.md"), "utf8"),
+    gatesMd: readFileSync(resolve(repoRoot, "dev/docs/process/gates.md"), "utf8"),
     evidenceManifests: loadG10UxEvidenceManifests(repoRoot),
   };
 }
@@ -363,7 +363,7 @@ export function g10UxWorkflowMessages(result: G10UxWorkflowResult): string[] {
 
 export function canLoadG10UxWorkflowInput(repoRoot: string): boolean {
   return (
-    existsSync(resolve(repoRoot, "docs/test-design/harness/L10-ux-validation-test-design.md")) &&
-    existsSync(resolve(repoRoot, "docs/process/gates.md"))
+    existsSync(resolve(repoRoot, "dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md")) &&
+    existsSync(resolve(repoRoot, "dev/docs/process/gates.md"))
   );
 }

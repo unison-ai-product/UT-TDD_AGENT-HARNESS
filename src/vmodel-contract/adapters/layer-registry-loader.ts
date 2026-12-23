@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import YAML from "yaml";
 
-export const LAYER_REGISTRY_PATH = "docs/process/vmodel-layer-registry.yaml";
-export const LAYER_REGISTRY_CONTRACT_PATH = "docs/process/vmodel-contract.yaml";
+export const LAYER_REGISTRY_PATH = "dev/docs/process/vmodel-layer-registry.yaml";
+export const LAYER_REGISTRY_CONTRACT_PATH = "dev/docs/process/vmodel-contract.yaml";
 
 export class LayerRegistryUnreadable extends Error {
   constructor(message: string) {

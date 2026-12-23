@@ -1,6 +1,6 @@
 /**
  * 2.0.0 互換の予約: 保存先の具象実装の import 限定。UTV4-AC-111 (b)。
- * 契約: docs/design/harness/L6-function-design/forward-compat-reservation.md §5。
+ * 契約: dev/docs/design/harness/L6-function-design/forward-compat-reservation.md §5。
  * 純関数。file・process・時刻に触れず、入力を書き換えず、例外を投げない。
  */
 

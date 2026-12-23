@@ -2,7 +2,7 @@ import { z } from "zod";
 
 /**
  * 移動表 (move table) の zod schema と loader。
- * 正本の仕様: docs/design/harness/L4-basic-design/repository-placement.md §4.1 (2026-12-07 凍結、`schema_version: 1`)。
+ * 正本の仕様: dev/docs/design/harness/L4-basic-design/repository-placement.md §4.1 (2026-12-07 凍結、`schema_version: 1`)。
  * 本 module は依存の末端 (schema 層) で、git にも file system にも触れない。
  * git を要する規則 (規則 1 の main の祖先、規則 3 の追跡確認、規則 4 の既存 tree との比較) は
  * codemod が `base_commit` に対して別途検証する。ここでは表自身だけで判定できる規則を持つ。
@@ -189,7 +189,7 @@ export function parseMoveTable(text: string): ParseMoveTableResult {
 
 /**
  * 段階 3 の目標構造の行と経過措置の行 (Issue #2412)。
- * 正本の仕様: docs/design/harness/L6-function-design/target-placement-registry.md §2〜§4。
+ * 正本の仕様: dev/docs/design/harness/L6-function-design/target-placement-registry.md §2〜§4。
  * JSON の移動表はこの行から生成する交換形式で、行が JSON を読む向きにはしない (RP §9 判断 6)。
  */
 export type PlacementClass = "system" | "parts" | "dev" | "tool-root";
@@ -242,8 +242,8 @@ export const PLACEMENT_GOVERNED_ROOTS = [
 ] as const;
 
 export const PLACEMENT_SUBTREE_ROWS: readonly string[] = [
-  "tests/",
-  "scripts/",
+  "dev/tests/",
+  "dev/scripts/",
   "docs/adr/",
   "docs/archive/",
   "docs/design/",
@@ -251,7 +251,7 @@ export const PLACEMENT_SUBTREE_ROWS: readonly string[] = [
   "docs/handover/",
   "docs/memory/",
   "docs/migration/",
-  "docs/process/",
+  "dev/docs/process/",
   "docs/reference/",
   "docs/research/",
   "docs/templates/",

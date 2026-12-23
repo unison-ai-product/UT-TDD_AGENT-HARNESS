@@ -1,6 +1,6 @@
 /**
  * 走査の root を文字列の定数で持つ検査が、本体と導入先で同じ対象を読むための境界
- * (docs/design/harness/L6-function-design/logical-path-roots.md §3・§4)。
+ * (dev/docs/design/harness/L6-function-design/logical-path-roots.md §3・§4)。
  *
  * 定数は再編の変換で移動先の名前に書き換わりうる。使う前に `logicalName` で論理名へ戻すので、
  * 書き換わっても書き換わらなくても、導入先は論理名だけを読み、本体の checkout は旧・新の両方を読む。

@@ -356,7 +356,7 @@ function readOptional(repoRoot: string, path: string): string | null {
   return existsSync(absolute) ? readFileSync(absolute, "utf8") : null;
 }
 
-const PACK_TEMPLATE_ROOT = "docs/templates/github";
+const PACK_TEMPLATE_ROOT = "product/parts/templates/github";
 
 function loadWorkflowDocuments(repoRoot: string): GithubWorkflowDoc[] {
   const roots = [".github/workflows", PACK_TEMPLATE_ROOT];
@@ -401,7 +401,7 @@ export function loadNodeBanDocuments(repoRoot: string = process.cwd()): NodeBanD
       packageLock: readOptional(repoRoot, "package-lock.json"),
       nodeVersion: readOptional(repoRoot, ".node-version"),
     },
-    debtBaseline: readOptional(repoRoot, "docs/governance/bun-migration-debt.yaml"),
+    debtBaseline: readOptional(repoRoot, "dev/docs/governance/bun-migration-debt.yaml"),
   };
 }
 
