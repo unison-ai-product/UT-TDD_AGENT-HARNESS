@@ -10,6 +10,7 @@ import {
   loadCodexHookAdapterInput,
 } from "../src/lint/codex-hook-adapter.ts";
 import {
+  CODEX_AGENT_MATCHER,
   CODEX_DEFERRED_SURFACE as CODEX_DEFERRED_SURFACE_POLICY,
   CODEX_NOT_APPLICABLE as CODEX_NOT_APPLICABLE_POLICY,
   CODEX_REQUIRED as CODEX_REQUIRED_POLICY,
@@ -27,12 +28,9 @@ import {
 } from "../src/lint/project-hook.ts";
 import { analyzeReadability } from "../src/lint/readability.ts";
 import { evaluateAgentGuard } from "../src/runtime/agent-guard.ts";
-import {
-  codexModelRecordRoot,
-  createCodexModelRecordStore,
-} from "../src/runtime/codex-model/record-store.ts";
 import { evaluateWorkGuard } from "../src/runtime/work-guard.ts";
 import { BUILTIN_GITHUB_TEMPLATES } from "../src/setup/templates.ts";
+import { seedLunaSpawnRecord } from "./support/codex-spawn-record.ts";
 import { describe, expect, heavyAfterAll, heavyBeforeAll, it } from "./support/hook-bounds.ts";
 import {
   createCleanPack,
@@ -59,7 +57,7 @@ function validCodexHooks(): Record<string, unknown> {
           hooks: [{ type: "command", command: cmd("work-guard") }],
         },
         {
-          matcher: "collaborationspawn_agent|spawn_agent|spawn_agents_on_csv",
+          matcher: CODEX_AGENT_MATCHER,
           hooks: [{ type: "command", command: cmd("agent-guard") }],
         },
       ],
@@ -301,7 +299,7 @@ describe("codex-hook-adapter — Codex hooks.json parity (PLAN-L7-139, PLAN-L7-6
     expect(CODEX_DEFERRED_SURFACE).toEqual([]);
     expect(CODEX_REQUIRED.find((hook) => hook.id === "agent-guard")).toMatchObject({
       event: "PreToolUse",
-      matcher: "collaborationspawn_agent|spawn_agent|spawn_agents_on_csv",
+      matcher: CODEX_AGENT_MATCHER,
     });
     expect(analyzeCodexHookAdapter({ codexHooksJson: json(validCodexHooks()) }).ok).toBe(true);
   });
@@ -596,10 +594,7 @@ describe("codex-hook-adapter — Codex hooks.json parity (PLAN-L7-139, PLAN-L7-6
     it("U-CXHOOKCMD-004: work-guard/agent-guard は foreign 編集を block し、自 session のファイルと最新モデルの spawn は pass する", () => {
       const subdirectory = join(consumer, "subdir");
       const workGuardCommand = commandFor("PreToolUse", "apply_patch|write_file");
-      const agentGuardCommand = commandFor(
-        "PreToolUse",
-        "collaborationspawn_agent|spawn_agent|spawn_agents_on_csv",
-      );
+      const agentGuardCommand = commandFor("PreToolUse", CODEX_AGENT_MATCHER);
       const postToolUseCommand = commandFor(
         "PostToolUse",
         "apply_patch|write_file|exec_command|local_shell|Bash",
@@ -667,16 +662,7 @@ describe("codex-hook-adapter — Codex hooks.json parity (PLAN-L7-139, PLAN-L7-6
         ).toBe(0);
       }
 
-      // Codex の spawn は、系列の最新だけを通す (#2939)。実 Codex を呼ばないよう home を分け、記録を置く。
-      const home = join(consumer, ".ut-tdd", "fixture-home");
-      mkdirSync(home, { recursive: true });
-      const at = new Date().toISOString();
-      createCodexModelRecordStore(codexModelRecordRoot(consumer), "gui").write("luna", {
-        model: "gpt-6-luna",
-        retirementAt: null,
-        fetchedAt: at,
-        resolvedAt: at,
-      });
+      const homeEnv = seedLunaSpawnRecord(consumer);
       const spawnAgent = (toolInput: Record<string, string>) =>
         spawnCodexHookCommand(agentGuardCommand, {
           cwd: consumer,
@@ -688,8 +674,7 @@ describe("codex-hook-adapter — Codex hooks.json parity (PLAN-L7-139, PLAN-L7-6
           env: {
             CLAUDE_PROJECT_DIR: consumer,
             UT_TDD_PROJECT_DIR: consumer,
-            HOME: home,
-            USERPROFILE: home,
+            ...homeEnv,
           },
         });
       expect(spawnAgent({}).status).toBe(2);

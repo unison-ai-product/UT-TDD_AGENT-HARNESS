@@ -556,6 +556,173 @@ describe("task-kind routing v2 (PLAN-L7-430, PO rule 2026-07-14)", () => {
     }
   });
 
+  it("U-ROUTE2-013: 技術判断 (implementation / troubleshooting) は sol 一次のまま (PO 2026-07-29 で不変)", () => {
+    for (const [task, kind] of [
+      ["implement the retry logic in src", "implementation"],
+      ["debug the crash in the projection writer", "troubleshooting"],
+    ] as const) {
+      const decision = buildAdvisorDecision({
+        task,
+        mode: "hybrid",
+        currentModel: MODEL_IDS.claude.opus,
+      });
+      expect(decision).toMatchObject({
+        provider: "codex",
+        model: MODEL_IDS.codex.frontier,
+        decision_kind: kind,
+      });
+      expect(decision.fallback).toMatchObject({
+        provider: "claude",
+        model: MODEL_IDS.claude.fable,
+      });
+    }
+  });
+
+  it("U-ROUTE2-014: opus orchestrator への相談は provider を問わず敵対検証 (追認バイアス防止の不変条件)", () => {
+    const design = buildAdvisorDecision({
+      task: "decide the architecture split for the projection layer",
+      mode: "hybrid",
+      decisionKind: "design",
+      currentModel: MODEL_IDS.claude.opus,
+    });
+    expect(design.consultation_mode).toBe("adversarial");
+    expect(design.adapterPlan.stdin).toContain("adversarial verifier");
+
+    const sonnet = buildAdvisorDecision({
+      task: "decide the architecture split for the projection layer",
+      mode: "hybrid",
+      decisionKind: "design",
+      currentModel: MODEL_IDS.claude.sonnet,
+    });
+    expect(sonnet.consultation_mode).toBe("consult");
+  });
+
+  it("U-ROUTE2-015: 実装の進行状況は進行判断へ過剰分類せず troubleshooting を優先する", () => {
+    const decision = buildAdvisorDecision({
+      task: "着手した実装が進行中に crash した。原因を debug したい",
+      mode: "hybrid",
+      currentModel: MODEL_IDS.claude.opus,
+    });
+    expect(decision).toMatchObject({
+      provider: "codex",
+      model: MODEL_IDS.codex.frontier,
+      decision_kind: "troubleshooting",
+    });
+  });
+
+  it("U-ROUTE2-016: 英語の優先順判断は technical 語を含んでも progress を優先する", () => {
+    for (const task of [
+      "Which failing PR should we fix first?",
+      "Which failing PR to fix first?",
+    ]) {
+      const decision = buildAdvisorDecision({
+        task,
+        mode: "hybrid",
+        currentModel: MODEL_IDS.claude.opus,
+      });
+      expect(decision).toMatchObject({
+        provider: "claude",
+        model: MODEL_IDS.claude.fable,
+        decision_kind: "progress",
+      });
+    }
+  });
+
+  it("U-ROUTE2-016b: first/next を含む原因調査は progress へ誤分類しない", () => {
+    for (const task of [
+      "What caused the first crash?",
+      "What is the next error in this stack trace?",
+      "障害は何から発生したか debug したい",
+    ]) {
+      expect(
+        buildAdvisorDecision({
+          task,
+          mode: "hybrid",
+          currentModel: MODEL_IDS.claude.opus,
+        }),
+      ).toMatchObject({
+        provider: "codex",
+        model: MODEL_IDS.codex.frontier,
+        decision_kind: "troubleshooting",
+      });
+    }
+  });
+
+  it("U-ROUTE2-017: provider 強制は hybrid の単一路に限定し runtime-only 矛盾を fail-close する", () => {
+    const forcedCodex = resolveAdvisorRoutes({
+      decisionKind: "design",
+      family: "opus",
+      mode: "hybrid",
+      forcedProvider: "codex",
+    });
+    expect(forcedCodex).toMatchObject({
+      primary: { provider: "codex", model: MODEL_IDS.codex.frontier },
+    });
+    expect(forcedCodex).not.toHaveProperty("fallback");
+    expect(() =>
+      resolveAdvisorRoutes({
+        decisionKind: "design",
+        family: "opus",
+        mode: "claude-only",
+        forcedProvider: "codex",
+      }),
+    ).toThrow("advisor-provider-mode-conflict");
+    expect(() =>
+      resolveAdvisorRoutes({
+        decisionKind: "troubleshooting",
+        family: "opus",
+        mode: "codex-only",
+        forcedProvider: "claude",
+      }),
+    ).toThrow("advisor-provider-mode-conflict");
+  });
+
+  it("U-ROUTE2-010: 想定を下回る orchestrator は advisor 多用を推奨 (未知モデルは推奨側へ fail)", () => {
+    expect(
+      advisorHeavyUseRecommended({
+        provider: "claude",
+        phase: "design",
+        currentModel: MODEL_IDS.claude.sonnet,
+      }),
+    ).toBe(true);
+    expect(
+      advisorHeavyUseRecommended({
+        provider: "claude",
+        phase: "design",
+        currentModel: MODEL_IDS.claude.opus,
+      }),
+    ).toBe(false);
+    expect(
+      advisorHeavyUseRecommended({
+        provider: "codex",
+        phase: "implementation",
+        currentModel: MODEL_IDS.codex.spark,
+      }),
+    ).toBe(false);
+    expect(
+      advisorHeavyUseRecommended({
+        provider: "codex",
+        phase: "design",
+        currentModel: "unknown-model-id",
+      }),
+    ).toBe(true);
+  });
+
+  it("U-ROUTE2-012: 進行判断は troubleshooting 語を含んでも進行側へ寄せる (レーン選択は技術判断でない)", () => {
+    const decision = buildAdvisorDecision({
+      // 実例 2026-07-29: 「CI が fail している PR を先に見るか」というレーン選択。
+      // fail / error 語を含むが判断そのものは進行。
+      task: "PR の CI fail を先に見るか、設計 freeze を先にやるか着手順を決めたい",
+      mode: "hybrid",
+      currentModel: MODEL_IDS.claude.opus,
+    });
+    expect(decision).toMatchObject({
+      provider: "claude",
+      model: MODEL_IDS.claude.fable,
+      decision_kind: "progress",
+    });
+  });
+
   it("ranks the shared Luna model above a lower-tier model", () => {
     // advisorHeavyUseRecommended compares the shared capability-rank catalog across model IDs;
     // this checks the rank-table collision, not a provider invocation or provider compatibility.
