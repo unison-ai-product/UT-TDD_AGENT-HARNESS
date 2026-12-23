@@ -39,11 +39,7 @@ export const ALLOWED_NODE_SCRIPTS = new Set([
 export function runsVitest(script: string): boolean {
   const command = logicalCommand(script);
   // runner は path の前後の終端まで照合する (`…runner.tsDISABLED` のような別の名前は起動とみなさない)。
-<<<<<<< trial/int6-conv
   const runner = logicalName("dev/scripts/run-vitest-snapshot.ts").replaceAll(".", "\\.");
-=======
-  const runner = logicalName("scripts/run-vitest-snapshot.ts").replaceAll(".", "\\.");
->>>>>>> HEAD
   return (
     /\bvitest\s+run\b/.test(command) || new RegExp(`\\b${runner}(?=$|[\\s"'&|;)])`).test(command)
   );
