@@ -7,6 +7,7 @@ import type {
 } from "./independent-check-types.ts";
 import { type KeepLineage, proveKeep } from "./independent-keep-lineage.ts";
 import { expectedHeadOffsets } from "./independent-offset-map.ts";
+import { provePinnedEntryHit } from "./independent-pinned-entry.ts";
 import { type RawHit, scanOldPaths } from "./independent-raw-scan.ts";
 import {
   bindTemplateDesignations,
@@ -103,10 +104,19 @@ function scanFile(input: {
   reasons: Set<Check6FailureReason>;
   members: ReadonlySet<string>;
   templateBindings: readonly TemplateBindingOccurrence[];
+  pinned?: { start: number; end: number; value: string };
 }): number {
-  const { path, bytes, scan, keeps, reasons, members, templateBindings } = input;
+  const { path, bytes, scan, keeps, reasons, members, templateBindings, pinned } = input;
   const hits: RawHit[] = [];
   for (const hit of scanOldPaths(bytes, scan.admitted.moves, scan.admitted.urls)) {
+    if (
+      path === "src/github/design-protection.ts" &&
+      pinned &&
+      hit.offset === pinned.start &&
+      hit.end === pinned.end &&
+      hit.text === pinned.value
+    )
+      continue;
     if (
       templateBindings.some(
         (binding) =>
@@ -204,10 +214,19 @@ export function scanHead(input: HeadScanInput): HeadScanResult {
     if (verdict === "lineage_mismatch") reasons.add("excluded_blob_lineage_mismatch");
     if (verdict !== "excluded") targets.push([path, entry]);
   }
-  const blobs = blobsByOid(
-    input.dir,
-    targets.map(([, e]) => e.oid),
-  );
+  const sourcePin = input.source.get("src/github/design-protection.ts");
+  const blobs = blobsByOid(input.dir, [
+    ...targets.map(([, e]) => e.oid),
+    ...(sourcePin ? [sourcePin.oid] : []),
+  ]);
+  const pinned = provePinnedEntryHit({
+    source: input.source,
+    head: input.head,
+    blobs,
+    moves: input.admitted.moves,
+    reportPins: input.admitted.reportPins,
+    urls: input.admitted.urls,
+  });
   const members = new Set(input.admitted.mPaths);
   for (const m of ["AGENTS.md", "CLAUDE.md", ".claude/CLAUDE.md", "docs/governance/README.md"]) {
     members.add(m);
@@ -224,6 +243,7 @@ export function scanHead(input: HeadScanInput): HeadScanResult {
         reasons,
         members,
         templateBindings: templateBindings.occurrences,
+        ...(pinned ? { pinned } : {}),
       });
   }
   return {

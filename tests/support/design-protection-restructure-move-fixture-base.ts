@@ -82,6 +82,7 @@ const PRODUCTION_CODEMOD_FILES = [
   "src/restructure/ast-specifier-candidates.ts",
   "src/restructure/reference-contract-classification.ts",
   "src/restructure/reference-codemod.ts",
+  "src/restructure/pinned-codemod-entry.ts",
   "src/restructure/contract-report-aggregation.ts",
   "src/restructure/contract-report-producer.ts",
   "src/restructure/machine-read-markdown.ts",
@@ -100,6 +101,12 @@ const PRODUCTION_CODEMOD_FILES = [
  */
 export function fixtureLayoutPath(options: MoveFixtureOptions, path: string): string {
   return options.preMove ? path.replace(/^dev\//, "") : path;
+}
+
+/** Restore copied production source contents for a pre-move fixture. */
+function preMoveSource(options: MoveFixtureOptions, source: string): string {
+  if (!options.preMove) return source;
+  return source.replace(/dev\/scripts(?=\/)/g, "scripts").replaceAll('"../../src/', '"../src/');
 }
 
 /** Build the original fixture commit and its trusted bookkeeping skeleton. */
@@ -122,7 +129,11 @@ export function initializeMoveFixtureRepository({
   git(root, "config", "user.name", "UT-TDD test");
   if (options.includeProductionCodemod) {
     for (const path of PRODUCTION_CODEMOD_FILES)
-      writeRepoFile(root, path, readFileSync(join(process.cwd(), path), "utf8"));
+      writeRepoFile(
+        root,
+        at(path),
+        preMoveSource(options, readFileSync(join(process.cwd(), path), "utf8")),
+      );
     writeRepoFile(
       root,
       "package-lock.json",
@@ -150,17 +161,16 @@ export function initializeMoveFixtureRepository({
       "trn 014\n",
     );
   }
-  // 判定 path の表の行 (行頭が path の cell) だけを移動前の名前へ戻す。
-  const movedScriptsRow = /^(\| `)dev\/(scripts\/`)/m;
+  // 実 repo の移動後 path は `dev/scripts/`。移動前 fixture では各 path occurrence を戻す。
   const structure = readFileSync(
     join(process.cwd(), "docs/governance/repository-structure.md"),
     "utf8",
   );
+  const preMoveStructure = structure.replace(/dev\/scripts(?=\/)/g, "scripts");
   writeRepoFile(
     root,
     at("docs/governance/repository-structure.md"),
-    // 移動後の実 repo の判定 path の表は `dev/scripts/` になる。移動前の fixture では戻す。
-    options.preMove ? structure.replace(movedScriptsRow, "$1$2") : structure,
+    options.preMove ? preMoveStructure : structure,
   );
   writeRepoFile(root, "src/a.ts", 'export const design = "docs/design/harness/x.md";\n');
   if (options.moveExtraCodemodSource)
