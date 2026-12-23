@@ -22,8 +22,10 @@ import { loadGateConfirmDocs, parseGateStatuses } from "../src/lint/gate-confirm
 import { buildNodeGeneration } from "../src/runtime/node-bootstrap.ts";
 import type { PairDoc } from "../src/vmodel/lint.ts";
 import { describe, expect, heavyAfterAll, it } from "./support/hook-bounds.ts";
+import { writeIntegrationOverride } from "./support/integration-contract-override.ts";
 import * as placement from "./support/placed-repo-path.ts";
 import { rightArmGate, rightArmObligation } from "./support/right-arm-gate.ts";
+import { finalV2Contract, v1Contract } from "./support/right-lung-v2-fixture.ts";
 
 const CONSUMER_TEMPLATE_SLOTS = [
   [
@@ -241,24 +243,8 @@ function consumerG8Manifest(evidenceDirectory = "g8-integration"): ConsumerG8Man
   };
 }
 
-function writeConsumerG8Fixture(
-  root: string,
-  options: { evidenceDirectory?: string; contractOverride?: boolean } = {},
-): void {
+function writeConsumerG8Fixture(root: string, evidenceDirectory = "g8-integration"): void {
   const repositoryRoot = process.cwd();
-  const evidenceDirectory = options.evidenceDirectory ?? "g8-integration";
-  if (options.contractOverride) {
-    const contractSource = readFileSync(
-      join(repositoryRoot, "docs/process/vmodel-contract.yaml"),
-      "utf8",
-    );
-    const contract = contractSource.replace(
-      "evidence_manifest: .ut-tdd/evidence/g8-integration/engine-swap.json",
-      `evidence_manifest: .ut-tdd/evidence/${evidenceDirectory}/engine-swap.json`,
-    );
-    writeFixtureDoc(root, "docs/process/vmodel-contract.yaml", contract);
-  }
-
   const l8Template = readFileSync(
     join(repositoryRoot, "docs/templates/vmodel/L8-integration-test-design.md"),
     "utf8",
@@ -1416,19 +1402,34 @@ describe("PR-GR consumer G8 predicates", () => {
 
   it("U-RCDEV-029: prefers a consumer contract override for G8 manifest location", () => {
     const root = fixtureRoot();
-    writeConsumerG8Fixture(root, {
-      evidenceDirectory: "g8-consumer-override",
-      contractOverride: true,
+    writeConsumerG8Fixture(root, "g8-consumer-override");
+    const gate = writeIntegrationOverride(root, v1Contract(), {
+      evidence_manifest: ".ut-tdd/evidence/g8-consumer-override/engine-swap.json",
     });
-    expect(readFileSync(join(root, "docs/process/vmodel-contract.yaml"), "utf8")).toContain(
-      "evidence_manifest: .ut-tdd/evidence/g8-consumer-override/engine-swap.json",
-    );
 
-    const result = evaluateStaticGate({ gate: rightArmGate("IT-"), repoRoot: root });
+    const result = evaluateStaticGate({ gate, repoRoot: root });
 
     expect(result.applicable).toBe(true);
     expect(result.passed).toBe(true);
     expect(result.messages.join("\n")).toContain("未判定 (review): QA/TL");
+  });
+
+  // schema v2 は旧 G8 から移した L9 の値を固定する (layer-gate-transition.md §3)。
+  it.each([
+    ["evidence_manifest", ".ut-tdd/evidence/g8-consumer-override/engine-swap.json"],
+    ["approval_role", "TL"],
+  ])("U-RCDEV-029: rejects a schema v2 override of L9 %s by name", (field, value) => {
+    const root = fixtureRoot();
+    writeConsumerG8Fixture(root);
+    const gate = writeIntegrationOverride(root, finalV2Contract());
+    expect(evaluateStaticGate({ gate, repoRoot: root }).passed).toBe(true);
+
+    writeIntegrationOverride(root, finalV2Contract(), { [field]: value });
+    const rejected = evaluateStaticGate({ gate, repoRoot: root });
+    expect(rejected.passed).toBe(false);
+    const messages = rejected.messages.join("\n");
+    expect(messages).toContain(`L9.${field} must stay `);
+    expect(messages).toContain(`actual=${value}`);
   });
 
   it("U-RCDEV-029: rejects a missing required case-table column (S)", () => {
@@ -1696,15 +1697,8 @@ describe("PR-GR consumer G8 predicates", () => {
     expect(messages).toContain("mandatory IT coverage missing IT-STATE- family");
     expect(messages).toContain("未判定 (review): QA/TL");
 
-    writeFixtureDoc(
-      root,
-      "docs/process/vmodel-contract.yaml",
-      readFileSync(join(repositoryRoot, "docs/process/vmodel-contract.yaml"), "utf8").replace(
-        "    approval_role: QA/TL",
-        "    approval_role: TL",
-      ),
-    );
-    const changedRole = evaluateStaticGate({ gate: rightArmGate("IT-"), repoRoot: root });
+    const gate = writeIntegrationOverride(root, v1Contract(), { approval_role: "TL" });
+    const changedRole = evaluateStaticGate({ gate, repoRoot: root });
     expect(changedRole.passed).toBe(false);
     expect(changedRole.messages).toContain("未判定 (review): TL");
     expect(changedRole.messages).not.toContain("未判定 (review): QA/TL");
