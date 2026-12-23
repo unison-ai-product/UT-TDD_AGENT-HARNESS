@@ -23,7 +23,7 @@ import { productionFixtureMoves } from "./production-placement-inventory.ts";
 import { removeTestTree } from "./temp-tree.ts";
 
 /** 契約分類の無い合成報告の `contract_classes`・`machine_read_md`・`path_demoted` などの空の値。 */
-const EMPTY_CONTRACT_REPORT_FIELDS = (() => {
+export const EMPTY_CONTRACT_REPORT_FIELDS = (() => {
   const aggregation = aggregateContractReport({
     classObservations: [],
     pathDemotionReasons: [],
