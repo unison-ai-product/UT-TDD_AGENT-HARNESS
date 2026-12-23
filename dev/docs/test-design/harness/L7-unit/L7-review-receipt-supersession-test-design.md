@@ -17,10 +17,10 @@ Red/Greenの実測後に正式oracleへ昇格する。
 
 | Candidate | Stimulus / mutation | 独立oracle |
 | --- | --- | --- |
-| case A | non-zero attemptで `attempt_execution_failed` appendを削除 | audit現物が0件となりRed。project関数の戻り値はoracleに使わない |
+| case A | non-zero attemptで `attempt_execution_failed` appendを削除 | audit現物が0件のattemptは途中停止として扱い、次attemptを許す。verdict fileがFLAGなら `attempt_outcome_indeterminate` (`review-verdict-rejection-recovery.md` §4.5)。project関数の戻り値はoracleに使わない |
 | case B | 既存canonical receiptを置いた後、成功retryのwriteをcreate-exclusiveからoverwriteへ変更 | 既存bytes/digest不変とtyped conflictを直接検査しRed。audit検査に依存しない |
 | case C | 成功retry後に旧attempt fileまたはfailed/superseded eventを削除 | 各path/event identityの残存検査がRed。canonical receipt件数だけでは通らない。cleanup後も旧attemptのfailure digestとsuperseded targetを再読する |
-| case D | failed attemptのoutcome appendを失敗/欠落させたまま次attemptを開始可能にする | `attempt_outcome_indeterminate` と新attempt write 0の検査がRed。成功receipt生成には到達させない |
+| case D | failed attemptのoutcomeを重複させたまま次attemptを開始可能にする | `attempt_outcome_indeterminate` と新attempt write 0の検査がRed。成功receipt生成には到達させない |
 
 exit 0 の verdict 拒否（file欠落、envelope/identity/parser rejection、同族reviewer）は、
 `attempt_verdict_rejected`（`exitCode: 0`、typed reason）として append-only に記録する。
