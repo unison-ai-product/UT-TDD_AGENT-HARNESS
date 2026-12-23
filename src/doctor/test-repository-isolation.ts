@@ -20,13 +20,17 @@ repositoryReadContracts["tests/impl-plan-trace.test.ts"] = {
 };
 
 repositoryReadContracts["tests/doc-split-integration.test.ts"] = {
-  mode_calls: { head_snapshot: 1, isolated_fixture: 4 },
+  // #2868: 実 repo の baseline は placed() が返す実在の path で読むため、静的 path の isolated read は 1 件になる。
+  // 読む先は execution snapshot のまま、書き込みは temporary repository だけで変わらない。
+  mode_calls: { head_snapshot: 1, isolated_fixture: 1 },
   reason:
     "doc-split candidate 020/021 inspect the execution snapshot baseline and use temporary repositories for append and CLI state checks",
 };
 
 repositoryReadContracts["tests/code-size-integration.test.ts"] = {
-  mode_calls: { head_snapshot: 1, isolated_fixture: 5 },
+  // #2868: 実 repo の baseline は placed() が返す実在の path で読むため、静的 path の isolated read は 1 件になる。
+  // 読む先は execution snapshot のまま、書き込みは temporary repository だけで変わらない。
+  mode_calls: { head_snapshot: 1, isolated_fixture: 1 },
   reason:
     "code-size candidate 016/017 inspect the execution snapshot baseline and use temporary repositories for append and CLI state checks",
 };

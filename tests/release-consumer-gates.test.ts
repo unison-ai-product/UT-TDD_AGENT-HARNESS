@@ -26,12 +26,7 @@ import {
   VMODEL_CONTRACT_PATH,
 } from "../src/vmodel-contract/adapters/yaml-contract-loader.ts";
 import { describe, expect, heavyAfterAll, it } from "./support/hook-bounds.ts";
-
-const GATE_ASSETS = [
-  "docs/governance/gate-design.md",
-  "docs/process/gates.md",
-  "docs/process/vmodel-contract.yaml",
-] as const;
+import * as placement from "./support/placed-repo-path.ts";
 
 const CONSUMER_TEMPLATE_SLOTS = [
   [
@@ -108,7 +103,8 @@ function writeConsumerGateFixture(
   const repositoryRoot = process.cwd();
   const core = options.coreOnly === true;
   const adapt = (path: string, pair: string, row?: [string, string]) => {
-    const text = readFileSync(join(repositoryRoot, path), "utf8")
+    const template = placement.readPlaced(repositoryRoot, path);
+    const text = template
       .replace(/^status: .*$/m, "status: confirmed")
       .replace(/^pair_artifact: .*$/m, `pair_artifact: ${pair}`)
       .replace(/^plan: .*$/m, "plan: docs/plans/PLAN-CONSUMER-01.md");
@@ -364,7 +360,7 @@ type ConsumerG9Manifest = {
 
 function g9ContractObligation() {
   const repositoryRoot = process.cwd();
-  const contract = readFileSync(join(repositoryRoot, VMODEL_CONTRACT_PATH), "utf8");
+  const contract = placement.readPlaced(repositoryRoot, VMODEL_CONTRACT_PATH);
   const obligation = loadCompiledRightArmRegistry(repositoryRoot, contract).obligations.find(
     (entry) => entry.gate === "G9",
   );
@@ -1164,16 +1160,16 @@ describe("PR-G0 release-consumer gates", () => {
   it("keeps the public layer-pair API default bound to the harness L10 artifact", () => {
     const docs: PairDoc[] = [
       {
-        path: "docs/design/harness/L2-screen/wireframe.md",
+        path: placement.c1HarnessDesign("L2-screen/wireframe.md"),
         layer: "L2",
         status: "confirmed",
-        pairArtifact: "docs/test-design/harness/L10-ux-validation-test-design.md",
+        pairArtifact: placement.c1HarnessTestDesign("L10-ux-validation-test-design.md"),
       },
       {
-        path: "docs/test-design/harness/L10-ux-validation-test-design.md",
+        path: placement.c1HarnessTestDesign("L10-ux-validation-test-design.md"),
         layer: "L10",
         status: "confirmed",
-        pairArtifact: "docs/design/harness/L2-screen/",
+        pairArtifact: placement.c1HarnessDesign("L2-screen/"),
       },
     ];
 
@@ -1225,7 +1221,10 @@ describe("PR-G0 release-consumer gates", () => {
     const receipt = new Map(
       generation.receipt.source_files.map((source) => [source.path, source.sha256]),
     );
-    for (const path of GATE_ASSETS) {
+    // receipt は実 file の path で記録するので、配布名ではなく実在する 1 か所の path で照合する (#2868)。
+    const gateAssets = placement.gateAssetPaths();
+    expect(gateAssets).toHaveLength(3);
+    for (const path of gateAssets) {
       const trackedBytes = execFileSync("git", ["show", `HEAD:${path}`]);
       const expectedDigest = createHash("sha256").update(trackedBytes).digest("hex");
       expect(receipt.get(path), path).toBe(expectedDigest);
