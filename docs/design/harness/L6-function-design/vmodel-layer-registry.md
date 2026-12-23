@@ -55,7 +55,7 @@ retired_layers:
 - 層名の期待値: L7 単体テスト、L8 仕様書作成 (as-built)、L9 結合テスト、L10 システムテスト、L11 UX 検証、L12 受入 (UAT を含む)、L13 デプロイ後検証、L14 運用検証。
 - `v31_layers` の期待値 (凍結表): L7 → [L7]、L8 → []、L9 → [L8]、L10 → [L9]、L11 → [L10]、L12 → [L11, L12]、L13 → [L13]、L14 → [L14]。各要素は `vmodel-contract.yaml` の層に実在すること。
 - 凍結する対は 3 つだけ: L5 ↔ L9、L4 ↔ L10、L8 ↔ {L4, L5, L6}。L6 ↔ L7 など FR-066 が明記しない対は宣言してはならない (凍結表の「今回は確定せず、工程 ⑥」)。
-- `split_into` の層の集合と gate は契約 compiler の schema/version に従う。schema v1 と path-only schema v2 は、契約 L11 の `pair_layers` を分割先集合として使い、pair-reciprocity exception の対象は `[L11,L13]` とする。最終 schema v2 は、L12 `legacy_obligations` に旧 G11 を示す object がちょうど 1 件 (その object の `source_gate: G11` と `source_layer: L11` が必須) あり、`forward_workflow.pair_reciprocity_exception_contracts` に L12 向け exception がちょうど 1 件ある場合に限り、その exception の `allowed_pair_layers` を分割先集合として使う。最終 v2 の exception 対象は `[L12,L13]`; 旧 G11 由来の L12 集合は L1・L3・L4・L5・L6・L7 である。`allowed_pair_layers` の重複、L12 exception の欠落または重複、legacy obligation の欠落または重複、および source marker の欠落・不一致は拒否する。契約 schema/version の malformed shape は既存の `lr.schema_invalid` (詳細 path 付き) にまとめ、新しい finding code を加えない。exact exception 集合と discriminator の canonicality は `contract-compiler-v2.ts` の責務であり、この registry checker は registry split を契約に記された source と照合するだけで、双方が同じ値へ改ざんされた場合に compiler の正本検査を複製しない。どの版でも各 split target の `review_gate` はその契約層の `gate` と一致する (新しい gate id を作らない)。L12 exception は L12 formal `pair_layers: [L3]` と別で、`layer-gate-transition.md` §3 の旧 G11 由来の証跡保持である。
+- 分割 source の版判定は次のとおり。簡略 fixture `lrg-ok` でだけ `schema_version` の欠落を v1 相当として扱い、既存 `U-LRG-001`〜`022` の判定を保つ。実契約では `schema_version` が必須であり、欠落は `contract-compiler-v2.ts` が拒否する。明示的な v1 は契約 L11 の `pair_layers` を分割先集合に使い、pair-reciprocity exception 対象を検査しない。path-only schema v2 は L11 `pair_layers` を分割先集合に使い、exception 対象 `[L11,L13]` を識別する。最終 schema v2 は `legacy_obligations` 配列がちょうど 1 件で、その object が `source_gate: G11` と `source_layer: L11` を持ち、`forward_workflow.pair_reciprocity_exception_contracts` に L12 向け exception がちょうど 1 件あり、exception 対象が `[L12,L13]` の場合に限り、その exception の `allowed_pair_layers` を分割先集合に使う。旧 G11 由来の L12 集合は L1・L3・L4・L5・L6・L7 で、これは L12 formal `pair_layers: [L3]` と別である。未知または null の `schema_version`、または v2 と分かるが stage discriminator が `[L11,L13]` / `[L12,L13]` のどちらにも該当しない契約は、既存の `lr.schema_invalid` (path 付き) で拒否する。最終 v2 で source object / L12 exception の欠落・重複、source marker の欠落・不一致、`allowed_pair_layers` と `split_into` target の重複は同じ既存 code で拒否する。正確な exception 集合と discriminator の canonicality は `contract-compiler-v2.ts` が検査する。この registry checker は選択した契約 source に対する split の欠落 (`lr.review_gate_missing:<L>`) / 余分な層 (`lr.review_gate_unknown:<L>`) と、各 split target gate の契約 `gate` 不一致 (`lr.review_gate_mismatch:<L>`) を検査する。双方が同じ値へ改ざんされた場合に compiler の正本検査を複製しない。
 
 ## 4. 検査と finding
 
@@ -63,7 +63,7 @@ retired_layers:
 
 | finding | 条件 |
 | --- | --- |
-| `lr.schema_invalid:<path>` | 必須 key の欠落、型違い、未知の key、`schema_version` 不一致、malformed v2 obligation/exception shape |
+| `lr.schema_invalid:<path>` | 必須 key の欠落、型違い、未知の key、未知/null の `schema_version`、判別不能な v2 stage、malformed v2 obligation/exception shape、最終 v2 の重複 `split_into` target |
 | `lr.layer_missing:<L>` / `lr.duplicate_layer:<L>` / `lr.unknown_layer:<L>` | 右腕の層が L7〜L14 の各 1 件でない |
 | `lr.order_mismatch` | `layers` の並びが L7〜L14 の順でない |
 | `lr.name_mismatch:<L>` | 層名が §3 の期待値と違う (v3.1 の「結合テスト = L8」などの旧い対応を含む) |
@@ -104,4 +104,4 @@ finding は `code:` の文字列で辞書順に返す。メッセージは「何
 
 ## 9. oracle
 
-oracle は `docs/test-design/harness/L7-vmodel-layer-registry-test-design.md` の `U-LRG-001`〜`023` が正本である。
+oracle は `docs/test-design/harness/L7-vmodel-layer-registry-test-design.md` の `U-LRG-001`〜`030` が正本である。
