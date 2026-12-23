@@ -174,6 +174,56 @@ describe("fetchDirectiveFacts", () => {
   });
 });
 
+describe("fetchDirectiveFacts の予算", () => {
+  const BUDGET = 30_000;
+  const closed = { state: "CLOSED", stateReason: "COMPLETED", closedAt: ago(HOUR) };
+
+  it("最後のページの取得で予算を使い切ったら throw する", () => {
+    const run = (spent: number) => {
+      let now = T;
+      const graphql = fakeGraphql([issueNode(1)]);
+      return fetchDirectiveFacts({
+        graphql: (...args) => {
+          now += spent;
+          return graphql(...args);
+        },
+        isAncestor: () => true,
+        clock: () => now,
+      });
+    };
+    expect(run(BUDGET - 1)).toHaveLength(1);
+    expect(() => run(BUDGET)).toThrow(/timeout/);
+  });
+
+  it("祖先の判定に残りの予算を渡し、最後の判定で使い切ったら throw する", () => {
+    const run = (spent: number[]) => {
+      let now = T;
+      const given: number[] = [];
+      const timeline = [crossReference(1, { mergedAt: ago(4 * HOUR), mergeCommit: commits.merge })];
+      const comments = [owned(evidenceOf(commits.after))];
+      const read = () =>
+        fetchDirectiveFacts({
+          graphql: fakeGraphql([issueNode(1, { ...closed, comments, timeline })]),
+          isAncestor: (_ancestor, _descendant, timeoutMs) => {
+            now += spent[given.length] ?? 0;
+            given.push(timeoutMs);
+            return true;
+          },
+          clock: () => now,
+        });
+      return { read, given };
+    };
+    const within = run([10_000, 19_999]);
+    expect(within.read()).toHaveLength(1);
+    expect(within.given).toEqual([BUDGET, 20_000]);
+    expect(run([10_000, 20_000]).read).toThrow(/timeout/);
+    // 途中で使い切ったら、残りの判定を始めない。
+    const early = run([BUDGET, 0]);
+    expect(early.read).toThrow(/timeout/);
+    expect(early.given).toHaveLength(1);
+  });
+});
+
 describe("snapshot", () => {
   const snapshot = (fetchedAt: string, number = 10): DirectiveSnapshot => ({
     schema_version: "po-directives.v1",

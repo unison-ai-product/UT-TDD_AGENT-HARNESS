@@ -81,6 +81,9 @@ describe("parseDirectiveMarks", () => {
     const target = fact({ marks: parseDirectiveMarks([comment(lines.join("\n"))]) });
     const found = classifyDirectives([target], T).findings;
     expect(found.filter((f) => f.kind === "mark-malformed")).toHaveLength(5);
+    // 0 で始まる番号は、自分を指しても別の Issue に見えるので受けない。
+    const padded = fact({ marks: marks("po-directive-superseded: by=#010", ago(HOUR)) });
+    expect(judge(padded)).toEqual(["mark-malformed:po-directive-superseded: by=#010", "moving"]);
     // 対照: 自分以外の Issue と PO 決定は後継として読む。
     const valid = "po-directive-superseded: by=#50\npo-directive-superseded: by=V4D-119";
     expect(judge(fact({ marks: parseDirectiveMarks([comment(valid)]) }))).toEqual(["moving"]);
@@ -125,6 +128,22 @@ describe("classifyDirectives: 閉じた Issue", () => {
     ]);
     expect(kinds({ stateReason: null })).toEqual(["closed-without-evidence"]);
     expect(kinds({ stateReason: "UNKNOWN_REASON" })).toEqual(["closed-without-successor"]);
+  });
+
+  it("閉じた後に書いた証拠と後継で、その close を正常にしない", () => {
+    const closedAt = ago(2 * HOUR);
+    const superseded = "po-directive-superseded: by=#50";
+    const at = (line: string, ms: number, input: Partial<DirectiveFact> = {}) =>
+      judge(closedFact({ closedAt, marks: marks(line, ago(ms)), ...input }));
+    expect(at(EVIDENCE, 2 * HOUR - 1)).toEqual(["closed-without-evidence:missing"]);
+    expect(at(EVIDENCE, 2 * HOUR)).toEqual([]);
+    const dropped = { stateReason: "NOT_PLANNED" };
+    expect(at(superseded, 2 * HOUR - 1, dropped)).toEqual(["closed-without-successor:missing"]);
+    expect(at(superseded, 2 * HOUR, dropped)).toEqual([]);
+    // 閉じた後の印は、閉じる前の有効な証拠も置き換えない。
+    const late = marks(EVIDENCE, ago(HOUR), { onMain: false, containsMerged: true });
+    const both = [...marks(EVIDENCE, ago(3 * HOUR)), ...late];
+    expect(judge(closedFact({ closedAt, marks: both }))).toEqual([]);
   });
 
   it("CANDIDATE-U-PODIR-009: 配列の順に関係なく最新の証拠で判定する", () => {
