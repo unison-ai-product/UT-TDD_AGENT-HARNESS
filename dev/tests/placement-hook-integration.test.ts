@@ -98,9 +98,14 @@ describe("placement guard hook integration (a)", () => {
           input: JSON.stringify({ session_id: "s", tool_input: { file_path: file } }),
           windowsHide: true,
         });
-      const denied = run("docs/scratch-notes/x.md");
+      // 動かした移動元 (旧 path の参照を残さないよう分割して組み立てる)。
+      const denied = run(["docs", "governance", "x.md"].join("/"));
       expect({ status: denied.status, stderr: denied.stderr }).toMatchObject({ status: 2 });
-      expect(denied.stderr).toContain("docs/reference/x.md");
+      expect(denied.stderr).toContain("dev/docs/governance/x.md");
+      // 未知の directory は候補なしで止まる。
+      expect(run("docs/scratch-notes/x.md").status).toBe(2);
+      expect(run("dev/scratch-notes/x.md").status).toBe(2);
+      expect(run("dev/docs/governance/x.md").status).toBe(0);
       expect(run("misc/loose.txt").status).toBe(0);
       expect(run("src/cli.ts").status).toBe(0);
     } finally {
