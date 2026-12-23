@@ -1271,7 +1271,6 @@ function claim(input: {
 }
 
 export function renderClaudeWakeMessage(entry: ClaudeInboxEntry): string {
-  const body = [...entry.body].slice(0, CLAUDE_WAKE_BODY_MAX_CHARS).join("");
   const notification = JSON.stringify({
     memory_id: entry.memoryId,
     operation_id: entry.operationId,
@@ -1293,9 +1292,10 @@ export function renderClaudeWakeMessage(entry: ClaudeInboxEntry): string {
           exact_head: entry.exactHead,
           review_revision: entry.reviewRevision,
           author_family: entry.authorFamily,
+          submit_command: `ut-tdd review submit --pr ${entry.pr} --head ${entry.exactHead} --request ${entry.requestDigest}`,
         }
       : {}),
-    body,
+    body: [...entry.body].slice(0, CLAUDE_WAKE_BODY_MAX_CHARS).join(""),
   })
     .replaceAll("[", "\\u005b")
     .replaceAll("<", "\\u003c");
