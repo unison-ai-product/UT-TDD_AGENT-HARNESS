@@ -218,7 +218,8 @@ describe("実 repo の入力: 本番の移動表で模擬移動しても文書 I
       );
       return row ? `${row.source}${path.slice(row.target.length)}` : path;
     };
-    const tracked = actual.map(restore);
+    // product/ の雛形は 2 つの移動元が合流していて元の名前に戻せない。正本の文書ではないので模擬移動に渡さない。
+    const tracked = actual.map(restore).filter((path) => !path.startsWith("product/"));
     const trees = new Set<string>();
     for (const file of tracked) {
       const parts = file.split("/");
