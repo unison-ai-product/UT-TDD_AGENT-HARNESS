@@ -136,6 +136,10 @@ describe("CANDIDATE-U-CIUPG-009: release-upgrade scope (fail-close)", () => {
       pr(["docs/design/harness/L6-function-design/x.md", "docs/test-design/harness/y.md"]).run,
     ).toBe(false);
     expect(pr(["docs/plans/z.md", "docs/archive/w.md"]).run).toBe(false);
+    // 再編後の新配置も同じ文書の tree。再編の変換が書き換えないよう、断片の結合で作る。
+    for (const prefix of RELEASE_UPGRADE_SKIP_PREFIXES) {
+      expect(pr([["dev", `${prefix}moved.md`].join("/")]).run, prefix).toBe(false);
+    }
   });
 
   it("(c)-(g) runs when any path may reach the Pack, or the diff is empty or unknown", () => {

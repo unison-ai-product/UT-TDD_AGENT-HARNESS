@@ -450,8 +450,16 @@ describe("doctor test repository isolation", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-triso-layout-"));
     try {
       mkdirSync(join(root, "tests"), { recursive: true });
-      writeFileSync(join(root, "tests", "old.test.ts"), "process.cwd();\n");
-      expect(checkTestRepositoryIsolation(root).messages.join("\n")).not.toContain("dev/tests/");
+      writeFileSync(
+        join(root, "tests", "old.test.ts"),
+        "const root = process.cwd(); const live = process.env.INIT_CWD;\n",
+      );
+      // 旧配置だけなら tests/ を走査する。台帳の stale 行は新旧どちらの path でも出うるので、走査結果の行で見る。
+      // 期待値の path は、再編の変換が書き換えないよう断片の結合で作る。
+      const violation = "test-repository-isolation - violation: forbidden-live-root-source:";
+      expect(checkTestRepositoryIsolation(root).messages).toContain(
+        `${violation}${["tests", "old.test.ts"].join("/")}`,
+      );
       mkdirSync(join(root, "dev", "tests"), { recursive: true });
       writeFileSync(
         join(root, "dev", "tests", "live.test.ts"),
