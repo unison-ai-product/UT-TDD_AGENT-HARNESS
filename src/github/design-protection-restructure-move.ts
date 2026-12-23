@@ -15,6 +15,7 @@ import {
   changedPaths,
   deriveGatePaths,
   errorMessage,
+  pinAtBase,
   readBlob,
   readTree,
   reasonCompare,
@@ -217,6 +218,7 @@ export function evaluateRestructureMove(input: {
   violations: readonly { code: string; path: string; from?: string }[];
   codemod?: RestructureCodemodPort;
 }): { ok: boolean; result: RestructureResult } {
+  input = { ...input, pin: pinAtBase(input.pin) };
   const result: RestructureResult = { evaluated: true, reasons: [] };
   const add = (code: string, path?: string, detail?: string): void => {
     result.reasons.push({ code, ...(path ? { path } : {}), ...(detail ? { detail } : {}) });

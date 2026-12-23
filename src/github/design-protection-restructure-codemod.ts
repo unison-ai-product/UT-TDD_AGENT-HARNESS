@@ -8,6 +8,7 @@ import {
 } from "../restructure/pinned-node-dependency-bootstrap.ts";
 import { movesBaseCommit, readBlob, readTree } from "./design-protection-restructure-inputs.ts";
 import type { RestructureCodemodPort } from "./design-protection-restructure-move.ts";
+import { dualRootDirs } from "../shared/dual-root-docs.ts";
 import { decodeUtf8, type GitCommandPort, SystemGitCommandPort } from "./git-diff.ts";
 import { runRestructureCodemodNode } from "./restructure-codemod-node.ts";
 
@@ -79,7 +80,7 @@ function runIsolatedCodemod({
     });
     if (!effectiveTreeOid) return fail(1, "could not write effective tree");
     const dependencyBootstrap =
-      request.codemodEntryPath === "scripts/codemod-restructure-internal.mjs"
+      dualRootDirs("scripts/codemod-restructure-internal.mjs").includes(request.codemodEntryPath)
         ? writePinnedNodeDependencyBootstrap({
             path: join(tempRoot, "pinned-node-dependencies.mjs"),
             lockfilePath: join(repo, "package-lock.json"),
@@ -208,8 +209,8 @@ function readTrustedInputs(
   request: Parameters<RestructureCodemodPort["buildExpectedTree"]>[0],
 ): { ok: true; baseCommit: string } | { ok: false; exitCode: number; stopReasons: string[] } {
   if (
-    !request.codemodEntryPath.startsWith("scripts/") ||
-    request.codemodEntryPath === "scripts/codemod-restructure.mjs"
+    !dualRootDirs("scripts/").some((root) => request.codemodEntryPath.startsWith(root)) ||
+    dualRootDirs("scripts/codemod-restructure.mjs").includes(request.codemodEntryPath)
   )
     return fail(2, "pinned codemod entry must be a separate script under scripts/");
   const tree = readTree(git, request.codemodCommit);

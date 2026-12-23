@@ -40,12 +40,12 @@ const STANDARD_PROTECTED_PATH_PREFIXES = PROTECTED_PATH_PREFIXES.flatMap((prefix
   dualRootDirs(prefix.replace(/\/$/, "")).map((root) => `${root.replace(/\/$/, "")}/`),
 );
 
-// scripts は再編で dev/scripts へ移る。本体の印は同じ PR で変えられるので、印で狭めず常に両方を見る
+// 再編で移る dir も判定に含める。本体の印は同じ PR で変えられるので、印で狭めず常に両方を見る
 // (logical-path-roots.md §5.3)。定数は repository-structure の表と一致させたままにする。
 const STANDARD_IMPLEMENTATION_PATH_PREFIXES = [
   ...new Set([
     ...IMPLEMENTATION_PATH_PREFIXES,
-    ...dualRootDirs("scripts").map((root) => `${root}/`),
+    ...dualRootDirs("scripts/"),
   ]),
 ];
 
@@ -211,7 +211,7 @@ export function checkDesignProtection(input: {
     git: input.git,
     baseRef: input.baseRef,
     headRef: input.headRef,
-    // 再編移動の検証は、移動後の判定 path を移動表から導く。既定の dev/scripts を混ぜず、定数のまま渡す。
+    // 再編移動の検証は、移動後の判定 path を移動表から導く。既定の移動先を混ぜず、定数のまま渡す。
     paths: input.paths ?? {
       implementation: IMPLEMENTATION_PATH_PREFIXES,
       protected: STANDARD_PROTECTED_PATH_PREFIXES,

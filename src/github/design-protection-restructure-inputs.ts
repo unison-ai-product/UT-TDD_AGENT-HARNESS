@@ -6,6 +6,7 @@ import type {
   TreeEntry,
   TreeMap,
 } from "./design-protection-restructure-move.ts";
+import { dualRootDirs } from "../shared/dual-root-docs.ts";
 import { decodeUtf8, type GitCommandPort, requirePath } from "./git-diff.ts";
 
 type Move = MoveTableMove;
@@ -461,6 +462,11 @@ export function sameEntry(left: TreeEntry | undefined, right: TreeEntry | undefi
   return (
     left === right || (!!left && !!right && left.mode === right.mode && left.oid === right.oid)
   );
+}
+
+/** H の定数は移動先の path に書き換わるので、B の tree での path に戻す。 */
+export function pinAtBase(pin: RestructureMovePin): RestructureMovePin {
+  return { ...pin, codemodEntryPath: dualRootDirs(pin.codemodEntryPath)[0] };
 }
 
 export function validPin(pin: RestructureMovePin): boolean {

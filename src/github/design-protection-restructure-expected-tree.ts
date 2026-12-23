@@ -9,6 +9,7 @@ import {
   parseCodemodReport,
   parseHandEdits,
   parseMoves,
+  pinAtBase,
   readBlob,
   readTree,
   sameEntry,
@@ -44,6 +45,7 @@ export function prepareTrustedRestructureBase(
   result: RestructureResult,
   add: AddReason,
 ): PreparedExpectedTreeInput | null {
+  input = { ...input, pin: pinAtBase(input.pin) };
   let baseCommit: string;
   let tb: Map<string, TreeEntry>;
   try {
@@ -171,6 +173,7 @@ export function buildTrustedRestructureExpectedTree(input: {
     add("restructure-input-missing", undefined, errorMessage(error));
     return { ok: false, reasons: result.reasons };
   }
+  input = { ...input, pin: pinAtBase(input.pin) };
   const prepared = prepareTrustedRestructureBase(input, result, add);
   if (!prepared) return { ok: false, reasons: result.reasons };
   return buildTrustedExpectedTreeFromPrepared({ input, prepared, result, add });
