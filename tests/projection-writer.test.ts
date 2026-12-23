@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { findReference } from "../src/search/index.ts";
 import { resolveDesignRoot } from "../src/shared/design-root.ts";
+import { dualRootDirs } from "../src/shared/dual-root-docs.ts";
+import { toLogicalPath } from "../src/shared/logical-roots.ts";
 import { stableId } from "../src/stable-id.ts";
 import { deriveArtifactProgressDecision } from "../src/state-db/artifact-progress-decision.ts";
 import {
@@ -158,7 +160,7 @@ describe("IT-DB-01/02: harness.db projection writer", () => {
           .get("skill:refactoring") as { path?: string } | undefined;
 
         expect(result.ok).toBe(true);
-        expect(row?.path).toBe("skills/refactoring.md");
+        expect(row?.path).toBe(toLogicalPath("skills/refactoring.md", true));
       } finally {
         db.close();
       }
@@ -218,7 +220,7 @@ describe("IT-DB-01/02: harness.db projection writer", () => {
         expect(finding).toMatchObject({
           kind: "design-pair-orphan:pair-missing",
           severity: "error",
-          subject_id: "docs/design/harness/L1-requirements/functional.md",
+          subject_id: dualRootDirs("docs/design/harness/L1-requirements/functional.md")[0],
           source: "vmodel-pair-freeze",
           status: "open",
         });
@@ -238,6 +240,9 @@ describe("IT-DB-01/02: harness.db projection writer", () => {
     const longFunction = Array.from({ length: 121 }, (_, i) => `  total += ${i};`).join("\n");
     const duplicateBody = Array.from({ length: 10 }, (_, i) => `  value += ${i};`).join("\n");
     const repeatedLiteral = "copy this generated command before continuing";
+    const docPathLiterals = dualRootDirs("docs/test-design/harness/L7-unit-test-design.md")
+      .flatMap((path) => Array<string>(6).fill(`  "${path}",`))
+      .join("\n");
     const candidates = analyzeRefactorCandidates([
       {
         path: "src/large.ts",
@@ -289,12 +294,7 @@ export function literals() {
           path: "src/noise.ts",
           content: `
 export const noise = [
-  "docs/test-design/harness/L7-unit-test-design.md",
-  "docs/test-design/harness/L7-unit-test-design.md",
-  "docs/test-design/harness/L7-unit-test-design.md",
-  "docs/test-design/harness/L7-unit-test-design.md",
-  "docs/test-design/harness/L7-unit-test-design.md",
-  "docs/test-design/harness/L7-unit-test-design.md",
+${docPathLiterals}
   "evidence_path",
   "evidence_path",
   "evidence_path",
@@ -643,7 +643,7 @@ export function evaluateAgentGuard(input: { stage: string; route: string; model:
   });
 
   it("routes verification defect findings into refactor candidate lifecycle rows", () => {
-    const l8Design = "docs/test-design/harness/L8-integration-test-design.md";
+    const l8Design = `${dualRootDirs("docs/test-design/harness")[0]}/L8-integration-test-design.md`;
     const repoRoot = mkdtempSync(join(tmpdir(), "ut-tdd-defect-routing-refactor-"));
     try {
       mkdirSync(join(repoRoot, "docs"), { recursive: true });
