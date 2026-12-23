@@ -158,22 +158,31 @@ it.each([
   else expect(result.stdout).toContain("DRIFT");
 });
 it.each([
+  "old",
   "moved",
   "duplicate",
   "consumer",
-])("CANDIDATE-U-LOGPATH-040: roadmap check offline %s", (mode) => {
+])("CANDIDATE-U-LOGPATH-040/041: roadmap check offline %s", (mode) => {
   const root = fixture(mode !== "consumer");
   const roadmap = readFileSync(resolveLogicalRootDoc(process.cwd(), ROADMAP_RELATIVE_PATH), "utf8");
-  put(root, "dev/" + ROADMAP_RELATIVE_PATH, mode === "consumer" ? "invalid" : roadmap);
-  if (mode !== "moved") put(root, ROADMAP_RELATIVE_PATH, roadmap);
-  const result = runCli(root, ["roadmap", "check", "--offline", "--json"]);
-  const report = JSON.parse(result.stdout);
-  expect(result.status).toBe(report.exitCode);
-  if (mode === "duplicate") expect(report).toEqual({ exitCode: 3, violations: [] });
-  else {
-    expect(report.exitCode).toBe(1);
-    expect(report.violations).toContainEqual(expect.objectContaining({ code: "RM-COND-UNKNOWN" }));
+  // 正本が使う検査 ID をすべて宣言する。正しい配置の正本と台帳の両方を読んだときだけ違反が 0 件になる。
+  const ids = [...roadmap.matchAll(/"id": "((?:AT-|UTV4-AC-)[A-Z0-9-]+)"/g)].map((m) => m[1]);
+  expect(ids.length).toBeGreaterThan(0);
+  const declared = ids.map((id) => `| ${id} | sample |\n`).join("");
+  const ledger = "docs/governance/candidates/ut-tdd-concept-v4-acceptance.md";
+  const placed = mode === "moved" || mode === "duplicate" ? "dev/" : "";
+  put(root, placed + ROADMAP_RELATIVE_PATH, roadmap);
+  put(root, placed + ledger, declared);
+  if (mode === "duplicate") put(root, ROADMAP_RELATIVE_PATH, roadmap);
+  if (mode === "consumer") {
+    // 導入先の dev/ は読まない。読めば RM-SHAPE か RM-COND-UNKNOWN-ORACLE の違反 (終了符号 1) になる。
+    put(root, `dev/${ROADMAP_RELATIVE_PATH}`, "invalid");
+    put(root, `dev/${ledger}`, "invalid");
   }
+  const result = runCli(root, ["roadmap", "check", "--offline", "--json"]);
+  const exitCode = mode === "duplicate" ? 3 : 4;
+  expect(JSON.parse(result.stdout)).toEqual({ exitCode, violations: [] });
+  expect(result.status).toBe(exitCode);
 });
 it("CANDIDATE-U-LOGPATH-044: skill の作成先を一意に決め、重複時は書き込まない", () => {
   for (const [source, dir] of [
