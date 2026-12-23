@@ -59,6 +59,7 @@ import {
 import { VMODEL_CONTRACT_SCHEMA_V2 } from "../vmodel-contract/application/contract-compiler.ts";
 import { checkDiscrepancyRegister } from "../vmodel-contract/application/discrepancy-register.ts";
 import { evaluateRightArmStaticGate } from "./right-arm-static.ts";
+import { evaluateFinalV2WorkflowGate } from "./static-v2-workflow.ts";
 
 export {
   checkPairRetirement,
@@ -327,36 +328,14 @@ function evaluateHarnessEvidenceGate(
           );
         return workflowInput;
       };
-      let workflowOk: boolean;
-      let messages: string[];
-      if (key === "G9") {
-        const result = analyzeG8IntegrationWorkflow(
-          withHMoveResolver(loadG8IntegrationWorkflowInput(repoRoot)),
-        );
-        workflowOk = result.ok;
-        messages = g8IntegrationWorkflowMessages(result);
-      } else if (key === "G10") {
-        const result = analyzeG9SystemWorkflow(
-          withHMoveResolver(loadG9SystemWorkflowInput(repoRoot)),
-        );
-        workflowOk = result.ok;
-        messages = g9SystemWorkflowMessages(result);
-      } else {
-        const result = analyzeG10UxWorkflow(withHMoveResolver(loadG10UxWorkflowInput(repoRoot)));
-        workflowOk = result.ok;
-        messages = g10UxWorkflowMessages(result);
-      }
-      const slotResult = evaluateRightArmStaticGate(key, repoRoot, input.hMoveCheck);
-      return {
+      return evaluateFinalV2WorkflowGate({
+        key,
         gate: input.gate,
-        applicable: true,
-        passed: workflowOk && slotResult.passed,
-        messages: [
-          ...messages,
-          ...slotResult.messages,
-          `未判定 (review): ${obligation.approvalRole}`,
-        ],
-      };
+        repoRoot,
+        approvalRole: obligation.approvalRole,
+        hMoveCheck: input.hMoveCheck,
+        withHMoveResolver,
+      });
     }
   }
   if (key === "G8" && canLoadG8IntegrationWorkflowInput(repoRoot)) {
