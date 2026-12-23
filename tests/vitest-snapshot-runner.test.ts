@@ -19,6 +19,7 @@ import {
   assertSnapshotFingerprint,
   copyReferenceRuntimeInputs,
   createSnapshot,
+  describeNodeProcesses,
   emitSnapshotTimings,
   finishSnapshotCleanup,
   measureSnapshotStage,
@@ -453,6 +454,29 @@ describe("vitest snapshot runner", () => {
         throw failure;
       }),
     ).toThrow("vitest snapshot cleanup failed");
+  });
+
+  // #2868: Windows では directory を cwd に持つ process が残る間 rm が EPERM になる。
+  it("waits long enough for a slow-exiting holder before failing the cleanup", () => {
+    const options: unknown[] = [];
+    removeSnapshot("snapshot", (_path, option) => {
+      options.push(option);
+    });
+    expect(options).toEqual([{ recursive: true, force: true, maxRetries: 10, retryDelay: 200 }]);
+  });
+
+  it("lists node processes on Windows so that a failed cleanup names its possible holder", () => {
+    const listed = describeNodeProcesses("win32", () => ({
+      status: 0,
+      stdout: `pid=10 ppid=2 node -e wait\r\npid=11 ppid=2 ${"x".repeat(400)}\r\n`,
+    }));
+    expect(listed[0]).toBe("pid=10 ppid=2 node -e wait");
+    expect(listed[1]).toHaveLength(300);
+    expect(listed).toHaveLength(2);
+    expect(describeNodeProcesses("win32", () => ({ status: 1, stdout: "" }))).toEqual([
+      "node process list is unavailable",
+    ]);
+    expect(describeNodeProcesses("linux", () => ({ status: 0, stdout: "pid=1" }))).toEqual([]);
   });
 
   it("U-TESTHYGIENE-023: runs every cleanup and aggregates primary and cleanup failures", () => {
