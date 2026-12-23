@@ -121,7 +121,11 @@ root の規則:
 1. ■ `product/` (配る) と `dev/` (配らない) の 2 つだけを、内容物の置き場とする。
 2. ▲ 生成物は手で編集しない。内部デプロイ (§7) で作り直される。
 3. ● ツールが root を強制する物は、最小限にする。
+<<<<<<< trial/int6-conv
+4. それ以外は root に置かせない (§5 の guard が止める)。ただし `SECURITY.md` は、この repo 固有の脆弱性報告方針として手で管理する明示的な例外である。GitHub は `.github/SECURITY.md` も受理するため、root 配置が GitHub に必須という意味ではない。この repo では `dev/docs/governance/repository-structure.md` に記録された root 配置を維持し、Pack には含めない。`.vscode/` は個人の設定なので追跡をやめ、ignore する。
+=======
 4. それ以外は root に置かせない (§5 の guard が止める)。ただし `SECURITY.md` は、この repo 固有の脆弱性報告方針として手で管理する明示的な例外である。GitHub は `.github/SECURITY.md` も受理するため、root 配置が GitHub に必須という意味ではない。この repo では `docs/governance/repository-structure.md` に記録された root 配置を維持し、Pack には含めない。`.vscode/` は個人の設定なので追跡をやめ、ignore する。
+>>>>>>> HEAD
 5. review receipt の正本は origin の `refs/ut-tdd/receipts/` (commit 内の記録別 JSON、Issue #530・V4D-102) で、`dev/records/` には置かない。
 
 ### §3.2 規律を守らせる場所
