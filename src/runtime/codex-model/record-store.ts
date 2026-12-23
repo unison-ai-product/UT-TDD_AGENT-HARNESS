@@ -10,6 +10,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { runHookReadOnlyGit } from "../../git/hook-read-only-git.ts";
 import { type CodexModelSeries, parseCodexModelId } from "../../shared/codex-model-series.ts";
+import { acquireDoctorLock } from "../../shared/singleton-lock.ts";
 import type { CodexModelRecord } from "./resolution.ts";
 
 export type CodexModelRoute = "gui" | "cli";
@@ -60,6 +61,12 @@ export function parseCodexModelRecord(
   return { model, retirementAt, fetchedAt, resolvedAt };
 }
 
+const LOCK_ATTEMPTS = 100;
+const LOCK_RETRY_MS = 10;
+const sleep = (ms: number): void => {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+};
+
 /** root が undefined なら、読み取りは記録なし、書き込みは何もしない。 */
 export function createCodexModelRecordStore(
   root: string | undefined,
@@ -75,17 +82,34 @@ export function createCodexModelRecordStore(
       return undefined;
     }
   };
-  const write = (series: CodexModelSeries, record: CodexModelRecord): void => {
-    if (root === undefined) return;
+  const replaceIfNotOlder = (series: CodexModelSeries, record: CodexModelRecord): void => {
     const stored = read(series);
     if (stored && Date.parse(stored.fetchedAt) > Date.parse(record.fetchedAt)) return;
-    mkdirSync(join(root, route), { recursive: true });
     const temporary = `${pathOf(series)}.${process.pid}-${randomUUID()}.tmp`;
     try {
       writeFileSync(temporary, `${JSON.stringify(record)}\n`, { encoding: "utf8", flag: "wx" });
       deps.rename(temporary, pathOf(series));
     } finally {
       rmSync(temporary, { force: true });
+    }
+  };
+  // 比較と rename を系列ごとに排他する (L6 §4.4 の単調性)。既存の doctor の claim lock を使う。
+  const write = (series: CodexModelSeries, record: CodexModelRecord): void => {
+    if (root === undefined) return;
+    mkdirSync(join(root, route), { recursive: true });
+    for (let attempt = 0; attempt < LOCK_ATTEMPTS; attempt++) {
+      const lock = acquireDoctorLock(`${pathOf(series)}.lock`);
+      if (!lock.acquired) {
+        sleep(LOCK_RETRY_MS + Math.random() * LOCK_RETRY_MS);
+        continue;
+      }
+      // lock の I/O が壊れているときは書かない (古い記録で上書きするより、更新を見送る)。
+      try {
+        if (!("degraded" in lock)) replaceIfNotOlder(series, record);
+      } finally {
+        lock.release();
+      }
+      return;
     }
   };
   return { read, write };

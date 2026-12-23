@@ -1039,6 +1039,8 @@ function consumerG13Manifest(): ConsumerG13Manifest {
   };
 }
 
+const L13_TEMPLATE_PATH = "docs/templates/vmodel/L13-production-observation.md";
+
 function writeConsumerG13Fixture(root: string): void {
   writeConsumerGateFixture(root);
   writeFixtureDoc(
@@ -1046,8 +1048,7 @@ function writeConsumerG13Fixture(root: string): void {
     "docs/test-design/L12-acceptance-test-design.md",
     `${readFileSync(join(root, "docs/test-design/L12-acceptance-test-design.md"), "utf8")}\n| **AT-FR-01-02** | 未観測 |\n`,
   );
-  const source = join(process.cwd(), "docs/templates/vmodel/L13-production-observation.md");
-  const template = readFileSync(source, "utf8");
+  const template = readFileSync(join(process.cwd(), L13_TEMPLATE_PATH), "utf8");
   writeFixtureDoc(
     root,
     "docs/process/evidence/g13-post-deploy-verification-design.md",
@@ -1643,14 +1644,8 @@ describe("PR-GR consumer G8 predicates", () => {
     const harnessResult = evaluateStaticGate({ gate: "G8", repoRoot: repositoryRoot });
     expect(harnessResult.passed).toBe(true);
     expect(harnessResult.messages).toContain("未判定 (review): QA/TL");
-    writeFixtureDoc(
-      root,
-      "docs/test-design/harness/L8-integration-test-design.md",
-      readFileSync(
-        join(repositoryRoot, "docs/test-design/harness/L8-integration-test-design.md"),
-        "utf8",
-      ),
-    );
+    const l8Design = "docs/test-design/harness/L8-integration-test-design.md";
+    writeFixtureDoc(root, l8Design, readFileSync(join(repositoryRoot, l8Design), "utf8"));
     writeFixtureDoc(
       root,
       "docs/process/gates.md",
@@ -2849,10 +2844,7 @@ describe("PR-G11 consumer G11 predicates", () => {
 
 describe("PR-G13 consumer G13 predicates", () => {
   it("U-RCDEV-034: evaluates the normal consumer G13 post-deploy contract", () => {
-    const template = readFileSync(
-      join(process.cwd(), "docs/templates/vmodel/L13-production-observation.md"),
-      "utf8",
-    );
+    const template = readFileSync(join(process.cwd(), L13_TEMPLATE_PATH), "utf8");
     expect(template).toContain(
       "「### harness 追補:」で始まる節は ZIP 由来ではなく、harness の gate 判定のために足した節である。",
     );
@@ -2898,10 +2890,7 @@ describe("PR-G13 consumer G13 predicates", () => {
   });
 
   it("U-RCDEV-034: requires the L13 title and every source #### / ##### heading", () => {
-    const template = readFileSync(
-      join(process.cwd(), "docs/templates/vmodel/L13-production-observation.md"),
-      "utf8",
-    );
+    const template = readFileSync(join(process.cwd(), L13_TEMPLATE_PATH), "utf8");
     const sourceHeadings = template
       .split(/\r?\n/)
       .filter((line) => /^# |^#### |^##### /.test(line));

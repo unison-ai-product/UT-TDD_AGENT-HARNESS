@@ -24,8 +24,8 @@ describe("team model policy", () => {
       haiku: "haiku",
     });
     expect(MODEL_IDS.codex).toEqual({
-      frontier: "gpt-6.1-sol",
-      worker: "gpt-6-luna",
+      frontier: "sol",
+      worker: "luna",
       luna: "luna",
       spark: "luna",
       mini: "luna",
@@ -252,7 +252,7 @@ describe("team model policy", () => {
     expect(codex.adapterPlan.args).toEqual([
       "exec",
       "-m",
-      MODEL_IDS.codex.frontier,
+      "gpt-6.2-sol",
       "-c",
       "model_reasoning_effort=low",
       "-",

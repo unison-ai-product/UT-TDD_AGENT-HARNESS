@@ -133,10 +133,28 @@ function retirementRecords(
   return records;
 }
 
-/** 対の照合 key は文書 ID で作る。置き場の移動を、対の喪失や新しい対にしない。 */
+/** 照合に使う path。置き場の移動の前後で同じ文書は同じ値になる。 */
 // 文書 ID は層の直下の文書の改番を、canonicalize はそれ以外の dev/ の付け外しを吸収する。
+const documentKey = (path: string): string => canonicalizeVModelPath(placedDocId(path));
+
+/** 旧・新に同じ key の文書が 2 つあると、片方が対の喪失を隠すので止める (logical-path-roots.md §5.7)。 */
+function assertUniqueDocuments(entries: Map<string, TreeEntry>, commit: string): void {
+  // 対象は旧・新の設計とテスト設計の下だけ。退役記録の置き場の Markdown は数えない。
+  const roots = [...dualRootDirs("docs/design"), ...dualRootDirs("docs/test-design")];
+  const seen = new Map<string, string>();
+  for (const { path, type } of entries.values()) {
+    if (type === "tree" || !path.endsWith(".md")) continue;
+    if (!roots.some((root) => path.startsWith(`${root}/`))) continue;
+    const key = documentKey(path);
+    const other = seen.get(key);
+    if (other) throw new Error(`pair_document_ambiguous: ${other}, ${path} at ${commit}`);
+    seen.set(key, path);
+  }
+}
+
+/** 対の照合 key は文書 ID で作る。置き場の移動を、対の喪失や新しい対にしない。 */
 const pairKey = (design: string, testDesign: string): string =>
-  JSON.stringify([design, testDesign].map((path) => canonicalizeVModelPath(placedDocId(path))));
+  JSON.stringify([design, testDesign].map(documentKey));
 
 /** key → 実際の path の組 (messages に出す)。 */
 function pairTuples(docs: PairDoc[]): Map<string, string> {
@@ -231,6 +249,8 @@ export function checkPairRetirement(
     mergeBase = resolveCommit(repoRoot, mergeBase);
     const baseTree = tree(repoRoot, mergeBase);
     const headTree = tree(repoRoot, head);
+    assertUniqueDocuments(baseTree, mergeBase);
+    assertUniqueDocuments(headTree, head);
     const markdown = (entries: Map<string, TreeEntry>) => {
       const roots = selectVModelRoots((path) => entries.get(path)?.type === "tree");
       return [...entries.values()].filter(

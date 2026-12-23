@@ -10,7 +10,7 @@ next_pair_freeze: L7
 issue: 2344
 ---
 
-> **L6 contract marker**: `evaluateRestructureMove(input: RestructureMoveInput) => RestructureMoveVerdict` は unit-test-granularity contract である。DbC pre/post/invariant は §9 にまとめる。oracle の索引は共有の `docs/test-design/harness/L7-unit-test-design.md` (§設計書保護 diff gate) に置き、詳細 (U-DPROT-033〜040・CANDIDATE-U-DPROT-041・U-DPROT-042〜050、CANDIDATE-U-DPROT-054・CANDIDATE-U-DPROT-055〜060、CANDIDATE-U-DPROT-062〜066) は本体と同じ専用の `docs/test-design/harness/L7-design-protection-diff-gate-test-design.md` §6 が固定する。U-DPROT-061 は #2494 の gate-module scope 追加後に昇格する。
+> **L6 contract marker**: `evaluateRestructureMove(input: RestructureMoveInput) => RestructureMoveVerdict` は unit-test-granularity contract である。DbC pre/post/invariant は §9 にまとめる。oracle の索引は共有の `docs/test-design/harness/L7-unit-test-design.md` (§設計書保護 diff gate) に置き、詳細 (U-DPROT-033〜040・CANDIDATE-U-DPROT-041・U-DPROT-042〜050、CANDIDATE-U-DPROT-054・CANDIDATE-U-DPROT-055〜060、CANDIDATE-U-DPROT-062〜066、CANDIDATE-U-DPROT-077〜085) は本体と同じ専用の `docs/test-design/harness/L7-design-protection-diff-gate-test-design.md` §6 が固定する。U-DPROT-061 は #2494 の gate-module scope 追加後に昇格する。
 
 # 設計書保護 gate の再編移動 PR の分類 — 関数設計 (Issue #2344)
 
@@ -142,10 +142,22 @@ interface RestructureMovePin {
 - `R_base` = `T0` と `TB` の path `p` のうち、`p` が `P` のどれかの prefix の下にあるもの、または `move(p)` が `P` の下にあるもの。
 - `R_head` = `TH` と `TE` の path のうち `P` の下にあるもの ∪ `T0` で `P` の下にある path `p` の `move(p)`。保護対象を保護 path の外へ動かす移動でも、その移動先は `R_head` に入る。保護対象を移動で保護の外へ出し、手編集の一覧で書き換える経路を作らないためである。
 
-**一致の条件** (#2344 の条件 3)。`R_head` の各 path について、`TH` の entry (mode, oid) が `TE` の entry と完全に一致する (両方に無いことを含む)。1 件でも違えば `restructure-protected-mismatch` で、違う path を全件返す。
+**一致の条件** (#2344 の条件 3)。`R_head` の各 path について、`TH` の entry (mode, oid) が `TE` の entry と完全に一致する (両方に無いことを含む)。下の「実施層の振り直し」の対象の path だけは、`TE` の代わりに、そこで定める期待 entry と完全に一致する。1 件でも違えば `restructure-protected-mismatch` で、違う path を全件返す。
 
 - 一致は内容だけでなく mode と存在を含む。mode だけの違いも、`TH` にだけある file (手で足した設計文書) も不一致である。
-- 層番号が変わる移動で、RP §4.1「切り替えの commit の列」の 3 (中身の振り直し、frontmatter の `layer`・`executed_at_layer`) は codemod の出力ではないので、再編移動 PR に含められない。3 は、移動 PR の merge の後に、src を含まない別の PR (非実装 PR) で入れる。
+
+**実施層の振り直し**。RP §4.1「切り替えの commit の列」の 3 (中身の振り直し) のうち、test-design の frontmatter の `executed_at_layer` は、codemod の出力の commit (同じ列の 2、`H_move`) の後の commit として、同じ再編移動 PR に入れる。移動 PR の head は RP §4.1 の「3 の head」であり、doctor の例外を持たずに `harness-check` の全体が Green でなければならない。
+
+- **対象の path**: 移動表の `kind: file` の move のうち、`from` と `to` の file 名がどちらも `L<層番号>-<kebab>-test-design.md` の形で、層番号が互いに違い、`to` が `R_head` に入り、`TE` に `to` があるもの。対象は移動表と `TE` だけで決め、`TH` の内容、手編集の一覧、PR の作者の入力では増減しない。`kind: dir` の move は配下の file 名を変えないので、対象を持たない。
+- **期待 entry**: `TE` の entry と mode が同じで、内容は `TE` の blob の frontmatter にある `executed_at_layer` の値を、`from` の file 名の層から `to` の file 名の層へ置き換えた bytes とする。値の bytes 以外 (frontmatter の他の行、本文、改行コード) は 1 byte も変えない。YAML として読み直して書き出すことはしない。
+- **値の行の形**: frontmatter は先頭の `---` の行から次の `---` の行までとする。その中に key `executed_at_layer` の行がちょうど 1 つあり、行全体が `executed_at_layer: L<層番号>` (行末の CR は許す) でなければならない。frontmatter が無い、key が無い・複数ある、引用符やコメントなど別の書き方である、`TE` の値が `from` の層でない、のどれかなら期待 entry は無く、`TH` の内容にかかわらず不一致とする。
+- **振り直しは必須**: 対象の path で `TH` が `TE` のまま (振り直していない) なら不一致である。対象の一部だけを直した head も、残りの path が不一致になる。
+- 不一致はどれも `restructure-protected-mismatch` で、新しい理由 code は足さない。
+- **照合の方法**: `TE` の blob は codemod の一時の object dir にだけあり、repository から読めないことがある。gate は `TH` の blob を読み、値の行の形と値が `to` の層であることを確かめ、値を `from` の層へ戻した bytes の git blob の oid が `TE` の entry の oid と等しいことで照合する。戻した bytes が `TE` の blob と一致することは、`TH` が期待 entry と一致することと同じである。object は書かない。
+- **`TE` は変えない**: 振り直しは §5 の比較にだけ効く。`restructure.expectedTree`、codemod の報告、`buildTrustedRestructureExpectedTree` の戻り値は `TE` のままとする。codemod 契約 §9 の検査 4 は `H_move` の commit で行い、doctor の新しい違反が集合 D と完全に一致することを求める。tree hash の照合 (#2238) も `H_move` の commit で行う。D は後の head に使わないので、振り直しを終えた移動 PR の head では違反が 0 件になる。これは RP §4.1 と codemod 契約 §9 の要求そのものである。
+- **`forward-freeze-contracts` との分担**: 結合テスト設計の `executed_at_layer` を見る `forward-freeze-contracts` は、移動の後の file では旧い層 (L8) と新しい層 (L9) の両方を許す。`H_move` で D 以外の違反を出さず、振り直した head でも通すためである。旧い層が残った head は `test-design-naming` が拒む。
+- **変えないもの**: 対象でない path の一致の条件、手編集の一覧が保護の範囲と gate の module を使えないこと (§4)、発火の条件 (§2)。pin が `null` のとき、非実装 PR、移動を伴わない実装 PR の保護は変わらない。
+- **残りの振り直し**: 表題や本文の表示名の層番号は、移動 PR の merge の後に、src を含まない別の PR (非実装 PR) で入れる。移動 PR に含めれば `restructure-protected-mismatch` である。
 
 ## 6. 保護の範囲の外の差分
 
@@ -156,7 +168,7 @@ interface RestructureMovePin {
 
 検査する path は、次のどちらかでなければならない。どちらでもなければ `restructure-outside-mismatch` で、path を全件返す。
 
-1. `TH` の entry が `TE` の entry と一致する (codemod の出力どおり)。
+1. `TH` の entry が `TE` の entry と一致する (codemod の出力どおり)。§5 の「実施層の振り直し」は `R_head` の中だけの規則で、ここには適用しない。
 2. 手編集の一覧に `p` が載っている。
 
 - gate の module は 2 を使えない。gate の module が 1 に当たらなければ `restructure-gate-modified` とする (`restructure-outside-mismatch` とは別の code)。
@@ -190,7 +202,7 @@ interface RestructureMovePin {
 | `restructure-bookkeeping-invalid` | §4 の記帳の path の重ね合わせの条件に外れる (`T0` と `TB` のどちらかに無い、mode が違う、blob でない)、または解決表の entry か手解決の候補が記帳の path にある (§3 の循環の拒否)。path を全件返す | 入力 |
 | `restructure-codemod-failed` | codemod の port が失敗を返す、または報告の `effective_tree` か `base_commit` が §3 の事後条件に外れる。終了コードが 0 でない (2 = 入力・前提、3 = 内容で止めた、1 = 予期しない内部エラー、codemod 契約 §8)、報告が読めない、報告の tree の oid が無い。codemod の止める理由を detail に含める | 入力 |
 | `restructure-base-advanced` | §7 (記帳の path を除く) | 内容 |
-| `restructure-protected-mismatch` | §5 の一致の条件に外れる | 内容 |
+| `restructure-protected-mismatch` | §5 の一致の条件に外れる (実施層の振り直しの対象では、期待 entry と違う、期待 entry が無い、振り直していない) | 内容 |
 | `restructure-gate-modified` | gate の module が `TH` で `TE` と違う (§6) | 内容 |
 | `restructure-outside-mismatch` | §6 の検査する path が codemod の出力とも一覧とも合わない | 内容 |
 | `restructure-hand-edit-unused` | 一覧の path が `TH` で `TE` と一致する (§6) | 内容 |
@@ -203,9 +215,11 @@ interface RestructureMovePin {
 
 | Function | Signature | pre | post | invariant | oracle |
 |---|---|---|---|---|---|
-| 再編移動 PR の評価 | `evaluateRestructureMove(input: RestructureMoveInput) => RestructureMoveVerdict` | `input.baseRef` と `input.headRef` は本体 §8 の pre を満たし解決済みの 40 桁の SHA で、`B = H^1`。`input.pin` は `null` でない。`input.violations` (本体の違反) が 1 件以上 | 全条件を満たすときだけ `{ ok: true, reasons: [] }` と使った入力の識別子を返す。それ以外は `ok: false` と §8 の理由を 1 件以上返す。入力の理由があるときは内容の理由を返さない | 読むのは `T0`・`TB`・`TH`・`TE` と `B` の tree の blob だけで、`H` 側の codemod・移動表・解決表・一覧を読まない。同じ (base tree, head tree, pin) からは同じ結果。label・環境変数・marker・CLI option を読まない | U-DPROT-034〜040、CANDIDATE-U-DPROT-041、U-DPROT-042〜048、050、CANDIDATE-U-DPROT-054・CANDIDATE-U-DPROT-055〜060、062〜066 |
+| 再編移動 PR の評価 | `evaluateRestructureMove(input: RestructureMoveInput) => RestructureMoveVerdict` | `input.baseRef` と `input.headRef` は本体 §8 の pre を満たし解決済みの 40 桁の SHA で、`B = H^1`。`input.pin` は `null` でない。`input.violations` (本体の違反) が 1 件以上 | 全条件を満たすときだけ `{ ok: true, reasons: [] }` と使った入力の識別子を返す。それ以外は `ok: false` と §8 の理由を 1 件以上返す。入力の理由があるときは内容の理由を返さない | 読むのは `T0`・`TB`・`TH`・`TE` の tree、`B` の tree の blob、§5 の「実施層の振り直し」の対象の `TH` の blob だけで、`H` 側の codemod・移動表・解決表・一覧を読まない。同じ (base tree, head tree, pin) からは同じ結果。label・環境変数・marker・CLI option を読まない | U-DPROT-034〜040、CANDIDATE-U-DPROT-041、U-DPROT-042〜048、050、CANDIDATE-U-DPROT-054・CANDIDATE-U-DPROT-055〜060、062〜066、077〜085 |
 | 期待 tree の生成 | `RestructureCodemodPort.buildExpectedTree(request: { codemodCommit, codemodEntryPath, moveTablePath, moveTableSha256 }) => ExpectedTreeResult` | `codemodCommit` は `B`。移動表の digest は §3 で確認済み | 成功なら `{ ok: true, treeOid, report }`、失敗なら `{ ok: false, exitCode, stopReasons }`。commit の oid は使わない (codemod 契約 §2) | codemod の実装は `B` の tree を repository の外の一時 dir に展開したものから実行し、head 側の checkout の `scripts/` を実行しない。git の object は一時の object dir (`GIT_OBJECT_DIRECTORY`、repository の object は `GIT_ALTERNATE_OBJECT_DIRECTORIES` で読むだけ) に書き、repository の ref・index・working tree・object database を変えない。一時 dir は終了時に消す | U-DPROT-035、042、048 |
 | 保護の範囲 | `restructureProtectedRegion(input: { protectedPrefixes: readonly string[]; moves: readonly RestructureMove[]; t0: TreeMap; tb: TreeMap; th: TreeMap; te: TreeMap }) => { base: ReadonlySet<string>; head: ReadonlySet<string> }` | 移動表は RP §4.1 規則 1〜7 に合格済み | §5 の `R_base` と `R_head` を返す | 純粋関数。tree の列挙の順に依存しない | U-DPROT-036、050 |
+| 実施層の振り直しの対象 | `executedLayerRenumbers(input: { moves: readonly RestructureMove[]; head: ReadonlySet<string>; te: TreeMap }) => ReadonlyMap<string, { from: string; to: string }>` | `head` は `restructureProtectedRegion` の `R_head` | §5 の対象の path から、旧い層と新しい層への写像を返す | 純粋関数。`TH` を受け取らない。移動表の順に依存しない | CANDIDATE-U-DPROT-077、081、082、085 |
+| 実施層の振り直しの照合 | `matchesRenumberedEntry(input: { bytes: Uint8Array; head: TreeEntry; expected: TreeEntry; layers: { from: string; to: string } }) => boolean` | `bytes` は `head` の blob、`expected` は `TE` の entry | mode が同じ通常の blob で、`bytes` の値の行の形が §5 どおりで値が `layers.to` であり、値を `layers.from` へ戻した bytes の blob の oid が `expected.oid` と等しいときだけ `true` | 純粋関数。git の object を書かない | CANDIDATE-U-DPROT-077〜080、083、084 |
 | pin の照合 | `allowedRestructurePins(l6Text: string) => RestructureMovePin[] \| null` | 本書の「許可した pin の一覧」の表 | 表が読めれば行の一覧 (0 行を含む) を、読めなければ `null` を返す。テストは `RESTRUCTURE_MOVE_PIN` が `null` か一覧の 1 行と一致し、一覧が 1 行以下であることを確かめる | 純粋関数 | CANDIDATE-U-DPROT-041 |
 | 本体の入口の拡張 | `checkDesignProtection(input: DesignProtectionInput) => DesignProtectionResult` | 本体 §8 の pre。`input.pin` を省略したときは `RESTRUCTURE_MOVE_PIN`、`input.codemod` を省略したときは system の port を使う | §2 の 3 条件が揃うときだけ評価し、それ以外は本体の結果に `restructure: { evaluated: false, reasons: [] }` を足しただけの結果を返す | 非実装 PR、違反 0 件の実装 PR、pin が `null` のときは codemod の port を 1 回も呼ばない | U-DPROT-033、046、047、049 |
 
@@ -221,9 +235,9 @@ interface RestructureMovePin {
 - gate は codemod を、`scripts/` の入口を起動する subprocess として port 越しに呼ぶ。`src/github/` から `scripts/` を import しない (層の向きを変えない)。CI の checkout は `fetch-depth: 0` なので、移動表の `base_commit` の object を読める。
 - 手編集の一覧を直すたびに、一覧の版上げ・本書の pin の行の契約 PR (凍結の PR と同じ文書 PR にまとめてよい)・定数の実装 PR が要る。そのため一覧は、pin を有効にする前に、使い捨ての branch (#2323 のリハーサルと同じ形) で移動 PR を Green まで収束させて確定し、その後に 1 回だけ pin を置く。
 - 移動 PR の merge の後で移動を戻すことは、通常の revert PR ではできない (保護対象の変更を含む実装 PR として BLOCK)。戻すときは、逆向きの移動表を新しく凍結し、本書の手順で新しい pin を置く。
-- 層番号が変わる移動を含む表は、codemod 契約 §9 の検査 4 が対象外にしている。本書も、その改訂 (RP §4.1 と codemod 契約、Issue #2323) までは、そのような表の pin を許可した pin の一覧に載せない。
+- 層番号が変わる移動を含む表の pin は、§5 の「実施層の振り直し」の実装が `main` に入ってから、許可した pin の一覧に載せる。gate の module は記帳の path ではないので (`src/github/design-protection.ts` を除く)、実装は `T0` より前に入れる。
 - 移動表が、自分の置き場 (`moveTablePath`) や手編集の一覧の置き場を移動する場合、codemod が pin の path の文字列を書き換え、`B` の tree で見つからず `restructure-table-missing` で止まる (fail-close)。そのような表は本書の対象にしない。
-- 層番号が変わる移動の「中身の振り直し」(§5) は再編移動 PR に含められない。上の改訂で層番号の移動を対象にするときは、移動 PR の merge から振り直しの PR の merge までの間、`main` の doctor の `test-design-naming` が RP §4.1 の予告する違反を出す。この窓の扱いも同じ改訂 (Issue #2323) で決める。
+- 移動 PR の merge の後の `main` は、`executed_at_layer` が振り直し済みなので、`test-design-naming` の違反を持ち越さない。表示名の振り直しの PR を待つ間も、doctor の例外は要らない。
 - codemod の独立した参照検査 (codemod 契約 §9 の 1〜7) と tree hash の記録 (PR #2322) は gate の外の受入で、本書はそれらを gate に取り込まない。gate は `TE` との一致だけを見る。
 - 移動の前に main で新しく足された file が旧 path を参照する問題は、§7 の凍結では捕まらない。codemod 契約 §9 の検査 6 (旧 path の残存) が扱う。
 

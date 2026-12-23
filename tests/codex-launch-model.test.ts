@@ -10,7 +10,14 @@ import { authorModelDenial } from "../src/team/author-model.ts";
 import { resolveDelegationRouting } from "../src/team/delegation-routing.ts";
 import { isReviewFloorModel, MODEL_IDS } from "../src/team/model-policy.ts";
 import { reviewerTierAtLeastAuthor, selectReviewerModel } from "../src/team/reviewer-tier.ts";
-import { LIST_A, memoryPorts, refreshedOutput } from "./support/codex-model-fixture.ts";
+import {
+  bundledOutput,
+  DAY_MS,
+  LIST_A,
+  memoryPorts,
+  recordOf,
+  refreshedOutput,
+} from "./support/codex-model-fixture.ts";
 
 const repoRoot = process.cwd();
 const ports = (extra: readonly { slug: string; visibility: string }[] = []) =>
@@ -26,6 +33,26 @@ describe("U-CXSER: CLI の起動経路の解決 (#2939)", () => {
       expect(modelOf(requested), requested).toBe("gpt-6.2-sol");
     }
     expect(modelOf("gpt-reserve")).toContain("codex_model_series_unknown");
+  });
+
+  it("CANDIDATE-U-CXSER-006: 確かめられないときは、最後に refreshed で解決した時刻を出力する", () => {
+    const record = recordOf("gpt-6.2-sol", DAY_MS);
+    const result = resolveCodexLaunchModel(
+      "sol",
+      repoRoot,
+      memoryPorts({ outputs: [bundledOutput()], gui: { sol: record } }),
+    );
+    expect(result.ok && result.audit).toContain(
+      `source=unverified last_refreshed=${record.resolvedAt}`,
+    );
+  });
+
+  it("CANDIDATE-U-CXSER-017: terra の著者記録は有効で、reviewer は Opus になる", () => {
+    for (const model of ["terra", "gpt-6.1-terra"]) {
+      expect(authorModelDenial("codex", model), model).toBeUndefined();
+      expect(selectReviewerModel("codex", model), model).toBe("opus");
+      expect(isReviewFloorModel("codex", model), model).toBe(false);
+    }
   });
 
   it("一覧に新しい世代が増えると、code を変えずにそれを選ぶ", () => {

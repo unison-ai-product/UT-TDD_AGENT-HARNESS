@@ -261,6 +261,27 @@ describe("CANDIDATE-U-CXSER-010: 最後の解決結果の保存", () => {
     expect(modelOf(resolveCodexModel("sol", ports))).toBe("gpt-6.2-sol");
   });
 
+  it("同じ系列の比較と rename の間に、別の書き込みは入れない", () => {
+    const root = join(directory, "same-series");
+    const plain = createCodexModelRecordStore(root, "gui");
+    let between: string | null | undefined = "unset";
+    createCodexModelRecordStore(root, "gui", {
+      rename: (from, to) => {
+        plain.write("sol", recordOf("gpt-6.3-sol"));
+        between = plain.read("sol")?.model;
+        renameSync(from, to);
+      },
+    }).write("sol", recordOf("gpt-6.2-sol", MINUTE));
+    // 割り込んだ書き込みが成立すると、直後の rename で古い記録へ後退する。
+    expect(between).toBeUndefined();
+    plain.write("sol", recordOf("gpt-6.3-sol"));
+    plain.write("sol", recordOf("gpt-6.2-sol", MINUTE));
+    expect(plain.read("sol")?.model).toBe("gpt-6.3-sol");
+    plain.write("sol", { ...recordOf("gpt-6.3-sol"), model: null });
+    plain.write("sol", recordOf("gpt-6.2-sol", MINUTE));
+    expect(plain.read("sol")?.model).toBeNull();
+  });
+
   it("並行した Sol と Luna の保存は両方残り、古い fetchedAt は上書きしない", () => {
     const root = join(directory, "concurrent");
     const plain = createCodexModelRecordStore(root, "gui");

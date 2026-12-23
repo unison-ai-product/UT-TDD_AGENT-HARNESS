@@ -683,10 +683,8 @@ describe("F0b sealed Node producer candidate oracles", () => {
     try {
       const outfile = join(fixture, "ut-tdd.mjs");
       const metafile = join(fixture, "meta.json");
-      execFileSync(process.execPath, [resolve(root, "scripts/build-node.mjs"), outfile, metafile], {
-        cwd: root,
-        stdio: "pipe",
-      });
+      const builder = resolve(root, "scripts/build-node.mjs");
+      execFileSync(process.execPath, [builder, outfile, metafile], { cwd: root, stdio: "pipe" });
       const meta = JSON.parse(readFileSync(metafile, "utf8")) as {
         inputs?: Record<string, unknown>;
       };
