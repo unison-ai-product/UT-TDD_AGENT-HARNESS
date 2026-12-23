@@ -43,7 +43,7 @@
   "src/state-db/spec-ir-projections.ts": { "lines": 1955, "functionExcess": 94 },
   "src/state-db/stop-refresh-coordinator.ts": { "lines": 602, "functionExcess": null },
   "src/state-db/token-tracker.ts": { "lines": 638, "functionExcess": null },
-  "src/team/model-policy.ts": { "lines": 551, "functionExcess": null },
+  "src/team/model-policy.ts": { "lines": 526, "functionExcess": null },
   "src/vmodel/lint.ts": { "lines": 693, "functionExcess": null },
   "src/workflow/contracts.ts": { "lines": 502, "functionExcess": null },
   "src/workflow/routing-contracts.ts": { "lines": 612, "functionExcess": 15 },

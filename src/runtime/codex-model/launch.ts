@@ -33,7 +33,8 @@ export function resolveCodexLaunchModel(
     model: resolved.model,
     audit:
       `codex_model_resolution: requested=${requested} series=${series} ` +
-      `model=${resolved.model} source=${resolved.source}`,
+      `model=${resolved.model} source=${resolved.source} ` +
+      `last_refreshed=${resolved.resolvedAt}`,
   };
 }
 

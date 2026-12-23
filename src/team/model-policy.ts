@@ -1,37 +1,10 @@
 import type { AdapterProvider } from "../runtime/adapter.ts";
+import { CODEX_MODEL_SERIES, CODEX_MODEL_SERIES_NAMES } from "../shared/codex-model-series.ts";
 import { recommendModelEffort } from "../workflow/contracts.ts";
 import { modelTierKey } from "./canonical-model-id.ts";
+import { MODEL_IDS, providerModelIds } from "./model-ids.ts";
 
-const CODEX_WORKER_MODEL_ID = "luna";
-
-/**
- * 正本モデル ID カタログ (SSoT)。tier-router の `TIER_TABLE` と本ファイルの `modelForProvider`
- * は同じ ID を二重に literal で持っていた (PLAN-L7-58 carry: typo/drift の温床)。両者がこの 1 箇所を
- * 参照することで ID 定義を一元化する。team→task は無く tier-router(task)→model-policy(team) の
- * 既存一方向 edge なので、ここに置いても循環しない。
- *
- * 価格表 (`src/state-db/token-tracker.ts`) は外部 pricing 由来の別正本 (pro/mini/nano を含む superset)
- * なので統合しない — router の roster とは関心が異なる。
- */
-export const MODEL_IDS = {
-  claude: {
-    /** フロンティア (advisor 一次相談先)。Claude は世代を固定せず alias を指定する (#733)。 */
-    fable: "fable",
-    opus: "opus",
-    sonnet: "sonnet",
-    haiku: "haiku",
-  },
-  codex: {
-    /** T0 フロンティア (検証/設計/相談の最上位帯)。 */
-    frontier: "sol",
-    /** T1 フロンティア以外の Codex worker role 共通実 ID (PO 指定 #911)。 */
-    worker: CODEX_WORKER_MODEL_ID,
-    luna: CODEX_WORKER_MODEL_ID,
-    spark: CODEX_WORKER_MODEL_ID,
-    mini: CODEX_WORKER_MODEL_ID,
-    codex: CODEX_WORKER_MODEL_ID,
-  },
-} as const;
+export { MODEL_IDS, providerModelIds };
 
 export const TASK_DIFFICULTIES = ["trivial", "simple", "standard", "complex", "critical"] as const;
 export type TaskDifficulty = (typeof TASK_DIFFICULTIES)[number];
@@ -60,9 +33,10 @@ export const MODEL_CAPABILITY_RANK: Record<string, number> = {
   [MODEL_IDS.claude.opus]: 3,
   [MODEL_IDS.claude.sonnet]: 2,
   [MODEL_IDS.claude.haiku]: 1,
-  [MODEL_IDS.codex.frontier]: 4,
-  // All non-frontier Codex aliases resolve to the same real model ID (#911).
-  [MODEL_IDS.codex.luna]: 2,
+  // Codex の行は系列の表から導く (系列を別の場所に列挙しない)。
+  ...Object.fromEntries(
+    CODEX_MODEL_SERIES_NAMES.map((name) => [name, CODEX_MODEL_SERIES[name].rank]),
+  ),
 };
 
 /**
@@ -107,7 +81,7 @@ export const REVIEW_LANE_MODELS: Record<ReviewLane, { claude: string; codex: str
  * rank 表に無い model、異なる族の model は下限未満 (未知を通さない)。routing と review custody の入口が共有する。
  */
 export function isReviewFloorModel(provider: "claude" | "codex", model: string): boolean {
-  const ids: readonly string[] = Object.values(MODEL_IDS[provider]);
+  const ids = providerModelIds(provider);
   if (!ids.includes(modelTierKey(model))) return false;
   const rank = MODEL_CAPABILITY_RANK[modelTierKey(model)];
   if (rank === undefined) return false;
