@@ -182,6 +182,7 @@ describe("比較元を読む検査", () => {
     };
     const ledger = JSON.stringify([
       {
+        decision_id: "V4D-900",
         status: "active",
         verified: true,
         dependency_decisions: [

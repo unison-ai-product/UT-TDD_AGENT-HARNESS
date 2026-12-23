@@ -134,8 +134,9 @@ function retirementRecords(
 }
 
 /** 対の照合 key は文書 ID で作る。置き場の移動を、対の喪失や新しい対にしない。 */
+// 文書 ID は層の直下の文書の改番を、canonicalize はそれ以外の dev/ の付け外しを吸収する。
 const pairKey = (design: string, testDesign: string): string =>
-  JSON.stringify([placedDocId(design), placedDocId(testDesign)]);
+  JSON.stringify([design, testDesign].map((path) => canonicalizeVModelPath(placedDocId(path))));
 
 /** key → 実際の path の組 (messages に出す)。 */
 function pairTuples(docs: PairDoc[]): Map<string, string> {
