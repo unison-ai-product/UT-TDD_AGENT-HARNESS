@@ -118,7 +118,7 @@ export function pinnedEntryReportMatches(input: {
     }),
   );
   const move = pin ? movedPrefix(pin.value, input.moves) : undefined;
-  if (!pin || !move) return candidates.length === 0;
+  if (!pin || !move) return sourcePinRows.length === 0;
   const expected = candidates.filter(
     (item) =>
       item.offset === pin.start &&
@@ -126,7 +126,7 @@ export function pinnedEntryReportMatches(input: {
       item.text === move.from &&
       item.kind === "excluded_pinned",
   );
-  return candidates.length === 1 && expected.length === 1;
+  return sourcePinRows.length === 1 && candidates.length === 1 && expected.length === 1;
 }
 
 /** Independently proves the one active pin literal stayed byte-identical from source through HEAD. */
