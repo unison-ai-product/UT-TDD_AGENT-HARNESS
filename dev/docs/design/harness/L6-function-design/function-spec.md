@@ -2282,9 +2282,9 @@ Bun、bunx、tsx、TS直実行、ambient PATH、runtime downloadへのfallback�
 
 `publishActivation`はexact path `dist/node-publish.lock/`をatomic `mkdir`で取得できた場合だけ、取得後の
 max sequence `N`から`N+1`を割り当てる。同時writerは`publish-lease-busy`でfail-closeしretryしない。
-`owner.json`欠落・破損をunlock根拠にせず、別path、open-wx、steal、clear、recovery APIを禁止する。
-crash残留lockは後続recovery PLANまで永久にpublishをblockする。marker rename後crashではreaderだけが
-complete markerを利用できる。
+lock directory内の`owner-<n>.json` (pid・host) の最大nを持ち主とし、同じhostで持ち主のprocessが死んだときだけ、次のwriterが`owner-<n+1>.json`を排他作成して引き継ぐ。作成の後に元の記録が変わっていないことを確かめ、変わっていれば自分の記録を消して`publish-lease-busy`で止める。
+記録の欠落・破損、別host、生存を確かめられないpidはunlock根拠にせず`publish-lease-busy`で止める。mkdirの他の失敗は`publish-lease-unavailable`とする。
+別path、時間経過による解除、公開のclear APIは持たない (D-08、2026-12-24。廃止したPLANを待って永久にblockする旧規定を改めた)。
 
 process-crash atomicity oracleは各barrierのfault injectionと並行readerで、旧完全generationまたは新完全generation
 以外を観測しないことを要求する。markerはtemporary write + file sync + close後、存在しない一意final名へ
@@ -2295,7 +2295,7 @@ durable activationはResource Kernel bundle trust floorの後続責務であり�
 
 F0b rollbackは同一subject revision限定。cross-revision rollbackとtarget revision変更APIはunsupportedで
 fail-closeし、通常はgit revertから新revisionをbuildする。F0bはautomatic GC、generation deletion API、
-lease recovery/steal/clearを実装しない。CLI先行・receipt後行の二段rename、既存pointer上書き、
+生きた、または持ち主を確かめられないleaseのsteal/clearを実装しない。CLI先行・receipt後行の二段rename、既存pointer上書き、
 shell/native helper fallbackは契約違反である。
 
 `initializeCutoverChain`は空chain、sequence 0、expected head nullだけでinventory/review/admission evidence setを検証してgenesisを作る。
