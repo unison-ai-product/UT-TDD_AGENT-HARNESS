@@ -72,7 +72,7 @@ import {
 } from "../src/doctor/index.ts";
 import { checkGateRunCoverage } from "../src/doctor/process-quality.ts";
 import { buildDoctorResult } from "../src/doctor/result.ts";
-import { analyzeGateRunCoverage, gateRunCoverageMessages } from "../src/lint/gate-run-coverage.ts";
+import * as gateRunCoverage from "../src/lint/gate-run-coverage.ts";
 import { CODEX_GIT_ROOT_PREFIX } from "../src/lint/hook-invocation.ts";
 import type { AgentSlotsDeps, Slot } from "../src/runtime/agent-slots.ts";
 import { BUILTIN_GITHUB_TEMPLATES } from "../src/setup/templates.ts";
@@ -319,6 +319,9 @@ function writeVerificationBandAudit(repoRoot: string): void {
 }
 
 describe("gate-run-coverage doctor", () => {
+  const { analyzeGateRunCoverage, gateRunCoverageMessages } = gateRunCoverage;
+  const joined = { workflowPlansWithoutGateRun: 0, orphanGateRuns: 0, invalidEvidenceFindings: 0 };
+
   it("analyzer reports both reciprocal projection omissions", () => {
     const result = analyzeGateRunCoverage({
       gateRuns: 1,
@@ -356,9 +359,7 @@ describe("gate-run-coverage doctor", () => {
     const result = analyzeGateRunCoverage({
       gateRuns: 2,
       workflowRuns: 2,
-      workflowPlansWithoutGateRun: 0,
-      orphanGateRuns: 0,
-      invalidEvidenceFindings: 0,
+      ...joined,
     });
 
     expect(result.ok).toBe(true);
@@ -369,9 +370,7 @@ describe("gate-run-coverage doctor", () => {
     const result = analyzeGateRunCoverage({
       gateRuns: 1,
       workflowRuns: 1,
-      workflowPlansWithoutGateRun: 0,
-      orphanGateRuns: 0,
-      invalidEvidenceFindings: 0,
+      ...joined,
     });
 
     expect(result.ok).toBe(true);

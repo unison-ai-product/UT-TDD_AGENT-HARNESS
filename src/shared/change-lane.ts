@@ -83,7 +83,8 @@ export interface ReleaseUpgradeScope {
 }
 
 function isReleaseUpgradeSkippablePath(path: string): boolean {
-  const normalized = normalizeChangedPath(path);
+  // allowlist は論理名 (旧配置) で持ち、再編後の `dev/docs/` は同じ tree として照合する (#2868)。
+  const normalized = normalizeChangedPath(path).replace(/^dev\/(?=docs\/)/, "");
   return (
     RELEASE_UPGRADE_SKIP_PREFIXES.some((prefix) => normalized.startsWith(prefix)) &&
     /\.md$/i.test(normalized)

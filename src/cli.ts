@@ -42,6 +42,7 @@ import { registerPrMergeCommands } from "./cli/pr-merge.ts";
 import { registerReapCommands } from "./cli/reap.ts";
 import { registerLiveReviewCommands } from "./cli/review-live.ts";
 import { sessionStartRoadmapNext } from "./cli/roadmap-next.ts";
+import { type SkillNewOptions, scaffoldFromOptions } from "./cli/skill-new.ts";
 import { contextSuggest } from "./context/doc-router.ts";
 import {
   DOCTOR_RUN_PROFILE_IDS,
@@ -86,6 +87,7 @@ import { loadChangedFiles, loadStagedFiles } from "./lint/change-impact.ts";
 import { parseNodeGenerationCiEvidence } from "./lint/node-generation-ci-policy.ts";
 import { emitGuardWithRedTeam } from "./redteam/guard-output.ts";
 import { writeVModelTemplates } from "./setup/vmodel-template-writer.ts";
+import { resolveLogicalRootDoc } from "./shared/dual-root-docs.ts";
 import { materializeSkillAssets } from "./shared/embedded-skills.ts";
 
 export { collectFinalRetirementFindings };
@@ -212,7 +214,6 @@ import {
   recommendSkillsForText,
   resolveRuntimeSessionId,
 } from "./skill-engine/recommend.ts";
-import { type SkillCategory, scaffoldSkill } from "./skill-engine/scaffold.ts";
 import { defaultHarnessDbPath, openHarnessDb } from "./state-db/index.ts";
 import { migrate } from "./state-db/migration.ts";
 import {
@@ -1691,58 +1692,28 @@ skill
   .option("--description <text>", "one-line trigger/description")
   .option("--force", "overwrite an existing file on name collision")
   .option("--json", "JSON output")
-  .action(
-    (opts: {
-      name: string;
-      category: string;
-      skillType?: string;
-      layers?: string;
-      driveModels?: string;
-      domainTags?: string;
-      industry?: string;
-      description?: string;
-      force?: boolean;
-      json?: boolean;
-    }) => {
-      const repoRoot = process.cwd();
-      const splitList = (value?: string): string[] =>
-        (value ?? "")
-          .split(",")
-          .map((v) => v.trim())
-          .filter(Boolean);
-      const result = scaffoldSkill(
-        {
-          name: opts.name,
-          category: opts.category as SkillCategory,
-          skillType: opts.skillType,
-          layers: splitList(opts.layers),
-          driveModels: splitList(opts.driveModels),
-          domainTags: splitList(opts.domainTags),
-          industry: opts.industry,
-          description: opts.description,
-        },
-        { exists: (rel) => existsSync(join(repoRoot, rel)) },
-      );
-      const collision = result.findings.some((f) => f.startsWith("name-collision"));
-      const otherFindings = result.findings.filter((f) => !f.startsWith("name-collision"));
-      // 衝突以外の finding (unknown-category / not-indexable 等) では決して書かない (fail-close)。
-      const writable = otherFindings.length === 0 && (!collision || Boolean(opts.force));
-      let written = false;
-      if (writable) {
-        const absolute = join(repoRoot, result.path);
-        ensureDir(dirname(absolute), { recursive: true });
-        writeFileSync(absolute, result.content, "utf8");
-        written = true;
-      }
-      if (opts.json) {
-        process.stdout.write(`${JSON.stringify({ ...result, written }, null, 2)}\n`);
-      } else {
-        process.stdout.write(`${written ? "wrote" : "skipped"} ${result.path}\n`);
-        for (const finding of result.findings) process.stdout.write(`  finding: ${finding}\n`);
-      }
-      if (!written) process.exitCode = 1;
-    },
-  );
+  .action((opts: SkillNewOptions) => {
+    const repoRoot = process.cwd();
+    const result = scaffoldFromOptions(repoRoot, opts);
+    const collision = result.findings.some((f) => f.startsWith("name-collision"));
+    const otherFindings = result.findings.filter((f) => !f.startsWith("name-collision"));
+    // 衝突以外の finding (unknown-category / not-indexable 等) では決して書かない (fail-close)。
+    const writable = otherFindings.length === 0 && (!collision || Boolean(opts.force));
+    let written = false;
+    if (writable) {
+      const absolute = join(repoRoot, result.path);
+      ensureDir(dirname(absolute), { recursive: true });
+      writeFileSync(absolute, result.content, "utf8");
+      written = true;
+    }
+    if (opts.json) {
+      process.stdout.write(`${JSON.stringify({ ...result, written }, null, 2)}\n`);
+    } else {
+      process.stdout.write(`${written ? "wrote" : "skipped"} ${result.path}\n`);
+      for (const finding of result.findings) process.stdout.write(`  finding: ${finding}\n`);
+    }
+    if (!written) process.exitCode = 1;
+  });
 
 const review = program
   .command("review")
@@ -3134,7 +3105,8 @@ githubPolicy
   .description("GitHub 現物の Rulesets を取得して表示する")
   .action(() => {
     try {
-      const policy = parseRepositoryPolicy(readFileSync(REPOSITORY_POLICY_PATH, "utf8"));
+      const policyPath = resolveLogicalRootDoc(process.cwd(), REPOSITORY_POLICY_PATH);
+      const policy = parseRepositoryPolicy(readFileSync(policyPath, "utf8"));
       const rulesets = fetchRulesetsViaGh(policy.repository);
       process.stdout.write(`${JSON.stringify(normalizeRulesets(rulesets), null, 2)}\n`);
     } catch (error) {
@@ -3150,7 +3122,8 @@ githubPolicy
   .action((opts: { observedFile?: string }) => {
     let policy: ReturnType<typeof parseRepositoryPolicy>;
     try {
-      policy = parseRepositoryPolicy(readFileSync(REPOSITORY_POLICY_PATH, "utf8"));
+      const policyPath = resolveLogicalRootDoc(process.cwd(), REPOSITORY_POLICY_PATH);
+      policy = parseRepositoryPolicy(readFileSync(policyPath, "utf8"));
     } catch (error) {
       process.stderr.write(`policy diff failed (authoring source): ${String(error)}\n`);
       process.exitCode = 1;
@@ -3186,7 +3159,7 @@ program
   .option("--apply-branch-protection", "branch protection を対話下で適用 (既定は emit-only)")
   .option(
     "--enable-git-hooks",
-    "core.hooksPath=scripts/git-hooks を明示的に設定 (tracked hook を持つ repo のみ)",
+    "core.hooksPath を tracked hook の配置先に明示設定 (tracked hook を持つ repo のみ)",
   )
   .option("--tl-team <slug>", "CODEOWNERS の TL team slug")
   .option("--qa-team <slug>", "CODEOWNERS の QA team slug")

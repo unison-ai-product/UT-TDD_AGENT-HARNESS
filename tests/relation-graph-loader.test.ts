@@ -255,110 +255,83 @@ describe("loadRelationGraphSourceSet", () => {
       const design = sourceSet.designDocs?.find((d) => d.path.endsWith("widget-design.md"));
       expect(design?.pairs).toBe("docs/test-design/harness/widget-test-design.md");
 
-      const processMode = sourceSet.designDocs?.find(
-        (d) => d.path === "docs/process/modes/refactor.md",
-      );
+      const designDoc = (path: string) => sourceSet.designDocs?.find((d) => d.path === path);
+      const processMode = designDoc("docs/process/modes/refactor.md");
       expect(processMode).toMatchObject({
         id: "docs/process/modes/refactor.md",
         path: "docs/process/modes/refactor.md",
       });
-      const agentDoc = sourceSet.designDocs?.find(
-        (d) => d.path === ".claude/agents/refactor-scout.md",
-      );
+      const agentDoc = designDoc(".claude/agents/refactor-scout.md");
       expect(agentDoc).toMatchObject({
         id: ".claude/agents/refactor-scout.md",
         path: ".claude/agents/refactor-scout.md",
       });
-      const skillMapDoc = sourceSet.designDocs?.find((d) => d.path === "skills/SKILL_MAP.md");
+      const skillMapDoc = designDoc("skills/SKILL_MAP.md");
       expect(skillMapDoc).toMatchObject({
         id: "skills/SKILL_MAP.md",
         path: "skills/SKILL_MAP.md",
       });
-      const adrDoc = sourceSet.designDocs?.find(
-        (d) => d.path === "docs/adr/ADR-001-test-decision.md",
-      );
+      const adrDoc = designDoc("docs/adr/ADR-001-test-decision.md");
       expect(adrDoc).toMatchObject({
         id: "docs/adr/ADR-001-test-decision.md",
         path: "docs/adr/ADR-001-test-decision.md",
       });
-      const reviewDoc = sourceSet.designDocs?.find(
-        (d) => d.path === ".ut-tdd/review/cross-review-l7-157.md",
-      );
+      const reviewDoc = designDoc(".ut-tdd/review/cross-review-l7-157.md");
       expect(reviewDoc).toMatchObject({
         id: ".ut-tdd/review/cross-review-l7-157.md",
         path: ".ut-tdd/review/cross-review-l7-157.md",
       });
-      const auditDoc = sourceSet.designDocs?.find(
-        (d) => d.path === ".ut-tdd/audit/A-143-l14-close-system-foundation-audit.md",
-      );
+      const auditDoc = designDoc(".ut-tdd/audit/A-143-l14-close-system-foundation-audit.md");
       expect(auditDoc).toMatchObject({
         id: ".ut-tdd/audit/A-143-l14-close-system-foundation-audit.md",
         path: ".ut-tdd/audit/A-143-l14-close-system-foundation-audit.md",
       });
-      const memoryDoc = sourceSet.designDocs?.find(
-        (d) => d.path === ".ut-tdd/memory/feedback-fixture.md",
-      );
+      const memoryDoc = designDoc(".ut-tdd/memory/feedback-fixture.md");
       expect(memoryDoc).toMatchObject({
         id: ".ut-tdd/memory/feedback-fixture.md",
         path: ".ut-tdd/memory/feedback-fixture.md",
       });
-      const g8EvidenceDoc = sourceSet.designDocs?.find(
-        (d) => d.path === ".ut-tdd/evidence/g8-integration/test-manifest.json",
-      );
+      const g8EvidenceDoc = designDoc(".ut-tdd/evidence/g8-integration/test-manifest.json");
       expect(g8EvidenceDoc).toMatchObject({
         id: ".ut-tdd/evidence/g8-integration/test-manifest.json",
         path: ".ut-tdd/evidence/g8-integration/test-manifest.json",
       });
-      const g9EvidenceDoc = sourceSet.designDocs?.find(
-        (d) => d.path === ".ut-tdd/evidence/g9-system/test-manifest.json",
-      );
+      const g9EvidenceDoc = designDoc(".ut-tdd/evidence/g9-system/test-manifest.json");
       expect(g9EvidenceDoc).toMatchObject({
         id: ".ut-tdd/evidence/g9-system/test-manifest.json",
         path: ".ut-tdd/evidence/g9-system/test-manifest.json",
       });
-      const g10EvidenceDoc = sourceSet.designDocs?.find(
-        (d) => d.path === ".ut-tdd/evidence/g10-ux/test-manifest.json",
-      );
+      const g10EvidenceDoc = designDoc(".ut-tdd/evidence/g10-ux/test-manifest.json");
       expect(g10EvidenceDoc).toMatchObject({
         id: ".ut-tdd/evidence/g10-ux/test-manifest.json",
         path: ".ut-tdd/evidence/g10-ux/test-manifest.json",
       });
-      const referenceDoc = sourceSet.designDocs?.find(
-        (d) => d.path === "docs/reference/ai-agent-harness-directory-reference.md",
-      );
+      const referenceDoc = designDoc("docs/reference/ai-agent-harness-directory-reference.md");
       expect(referenceDoc).toMatchObject({
         id: "docs/reference/ai-agent-harness-directory-reference.md",
         path: "docs/reference/ai-agent-harness-directory-reference.md",
       });
-      const governanceDoc = sourceSet.designDocs?.find(
-        (d) => d.path === "docs/governance/repository-structure.md",
-      );
+      const governanceDoc = designDoc("docs/governance/repository-structure.md");
       expect(governanceDoc).toMatchObject({
         id: "docs/governance/repository-structure.md",
         path: "docs/governance/repository-structure.md",
       });
-      const governanceReadmeDoc = sourceSet.designDocs?.find(
-        (d) => d.path === "docs/governance/README.md",
-      );
+      const governanceReadmeDoc = designDoc("docs/governance/README.md");
       expect(governanceReadmeDoc).toMatchObject({
         id: "docs/governance/README.md",
         path: "docs/governance/README.md",
       });
-      const governanceGateDoc = sourceSet.designDocs?.find(
-        (d) => d.path === "docs/governance/gate-design.md",
-      );
+      const governanceGateDoc = designDoc("docs/governance/gate-design.md");
       expect(governanceGateDoc).toMatchObject({
         id: "docs/governance/gate-design.md",
         path: "docs/governance/gate-design.md",
       });
-      const governanceConceptDoc = sourceSet.designDocs?.find(
-        (d) => d.path === "docs/governance/ai-dev-team-concept_v1.1.md",
-      );
+      const governanceConceptDoc = designDoc("docs/governance/ai-dev-team-concept_v1.1.md");
       expect(governanceConceptDoc).toMatchObject({
         id: "docs/governance/ai-dev-team-concept_v1.1.md",
         path: "docs/governance/ai-dev-team-concept_v1.1.md",
       });
-      const readmeDoc = sourceSet.designDocs?.find((d) => d.path === "README.md");
+      const readmeDoc = designDoc("README.md");
       expect(readmeDoc).toMatchObject({
         id: "README.md",
         path: "README.md",
@@ -566,7 +539,10 @@ describe("loadRelationGraphSourceSet", () => {
 
       const sourceSet = loadRelationGraphSourceSet(root);
       expect(sourceSet.requirements).toEqual([
-        { id: "FR-L1-99", path: "docs/design/harness/L1-requirements/functional-requirements.md" },
+        {
+          id: "FR-L1-99",
+          path: "docs/design/harness/L1-requirements/functional-requirements.md",
+        },
       ]);
       const projection = collectRelationGraphProjection(sourceSet);
       const result = analyzeRelationImpact({ changedPaths: [], projection });
@@ -605,12 +581,13 @@ describe("relation graph real-repo loader (PLAN-L7-142 stale-edge fence)", () =>
       expect(impact.changedNodes.map((n) => n.id)).toContain(`design:${path}`);
       expect(impact.findings.map((f) => f.code)).not.toContain("missing-projection");
     }
+    const skillMapPath = "skills/SKILL_MAP.md";
     const skillMapImpact = analyzeRelationImpact({
-      changedPaths: ["skills/SKILL_MAP.md"],
+      changedPaths: [skillMapPath],
       projection,
     });
     expect(skillMapImpact.ok).toBe(true);
-    expect(skillMapImpact.changedNodes.map((n) => n.id)).toContain("design:skills/SKILL_MAP.md");
+    expect(skillMapImpact.changedNodes.map((n) => n.id)).toContain(`design:${skillMapPath}`);
     expect(skillMapImpact.findings.map((f) => f.code)).not.toContain("missing-projection");
     const adapterAgentImpact = analyzeRelationImpact({
       changedPaths: ["docs/templates/adapter/.claude/commands/build.md"],
