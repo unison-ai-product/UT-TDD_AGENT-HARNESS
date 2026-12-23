@@ -3,7 +3,7 @@ import { basename, join } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { resolveVModelRoots } from "../shared/design-root.ts";
 import { layerFileDirs, unionDualRootDocs } from "../shared/dual-root-docs.ts";
-import { logicalDocFile, logicalDocPath } from "../shared/logical-scan.ts";
+import { logicalDocFile, readOptionalDoc } from "../shared/logical-scan.ts";
 import { hasDbcTable } from "./shared.ts";
 
 export interface L6CompletionDoc {
@@ -288,7 +288,7 @@ export function loadL6CompletionInputs(repoRoot: string): L6CompletionInputs {
     l6Plans: [],
     l7Text,
     l7Docs,
-    gateText: readFileSync(join(repoRoot, logicalDocPath(repoRoot, GATE_DESIGN_PATH)), "utf8"),
+    gateText: readOptionalDoc(repoRoot, GATE_DESIGN_PATH) ?? "",
   };
 }
 
