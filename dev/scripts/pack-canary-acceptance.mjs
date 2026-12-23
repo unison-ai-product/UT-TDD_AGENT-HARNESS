@@ -1164,6 +1164,8 @@ if(executable==="gh" || executable==="gh.exe"){
   if(exact("pr","view","418","--json","headRefName,baseRefName,body"))record(JSON.stringify({headRefName:"feat/canary-418",baseRefName:"main",body:""})+"\\n");
   // Harness Policy Guard 段 B の事実: 変更 path 無し (対象外) と status 無し。
   if(exact("api","--paginate","repos/{owner}/{repo}/pulls/418/files","--jq",".[] | .filename, (.previous_filename // empty)"))record();
+  // #1337 refactor gate: readPullRequestChanges sees an empty file list, so this Pack PR is non-target.
+  if(exact("api","repos/{owner}/{repo}/pulls/418/files","--paginate","--jq","[.[] | {filename, previous_filename, status}] | @json"))record("[]\\n");
   if(exact("api","repos/{owner}/{repo}/commits/"+head+"/status","--jq","[.statuses[] | {context, state}]"))record("[]\\n");
   if(argv.length===5 && argv[0]==="pr" && argv[1]==="comment" && argv[2]==="418" && argv[3]==="--body" && new RegExp("^PR #418 exact HEAD "+head+" のcanonical review receipt。\\\\nverdict=PASS blocking=0\\\\nreviewRevision=rv1-[a-f0-9]{64}\\\\nreviewerFamily=claude\\\\nreceiptDigest=[a-f0-9]{64}$").test(argv[4]))record();
   if(exact("pr","merge","418","--merge","--match-head-commit",head))record();

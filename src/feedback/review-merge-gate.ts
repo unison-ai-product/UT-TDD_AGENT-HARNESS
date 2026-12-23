@@ -40,6 +40,8 @@ export interface MergeGateDecision {
   state: string | null;
   reasons: string[];
   authorizedEntry: AuthorizedReviewEntry | null;
+  /** current exact HEAD の全 review entry。Issue #1337 の gate が同じ集合を評価する。 */
+  entriesForHead: ReviewDispatchEntry[];
 }
 
 export interface MergeExecutionReceipt {
@@ -195,6 +197,7 @@ export function evaluateMergeGate(input: {
       state: null,
       reasons: ["pr_mismatch"],
       authorizedEntry: null,
+      entriesForHead: [],
     };
   }
   if (headSha !== input.facts.evaluatedHeadSha) {
@@ -206,6 +209,7 @@ export function evaluateMergeGate(input: {
       state: "breach",
       reasons: ["head_mismatch"],
       authorizedEntry: null,
+      entriesForHead: [],
     };
   }
 
@@ -254,6 +258,7 @@ export function evaluateMergeGate(input: {
       state: "breach",
       reasons,
       authorizedEntry: null,
+      entriesForHead,
     };
   }
   if (entriesForHead.some((candidate) => candidate.verdict == null)) {
@@ -280,6 +285,7 @@ export function evaluateMergeGate(input: {
       state: entry.state,
       reasons: [...new Set(reasons)].sort(),
       authorizedEntry,
+      entriesForHead,
     };
   }
   return {
@@ -290,6 +296,7 @@ export function evaluateMergeGate(input: {
     state: entry.state,
     reasons: [],
     authorizedEntry,
+    entriesForHead,
   };
 }
 
