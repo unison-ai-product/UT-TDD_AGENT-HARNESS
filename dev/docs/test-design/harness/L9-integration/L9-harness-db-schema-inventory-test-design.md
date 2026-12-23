@@ -1,7 +1,7 @@
 ---
 title: "L8 Harness DB スキーマ一覧の結合テスト設計"
 layer: L5
-executed_at_layer: L8
+executed_at_layer: L9
 artifact_type: test_design
 artifact_role: topic_harness_db_schema_inventory
 status: confirmed
