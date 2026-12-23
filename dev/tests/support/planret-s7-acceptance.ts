@@ -10,6 +10,7 @@ import { migrate } from "../../../src/state-db/migration.ts";
 import { rebuildHarnessDb } from "../../../src/state-db/projection-writer.ts";
 import { clearRebuildableProjectionTables } from "../../../src/state-db/sqlite-projection-rebuild.ts";
 import {
+  CATALOG_PATHS,
   cleanupPlanretS3MigrationFixtures,
   createIssueOnlyCatalogFixture,
   createLegacyDatabase,
@@ -307,7 +308,7 @@ export function runScenarioG() {
   };
 }
 
-const SCALE_PROFILES_PATH = "dev/docs/governance/vmodel-document-scale-profiles.md";
+const SCALE_PROFILES_PATH = CATALOG_PATHS[5];
 const table = (rows: readonly (readonly string[])[]) =>
   rows.map((cells) => `| ${cells.join(" | ")} |`).join("\n");
 

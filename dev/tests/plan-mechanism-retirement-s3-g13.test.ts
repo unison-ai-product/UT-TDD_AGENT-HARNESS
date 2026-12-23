@@ -3,9 +3,13 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { evaluateStaticGate } from "../../src/gate/static.ts";
+import { dualRootDirs } from "../../src/shared/dual-root-docs.ts";
+import { toLogicalPath } from "../../src/shared/logical-roots.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const roots: string[] = [];
+/** 導入先の証跡の置き場。再編の変換がこの path を書き換えても、論理名で置く。 */
+const EVIDENCE_DIR = toLogicalPath("dev/tests/fixtures/planret-g13", true);
 
 function write(root: string, path: string, value: string): void {
   const absolute = join(root, path);
@@ -22,7 +26,7 @@ function fixture(): string {
   roots.push(root);
   write(
     root,
-    "dev/docs/test-design/harness/L12-acceptance/L12-acceptance-test-design.md",
+    `${dualRootDirs("docs/test-design/harness")[0]}/L12-acceptance-test-design.md`,
     "---\ndoc_type_id: DOC-L12-ACCEPTANCE\nlayer: L12\nstatus: confirmed\n---\n\n| AT-ID | 対応 AC | 受入条件 | 機械検証 |\n| --- | --- | --- | --- |\n| **AT-FR-01-01** | AC-FR-01-01 | fixture acceptance case | static gate fixture |\n",
   );
   const design = [
@@ -68,8 +72,8 @@ function fixture(): string {
     "",
   ].join("\n");
   write(root, "dev/docs/process/evidence/g13-post-deploy-verification-design.md", design);
-  write(root, "dev/tests/fixtures/planret-g13/smoke.txt", "passed\n");
-  write(root, "dev/tests/fixtures/planret-g13/command.txt", "passed\n");
+  write(root, `${EVIDENCE_DIR}/smoke.txt`, "passed\n");
+  write(root, `${EVIDENCE_DIR}/command.txt`, "passed\n");
   write(
     root,
     ".ut-tdd/evidence/g13-post-deploy/artifacts/sli-slo.json",
@@ -102,7 +106,7 @@ function fixture(): string {
           runner: "node",
           scope: "fixture",
           exit_code: 0,
-          evidence_path: "dev/tests/fixtures/planret-g13/command.txt",
+          evidence_path: `${EVIDENCE_DIR}/command.txt`,
           output_digest: `sha256:${"a".repeat(64)}`,
           smoke_ids: ["SMOKE-PLANRET-01"],
         },
@@ -122,7 +126,7 @@ function fixture(): string {
         doctor_check: "g13-post-deploy-workflow",
       },
       artifacts: {
-        production_smoke: "dev/tests/fixtures/planret-g13/smoke.txt",
+        production_smoke: `${EVIDENCE_DIR}/smoke.txt`,
         sli_slo_observation: ".ut-tdd/evidence/g13-post-deploy/artifacts/sli-slo.json",
         rollback_decision: ".ut-tdd/evidence/g13-post-deploy/artifacts/rollback.json",
       },
@@ -157,7 +161,7 @@ function makeSmokeMandatory(root: string): void {
     {
       smoke_id: "SMOKE-PLANRET-01",
       status: "passed",
-      evidence_paths: ["dev/tests/fixtures/planret-g13/smoke.txt"],
+      evidence_paths: [`${EVIDENCE_DIR}/smoke.txt`],
       command_ids: ["cmd-planret-g13"],
     },
   ];

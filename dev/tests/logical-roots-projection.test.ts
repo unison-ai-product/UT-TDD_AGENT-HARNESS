@@ -134,6 +134,15 @@ const real = (path: string): string => {
   return readFileSync(found, "utf8");
 };
 
+/** 再編の変換が正本の参照先を移動先へ書き換えた後も、論理名の参照を持つ内容にする。 */
+function logicalRefs(text: string): string {
+  const files = Object.entries(MOVED_TEST_DESIGN).reduce(
+    (out, [name, moved]) => out.replaceAll(`dev/${TEST_DESIGN}/${moved}`, `${TEST_DESIGN}/${name}`),
+    text,
+  );
+  return files.replaceAll("dev/docs/", logical("dev/docs/"));
+}
+
 interface VmodelFixture {
   readonly extra?: Files;
   readonly kind?: "harness" | "consumer";
@@ -154,13 +163,13 @@ function vmodelRepo(layout: Layout, options: VmodelFixture = {}): string {
   const place = (path: string): string =>
     layout === "new" || path === movedOnly ? movedDoc(path) : path;
   const files: Record<string, string> = {};
-  const edges = real(`${GOVERNANCE}/vmodel-source-target-edges.md`);
+  const edges = logicalRefs(real(`${GOVERNANCE}/vmodel-source-target-edges.md`));
   for (const match of edges.matchAll(/`artifact_(path|family)` \| `([^`]+)`/g)) {
-    const ref = logical(match[2] as string);
+    const ref = match[2] as string;
     const path = match[1] === "family" ? `${ref}member.md` : ref;
     files[place(path)] = "# target\n";
   }
-  for (const path of VMODEL_DOCS) files[place(path)] = real(path);
+  for (const path of VMODEL_DOCS) files[place(path)] = logicalRefs(real(path));
   const root = repo(kind, { ...files, ...extra });
   git(root, "init", "--quiet");
   git(root, "config", "core.autocrlf", "false");

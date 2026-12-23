@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { GitAuthoringProvenance } from "../../../src/disposition/adapters/git-authoring-provenance.ts";
+import { dualRootDirs } from "../../../src/shared/dual-root-docs.ts";
 import { type HarnessDb, openHarnessDb } from "../../../src/state-db/index.ts";
 import { removeTestTree } from "./temp-tree.ts";
 
@@ -10,15 +11,17 @@ export const BASE_COMMIT = "a63b226437297ee0b62ab8bdc0e2c778bbd6c341";
 export const ISSUE_URL = "https://github.com/example/repo/issues/12";
 export const EDGE_TABLE = "vmodel_item_target_edges";
 export const SOURCE_EDGE_TABLE = "vmodel_source_target_edges";
-export const ISSUE_LEDGER_PATH = "dev/docs/governance/vmodel-item-target-ledger.md";
+/** fixture は導入先の配置なので、再編の変換が path を書き換えても論理名で置く。 */
+const logicalDoc = (path: string): string => dualRootDirs(path)[0];
+export const ISSUE_LEDGER_PATH = logicalDoc("dev/docs/governance/vmodel-item-target-ledger.md");
 export const CATALOG_PATHS = [
-  "dev/docs/governance/vmodel-source-manifest.md",
-  "dev/docs/governance/vmodel-document-disposition-catalog.md",
-  "dev/docs/governance/vmodel-semantic-item-catalog.md",
-  "dev/docs/governance/vmodel-source-target-edges.md",
+  logicalDoc("dev/docs/governance/vmodel-source-manifest.md"),
+  logicalDoc("dev/docs/governance/vmodel-document-disposition-catalog.md"),
+  logicalDoc("dev/docs/governance/vmodel-semantic-item-catalog.md"),
+  logicalDoc("dev/docs/governance/vmodel-source-target-edges.md"),
   ISSUE_LEDGER_PATH,
-  "dev/docs/governance/vmodel-document-scale-profiles.md",
-  "dev/docs/governance/vmodel-document-catalog.md",
+  logicalDoc("dev/docs/governance/vmodel-document-scale-profiles.md"),
+  logicalDoc("dev/docs/governance/vmodel-document-catalog.md"),
 ] as const;
 export const DROP_SENTINEL = "planret-019-injected-after-drop";
 
