@@ -55,7 +55,7 @@ an Issue crosses the accept gate.
 - A Retrofit or Refactor Issue must demonstrate the hardened surface is not
   expanded.
 - The `pre-push` secret scan fails after a dependency change.
-- A harness release (L11/L12) requires a full hardening attestation.
+- A harness release (L12) requires a full hardening attestation.
 
 ## Hardening sweep checklist
 
@@ -116,7 +116,7 @@ For every new or updated entry in `package.json`:
 
 ## Hardening attestation record
 
-For Retrofit/Refactor Issues and L11/L12 gates, write:
+For Retrofit/Refactor Issues and L12 gates, write:
 
 ```
 .ut-tdd/audit/<issue-number>-hardening.json
