@@ -1,3 +1,4 @@
+import { withPlacedAuthoringPaths } from "../shared/design-root.ts";
 import {
   appendFeedbackLifecycleBatch,
   type FeedbackLifecycleRecord,
@@ -73,9 +74,8 @@ function recordLifecycleTransitions(
 }
 
 /**
- * Reconcile rebuildable source observations with the durable append-only lifecycle log.
- * The source generation is explicit: the same generation never reopens after ack/close,
- * while a changed source generation receives a new open transition.
+ * Reconcile rebuildable source observations with the durable append-only lifecycle log. Generations are
+ * explicit: the same one never reopens after ack/close, while a changed one gets a new open transition.
  */
 export function reconcileFeedbackLifecycle(
   repoRoot: string,
@@ -178,7 +178,7 @@ interface RefactorCandidateLifecycleRecord {
   decided_at: string;
 }
 
-const RIGHT_LUNG_TEST_DESIGN_PATHS = new Set([
+const RIGHT_LUNG_TEST_DESIGN_PATHS = withPlacedAuthoringPaths([
   "docs/test-design/harness/L8-integration-test-design.md",
   "docs/test-design/harness/L9-system-test-design.md",
   "docs/test-design/harness/L10-ux-validation-test-design.md",
@@ -208,7 +208,7 @@ function canReadLifecycle(db: HarnessDb): boolean {
   return typeof (db as { prepare?: unknown }).prepare === "function";
 }
 
-function isRightLungTestDesignEvidence(path: string): boolean {
+export function isRightLungTestDesignEvidence(path: string): boolean {
   return RIGHT_LUNG_TEST_DESIGN_PATHS.has(path.replace(/\\/g, "/"));
 }
 

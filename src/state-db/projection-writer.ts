@@ -54,6 +54,7 @@ import type { ProjectionEvent } from "../projection/contracts/projection-store.t
 import { HARNESS_DB_TABLES } from "../schema/harness-db.ts";
 import { resolveDesignRoot } from "../shared/design-root.ts";
 import { materializeSkillAssets, resolveSkillFiles } from "../shared/embedded-skills.ts";
+import { listLogicalRootFiles } from "../shared/logical-roots.ts";
 import { normalizePath } from "../shared/source-text.ts";
 import { stableId } from "../stable-id.ts";
 import { analyzePairFreeze, loadPairDocs, type PairOrphanReason } from "../vmodel/lint.ts";
@@ -1410,11 +1411,10 @@ function importedSourcePaths(content: string): string[] {
   return [...paths].sort();
 }
 
-function projectTestCaseCatalog(repoRoot: string, db: HarnessDb): void {
+export function projectTestCaseCatalog(repoRoot: string, db: HarnessDb): void {
   const indexedAt = nowIso();
-  for (const path of assetFiles(join(repoRoot, "tests"), /\.test\.ts$/i)) {
-    const rel = normalizePath(relative(repoRoot, path));
-    const content = readFileSync(path, "utf8");
+  for (const rel of listLogicalRootFiles(repoRoot, "tests", /\.test\.ts$/i)) {
+    const content = readFileSync(join(repoRoot, rel), "utf8");
     const sources = importedSourcePaths(content);
     const testCases = extractTestCases(content);
     for (const [index, testCase] of testCases.entries()) {

@@ -46,7 +46,7 @@ function repo(kind: "harness" | "consumer", files: Files = {}): string {
 
 const TEST_BODY = [
   'import { widget } from "../src/widget.ts";',
-  'it("U-WIDGET-001: works", () => widget);',
+  'it("widget works", () => widget);',
   "",
 ].join("\n");
 
@@ -192,7 +192,7 @@ describe("logical roots: DB と relation graph (Issue #2868)", () => {
     const moved = testCaseRows(repo("harness", surface("new")));
     const consumer = testCaseRows(repo("consumer", { ...surface("old"), ...STRAY }));
 
-    expect(names(old)).toEqual(["U-WIDGET-001: works"]);
+    expect(names(old)).toEqual(["widget works"]);
     expect(names(moved)).toEqual(names(old));
     expect(names(consumer)).toEqual(names(old));
     expect(moved.map((row) => row.test_file)).toEqual([`dev/${TESTS}/widget.test.ts`]);
@@ -224,7 +224,7 @@ describe("logical roots: DB と relation graph (Issue #2868)", () => {
   });
 
   it("CANDIDATE-U-LOGPATH-033: 移動後の本体と導入先の test file は役割 test・層 L7 になる", () => {
-    const body = "// @ut-tdd-trace FR-L1-01\n";
+    const body = ["// @ut-tdd", "-trace FR-L1-01\n"].join("");
     for (const [kind, path] of [
       ["harness", `dev/${TESTS}/widget.test.ts`],
       ["consumer", `${TESTS}/widget.test.ts`],
