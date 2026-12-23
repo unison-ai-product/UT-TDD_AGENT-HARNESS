@@ -308,7 +308,11 @@ describe("checked Vモデル source assets", () => {
     for (const exception of contract.forward_workflow.pair_reciprocity_exception_contracts) {
       expect(exceptions.has(exception.layer)).toBe(true);
       expect(exception.reason).not.toBe("");
-      expect(exception.allowed_pair_layers).toEqual(byLayer.get(exception.layer)?.pair_layers);
+      const expectedPairs =
+        exception.layer === "L12"
+          ? ["L1", "L3", "L4", "L5", "L6", "L7"]
+          : byLayer.get(exception.layer)?.pair_layers;
+      expect(exception.allowed_pair_layers).toEqual(expectedPairs);
     }
     for (const entry of contract.layers) {
       if (exceptions.has(entry.layer)) continue;

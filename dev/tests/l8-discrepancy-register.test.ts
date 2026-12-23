@@ -172,6 +172,7 @@ describe("L8 discrepancy register (loader and doctor)", () => {
     expect(loadDiscrepancyRegister(repoWith(good))).toEqual(dsrOk());
     // 他の file (dev/docs/process 配下の別名) だけがある repo では読めない扱いになる (path 固定)。
     const other = repoWith();
+    mkdirSync(join(other, "dev", "docs", "process"), { recursive: true });
     writeFileSync(join(other, "dev", "docs", "process", "other.yaml"), good);
     expect(() => loadDiscrepancyRegister(other)).toThrow(DiscrepancyRegisterUnreadable);
     expect(() => loadDiscrepancyRegister(repoWith())).toThrow(DiscrepancyRegisterUnreadable);
