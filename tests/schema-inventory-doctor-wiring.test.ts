@@ -154,6 +154,9 @@ describe("schema-inventory doctor wiring (AC-036 b / #1128)", () => {
     expect(checkSchemaInventory(root).ok).toBe(false);
   });
 
+  // v31 has two shapes: the canonical schema has no plan_alias (ee6cbd7a3, src/schema/harness-db.ts
+  // and src/schema/harness-db-catalog.ts); migration also accepts v30/v31 DBs carrying the old CHECK.
+  // This test checks both the canonical tracked shape and the isolated old-CHECK migration shape.
   it("#1128 regression: tracked v31 schema and migration rebuild targets match", () => {
     const trackedManifests = readFileSync(join(process.cwd(), MANIFESTS), "utf8");
     const trackedTransitions = readFileSync(join(process.cwd(), TRANSITIONS), "utf8");
@@ -166,6 +169,11 @@ describe("schema-inventory doctor wiring (AC-036 b / #1128)", () => {
     expect(v31).toBeDefined();
     expect(v31?.tables).toEqual(HARNESS_DB_TABLES);
     expect(v31?.indexes).toEqual(HARNESS_DB_INDEXES);
+    for (const name of ["vmodel_source_target_edges", "vmodel_item_target_edges"]) {
+      const table = v31?.tables.find((entry) => entry.name === name);
+      expect(table).toBeDefined();
+      expect(JSON.stringify(table?.checks)).not.toContain("plan_alias");
+    }
 
     const manifestRoot = repoWithDb((db) => db.setUserVersion(31));
     writeRaw(manifestRoot, MANIFESTS, trackedManifests);
