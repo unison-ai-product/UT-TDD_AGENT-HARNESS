@@ -10,7 +10,7 @@ related_l0: dev/docs/governance/harness-policy.md
 issue: 2556
 ---
 
-> **L6 contract marker**: `checkPolicyStageA(input: PolicyStageAInput) => PolicyStageAResult`、`extractPolicyJudgement(logText: string) => Outcome<PolicyJudgement>`、`evaluatePolicyGate(input: PolicyGateInput) => PolicyGateDecision` は unit-test-granularity contracts である。再編の移動を扱う `readProvenMoves(git, { mergeBase, head }, pin) => ReadonlyMap<string, string>` と `projectBaselineMoves(baseText, moves) => string` も同じである (§5「再編の移動」。未実装の目標契約)。DbC は §8。oracle は対の L7 (`CANDIDATE-U-HPG-001〜057` と live 受入 `CANDIDATE-ST-HPG-001 / 002 / 003`) が固定する。
+> **L6 contract marker**: `checkPolicyStageA(input: PolicyStageAInput) => PolicyStageAResult`、`extractPolicyJudgement(logText: string) => Outcome<PolicyJudgement>`、`evaluatePolicyGate(input: PolicyGateInput) => PolicyGateDecision` は unit-test-granularity contracts である。再編の移動を扱う `readProvenMoves(git, { mergeBase, head }, pin) => ReadonlyMap<string, string>` と `projectBaselineMoves(baseText, moves) => string` も同じである (§5「再編の移動」。未実装の目標契約)。DbC は §8。oracle は対の L7 (`CANDIDATE-U-HPG-001〜058` と live 受入 `CANDIDATE-ST-HPG-001 / 002 / 003`) が固定する。
 
 # Harness Policy Guard — 関数設計 (issue #2556)
 
@@ -45,6 +45,8 @@ guard は、ポリシー文書の path と id の接頭辞 (`PolicyGuardConfig {
 | PO の指示の出どころの検査 | v4 の UTV4-FR-001 / UTV4-AC-001 (#2558 で改訂: 出どころが発注者の言葉の引用、対象と head の束縛) | 既存の決定台帳の行を検査する (§12)。新しい台帳・hook・記録形式は足さない。実装は FR-001 の側 |
 
 ## 4. 対象 (in-scope) の PR
+
+この guard の対象は、開発元 (本 repo) の PR だけである。ポリシー文書は開発元の統制で、導入先へは配らない。導入先の `CLAUDE.md` / `AGENTS.md` / `docs/governance` は利用者の文書で、照らす相手のポリシーが無い。そのため導入先では、§6 の節を review の request に足さず、§7 の判定も要求しない。どちらの repo かは既存の `isHarnessSourceCheckout` (`package.json` の `utTdd.artifactProfile` が `source`) で決め、設定も宣言も足さない。開発元でポリシー文書を読めないときは、従来どおり拒否する。導入先の通常の review、別 family の審査、head の一致、FLAG の効力は変わらない。
 
 PR の変更 path (`git diff --name-only`、base は merge-base) が次のどれかに当たる PR である。
 
@@ -142,7 +144,7 @@ status projection は、現在の exact head に束縛された最新の順序�
 1. merge する exact head に対する、最新の有効な `harness-policy` status が `success` である。status の欠落、別 head、`pending` / `error` / `failure` は拒否する。
 2. その PR・head に対する最新の完了 custody audit event が指す receipt が `POLICY: PASS` を含み、独立性・head・receipt の検証を通る。**1 と 2 は両方を要求する。** 対応 receipt のない success、古い receipt による success、head 不一致は `policy_status_unbacked` / `policy_status_stale` で拒否する。
 3. policy gate は現在の exact head に対する最新の有効 custody verdict が `POLICY: VIOLATION` のとき `policy_violation` で拒否し、最新 verdict が `POLICY: PASS` ならその head の過去 policy hold を解消する。最新性は既存 custody audit JSONL の追記順で決める。最新 event の receipt が欠落・不一致・無効、または順序不明なら拒否し、以前の PASS を選ばない。通常 review の correctness finding は既存 `evaluateMergeGate` の FLAG 拒否が扱い、policy PASS はそれを解消しない。preference finding は merge を止めず follow-up に記録する。
-4. 対象外の PR は、1〜3 を要求しない。
+4. 対象外の PR と、導入先の PR (§4) は、1〜3 を要求しない。
 
 `ut-tdd pr merge` 以外の経路 (`gh pr merge` の直叩き) は、既存の規則どおり使わない。required check の `harness-policy` が、その経路でも欠落を止める。
 
