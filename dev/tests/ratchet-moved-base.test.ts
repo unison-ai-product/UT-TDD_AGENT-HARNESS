@@ -62,9 +62,9 @@ function repo(base: Files, head: Files): string {
   git(root, "config", "user.email", "test@example.invalid");
   git(root, "config", "user.name", "Ratchet Test");
   git(root, "config", "core.autocrlf", "false");
-  // 本体の印。これが無い checkout は導入先として扱われ、移動後の配置 (dev/) を読まない。
+  // 本体の印と、本体に必ずある test の root。印が無い checkout は導入先として扱われ、dev/ を読まない。
   const marker = JSON.stringify({ utTdd: { artifactProfile: "source" } });
-  writeTree(root, { "keep.txt": "keep\n", "package.json": marker, ...base });
+  writeTree(root, { "tests/keep.test.ts": "export {};\n", "package.json": marker, ...base });
   git(root, "add", "-A");
   git(root, "commit", "-m", "base");
   git(root, "update-ref", "refs/remotes/origin/main", "HEAD");
