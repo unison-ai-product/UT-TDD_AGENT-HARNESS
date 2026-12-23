@@ -37,7 +37,9 @@ describe("verb-classify (PLAN-RECOVERY-05 item 2) — Bash → 検証 verb 正�
 
   it("prefers the explicit tool over a path that merely contains a keyword", () => {
     // path に lint を含むが vitest 実行 → vitest を採る (順序: vitest が lint より先)。
-    expect(classifyVerificationVerb("bun run vitest run dev/tests/lint-rules.test.ts")).toBe("vitest");
+    expect(classifyVerificationVerb("bun run vitest run dev/tests/lint-rules.test.ts")).toBe(
+      "vitest",
+    );
   });
 
   // 未分類コマンドは null (強引に併合しない = escalation 対象外)。

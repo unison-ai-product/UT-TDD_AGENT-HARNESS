@@ -24,7 +24,10 @@ function repoWith(registryText?: string): string {
   const root = mkdtempSync(join(tmpdir(), "lrg-"));
   mkdirSync(join(root, "dev", "docs", "process"), { recursive: true });
   const ok = lrgOk();
-  writeFileSync(join(root, "dev", "docs", "process", "vmodel-contract.yaml"), YAML.stringify(ok.contract));
+  writeFileSync(
+    join(root, "dev", "docs", "process", "vmodel-contract.yaml"),
+    YAML.stringify(ok.contract),
+  );
   if (registryText !== undefined) {
     writeFileSync(join(root, "dev", "docs", "process", "vmodel-layer-registry.yaml"), registryText);
   }

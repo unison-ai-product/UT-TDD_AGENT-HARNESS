@@ -3,7 +3,11 @@ import { describe, expect, it } from "vitest";
 import { planReferenceRewrites } from "../../src/restructure/reference-rewrite.ts";
 
 const moves = [
-  { from: "product/parts/templates/prompts", to: "product/parts/templates/prompts", kind: "dir" as const },
+  {
+    from: "product/parts/templates/prompts",
+    to: "product/parts/templates/prompts",
+    kind: "dir" as const,
+  },
 ];
 
 describe("move-aware hit rewrite planning", () => {

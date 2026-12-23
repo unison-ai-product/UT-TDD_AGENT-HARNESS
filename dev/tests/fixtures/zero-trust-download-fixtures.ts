@@ -1,4 +1,8 @@
-import type { Finding, ScanSource, ZeroTrustBaseline } from "../../../src/lint/zero-trust-download.ts";
+import type {
+  Finding,
+  ScanSource,
+  ZeroTrustBaseline,
+} from "../../../src/lint/zero-trust-download.ts";
 
 /** 設計 L7 §2: path と内容の組を直接渡す。 */
 export function source(path: string, text: string): ScanSource {

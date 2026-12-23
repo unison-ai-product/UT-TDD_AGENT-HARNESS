@@ -363,7 +363,8 @@ export function g10UxWorkflowMessages(result: G10UxWorkflowResult): string[] {
 
 export function canLoadG10UxWorkflowInput(repoRoot: string): boolean {
   return (
-    existsSync(resolve(repoRoot, "dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md")) &&
-    existsSync(resolve(repoRoot, "dev/docs/process/gates.md"))
+    existsSync(
+      resolve(repoRoot, "dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md"),
+    ) && existsSync(resolve(repoRoot, "dev/docs/process/gates.md"))
   );
 }

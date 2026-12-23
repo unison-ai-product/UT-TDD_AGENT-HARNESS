@@ -22,7 +22,10 @@ type Contract = {
   };
 };
 
-const V1_TEXT = readFileSync(resolve(process.cwd(), "dev/docs/process/vmodel-contract.yaml"), "utf8");
+const V1_TEXT = readFileSync(
+  resolve(process.cwd(), "dev/docs/process/vmodel-contract.yaml"),
+  "utf8",
+);
 
 // production-r2 表で test-design 5件が移る先 (L6 §2 step 3 の測定値)。G11/G13 evidence 2件は据置。
 const R2_MOVES: Record<string, string> = {

@@ -222,7 +222,9 @@ describe("restructure tree hash: tree computation (Red)", () => {
           const run = api(t).runVerification(verifyInput(s, s.head()));
           t.expect(run.exit, autocrlf).toBe(0);
           shas.add(run.result?.expected_tree);
-          t.expect(lsOf(s.repo, run.result?.expected_tree)["dev/scripts/run.ps1"]?.sha).toBe(baseBlob);
+          t.expect(lsOf(s.repo, run.result?.expected_tree)["dev/scripts/run.ps1"]?.sha).toBe(
+            baseBlob,
+          );
         }
         t.expect([...shas]).toEqual([s.expectedTree]);
       });

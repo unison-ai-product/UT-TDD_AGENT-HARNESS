@@ -46,7 +46,10 @@ export const workflow = parseYaml(
   readFileSync(join(repoRoot, ".github", "workflows", "harness-check.yml"), "utf8"),
 ) as Workflow;
 export const manifest = JSON.parse(
-  readFileSync(join(repoRoot, "dev/tests", "fixtures", "ci", "harness-check-contract.json"), "utf8"),
+  readFileSync(
+    join(repoRoot, "dev/tests", "fixtures", "ci", "harness-check-contract.json"),
+    "utf8",
+  ),
 ) as Record<"full" | "doc", Record<"pull_request" | "push", ManifestEntry[]>>;
 
 export const expectedSplitJobs = [

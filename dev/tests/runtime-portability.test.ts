@@ -24,8 +24,10 @@ const validDocs: RuntimePortabilityDoc[] = [
           "vitest run --exclude dev/tests/cli-surface.test.ts --exclude dev/tests/projection-writer.test.ts",
         "test:db":
           "npm run db && vitest run dev/tests/db-projection-ingestion.test.ts dev/tests/projection-writer.test.ts",
-        "test:cli": "vitest run dev/tests/cli-surface.test.ts dev/tests/runtime-hook-entrypoints.test.ts",
-        "test:node-fallback": "vitest run dev/tests/state-db.test.ts dev/tests/runtime-portability.test.ts",
+        "test:cli":
+          "vitest run dev/tests/cli-surface.test.ts dev/tests/runtime-hook-entrypoints.test.ts",
+        "test:node-fallback":
+          "vitest run dev/tests/state-db.test.ts dev/tests/runtime-portability.test.ts",
         typecheck: "tsc --noEmit",
       },
     }),

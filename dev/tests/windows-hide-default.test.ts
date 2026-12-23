@@ -9,11 +9,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { resolveNodeBinary } from "../scripts/run-vitest-snapshot.ts";
 import { buildFullDoctorCheckDefinitions } from "../../src/doctor/check-definitions.ts";
 import { nodeDoctorDeps } from "../../src/doctor/runtime-state.ts";
 import { guardBootstrapHookArgs } from "../../src/lint/project-hook.ts";
 import { buildCleanDistributionPlan, buildPackSyncPlan } from "../../src/setup/distribution.ts";
+import { resolveNodeBinary } from "../scripts/run-vitest-snapshot.ts";
 import { importRepoModule } from "./support/repo-layout.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 

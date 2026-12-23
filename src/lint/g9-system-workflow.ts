@@ -401,7 +401,8 @@ export function g9SystemWorkflowMessages(result: G9SystemWorkflowResult): string
 
 export function canLoadG9SystemWorkflowInput(repoRoot: string): boolean {
   return (
-    existsSync(resolve(repoRoot, "dev/docs/test-design/harness/L10-system/L10-system-test-design.md")) &&
-    existsSync(resolve(repoRoot, "dev/docs/process/gates.md"))
+    existsSync(
+      resolve(repoRoot, "dev/docs/test-design/harness/L10-system/L10-system-test-design.md"),
+    ) && existsSync(resolve(repoRoot, "dev/docs/process/gates.md"))
   );
 }

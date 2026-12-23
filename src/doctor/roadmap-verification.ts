@@ -24,7 +24,13 @@ export function checkRoadmap(repoRoot: string): { messages: string[]; ok: boolea
     return { messages: ["roadmap - violation: repo root could not be read"], ok: false };
   }
   try {
-    const upgradeSchedulePath = join(repoRoot, "dev", "docs", "governance", "vmodel-upgrade-schedule.md");
+    const upgradeSchedulePath = join(
+      repoRoot,
+      "dev",
+      "docs",
+      "governance",
+      "vmodel-upgrade-schedule.md",
+    );
     if (!existsSync(upgradeSchedulePath)) {
       return {
         messages: ["roadmap - violation: active upgrade schedule authoring source is missing"],

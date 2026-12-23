@@ -139,7 +139,8 @@ export function with_(edit: (r: Json) => void): Json {
 export const catalog = (): Catalog => ({
   oracleIds: new Set(["UTV4-AC-097", "UTV4-AC-084", "AT-FIXTURE-001"]),
   cliCommands: new Set(["roadmap", "status"]),
-  fileExists: (p) => p === "dev/scripts/fixture-check.mjs" || p === "dev/scripts/fixture-marker.mjs",
+  fileExists: (p) =>
+    p === "dev/scripts/fixture-check.mjs" || p === "dev/scripts/fixture-marker.mjs",
   npmScripts: new Set(["typecheck"]),
 });
 

@@ -127,7 +127,9 @@ describe("Vitest mock lifecycle codemod candidates", () => {
           (hit) => hit.file.startsWith("dev/tests/") && hit.text.startsWith("../src/mod"),
         ),
       ).toHaveLength(21);
-      expect(relative.filter((hit) => hit.file === "dev/tests/design-root.test.ts")).toHaveLength(3);
+      expect(relative.filter((hit) => hit.file === "dev/tests/design-root.test.ts")).toHaveLength(
+        3,
+      );
       const crlfBytes = readFileSync(join(repo, "dev/tests/design-root.test.ts"));
       const escapedCall = scan.hits.find(
         (hit) =>
@@ -149,13 +151,17 @@ describe("Vitest mock lifecycle codemod candidates", () => {
 
       const escapedSuffix = scan.hits.find(
         (hit) =>
-          hit.file === "dev/tests/design-root.test.ts" && hit.line === 14 && hit.kind === "ambiguous",
+          hit.file === "dev/tests/design-root.test.ts" &&
+          hit.line === 14 &&
+          hit.kind === "ambiguous",
       );
       if (!escapedSuffix) throw new Error("expected escaped query suffix to fail closed");
       expect(escapedSuffix.text).toContain("\\x3f");
       const falsePositivePaths = scan.hits.filter(
         (hit) =>
-          hit.file === "dev/tests/design-root.test.ts" && hit.kind === "ambiguous" && hit.line !== 14,
+          hit.file === "dev/tests/design-root.test.ts" &&
+          hit.kind === "ambiguous" &&
+          hit.line !== 14,
       );
       expect(falsePositivePaths.map((hit) => [hit.line, hit.from, hit.text])).toEqual(
         [5, 6, 7, 10, 11, 12, 13].map((line) => [line, "src", "src"]),
@@ -180,10 +186,12 @@ describe("Vitest mock lifecycle codemod candidates", () => {
       });
       expect(plan.ok).toBe(true);
       if (!plan.ok) throw new Error(JSON.stringify(plan));
-      expect(plan.edits.filter((edit) => edit.file.startsWith("dev/tests/fixture-"))).toHaveLength(0);
-      expect(plan.edits.filter((edit) => edit.file === "dev/tests/design-root.test.ts")).toHaveLength(
-        3,
+      expect(plan.edits.filter((edit) => edit.file.startsWith("dev/tests/fixture-"))).toHaveLength(
+        0,
       );
+      expect(
+        plan.edits.filter((edit) => edit.file === "dev/tests/design-root.test.ts"),
+      ).toHaveLength(3);
       const designBytes = readFileSync(join(repo, "dev/tests/design-root.test.ts"));
       const rewritten = rewriteBlob(
         designBytes,
@@ -243,7 +251,8 @@ describe("Vitest mock lifecycle codemod candidates", () => {
       expect(lifecycle).toHaveLength(1);
       expect(
         scan.hits.some(
-          (hit) => hit.file === "dev/tests/unmock.test.ts" && hit.line === 4 && hit.kind === "relative",
+          (hit) =>
+            hit.file === "dev/tests/unmock.test.ts" && hit.line === 4 && hit.kind === "relative",
         ),
       ).toBe(false);
       const hit = lifecycle[0];
@@ -352,7 +361,9 @@ describe("Vitest mock lifecycle codemod candidates", () => {
       const moves = [{ from: "src", to: "dev/src", kind: "dir" as const }];
       const scan = scanReferences({ repo, baseCommit, moves });
       expect(
-        scan.hits.filter((hit) => hit.file === "dev/tests/template.test.ts" && hit.kind === "relative"),
+        scan.hits.filter(
+          (hit) => hit.file === "dev/tests/template.test.ts" && hit.kind === "relative",
+        ),
       ).toHaveLength(0);
     } finally {
       rmSync(repo, { recursive: true, force: true });

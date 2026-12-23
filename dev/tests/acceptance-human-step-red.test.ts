@@ -11,7 +11,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { SOURCE_DOC_LANE_OUTPUT_IDS, TOOLCHAIN_DOCTOR_OUTPUT_IDS } from "../../src/doctor/profiles.ts";
+import {
+  SOURCE_DOC_LANE_OUTPUT_IDS,
+  TOOLCHAIN_DOCTOR_OUTPUT_IDS,
+} from "../../src/doctor/profiles.ts";
 import { analyzeArtifacts } from "../../src/lint/readability.ts";
 import { resolveVModelRoots } from "../../src/shared/design-root.ts";
 import { listRootFiles } from "../../src/shared/dual-root-docs.ts";

@@ -13,7 +13,10 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { Command } from "commander";
 import { describe, expect, it } from "vitest";
-import { registerLiveReviewCommands, resolveLiveReviewTaskFile } from "../../src/cli/review-live.ts";
+import {
+  registerLiveReviewCommands,
+  resolveLiveReviewTaskFile,
+} from "../../src/cli/review-live.ts";
 import { resolveRepositoryRoot } from "../../src/feedback/repository-root.ts";
 import {
   canonicalProjectIdentityBytes,

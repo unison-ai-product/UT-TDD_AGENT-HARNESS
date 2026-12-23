@@ -22,7 +22,10 @@ import {
   materializeSkillAssets,
   resolveSkillFiles,
 } from "../../src/shared/embedded-skills.ts";
-import { buildSkillInjectionSet, recommendSkillsForText } from "../../src/skill-engine/recommend.ts";
+import {
+  buildSkillInjectionSet,
+  recommendSkillsForText,
+} from "../../src/skill-engine/recommend.ts";
 import { openHarnessDb } from "../../src/state-db/index.ts";
 import { migrate } from "../../src/state-db/migration.ts";
 import { rebuildHarnessDb } from "../../src/state-db/projection-writer.ts";
@@ -145,9 +148,13 @@ describe("PR-2a release consumer skills", () => {
       outputRoot: buildRoot,
       candidateRevision,
     });
-    const trackedSkills = execFileSync("git", ["-C", repoRoot, "ls-files", "product/parts/skills"], {
-      encoding: "utf8",
-    })
+    const trackedSkills = execFileSync(
+      "git",
+      ["-C", repoRoot, "ls-files", "product/parts/skills"],
+      {
+        encoding: "utf8",
+      },
+    )
       .split(/\r?\n/)
       .filter((path) => /\.(md|ya?ml)$/i.test(path) && !path.endsWith(".gitkeep"));
     const receipt = new Map(
