@@ -1,5 +1,5 @@
-import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { checkRightLungDocGovernance } from "../../src/doctor/workflow-quality.ts";
 import {
@@ -24,10 +24,6 @@ afterEach(() => {
 
 function repo(contract: RightLungContract, options?: Parameters<typeof createRightLungRepo>[1]) {
   const fixture = createRightLungRepo(contract, options);
-  const loadedContract = join(fixture.root, "dev/docs/process/vmodel-contract.yaml");
-  const contractPath = join(fixture.root, "docs/process/vmodel-contract.yaml");
-  mkdirSync(dirname(contractPath), { recursive: true });
-  copyFileSync(loadedContract, contractPath);
   cleanups.push(fixture.cleanup);
   return fixture.root;
 }
