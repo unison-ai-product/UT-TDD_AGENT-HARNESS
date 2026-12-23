@@ -95,6 +95,16 @@ describe("対の照合の文書 ID", () => {
     expect(result.findings.join("\n")).toContain("pair_document_ambiguous");
   });
 
+  it("CANDIDATE-U-LOGPATH-050 層の dir の外と中の同名の文書を置いた比較元は、対の付け替えを通さない", () => {
+    const flat = `${testRoot}L7-example.md`;
+    const nested = `${testRoot}${at("L7-unit", "L7-example.md")}`;
+    const base = { [designA]: designDoc("L1", flat), [flat]: testDesignDoc(designRoot) };
+    const head = { [designA]: designDoc("L1", nested), [nested]: testDesignDoc(designRoot) };
+    const result = run({ ...base, [nested]: testDesignDoc(designRoot) }, head);
+    expect(result.ok).toBe(false);
+    expect(result.findings.join("\n")).toContain("pair_document_ambiguous");
+  });
+
   it("CANDIDATE-U-LOGPATH-051 退役の宣言は旧・新のどちらの表記でも同じ対を指す", () => {
     const retired = without(moved, `${DEV}${designA}`);
     for (const pair of [
