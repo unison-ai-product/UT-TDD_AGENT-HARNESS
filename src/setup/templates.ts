@@ -1,6 +1,7 @@
 import { join } from "node:path";
 // Hook 配線の単一定義源: 生成 settings.json / hooks.json の command は project-hook lint の
 // wrapper 正規形から構築する (gate 要求と setup 生成物の再乖離防止、PLAN-RECOVERY-06)。
+import { CODEX_AGENT_MATCHER } from "../lint/codex-hook-adapter-policy.ts";
 import { codexCommandString } from "../lint/hook-invocation.ts";
 import * as projectHooks from "../lint/project-hook.ts";
 import { CLAUDE_CODE_VERSION_FLOOR } from "../runtime/claude-version-floor.ts";
@@ -110,13 +111,14 @@ export const BUILTIN_GITHUB_TEMPLATES: TemplateSet = {
     "",
     "| Model class | Default use | Effort |",
     "|---|---|---|",
-    `| Claude Opus (\`${CLAUDE_OPUS}\`) | final review, judgement gates, hardest design decisions | middle / xhigh |`,
+    `| Claude Opus (\`${CLAUDE_OPUS}\`) | final review, judgement gates, hardest design decisions | middle |`,
     `| Claude Sonnet (\`${CLAUDE_SONNET}\`) | docs, design, UI/UX, structured review | middle (xhigh for UI/UX) |`,
-    `| Claude Haiku (\`${CLAUDE_HAIKU}\`) | scouting, triage, lightweight parallel checks | high, small scoped tasks |`,
-    `| GPT/Codex worker (\`${GPT_WORKER}\`) | test implementation lanes | high |`,
-    `| GPT/Codex spark (\`${GPT_SPARK}\`) | lightweight implementation lanes | high |`,
-    `| GPT frontier (\`${GPT_FRONTIER}\`) | gated top-tier review/consultation | low |`,
+    `| Claude Haiku (\`${CLAUDE_HAIKU}\`) | scouting, triage, lightweight parallel checks | middle, small scoped tasks |`,
+    `| GPT/Codex worker (\`${GPT_WORKER}\`) | test implementation lanes | middle |`,
+    `| GPT/Codex spark (\`${GPT_SPARK}\`) | lightweight implementation lanes | middle |`,
+    `| GPT frontier (\`${GPT_FRONTIER}\`) | gated top-tier review/consultation | middle |`,
     "",
+    "- Every model defaults to middle effort; raise to high when an answer is shallow, then move to the stronger model.",
     "- Give agents the full goal, constraints, and done-criteria in the first turn.",
     "- Separate creation from judgement: prefer a different model family for review.",
     "- No completion claim without tests or explicit verification evidence.",
@@ -258,7 +260,7 @@ export const BUILTIN_GITHUB_TEMPLATES: TemplateSet = {
     '  "hooks": {',
     '    "PreToolUse": [',
     "      {",
-    '        "matcher": "spawn_agent|spawn_agents_on_csv",',
+    `        "matcher": ${JSON.stringify(CODEX_AGENT_MATCHER)},`,
     '        "hooks": [',
     "          {",
     '            "type": "command",',

@@ -533,7 +533,7 @@ describe("clean distribution local acceptance smoke", () => {
       expect(codexHooks.hooks.PreToolUse).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
-            matcher: "spawn_agent|spawn_agents_on_csv",
+            matcher: "collaborationspawn_agent|spawn_agent|spawn_agents_on_csv",
             hooks: [
               expect.objectContaining({
                 command: `node "${CODEX_GIT_ROOT_PREFIX}.ut-tdd/bin/ut-tdd.mjs" hook agent-guard`,
