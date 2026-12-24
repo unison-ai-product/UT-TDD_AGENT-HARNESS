@@ -76,16 +76,24 @@ describe("layer-gate-transition compiler v2", () => {
       );
       const contract = finalV2();
       const legacy = g11Of(contract);
-      legacy.governance_artifact = movedDocPath("dev/docs/process/evidence/g11-uat-review-design.md");
+      legacy.governance_artifact = movedDocPath(
+        "dev/docs/process/evidence/g11-uat-review-design.md",
+      );
       layer(contract, "L13").governance_artifact = movedDocPath(
         "docs/test-design/harness/L13-post-deploy/L13-post-deploy-verification-test-design.md",
       );
       const expected = {
-        L8: logicalDocPath("dev/docs/test-design/harness/L7-unit/L7-l8-discrepancy-register-test-design.md"),
-        L9: logicalDocPath("dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md"),
+        L8: logicalDocPath(
+          "dev/docs/test-design/harness/L7-unit/L7-l8-discrepancy-register-test-design.md",
+        ),
+        L9: logicalDocPath(
+          "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md",
+        ),
         L10: logicalDocPath("dev/docs/test-design/harness/L10-system/L10-system-test-design.md"),
         L11: logicalDocPath("dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md"),
-        L12: logicalDocPath("dev/docs/test-design/harness/L12-acceptance/L12-acceptance-test-design.md"),
+        L12: logicalDocPath(
+          "dev/docs/test-design/harness/L12-acceptance/L12-acceptance-test-design.md",
+        ),
         L13: logicalDocPath("docs/test-design/harness/L13-post-deploy-verification-test-design.md"),
         L14: logicalDocPath(
           "dev/docs/test-design/harness/L14-operational/L14-vmodel-engine-swap-operational-test-design.md",

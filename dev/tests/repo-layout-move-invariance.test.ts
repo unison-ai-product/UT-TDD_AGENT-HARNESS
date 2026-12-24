@@ -79,7 +79,10 @@ const SITES: Array<{ file: string; targets: string[]; synthetic?: string[] }> = 
   },
   { file: "dev/tests/support/placement-guard-fixtures.ts", targets: ["`src/placement/"] },
   { file: "dev/tests/autofix-red.test.ts", targets: ["src/lint/autofix.ts"] },
-  { file: "dev/tests/design-freeze-owner-red.test.ts", targets: ["src/github/design-freeze-owner.ts"] },
+  {
+    file: "dev/tests/design-freeze-owner-red.test.ts",
+    targets: ["src/github/design-freeze-owner.ts"],
+  },
   { file: "dev/tests/review-status.test.ts", targets: ["src/feedback/review-status.ts"] },
   {
     file: "dev/tests/support/ci-aggregate-attempt-resolution-fixture.ts",

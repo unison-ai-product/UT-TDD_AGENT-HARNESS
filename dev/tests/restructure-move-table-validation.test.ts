@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { TreeEntry } from "../../src/restructure/git-tree.ts";
-import { normalizeMovePath, validateMoveTable } from "../../src/restructure/move-table-validation.ts";
+import {
+  normalizeMovePath,
+  validateMoveTable,
+} from "../../src/restructure/move-table-validation.ts";
 
 const tree = [
   {

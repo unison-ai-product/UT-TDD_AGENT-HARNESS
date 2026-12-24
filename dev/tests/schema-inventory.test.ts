@@ -5,7 +5,11 @@ import {
   type SchemaManifest,
   type SchemaTransition,
 } from "../../src/lint/schema-inventory.ts";
-import { HARNESS_DB_INDEXES, HARNESS_DB_TABLES, SCHEMA_VERSION } from "../../src/schema/harness-db.ts";
+import {
+  HARNESS_DB_INDEXES,
+  HARNESS_DB_TABLES,
+  SCHEMA_VERSION,
+} from "../../src/schema/harness-db.ts";
 import { openHarnessDb } from "../../src/state-db/index.ts";
 import { migrate } from "../../src/state-db/migration.ts";
 

@@ -12,7 +12,10 @@ import { type HarnessDb, openHarnessDb, upsertRow } from "../../src/state-db/ind
 import { migrate } from "../../src/state-db/migration.ts";
 import { projectTestCaseCatalog } from "../../src/state-db/projection-writer.ts";
 import { isRightLungTestDesignEvidence } from "../../src/state-db/right-lung-evidence.ts";
-import { hasVmodelAuthoring, projectVmodelAuthoring } from "../../src/state-db/vmodel-projections.ts";
+import {
+  hasVmodelAuthoring,
+  projectVmodelAuthoring,
+} from "../../src/state-db/vmodel-projections.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 /** 再編の変換がこの file の文字列を書き換えても、論理名 (導入先の配置) を表せるようにする。 */

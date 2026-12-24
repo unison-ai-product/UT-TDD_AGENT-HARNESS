@@ -138,7 +138,15 @@ export function checkCodexWrapperParity(deps: RuntimeSurfaceDeps): {
     join(deps.repoRoot, "src", "runtime", "adapter-policy.ts"),
     join(deps.repoRoot, "dev/tests", "runtime-hook-entrypoints.test.ts"),
     join(deps.repoRoot, "dev/tests", "runtime-adapter.test.ts"),
-    join(deps.repoRoot, "dev", "docs", "test-design", "harness", "L7-unit", "L7-unit-test-design.md"),
+    join(
+      deps.repoRoot,
+      "dev",
+      "docs",
+      "test-design",
+      "harness",
+      "L7-unit",
+      "L7-unit-test-design.md",
+    ),
   ];
   const reads = new Map(requiredFiles.map((path) => [path, deps.readText(path)]));
   const missing = requiredFiles.filter((path) => reads.get(path) === null);

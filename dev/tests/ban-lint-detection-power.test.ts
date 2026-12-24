@@ -37,7 +37,15 @@ const PORTABILITY_SAMPLES: readonly PortabilitySample[] = [
 
 const packWorkflow = (step: string): string => {
   const template = readFileSync(
-    join(process.cwd(), "product", "parts", "templates", "github", "common", "pack-harness-check.yml"),
+    join(
+      process.cwd(),
+      "product",
+      "parts",
+      "templates",
+      "github",
+      "common",
+      "pack-harness-check.yml",
+    ),
     "utf8",
   );
   const marker = "    steps:\n";
@@ -178,7 +186,10 @@ describe("U-PACKBUN-006 structural supplements (PLAN-L7-522 §3.3)", () => {
 
   it("freezes the runtime-portability Bun debt allowlist paths and pins", () => {
     const registry = JSON.parse(
-      readFileSync(join(process.cwd(), "dev", "docs", "governance", "bun-debt-allowlist.json"), "utf8"),
+      readFileSync(
+        join(process.cwd(), "dev", "docs", "governance", "bun-debt-allowlist.json"),
+        "utf8",
+      ),
     ) as {
       schema_version: string;
       rules: Record<"spawn" | "import" | "global", Record<string, number>>;

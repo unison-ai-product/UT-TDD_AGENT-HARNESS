@@ -19,7 +19,12 @@ import { join, posix } from "node:path";
 import ts from "typescript";
 import { listScopeFiles } from "../shared/logical-scan.ts";
 
-export const IMPORT_SPECIFIER_SCOPES = ["src", "dev/tests", "dev/scripts", ".claude/hooks"] as const;
+export const IMPORT_SPECIFIER_SCOPES = [
+  "src",
+  "dev/tests",
+  "dev/scripts",
+  ".claude/hooks",
+] as const;
 
 export interface ImportSpecifierDoc {
   /** repo-relative posix path。 */
