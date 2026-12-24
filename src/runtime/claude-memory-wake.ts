@@ -1376,7 +1376,7 @@ export async function waitForClaudeMemory(input: {
       const match = /^(\d+)-(.+\.generation)$/.exec(name);
       return match?.[2] === ownMarkerName;
     });
-  if (wasSuperseded) {
+  if (wasSuperseded && !existsSync(generationPath)) {
     // SessionStart already registered a newer receiver. A late Stop hook from
     // the prior session must not reactivate itself and supersede that receiver.
     return { kind: "superseded" };
