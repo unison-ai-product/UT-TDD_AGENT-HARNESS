@@ -1159,7 +1159,7 @@ if(executable==="gh" || executable==="gh.exe"){
   if(exact("pr","view","418","--json","headRefOid","--jq",".headRefOid"))record(head+"\\n");
   if(exact("pr","view","418","--json","author"))record(JSON.stringify({author:{login:"canary-operator"}})+"\\n");
   if(exact("api","user","--jq",".login"))record("canary-operator\\n");
-  if(exact("repo","view","--json","defaultBranchRef"))record(JSON.stringify({defaultBranchRef:{name:"main"}})+"\\n");
+  if(exact("repo","view","--json","defaultBranchRef,mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed"))record(JSON.stringify({defaultBranchRef:{name:"main"},mergeCommitAllowed:true})+"\\n");
   if(exact("pr","view","418","--json","headRefOid,state,statusCheckRollup"))record(JSON.stringify({headRefOid:head,state:"OPEN",statusCheckRollup:[{__typename:"CheckRun",conclusion:"SUCCESS"}]})+"\\n");
   if(exact("pr","view","418","--json","headRefOid,state,statusCheckRollup,isDraft,mergeable"))record(JSON.stringify({headRefOid:head,state:"OPEN",isDraft:false,mergeable:"MERGEABLE",statusCheckRollup:[{__typename:"CheckRun",conclusion:"SUCCESS"}]})+"\\n");
   if(exact("pr","view","418","--json","labels,body,closingIssuesReferences"))record(JSON.stringify({labels:[],body:"",closingIssuesReferences:[]})+"\\n");
