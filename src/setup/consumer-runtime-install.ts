@@ -101,7 +101,7 @@ export function cacheAlreadyInstalledRuntime(input: {
   readonly expectedConsumerDigest: string;
   readonly executingModulePath: string;
   readonly expectedPin: ConsumerRuntimePin;
-}): ConsumerRuntimeReleaseInstallResult {
+}): Extract<ConsumerRuntimeReleaseInstallResult, { status: "already-installed" }> {
   const commonDir = mainWorktreeCommonDir(input.consumerRoot);
   if (!commonDir) return { status: "already-installed" };
   return { status: "already-installed", ...cacheConsumerRuntimeRelease({ ...input, commonDir }) };
