@@ -41,7 +41,9 @@ export function workflowNodeVersion(content: string): unknown {
     jobs?: Record<string, { steps?: { uses?: unknown; with?: Record<string, unknown> }[] }>;
   };
   for (const job of Object.values(parsed.jobs ?? {})) {
-    const setupNode = job.steps?.find((step) => step.uses === "actions/setup-node@v4");
+    const setupNode = job.steps?.find((step) =>
+      String(step.uses).startsWith("actions/setup-node@"),
+    );
     if (setupNode) return setupNode.with?.["node-version"];
   }
   return undefined;

@@ -2,8 +2,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
 import {
+  canonicalActionRef,
   FAIL_FAST_IF,
   FAIL_FAST_IF_CLASSIFY,
+  pinnedAction,
   WINDOWS_STAGED_IF,
 } from "../../../src/lint/github-ci-windows-shard.ts";
 import { workspaceRead } from "./workspace-roots.ts";
@@ -42,9 +44,12 @@ const repoRoot = workspaceRead({
   mode: "head_snapshot",
   reason: "split-job oracle compares the immutable workflow and manifest from the same exact HEAD",
 });
+// Action の commit SHA は 0 の列へそろえる。SHA だけの更新では manifest を変えず、タグは不一致にする。
 export const workflow = parseYaml(
   readFileSync(join(repoRoot, ".github", "workflows", "harness-check.yml"), "utf8"),
+  (key, value) => (key === "uses" ? canonicalActionRef(String(value)) : value),
 ) as Workflow;
+export const PINNED_UPLOAD = pinnedAction("actions/upload-artifact");
 export const manifest = JSON.parse(
   readFileSync(
     join(repoRoot, "dev/tests", "fixtures", "ci", "harness-check-contract.json"),

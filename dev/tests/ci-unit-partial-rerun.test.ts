@@ -16,7 +16,7 @@ import {
   type UnitArtifact,
 } from "../../src/github/ci-unit-attempts.ts";
 import { admitUnitRun, UNITS, type Unit } from "../../src/github/ci-unit-selection.ts";
-import { cloneWorkflow, type Workflow } from "./support/ci-job-split-fixture.ts";
+import { cloneWorkflow, PINNED_UPLOAD, type Workflow } from "./support/ci-job-split-fixture.ts";
 import {
   current,
   doneArtifact,
@@ -304,7 +304,7 @@ function doneMarkerViolations(wf: Workflow): string[] {
     if (
       markerIndex < 1 ||
       marker?.name !== `upload unit done marker (${unit.replace("harness-check-", "")})` ||
-      marker.uses !== "actions/upload-artifact@v4" ||
+      marker.uses !== PINNED_UPLOAD ||
       marker.if !== undefined ||
       marker.with?.["if-no-files-found"] !== "error" ||
       preceding?.name !== `write unit done marker (${unit.replace("harness-check-", "")})` ||
@@ -319,7 +319,7 @@ function doneMarkerViolations(wf: Workflow): string[] {
         return index % 2 === 0
           ? step.run !== "node dev/scripts/ci-unit-done.mjs" ||
               (step.if !== undefined && !shardCondition)
-          : step.uses !== "actions/upload-artifact@v4" ||
+          : step.uses !== PINNED_UPLOAD ||
               (step.if !== undefined && !shardCondition) ||
               step.with?.["if-no-files-found"] !== "error";
       })
@@ -388,7 +388,7 @@ describe("#2524 Green: 完了印の workflow の構造と配線", () => {
       arbitraryAggregateTail: mutate((wf) => {
         stepsOf(wf, "harness-check-linux").push({
           name: "upload an unrelated aggregate success marker",
-          uses: "actions/upload-artifact@v4",
+          uses: PINNED_UPLOAD,
         });
       }),
       reorderedAggregateTail: mutate((wf) => {
