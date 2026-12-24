@@ -214,7 +214,7 @@ routing 評価は次の 3 段で行い、fall-through の終着は常に Forward
 | **discovery** | poc | cross | — (workflow_phase S0-S4) | confirmed poc は Reverse 昇華必須 (doctor `scrum-reverse`) |
 | **scrum** | poc | cross | — (workflow_phase S0-S4) | S4 受入 + Reverse fullback 完了まで exit 不可 (L8-L14 直接合流禁止) |
 | **reverse** | reverse | cross | — (workflow_phase R0-R4) | R4 `forward_routing` (L1/L3/L4/L5/gap-only) + 再入先 pair-freeze gate |
-| **recovery** | recovery | cross | — (phase なし) | 再発防止 doc + tl/po 人間サインオフ |
+| **recovery** | recovery | cross | — (phase なし) | 再発防止 doc。停止・暴走系 (`forced_stop` / `agent_runaway` / `runaway`) は tl/po 人間サインオフも要る |
 | **incident** | troubleshoot + recovery | troubleshoot→L7 / recovery→cross | — | recovery PLAN の `requires` に troubleshoot PLAN 宣言 + 恒久策 Reverse 経由昇華 |
 | **refactor** | refactor | L7 | — | 振る舞い不変 (regression fence + linked test_id、G7 edge 維持) |
 | **retrofit** | retrofit | L7 | — | L8 回帰 + preflight (upgrade)。アーキ/DB 変更時は L4/L5 追補を連鎖 |

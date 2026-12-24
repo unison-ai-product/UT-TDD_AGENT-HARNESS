@@ -19,7 +19,7 @@ Recovery は **AI エージェント (Claude Code / Codex) の逸脱・暴走・
 | layer | `cross` |
 | workflow_phase | **禁止** (§1.5/§1.10、phase を持たない) |
 | owner | tl + po |
-| 承認者 | **tl** (再開ポイント確認) + **po** (スコープ承認) — 人間サインオフ必須 |
+| 承認者 | **tl** (再開ポイント確認) + **po** (スコープ承認) — 人間サインオフが要るのは停止・暴走系 (`forced_stop` / `agent_runaway` / `runaway`) だけ。`regression_dev` / `context_exhaustion` は要らない |
 | Forward 合流点 | 収束後 → 中断していた L0-L14 工程へ復帰 / 再発防止 → L14 |
 
 **workflow_phase 禁止**: Recovery は phase を持たない (§1.5/§1.10)。フローは以下の箇条書きで定義する。
@@ -70,7 +70,7 @@ Step 1: 全部拾う ──────► Step 2: 認識確認 (PO) ──► S
 | Step | 名称 | 内容 | 完了条件 |
 |---|---|---|---|
 | **1** | **全部拾う (collect)** | 該当事象を**漏れなく**収集。source = session 履歴 / ledger 反省ノート (A-* の「反省」「PO 指摘」) / memory feedback / transcript / failure_log。各事象を (a)〜(d) で分類 | 収集 list が source 横断で漏れなし |
-| **2** | **認識確認 (confirm)** | 拾った list を **PO に提示し確認**。誤分類・抜け・優先度を PO が裁定。**承認前に修正着手しない** | PO が list と分類を確定 |
+| **2** | **認識確認 (confirm)** | 拾った list を **PO に提示し確認**。誤分類・抜け・優先度を PO が裁定。**承認前に修正着手しない**。停止・暴走系 (`forced_stop` / `agent_runaway` / `runaway`) 以外は AI が list と分類を確定し、確認を待たない | list と分類を確定 |
 | **3** | **正常化ポイント特定 (locate reopen point)** | 「**どこに戻せば正常化するか**」を事象ごとに見極める。**毎回 要求とは限らない** (下表)。症状の起点まで遡るが、最小限の戻りで正常化する点を選ぶ | 各事象の reopen point (forward_routing 値) 確定 |
 | **4** | **reopen point から top-down 修正 (fix)** | 特定した点を起点に**上位から下流へ** doc/コードを必要範囲だけ修正 (下流症状だけ繕わない)。起点が要求なら要求→要件→設計、設計なら設計層から。各層で pair/trace 再整合 | reopen point 以下が修正済、孤児 0 |
 | **5** | **fullback** | Forward 中断工程へ合流。②駆動 exit → forward_routing。修正後の層から Forward 再開 | Forward spine に復帰、再発防止 (§3 exit) 登録 |
@@ -99,8 +99,8 @@ Step 1: 全部拾う ──────► Step 2: 認識確認 (PO) ──► S
 - 認識訂正履歴を recovery-log に記録済
 - **再発防止ドキュメント作成済 (MUST)** — root cause + **具体的な仕組み変更 (guard/test/schema/CLAUDE.md rule/hook への機械強制)** + 強制点への trace + L14 route。prose 止まりを禁じる (仕組み化志向、§8.6 失敗→仕組みループ、[[feedback_process_for_record_not_weight]])。「軽い停止だから省略」は不可
   - **最低要件 (これを満たさないと「作成済」と見なさない)**: ① root cause 特定 / ② 再発防止に向けた guard/test/rule/hook のいずれかへの**具体的変更点 (ファイル・関数粒度で trace 可能)** / ③ L14 への route 先または carry 先の明記。① のみ列挙 (②③ 空欄) の prose は不可。詳細 artifact schema は後続 PLAN で確定 (§4 carry)
-- **tl がリオープンポイント確認 + po がスコープ承認** (人間サインオフ必須、§2.6.3)
-- 標準 L0-L14 フロー復帰が可能な状態 (rollback/再開 **と** 再発防止 doc の両方を満たすまで exit しない。判定: tl + po、§2.6.3)
+- 停止・暴走系 (`forced_stop` / `agent_runaway` / `runaway`) は **tl がリオープンポイント確認 + po がスコープ承認** (人間サインオフ必須、§2.6.3)
+- 標準 L0-L14 フロー復帰が可能な状態 (rollback/再開 **と** 再発防止 doc の両方を満たすまで exit しない。判定: 停止・暴走系 (`forced_stop` / `agent_runaway` / `runaway`) は tl + po、§2.6.3)
 
 ---
 
@@ -119,7 +119,7 @@ Step 1: 全部拾う ──────► Step 2: 認識確認 (PO) ──► S
 |------|------|------|
 | `aim` | requirements §1.8 kind=recovery 必須 | ガード設計・収束手順主担 |
 | `tl` | §1.8 owner + §2.6.3 承認者 | 再開ポイント確認・技術的ロールバック判断 |
-| `po` | §1.8 owner + §2.6.3 承認者 | スコープ承認 (人間サインオフ必須) |
+| `po` | §1.8 owner + §2.6.3 承認者 | 停止・暴走系のスコープ承認 (人間サインオフ必須) |
 
 ---
 

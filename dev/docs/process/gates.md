@@ -108,7 +108,7 @@ G7 は L7 実装完了の唯一の exit gate。以下 3 条件をすべて満た
 
 | 引き金 mode/条件 | 承認者 (人間サインオフ) | 備考 |
 |-----------------|----------------------|------|
-| **Recovery 起動** | `tl` (リオープン確認) + `po` (スコープ承認) | `recovery` mode 開始時 |
+| **Recovery 起動** (停止・暴走系: `forced_stop` / `agent_runaway` / `runaway`) | `tl` (リオープン確認) + `po` (スコープ承認) | `regression_dev` / `context_exhaustion` は承認不要 |
 | **prod Incident** (`env=prod`) | オンコール + `tl` + `pm` の三者 | `env=prod` または `regression_prod` signal |
 | **config_drift Retrofit** | `tl` 単独 (環境影響限定) | `config_drift` signal の Retrofit 起動時 |
 | **L0 G0.5** (frontier-reviewer adversarial) | `frontier-reviewer` (別 runtime) | `hybrid` mode 時。`standalone`/`claude-only` 時は subagent self-review で代替 (§7.8.2) |
@@ -127,7 +127,7 @@ G7 は L7 実装完了の唯一の exit gate。以下 3 条件をすべて満た
 | `relation-graph` (DEP-1) | orphan / cycle / レイヤリング違反 | **Refactor** または **Reverse** |
 | `test-perspective-gate` (TST-2) | テスト観点の抜け / レベル間重複 | 当該 L の設計層へ差し戻し (G1-G6 再通過) |
 | `doc-drift` | 設計文書と実装の乖離 (drift) | **Reverse** (R0 起点) |
-| `regression_dev` (開発中回帰) | テスト緑が壊れた | **Recovery** (human approval 必須) |
+| `regression_dev` (開発中回帰) | テスト緑が壊れた | **Recovery** (承認不要) |
 | `regression_prod` (本番回帰) | `env=prod` での回帰 | **Incident** (三者承認必須) |
 | `debt_degradation` / `code_smell` | コード劣化検出 | **Refactor** |
 | `dependency_outdated` / `upgrade` | 依存陳腐化 | **Retrofit** (upgrade preflight 必須) |

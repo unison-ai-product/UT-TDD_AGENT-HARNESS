@@ -28,7 +28,7 @@ Forward (本体) は `../forward/` に定義する。本 dir は **Forward 以�
 | **Scrum** | [scrum.md](scrum.md) | `poc` | 専門職継承 | `cross` | **S0-S4** | po + aim | — | S4 decide → L1 (increment は Reverse fullback で昇華) |
 | **Reverse** | [reverse.md](reverse.md) | `reverse` | 専門職継承 (逆引き対象) | `cross` | **R0-R4** | tl | po (R3 Intent 検証、§1.8 fail-close) | R4 `forward_routing` → L1/L3/L4/L5/gap-only (schema enum) |
 | **Design-bottomup** | [design-bottomup.md](design-bottomup.md) | `poc` | 専門職継承 (多くは `fe` / `fullstack`) | `cross` | **S0-S4** (Discovery 合成) | aim + uiux | — | backend-derived FE 要件 → L1 screen / L2 画面設計 |
-| **Recovery** | [recovery.md](recovery.md) | `recovery` | 専門職継承 (復旧対象、例 fullstack) | `cross` | **禁止** (phase なし) | tl + po | tl (再開点) + po (スコープ) | 収束後 → 中断工程 / 再発防止 → L14 |
+| **Recovery** | [recovery.md](recovery.md) | `recovery` | 専門職継承 (復旧対象、例 fullstack) | `cross` | **禁止** (phase なし) | tl + po | 停止・暴走系だけ tl (再開点) + po (スコープ) | 収束後 → 中断工程 / 再発防止 → L14 |
 | **Incident** | [incident.md](incident.md) | `troubleshoot` + `recovery` (内包) | 専門職継承 (障害対象) | `L7` (troubleshoot) / `cross` (recovery) | 禁止 | オンコール + tl + pm | オンコール + tl + pm の三者 | 収束後 → L12/L13 / 恒久対策 → L1-L6 / postmortem → L14 |
 | **Refactor** | [refactor.md](refactor.md) | `refactor` | `be/fe/fullstack/db/agent` | `L7` | 禁止 | se + tl | — | L7 内部改善のみ (L8/L9 を保護網に流用) |
 | **Retrofit** | [retrofit.md](retrofit.md) | `retrofit` | `be/fe/fullstack/db/agent` | `L7` | 禁止 | se + tl | config_drift は tl 単独 | upgrade 後 → L4 / 影響範囲 L4-L7 / 要件変更 → L1/L3 |
@@ -65,7 +65,8 @@ concept §2.5 の **9-mode** は legacy framing として **Forward + 上表 8 m
 | `drift` (schema/contract) | Reverse (normalization) |
 | `debt_degradation` / `code_smell` / `structural` | Refactor |
 | `dependency_outdated` / `upgrade` / `config_drift` | Retrofit |
-| `agent_runaway` / `context_exhaustion` / `regression_dev` / `runaway` | Recovery (承認必須) |
+| `agent_runaway` / `runaway` / `forced_stop` | Recovery (承認必須) |
+| `context_exhaustion` / `regression_dev` | Recovery (承認不要) |
 | `production_incident` / `hotfix_required` / `regression_prod` (env=prod) | Incident (承認必須) |
 | `feature_addition` / `scope_extension` | Add-feature |
 | `version_deferral` (将来版へ保全) | version-up |
@@ -81,7 +82,7 @@ concept §2.5 の **9-mode** は legacy framing として **Forward + 上表 8 m
 ## 5. 共通原則 (全 mode 共通)
 
 - **出口 = Forward 合流**: どの mode も最終的に L0-L14 へ戻る。mode 固有で設計・テスト・検証を完結させない。
-- **承認境界**: Recovery / prod Incident / config_drift Retrofit は人間サインオフ必須 (§2.6.3、承認者は本台帳列)。
+- **承認境界**: Recovery の停止・暴走系 (`forced_stop` / `agent_runaway` / `runaway`) / prod Incident / config_drift Retrofit は人間サインオフ必須 (§2.6.3、承認者は本台帳列)。
 - **execution mode 参照**: cross-agent review が self-review に化けないよう判断ゲートは `ut-tdd status` の execution mode を参照する (§2.6.4 / §2.1.2.1)。
 - **doc 記載コマンドの実在保証 (PLAN-L7-238)**: dev/docs/process が backtick 引用する `ut-tdd <sub>` の
   subcommand は CLI に実在しなければならない (`dev/tests/cited-command-existence.test.ts` が CI fail-close)。
