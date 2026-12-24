@@ -9,6 +9,10 @@ import {
 
 const NPM_CI_ARGS = ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--prefer-offline"];
 
+const doctorJson = (messages: string[], timings: unknown[]) =>
+  JSON.stringify({ messages, timings });
+const violation = "doctor: coding-rules — violation 1 (src/example.ts:4:test-rule)";
+
 // 引数の部分一致で判定しない。doctor 呼び出しの引数には mkdtemp の乱数名を含む path が入る。
 function isNpmCi({ command, args }: { command: string; args: readonly string[] }): boolean {
   const windows = process.platform === "win32";
@@ -56,7 +60,10 @@ describe("isolated doctor runner", () => {
       }
       return {
         status: 1,
-        stdout: "doctor: coding-rules — violation 1 (src/example.ts:4:test-rule)\n",
+        stdout: doctorJson(
+          ["doctor: mode=fixture", violation],
+          [{ id: "coding-rules", ok: false, message_count: 1 }],
+        ),
         stderr: "",
         signal: null,
       };
@@ -65,15 +72,14 @@ describe("isolated doctor runner", () => {
       const result = await createIsolatedDoctorRunner(run)({ checkoutPath: root });
       expect(result.ok).toBe(false);
       expect(result.exitCode).toBe(1);
-      expect(result.messages).toContain(
-        "doctor: coding-rules — violation 1 (src/example.ts:4:test-rule)",
-      );
+      expect(result.messages).toContain(violation);
+      expect(result.checks).toEqual([{ id: "coding-rules", ok: false, start: 1, end: 2 }]);
       expect([calls[2]?.command, ...(calls[2]?.args ?? [])].join(" ")).toContain(
         "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline",
       );
       expect(calls[3]).toEqual({
         command: process.execPath,
-        args: [join(root, "src", "cli.ts"), "doctor"],
+        args: [join(root, "src", "cli.ts"), "doctor", "--json", "--timing"],
         cwd: root,
       });
     } finally {
@@ -81,6 +87,43 @@ describe("isolated doctor runner", () => {
         if (value === undefined) delete process.env[key];
         else process.env[key] = value;
       }
+      rmSync(parent, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    ["plain text", `${violation}\n`],
+    ["no per-check result", JSON.stringify({ messages: [violation] })],
+    [
+      "more check lines than messages",
+      doctorJson([violation], [{ id: "a", ok: true, message_count: 2 }]),
+    ],
+    [
+      "a duplicated check id",
+      doctorJson(
+        [violation, "doctor: a — OK"],
+        [
+          { id: "a", ok: true, message_count: 1 },
+          { id: "a", ok: true, message_count: 1 },
+        ],
+      ),
+    ],
+    ["a check without ok", doctorJson([violation], [{ id: "a", message_count: 1 }])],
+    ["a message hiding a second line", doctorJson([`doctor: a — OK\n${violation}`], [])],
+  ])("rejects doctor output with %s", async (_label, stdout) => {
+    const parent = makeParent();
+    const root = join(parent, "checkout");
+    mkdirSync(join(root, ".git"), { recursive: true });
+    const run: IsolatedDoctorProcess = ({ command, args }) => {
+      if (command === process.execPath) return { status: 1, stdout, stderr: "", signal: null };
+      const gitText = args[1] === "--show-toplevel" ? `${root}\n` : ".git\n";
+      return { status: 0, stdout: gitText, stderr: "", signal: null };
+    };
+    try {
+      await expect(createIsolatedDoctorRunner(run)({ checkoutPath: root })).rejects.toThrow(
+        "without doctor diagnostics",
+      );
+    } finally {
       rmSync(parent, { recursive: true, force: true });
     }
   });
@@ -187,7 +230,10 @@ describe("isolated doctor runner", () => {
         ? { status: 0, stdout: "", stderr: "", signal: null }
         : {
             status: 1,
-            stdout: "test-design-naming - OK (checked=2)\n",
+            stdout: doctorJson(
+              ["doctor: test-design-naming - OK (checked=2)"],
+              [{ id: "test-design-naming", ok: true, message_count: 1 }],
+            ),
             stderr: "",
             signal: null,
           };
