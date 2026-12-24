@@ -40,6 +40,7 @@ issue: 1300
 - `validateReceipt` と entry への写しの行は、既存の `dev/tests/review-dispatch.test.ts` と同じく `analyzeReviewDispatch` に request / receipt / observation を渡して観測する。
 - adapter (`readPullRequestChanges`) は `execFileSync` を fake にして `gh api` の応答 (JSON 文字列) と例外を返させ、呼ばれた引数も記録する。
 - `runPrMerge` の行は、既存の `dev/tests/review-merge-gate.test.ts` と同じ isolated fixture を使い、fake の `GhPrMergePorts` に `getPullRequestChanges` を足す。merge port が呼ばれた回数と、`.ut-tdd/logs/review-merge-gate.jsonl` の receipt を観測する。
+- `U-REFACTORGATE-073`〜`078` の `runPrMerge` fixture は `package.json` の source marker (`utTdd.artifactProfile: "source"`) を持つ。`U-REFACTORGATE-079` の導入先 fixture は source marker を持たない。
 - 既定値: `changes` = `[{ kind: "modified", path: "src/a.ts" }]` (対象)、exact HEAD の verdict entry は 1 件で `verdict: "PASS"`、`refactorJudgement: "commit-ok"`。行ごとに 1 点だけ変える。
 
 ## 3. 正式 oracle matrix
@@ -95,12 +96,15 @@ issue: 1300
 
 | ID | 入力 | 期待 | 落とす mutation |
 |---|---|---|---|
-| `U-REFACTORGATE-073` | review は `merge_ready`、対象の PR で判定欄なし | DENY、merge port 0 回、`merge_intent` receipt なし、`merge_result` receipt の reason = `refactor_judgement_missing` | 本 gate の結果を merge の判定に使わない |
+| `U-REFACTORGATE-073` | harness 開発元の source marker あり。review は `merge_ready`、対象の PR で判定欄なし | DENY、merge port 0 回、`merge_intent` receipt なし、`merge_result` receipt の reason = `refactor_judgement_missing` | 本 gate の結果を merge の判定に使わない / 開発元判定を外す |
 | `U-REFACTORGATE-074` | review は deny (`FLAG`)、判定欄は `none-rejected` | reason = review の token と `refactor_judgement_rejected:none-rejected` の和集合、昇順、`,` 区切り | review が deny のとき本 gate を呼ばない / 片方だけ出す |
 | `U-REFACTORGATE-075` | review は `merge_ready`、対象でない PR (docs だけ) で判定欄なし / 対象の PR で `commit-ok` (別ケース) | 各ケース MERGED (既存 `U-RVMG-001` と同じ receipt) | 対象外や合格を deny にする |
 | `U-REFACTORGATE-076` | `getPullRequestChanges` が `HTTP 502` で throw / `getPullRequest` が throw (別ケース) | 前者は DENY `refactor_target_unavailable:gh_failed:HTTP 502` で merge port 0 回。後者は既存どおり `gh_fetch_failed:*` で、`getPullRequestChanges` 0 回 | 例外を握りつぶして対象外にする / `getPullRequest` 失敗の後に本 gate を呼ぶ |
 | `U-REFACTORGATE-077` | CLI (`registerPrMergeCommands`) を fake port で実行、判定欄なし | 標準出力が `pr merge — DENY pr=#<n> head=<sha> reason=refactor_judgement_missing`、exit code 1 | 出力形式を変える |
 | `U-REFACTORGATE-078` | 対象の PR。旧 HEAD A に判定欄なしの `merge_ready` receipt、新 HEAD B に `commit-ok` の `merge_ready` receipt があり、facts の HEAD は B (L6 §6 の回復手順) | MERGED。`entriesForHead` は B の entry だけで、A の receipt は custody に残り内容も変わらない | `entriesForHead` に他 HEAD の entry を混ぜる / 回復で旧 receipt を書き換える |
+| `U-REFACTORGATE-079` | Pack 導入先 (source marker なし) の `src/` 変更 PR、旧形式で判定欄のない exact-HEAD verdict receipt。changes port は呼ばれたら `HTTP 502` を throw する | changes port は 0 回、本 gate の `refactor_target_unavailable` / `refactor_judgement_missing` は出ない。既存 review / 必須 check / hold が ok なら MERGED | 開発元判定より前に changes を読む / 導入先へ本 gate を適用する / 既存 gate を飛ばす |
+
+`U-REFACTORGATE-073` と `U-REFACTORGATE-079` は適用範囲の対である。前者は source marker のある harness 開発元で判定欄欠落を拒否し、後者は導入先の source path・旧 receipt・変更一覧取得不能を与えて本 gate を呼ばない。導入先でも review、必須 check、hold は既存の oracle で継続して検証する。
 
 ## 4. 既存 oracle との関係
 
