@@ -12,7 +12,7 @@ import {
   resolveDoctorRunProfile,
 } from "./check-registry.ts";
 import type { DoctorRunProfile } from "./profiles.ts";
-import { buildDoctorResult, type DoctorResult } from "./result.ts";
+import { buildDoctorResult, type DoctorResult, timingsInOutputOrder } from "./result.ts";
 import {
   checkAgentSlots,
   checkHandover,
@@ -172,7 +172,8 @@ export function runDoctorMeasured(
     result: buildDoctorResult({
       leadingMessages,
       checks,
-      timings: options.timing === true ? timings : undefined,
+      timings:
+        options.timing === true ? timingsInOutputOrder(checkIds, checks, timings) : undefined,
     }),
     checkIds,
     profile,

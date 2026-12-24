@@ -102,19 +102,7 @@ export function collectDoctorCheckRun(
     return result;
   });
 
-  if (options.timing !== true) return { checks, checkIds: [...outputIds], timings };
-  // 実行順と出力順は違う。checks と同じ順で 1 件ずつ返し、行がどの check のものかを対応させる。
-  const timingsById = new Map(timings.map((timing) => [timing.id, timing] as const));
-  const orderedTimings = outputIds.map(
-    (id, index): DoctorTiming =>
-      timingsById.get(id) ?? {
-        id,
-        duration_ms: 0,
-        ok: checks[index].ok,
-        message_count: checks[index].messages.length,
-      },
-  );
-  return { checks, checkIds: [...outputIds], timings: orderedTimings };
+  return { checks, checkIds: [...outputIds], timings };
 }
 
 export function collectDoctorChecks(deps: DoctorDeps, options: DoctorOptions = {}): LintResult[] {
