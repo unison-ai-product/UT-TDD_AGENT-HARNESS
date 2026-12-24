@@ -4,8 +4,12 @@ import { isHarnessSourceCheckout } from "../git/harness-source-checkout.ts";
 import { DEFAULT_POLICY_GUARD_CONFIG } from "../github/policy-guard-cli.ts";
 import type { PolicyGateDecision } from "../github/policy-guard-review.ts";
 import { resolveLogicalRootDoc } from "../shared/dual-root-docs.ts";
-import { checkBaselineConflictWithPreview } from "./baseline-conflict.ts";
+import {
+  type BaselineConflictCheckResult,
+  checkBaselineConflictWithPreview,
+} from "./baseline-conflict.ts";
 import { checkEvidenceMark, deriveEvidenceTier, type EvidenceTier } from "./merge-evidence-tier.ts";
+import type { MergeGateConfig } from "./merge-gate-config.ts";
 import { holdDenyReason } from "./merge-hold.ts";
 import { pocAdmissionReasons, unionReasons } from "./poc-admission-gate.ts";
 import { evaluatePolicyGateForPr } from "./policy-gate-facts.ts";
@@ -125,9 +129,15 @@ export function runPrMerge(input: {
   }
 
   emitMergeProgress("facts", `pr=#${input.pr}`);
+  let config: MergeGateConfig | undefined;
+  try {
+    config = input.ports.readGateConfig?.(repoRoot);
+  } catch (error) {
+    return deny(`merge_gate_config_invalid:${errorMessage(error)}`);
+  }
   let facts: MergeGateFacts;
   try {
-    facts = input.ports.getPullRequest(input.pr);
+    facts = input.ports.getPullRequest(input.pr, config?.requiredChecks);
   } catch (error) {
     return deny(`gh_fetch_failed:${errorMessage(error)}`);
   }
@@ -156,9 +166,12 @@ export function runPrMerge(input: {
   }
 
   emitMergeProgress("baseline", `head=${decision.headSha}`);
-  const baselineCheck = input.ports.checkBaselineConflict
+  const baselineCheck: BaselineConflictCheckResult = input.ports.checkBaselineConflict
     ? { reason: input.ports.checkBaselineConflict(repoRoot, decision.headSha), preview: null }
-    : checkBaselineConflictWithPreview(repoRoot, decision.headSha, { pr: input.pr });
+    : checkBaselineConflictWithPreview(repoRoot, decision.headSha, {
+        pr: input.pr,
+        defaultBranch: config?.defaultBranch,
+      });
   if (baselineCheck.reason !== null) {
     return deny(baselineCheck.reason, {
       ...decision,
@@ -216,6 +229,7 @@ export function runPrMerge(input: {
       verdict: decision.verdict,
       decision: "merge",
       reason: attempt.reason,
+      ...(baselineCheck.notApplicable ? { baseline: "not_applicable" } : {}),
     },
     repoRoot,
     timestamp,

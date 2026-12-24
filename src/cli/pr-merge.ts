@@ -32,7 +32,7 @@ export function registerPrMergeCommands(
       }
       if (!options.json && /^baseline_conflict(?!_unknown)/.test(result.reason)) {
         process.stdout.write(
-          "baseline を持つ gate の対象を並行 PR が変更しています。git merge origin/main で main を取り込み、CI が緑になってから再実行してください (新しい head には新しい review が必要です)。\n",
+          "baseline を持つ gate の対象を並行 PR が変更しています。git merge origin/main (既定ブランチが main 以外ならその名前) で取り込み、CI が緑になってから再実行してください (新しい head には新しい review が必要です)。\n",
         );
       }
       if (!result.ok) process.exitCode = 1;
