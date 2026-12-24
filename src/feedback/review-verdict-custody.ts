@@ -22,6 +22,7 @@ import {
   reviewIdentityDigest,
   reviewIdentityObject,
 } from "./review-identity.ts";
+import { reviewInputRoots } from "./review-input-roots.ts";
 
 export {
   canonicalJson,
@@ -157,6 +158,18 @@ export interface ReviewCustodyAuditEvent {
   readonly receiptFileDigest?: string;
   readonly oldAttemptDigest?: string;
   readonly supersededAttempt?: number;
+  /**
+   * attempt_completed の控え。worktree を畳むと request・receipt・verdict の file は消えるので、
+   * git common dir の audit に本文を残し、判定を場所に縛らない。
+   */
+  readonly retained?: RetainedReview;
+}
+
+export interface RetainedReview {
+  readonly request: ReviewCustodyRequest;
+  /** receipt file と verdict file の本文。sha256 は receiptFileDigest / verdictDigest と一致する。 */
+  readonly receipt: string;
+  readonly verdict: string;
 }
 
 export function appendReviewCustodyAudit(repoRoot: string, event: ReviewCustodyAuditEvent): void {
@@ -192,6 +205,54 @@ export function isAttemptCompletedEvent(value: ReviewCustodyAuditEvent): boolean
   );
 }
 
+function digestText(text: string): string {
+  return createHash("sha256").update(text, "utf8").digest("hex");
+}
+
+/** 完了した attempt の控え。digest と identity が合わないものは無いものとして扱う。 */
+export function retainedReview(event: ReviewCustodyAuditEvent): RetainedReview | undefined {
+  const { retained } = event;
+  if (
+    !retained?.request ||
+    !isAttemptCompletedEvent(event) ||
+    typeof retained.receipt !== "string" ||
+    typeof retained.verdict !== "string" ||
+    digestText(retained.receipt) !== event.receiptFileDigest ||
+    digestText(retained.verdict) !== event.verdictDigest ||
+    reviewIdentityDigest(retained.request) !== event.requestDigest ||
+    retained.request.exactHead !== event.exactHead ||
+    event.provider !== (retained.request.authorFamily === "codex" ? "claude" : "codex")
+  )
+    return undefined;
+  return retained;
+}
+
+const FLAG_LINE = /^VERDICT:[ \t]*FLAG\b/m;
+
+type RetainedEvent = ReviewCustodyAuditEvent & { readonly retained: RetainedReview };
+
+/**
+ * request ごとに有効な控えを返す。並んで走った attempt の判定が割れたら FLAG を残し、
+ * FLAG が無ければ receipt として確定した (競合の記録が無い) 最後の 1 件を採る。
+ */
+function effectiveRetainedEvents(events: readonly ReviewCustodyAuditEvent[]): RetainedEvent[] {
+  const attemptKey = (event: ReviewCustodyAuditEvent) => `${event.requestDigest}#${event.attempt}`;
+  const conflicted = new Set(
+    events.filter((event) => event.kind === "attempt_outcome_conflict").map(attemptKey),
+  );
+  const flags: RetainedEvent[] = [];
+  const passes = new Map<string, RetainedEvent>();
+  for (const event of events) {
+    const retained = retainedReview(event);
+    if (!retained) continue;
+    if (FLAG_LINE.test(retained.verdict)) flags.push({ ...event, retained });
+    else if (!conflicted.has(attemptKey(event)))
+      passes.set(event.requestDigest, { ...event, retained });
+  }
+  for (const flag of flags) passes.delete(flag.requestDigest);
+  return [...flags, ...passes.values()];
+}
+
 function digestFile(path: string): string | undefined {
   if (!existsSync(path)) return undefined;
   try {
@@ -215,18 +276,37 @@ function auditEventsFor(repoRoot: string, requestDigest: string): ReviewCustodyA
  * receipt by changing the request file.
  */
 export function hasTerminalReviewReceipt(repoRoot: string, request: ReviewCustodyRequest): boolean {
+  return terminalReviewReceipt(repoRoot, request) !== undefined;
+}
+
+export function reviewReceiptPath(repoRoot: string, requestDigest: string): string {
+  return join(resolve(repoRoot), ".ut-tdd", "review", "receipts", `${requestDigest}.json`);
+}
+
+/**
+ * 終端の receipt の本文。この worktree に receipt file が無ければ audit の控えを読む。
+ * この worktree で PASS まで進んで receipt file だけが無いのは、書き込みの途中で止まった形なので
+ * 終端とせず、従来どおりやり直せる (FLAG の控えは常に終端)。
+ */
+export function terminalReviewReceipt(
+  repoRoot: string,
+  request: ReviewCustodyRequest,
+): string | undefined {
   const requestDigest = reviewIdentityDigest(request);
-  const receiptPath = join(
-    resolve(repoRoot),
-    ".ut-tdd",
-    "review",
-    "receipts",
-    `${requestDigest}.json`,
-  );
+  const receiptPath = reviewReceiptPath(repoRoot, requestDigest);
   const receiptFileDigest = digestFile(receiptPath);
-  if (receiptFileDigest === undefined) return false;
+  // Git でない root (fixture) に audit は無い。
+  if (receiptFileDigest === undefined && !existsSync(join(repoRoot, ".git"))) return undefined;
   const events = auditEventsFor(repoRoot, requestDigest);
-  return events.some(
+  const effective = effectiveRetainedEvents(events)[0];
+  if (receiptFileDigest === undefined) {
+    if (!effective) return undefined;
+    const { attempt, verdictPath, retained } = effective;
+    const writtenHere = verdictPath === reviewVerdictPath(repoRoot, requestDigest, attempt);
+    return writtenHere && !FLAG_LINE.test(retained.verdict) ? undefined : retained.receipt;
+  }
+  if (effective?.receiptFileDigest === receiptFileDigest) return effective.retained.receipt;
+  const terminal = events.some(
     (event) =>
       isAttemptCompletedEvent(event) &&
       event.exactHead === request.exactHead &&
@@ -239,6 +319,7 @@ export function hasTerminalReviewReceipt(repoRoot: string, request: ReviewCustod
           (other.kind === "attempt_outcome_conflict" && other.attempt === event.attempt),
       ),
   );
+  return terminal ? readFileSync(receiptPath, "utf8") : undefined;
 }
 
 function sameAttemptOutcome(
@@ -267,7 +348,7 @@ function isAttemptFailureEvent(input: {
     event.requestDigest === reviewIdentityDigest(request) &&
     event.attempt === attempt &&
     event.exactHead === request.exactHead &&
-    event.verdictPath === reviewVerdictPath(repoRoot, event.requestDigest, attempt) &&
+    isAttemptVerdictPath(event.verdictPath, event.requestDigest, attempt) &&
     event.provider !== undefined &&
     isReviewProvider(event.provider) &&
     typeof event.model === "string" &&
@@ -280,8 +361,18 @@ function isAttemptFailureEvent(input: {
     typeof event.reason === "string" &&
     event.reason.trim().length > 0 &&
     (event.verdictDigest === undefined || DIGEST_PATTERN.test(event.verdictDigest)) &&
-    digestFile(event.verdictPath) === event.verdictDigest
+    (digestFile(event.verdictPath) === event.verdictDigest ||
+      // 別の worktree で失敗し、その worktree がもう無い。改変ではないので再試行を止めない。
+      (event.verdictPath !== reviewVerdictPath(repoRoot, event.requestDigest, attempt) &&
+        !existsSync(event.verdictPath)))
   );
+}
+
+/** どの worktree で書かれたかを問わず、当該 attempt の canonical な相対 path で終わるか。 */
+function isAttemptVerdictPath(path: string, requestDigest: string, attempt: number): boolean {
+  return path
+    .replaceAll("\\", "/")
+    .endsWith(`/.ut-tdd/review/verdicts/${requestDigest}/attempts/attempt-${attempt}/verdict.txt`);
 }
 
 function isRetryableAttemptEvent(input: {
@@ -303,9 +394,7 @@ function isRetryableAttemptEvent(input: {
     return false;
   // Completion before hardlink is a recoverable crash window. Once the final
   // receipt exists, the same event is terminal and beginReviewAttempt rejects.
-  return !existsSync(
-    join(resolve(repoRoot), ".ut-tdd", "review", "receipts", `${event.requestDigest}.json`),
-  );
+  return !existsSync(reviewReceiptPath(repoRoot, event.requestDigest));
 }
 
 export type ReviewAttemptOutcomeResult =
@@ -475,6 +564,64 @@ function attemptNumbers(repoRoot: string, requestDigest: string): number[] {
   return values.sort((left, right) => left - right);
 }
 
+function attemptsIn(
+  roots: readonly string[],
+  requestDigest: string,
+): { attempt: number; verdictPath: string }[] {
+  return roots.flatMap((root) =>
+    attemptNumbers(root, requestDigest).map((attempt) => ({
+      attempt,
+      verdictPath: reviewVerdictPath(root, requestDigest, attempt),
+    })),
+  );
+}
+
+function saysFlag(verdictPath: string): boolean {
+  return existsSync(verdictPath) && FLAG_LINE.test(readFileSync(verdictPath, "utf8"));
+}
+
+/** いずれかの attempt の verdict file に FLAG が書かれているか (記録の有無を問わない)。 */
+export function hasWrittenFlag(roots: readonly string[], requestDigest: string): boolean {
+  return attemptsIn(roots, requestDigest).some(({ verdictPath }) => saysFlag(verdictPath));
+}
+
+/**
+ * `ownAttempt` のほかに、FLAG を書いたのに結果が audit に無い attempt があるか。
+ * 判定の無い attempt (やり直してよい) と区別し、後の PASS で FLAG が消えるのを防ぐ。
+ */
+export function hasOtherUnrecordedFlag(
+  repoRoot: string,
+  requestDigest: string,
+  ownAttempt: number,
+): boolean {
+  return unrecordedFlag(
+    attemptsIn(reviewInputRoots(resolve(repoRoot)), requestDigest).filter(
+      ({ attempt }) => attempt !== ownAttempt,
+    ),
+    auditEventsFor(repoRoot, requestDigest),
+  );
+}
+
+function unrecordedFlag(
+  attempts: ReturnType<typeof attemptsIn>,
+  requestEvents: readonly ReviewCustodyAuditEvent[],
+): boolean {
+  const recorded = new Set(
+    requestEvents
+      .filter((event) => ATTEMPT_RESULT_KINDS.includes(event.kind))
+      .map((event) => event.attempt),
+  );
+  return attempts.some(
+    ({ attempt, verdictPath }) => !recorded.has(attempt) && saysFlag(verdictPath),
+  );
+}
+
+const ATTEMPT_RESULT_KINDS: readonly ReviewCustodyAuditEvent["kind"][] = [
+  "attempt_execution_failed",
+  "attempt_verdict_rejected",
+  "attempt_completed",
+];
+
 export type ReviewAttemptResult =
   | { readonly ok: true; readonly attempt: number; readonly path: string }
   | { readonly ok: false; readonly reason: string };
@@ -492,13 +639,7 @@ export function beginReviewAttempt(input: {
   const denial = reviewerAdmissionDenial({ ...input, authorFamily: input.request.authorFamily });
   if (denial) return { ok: false, reason: denial };
   const digest = reviewIdentityDigest(input.request);
-  const receiptPath = join(
-    resolve(input.repoRoot),
-    ".ut-tdd",
-    "review",
-    "receipts",
-    `${digest}.json`,
-  );
+  const receiptPath = reviewReceiptPath(input.repoRoot, digest);
   const receiptDigestNow = existsSync(receiptPath) ? digestFile(receiptPath) : undefined;
   let requestEvents: ReviewCustodyAuditEvent[];
   try {
@@ -525,10 +666,27 @@ export function beginReviewAttempt(input: {
   } catch {
     return { ok: false, reason: "review_custody_audit_unavailable" };
   }
-  const used = attemptNumbers(input.repoRoot, digest);
-  const attempt = (used.at(-1) ?? 0) + 1;
-  if (used.length > 0) {
-    const previousAttempt = used.at(-1) as number;
+  // attempt の番号は worktree を跨いで一意にする。畳んだ worktree の attempt は audit にだけ残る。
+  let previousAttempt: number;
+  try {
+    const attempts = attemptsIn(reviewInputRoots(resolve(input.repoRoot)), digest);
+    if (unrecordedFlag(attempts, requestEvents))
+      return { ok: false, reason: "attempt_outcome_indeterminate" };
+    previousAttempt = Math.max(
+      0,
+      ...attempts.map((entry) => entry.attempt),
+      ...requestEvents
+        .filter(
+          ({ kind, attempt, verdictPath }) =>
+            kind === "superseded_attempt" || isAttemptVerdictPath(verdictPath, digest, attempt),
+        )
+        .map((event) => event.attempt),
+    );
+  } catch {
+    return { ok: false, reason: "review_custody_audit_unavailable" };
+  }
+  const attempt = previousAttempt + 1;
+  if (previousAttempt > 0) {
     const outcomes = requestEvents.filter(
       (event) =>
         (event.kind === "attempt_execution_failed" || event.kind === "attempt_verdict_rejected") &&
@@ -545,8 +703,10 @@ export function beginReviewAttempt(input: {
     // Exactly one failure outcome is the PLAN-L7-520 retry path. With zero
     // outcomes, a nonterminal receipt file is retryable as an orphan even if a
     // completed event exists but fails identity validation. Without a receipt,
-    // only one valid attempt_completed is a retryable crash window. Two or more
-    // outcomes stay indeterminate (U-RVATT-040 case D).
+    // an attempt that recorded nothing was interrupted and carries no verdict
+    // (an unrecorded FLAG was refused above), and one valid attempt_completed is
+    // a retryable crash window. Two or more outcomes stay indeterminate
+    // (U-RVATT-040 case D).
     const completedForPrevious = requestEvents.filter(
       (event) => event.kind === "attempt_completed" && event.attempt === previousAttempt,
     );
@@ -560,6 +720,7 @@ export function beginReviewAttempt(input: {
           })
         : outcomes.length === 0 &&
           (receiptDigestNow !== undefined ||
+            completedForPrevious.length === 0 ||
             (completedForPrevious.length === 1 &&
               isRetryableAttemptEvent({
                 repoRoot: input.repoRoot,
@@ -568,22 +729,16 @@ export function beginReviewAttempt(input: {
                 attempt: previousAttempt,
               })));
     if (!retryable) return { ok: false, reason: "attempt_outcome_indeterminate" };
-    const failureIndex = previousOutcome ? requestEvents.indexOf(previousOutcome) : -1;
     if (
+      previousOutcome &&
       requestEvents
-        .slice(0, failureIndex)
+        .slice(0, requestEvents.indexOf(previousOutcome))
         .some(
           (event) =>
             event.kind === "superseded_attempt" &&
             (event.supersededAttempt === undefined || event.supersededAttempt >= previousAttempt),
         )
     ) {
-      return { ok: false, reason: "attempt_outcome_indeterminate" };
-    }
-    const existingSupersession = requestEvents.filter(
-      (event) => event.kind === "superseded_attempt" && event.attempt === attempt,
-    );
-    if (existingSupersession.length > 0) {
       return { ok: false, reason: "attempt_outcome_indeterminate" };
     }
     try {
@@ -658,6 +813,27 @@ export function readReviewCustodyAudit(repoRoot: string): ReviewCustodyAuditEven
     .split(/\r?\n/)
     .filter(Boolean)
     .map((line) => JSON.parse(line) as ReviewCustodyAuditEvent);
+}
+
+/**
+ * merge gate が読む控え。Git でない root (fixture) には無い。読めない行は飛ばす: 控えは
+ * worktree の file を補うだけで、1 行の破損で全 PR の merge を止めない。
+ */
+export function readRetainedReviews(repoRoot: string): RetainedReview[] {
+  if (!existsSync(join(repoRoot, ".git"))) return [];
+  const path = reviewCustodyAuditPath(repoRoot);
+  if (!existsSync(path)) return [];
+  const events = readFileSync(path, "utf8")
+    .split(/\r?\n/)
+    .flatMap((line) => {
+      try {
+        const event = JSON.parse(line) as ReviewCustodyAuditEvent | null;
+        return event ? [event] : [];
+      } catch {
+        return [];
+      }
+    });
+  return effectiveRetainedEvents(events).map((event) => event.retained);
 }
 
 export function isReviewDigest(value: string): boolean {

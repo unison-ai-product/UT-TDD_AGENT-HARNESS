@@ -22,6 +22,7 @@ import {
   assertReviewVerdictPath,
   canonicalJson,
   canonicalReviewRevision,
+  hasOtherUnrecordedFlag,
   hasTerminalReviewReceipt,
   isAttemptCompletedEvent,
   isStrictReviewRequest,
@@ -175,15 +176,13 @@ function writeStrictReceiptWithCompletion(input: {
   const target = join(directory, `${digest}.json`);
   const bytes = Buffer.from(`${JSON.stringify(input.receipt, null, 2)}\n`, "utf8");
   const receiptFileDigest = createHash("sha256").update(bytes).digest("hex");
-  let retainedVerdictDigest: string;
+  let verdictBytes: Buffer;
   try {
-    retainedVerdictDigest = createHash("sha256")
-      .update(readFileSync(input.verdictPath))
-      .digest("hex");
+    verdictBytes = readFileSync(input.verdictPath);
   } catch {
     return { ok: false, reason: "receipt_write_failed" };
   }
-  if (retainedVerdictDigest !== input.verdictDigest) {
+  if (createHash("sha256").update(verdictBytes).digest("hex") !== input.verdictDigest) {
     return { ok: false, reason: "receipt_write_failed" };
   }
   const auditEvent = {
@@ -199,6 +198,11 @@ function writeStrictReceiptWithCompletion(input: {
     exitCode: 0,
     receiptFileDigest,
     verdictDigest: input.verdictDigest,
+    retained: {
+      request: input.request,
+      receipt: bytes.toString("utf8"),
+      verdict: verdictBytes.toString("utf8"),
+    },
   };
   mkdirSync(directory, { recursive: true });
   {
@@ -529,6 +533,17 @@ export function projectReviewVerdict(input: {
   }
   const extracted = extractRoleVerdict(verdictText, input.attestation.role);
   if (!extracted.ok) return rejectedVerdict(input, extracted.reasons[0] ?? "verdict_invalid");
+  // 並んで走った別の attempt が FLAG を書いて未記録なら、この PASS で上書きしない。
+  if (
+    strictCustody &&
+    extracted.value.verdict !== "FLAG" &&
+    hasOtherUnrecordedFlag(
+      input.repoRoot,
+      reviewRequestDigest(input.request),
+      expectedAttempt as number,
+    )
+  )
+    return rejectedVerdict(input, "attempt_outcome_indeterminate");
 
   const receipt: ReviewReceipt = {
     memoryId: input.request.memoryId,
