@@ -2,7 +2,10 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import type { Command } from "commander";
-import type { LiveReviewWakeRoutingFailure } from "../feedback/live-review-projection.ts";
+import type {
+  LiveReviewDispatchResult,
+  LiveReviewWakeRoutingFailure,
+} from "../feedback/live-review-projection.ts";
 import {
   type CanonicalReviewWake,
   consumeLiveReview,
@@ -28,6 +31,7 @@ import {
 import { detectMode } from "../runtime/detect.ts";
 import { requireProjectMemoryRoot } from "../runtime/project-memory-root.ts";
 import { resolveRuntimeSessionId } from "../skill-engine/recommend.ts";
+import { registerReviewSubmit, reviewSubmitCommand } from "./review-submit.ts";
 
 export interface LiveReviewCommandDeps {
   readonly repoRoot: () => string;
@@ -304,6 +308,31 @@ function publishClaudeReviewWake(input: {
   publishClaudeInboxEntry(input.repoRoot, notification);
 }
 
+/** Codex には wake の配線が無い。request は保存済みなので、Codex のセッションが打つ command を示す (#907)。 */
+function reportLiveDispatch(input: {
+  readonly result: LiveReviewDispatchResult;
+  readonly requestedAt: string;
+  readonly pr: string;
+  readonly head: string;
+  readonly json: boolean | undefined;
+}): void {
+  const { result, requestedAt } = input;
+  const next =
+    !result.ok && result.backlog && result.reason === "codex_review_wake_unavailable"
+      ? reviewSubmitCommand(Number(input.pr), input.head)
+      : undefined;
+  const summary = next
+    ? `request stored, no Codex wake; run in the Codex session: ${next}`
+    : result.ok
+      ? "published"
+      : result.reason;
+  const output = { ...result, requestedAt, ...(next ? { next } : {}) };
+  process.stdout.write(
+    input.json ? `${JSON.stringify(output, null, 2)}\n` : `review live-dispatch: ${summary}\n`,
+  );
+  process.exitCode = result.ok || next ? 0 : 1;
+}
+
 export function registerLiveReviewCommands(
   review: Command,
   overrides: Partial<LiveReviewCommandDeps> = {},
@@ -395,13 +424,7 @@ export function registerLiveReviewCommands(
               },
             },
           });
-          const output = { ...result, requestedAt };
-          if (json) process.stdout.write(`${JSON.stringify(output, null, 2)}\n`);
-          else
-            process.stdout.write(
-              `review live-dispatch: ${result.ok ? "published" : result.reason}\n`,
-            );
-          process.exitCode = result.ok ? 0 : 1;
+          reportLiveDispatch({ result, requestedAt, pr: opts.pr, head: opts.head, json });
         } catch (error) {
           process.stderr.write(
             `review live-dispatch: ${error instanceof Error ? error.message : String(error)}\n`,
@@ -412,6 +435,7 @@ export function registerLiveReviewCommands(
     );
 
   registerLiveConsume(review, deps);
+  registerReviewSubmit(review, deps);
 }
 
 function registerLiveConsume(review: Command, deps: LiveReviewCommandDeps): void {
