@@ -1,7 +1,7 @@
 /**
  * Codex の一覧の取得 (Issue #2939)。
- * 契約: docs/design/harness/L6-function-design/codex-model-series-resolution.md §4.2、
- *       docs/design/harness/L6-function-design/codex-gui-lane-model-currency.md §5.3
+ * 契約: dev/docs/design/harness/L6-function-design/codex-model-series-resolution.md §4.2、
+ *       dev/docs/design/harness/L6-function-design/codex-gui-lane-model-currency.md §5.3
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";

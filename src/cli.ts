@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * UT-TDD Agent Harness CLI (TypeScript core, ADR-001).
- * 薄い OS 別 entrypoint (scripts/ut-tdd, ut-tdd.ps1) が本 core を呼ぶ。
+ * 薄い OS 別 entrypoint (dev/scripts/ut-tdd, ut-tdd.ps1) が本 core を呼ぶ。
  * status / doctor / vmodel lint / gate / runtime adapter を集約する。
  */
 import "./runtime/windows-hide.ts";
