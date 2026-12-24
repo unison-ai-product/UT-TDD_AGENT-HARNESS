@@ -259,7 +259,6 @@ PLAN 専用 oracle family `U-REVIEW` / `U-XREVIEW` / `U-TORDER` / `U-PLANSCH` / 
 > Pair = `module-drift.md` Cross-Artifact Relation Graph Addendum (A-124/A-125 / PLAN-L6-31). PLAN-L7-32 is the authorized L7 implementation entry.
 >
 > **Status (PLAN-L7-32 塊C span, 2026-06-10)**: U-RELGRAPH-001..006 promoted from `it.todo` to green `it` in `dev/tests/relation-graph.test.ts` against `src/lint/relation-graph.ts` — `collectRelationGraphProjection` (001..003) + `analyzeRelationImpact` (004..006, source/design/test-design/physical-data 変更の波及 action + behavioral-contract conditional + missing-projection/stale-edge を ok=false finding 化, change-impact へ無音 fallback しない)。PLAN-L7-32 (collect+impact) はこれで実装完了。U-RELGRAPH-007..010 (`exportRelationDiagram` / `collectVerificationEvidenceProjection`) は PLAN-L7-36。
-
 > **Status (PLAN-L7-36 follow-up span, 2026-06-11)**: U-RELGRAPH-007..010 promoted from `it.todo` to green `it` in `dev/tests/relation-graph.test.ts` against `src/lint/relation-graph.ts` — `exportRelationDiagram` (deterministic Mermaid + DOT/D2 unavailable-adapter finding) and `collectVerificationEvidenceProjection` (A-125 evidence projection rows + invalid/external-not-allowed findings, raw payload excluded).
 
 | ID | Target | Oracle |
@@ -2362,7 +2361,6 @@ mutation gateはdeadline再検査削除、strict unknown-field削除、attach前
 このL7 pairをfreezeするまで実Job/cgroup adapterのimplementation Greenを宣言しない。
 
 > ## worktree topology 健全性・寿命検出 oracle（Issue #232 / pair-freeze）
-
 > 対象設計は `PLAN-L7-474-worktree-topology-detector`。以下は将来の add-impl PR が実装すべき
 > oracle であり、この文書は collector / analyzer / doctor配線 / テストコードの存在またはgreenを
 > 主張しない。診断は advisory であり、CIのhard gateを変更しない。実装PRはtest citationと同じ
@@ -2388,7 +2386,6 @@ mutation gateはdeadline再検査削除、strict unknown-field削除、attach前
 | `U-WTTOPO-017` | PF2 / `PLAN-L7-476` | malformed porcelain、Git exit nonzero、root外path、reachability失敗を各1件入力 | `collector_parse_error` / `collector_command_error` / `path_escape` / `reachability_unavailable`を区別し必須fieldを保持、raw command/stdoutは保持しない。`dev/tests/worktree-topology-collector.test.ts` |
 
 > ## worktree lifecycle domain FSM（Issue #384 / PLAN-L7-501）
-
 > #385 の L4/L9 pair-freeze から、record/event/reducer の最初の実装 slice だけを降ろす。
 > DB、CLI、FS、Git、process stop、cleanup、topology adapter は対象外とする。実装 PR で
 > `CANDIDATE-U-WTLIFE-*` を正規 `U-WTLIFE-*` へ昇格し、同一テスト citation を固定する。
