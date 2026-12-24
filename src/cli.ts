@@ -100,6 +100,8 @@ import { materializeSkillAssets } from "./shared/embedded-skills.ts";
 
 export { collectFinalRetirementFindings };
 
+import { registerClaudeWakeForSessionStart } from "./cli/claude-session-start-wake.ts";
+import { attemptSessionStartEscalationBlock } from "./cli/session-start-escalation.ts";
 import { reportSetupProjectIdentity } from "./cli/setup-identity-report.ts";
 import { PROJECT_IDENTITY_ORIGIN_RECOVERY_COMMANDS } from "./kernel/project-identity.ts";
 import { computeOutstandingWork, outstandingSummaryLine } from "./lint/outstanding.ts";
@@ -136,17 +138,10 @@ import {
   sweepStaleGuardSlots,
 } from "./runtime/agent-slots.ts";
 import {
-  attemptsFromSessionEvents,
-  evaluateAttemptEscalation,
-  renderEscalationSignals,
-  selectPrecedingSessionFile,
-} from "./runtime/attempt-escalation.ts";
-import {
   type ClaudeInboxPullRequestObservation,
   isClaudeMemoryWakeTarget,
   parseClaudeInboxPullRequestObservation,
   recoverAndSummarizeClaudeInboxForSessionStart,
-  registerClaudeWakeGenerationForSessionStart,
   resolveClaudeWakeDelay,
   waitForClaudeMemory,
 } from "./runtime/claude-memory-wake.ts";
@@ -181,13 +176,7 @@ import {
   classifyRuntimeImageProcess,
   NodeOnlyProcessObserver,
 } from "./runtime/runtime-image-observer.ts";
-import {
-  dispatch,
-  nodeDeps,
-  parseSessionEvents,
-  type SessionHookInput,
-  safeName,
-} from "./runtime/session-log.ts";
+import { dispatch, nodeDeps, type SessionHookInput } from "./runtime/session-log.ts";
 import {
   evaluateProviderMemoryTargets,
   evaluateWorkGuardTargets,
@@ -364,55 +353,15 @@ function runSessionStartSideEffects({
   } catch {
     // fail-open: lifecycle maintenance must not block the runtime.
   }
-  if (isClaudeMemoryWakeTarget(process.env) && input.session_id) {
-    try {
-      const registration = registerClaudeWakeGenerationForSessionStart({
-        repoRoot,
-        sessionId: input.session_id,
-      });
-      if (!registration.ok) {
-        process.stderr.write(
-          `claude-memory-wake: SessionStart registration failed (${registration.reason})\n`,
-        );
-      }
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      process.stderr.write(`claude-memory-wake: SessionStart registration failed (${reason})\n`);
-    }
-  }
+  registerClaudeWakeForSessionStart(repoRoot, input.session_id);
   // JSON は機械可読な実行結果だけを stdout に返す契約。人間向け digest は
   // 並列 provider ごとに DB / memory を再読する必要がなく、lifecycle dispatch
   // (SessionStart/Stop) は呼び出し側で継続するため、JSON 経路では省略する。
   if (json) return;
   const project = requireProjectMemoryRoot(repoRoot);
-  const escalationBlock = attemptEscalationBlock(repoRoot, input.session_id);
+  const escalationBlock = attemptSessionStartEscalationBlock(repoRoot, input.session_id);
   surfaceSessionStartDigestToStdout(repoRoot, project, { escalationBlock });
   process.stdout.write(statusSessionStartBlock({ repoRoot, sessionId: input.session_id, project }));
-}
-
-/**
- * 引き継ぎ (SessionStart) 時に **直前 session** の連続失敗ループ (Iron Law escalation) を surface
- * する (PLAN-RECOVERY-05 item 2、Q2=b)。harness.db には書かず、直前 session の jsonl ログを都度
- * 再導出する (core rebuild の入力境界を広げない)。現セッションを除いた最新 1 ファイルのみを読むため
- * 古い失敗は再浮上しない。独立した fail-open: ログ不在 / 破損で runtime を止めない。
- */
-function attemptEscalationBlock(repoRoot: string, currentSessionId?: string): string {
-  try {
-    const dir = join(repoRoot, ".ut-tdd", "logs", "session");
-    if (!existsSync(dir)) return "";
-    const files = readdirSync(dir)
-      .filter((name) => name.endsWith(".jsonl"))
-      .map((name) => ({ name, mtimeMs: statSync(join(dir, name)).mtimeMs }));
-    const currentName = currentSessionId ? `${safeName(currentSessionId)}.jsonl` : undefined;
-    const preceding = selectPrecedingSessionFile(files, currentName);
-    if (!preceding) return "";
-    const events = parseSessionEvents(readFileSync(join(dir, preceding), "utf8"));
-    const signals = evaluateAttemptEscalation(attemptsFromSessionEvents(events));
-    return renderEscalationSignals(signals);
-  } catch {
-    // fail-open: escalation surface は best-effort。
-    return "";
-  }
 }
 
 function recentHeadCommits(repoRoot: string, limit = 5): string[] {
