@@ -424,13 +424,14 @@ export async function installConsumerRuntimeRelease(
   });
   return completeConsumerRuntimeInstallation({
     ...installed,
-    setup: async () => {
+    setup: () => {
       if (prior && !input.updateWorktree)
         return updateConsumerRuntimeOnly(runtimeInput, consumerRoot, { fault, refreshFiles });
       if (input.runtimeOnly)
         return installConsumerRuntimeOnly(runtimeInput, consumerRoot, input.fault);
       if (!input.setupDeps) throw new Error("consumer_runtime_setup_dependencies_missing");
-      const result = await runSetupAsync(
+      return installThroughSetup(
+        consumerRoot,
         {
           phase: "0-A",
           dryRun: false,
@@ -440,11 +441,19 @@ export async function installConsumerRuntimeRelease(
         },
         input.setupDeps(),
       );
-      // 初回導入と作り直しでも、commit 済みの古い hook を移す。移さないと 1 回目の doctor が赤になる。
-      replayCanary7ClaudeGuardMigration(consumerRoot);
-      return result;
     },
   });
+}
+
+/** 初回導入と作り直しでも、commit 済みの古い hook を移す。移さないと 1 回目の doctor が赤になる。 */
+async function installThroughSetup(
+  consumerRoot: string,
+  args: SetupArgs,
+  deps: SetupDeps,
+): Promise<SetupResult> {
+  const result = await runSetupAsync(args, deps);
+  replayCanary7ClaudeGuardMigration(consumerRoot);
+  return result;
 }
 
 export const setupConsumerWorktreeRuntime = (
