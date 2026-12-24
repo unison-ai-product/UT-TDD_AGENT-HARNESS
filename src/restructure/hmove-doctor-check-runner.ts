@@ -98,9 +98,10 @@ function parseMessages(lines: readonly string[], checks: readonly DoctorCheckLin
     byLine[index] = parsed;
   }
   // 期待した違反が別の check にあっても隠れないように、失敗した check ごとに診断を求める。
-  const silent = checks.find(
-    ({ ok, start, end }) => !ok && byLine.slice(start, end).every((own) => own.length === 0),
-  );
+  const failed = checks
+    .filter(({ ok }) => !ok)
+    .map(({ id, start, end }) => ({ id, findings: byLine.slice(start, end).flat() }));
+  const silent = failed.find(({ findings }) => findings.length === 0);
   if (silent) {
     return {
       ok: false as const,
@@ -111,6 +112,7 @@ function parseMessages(lines: readonly string[], checks: readonly DoctorCheckLin
   return {
     ok: true as const,
     findings: byLine.flat(),
+    failed,
     nonErrors: lines.filter((_, i) => nonErrors.has(i)),
   };
 }
@@ -127,7 +129,26 @@ async function runHead(port: IsolatedDoctorPort, request: IsolatedDoctorRunInput
       detail: "nonzero doctor result contains no findings",
     };
   }
-  return { ok: true as const, findings: parsed.findings, nonErrors: parsed.nonErrors };
+  return parsed;
+}
+
+interface DoctorFindings {
+  findings: readonly DoctorLineFinding[];
+  failed: readonly { id: string; findings: readonly DoctorLineFinding[] }[];
+}
+
+/**
+ * T0 で失敗していないのに head で失敗し、T0 に無い診断を 1 件も出していない check。
+ * 診断が T0 と同じ行だけだと、差分を取るときに相殺されて新しい失敗が消えるので、比較の前に見つける。
+ */
+function hiddenNewFailure(base: DoctorFindings, head: DoctorFindings): string | null {
+  const key = ({ check, message }: DoctorLineFinding) => JSON.stringify([check, message]);
+  const known = new Set(base.findings.map(key));
+  const failedAtBase = new Set(base.failed.map(({ id }) => id));
+  const hidden = head.failed.find(
+    ({ id, findings }) => !failedAtBase.has(id) && findings.every((own) => known.has(key(own))),
+  );
+  return hidden?.id ?? null;
 }
 
 /** 検査 4 の入力の渡し漏れ・別 head への流用を、doctor を動かす前に拒否する。 */
@@ -162,6 +183,14 @@ export async function checkHMoveDoctorNaming(
     ...(input.hMoveInput ? { hMoveInput: input.hMoveInput } : {}),
   });
   if (!head.ok) return { ok: false, code: head.code, detail: head.detail };
+  const hidden = hiddenNewFailure(base, head);
+  if (hidden) {
+    return {
+      ok: false,
+      code: "unparseable_doctor_output",
+      detail: `newly failed doctor check adds no findings: ${hidden}`,
+    };
+  }
   const candidates = derived.findings
     .filter((finding) => finding.kind === "test-design-naming")
     .map(({ sourcePath, targetPath }) => ({ sourcePath, targetPath }));

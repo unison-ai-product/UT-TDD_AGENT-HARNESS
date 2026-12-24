@@ -345,6 +345,45 @@ describe("H_move doctor check runner wiring", () => {
     });
   });
 
+  // 両側に同じ OK 行と note 行を出し、check の ok だけを変える。
+  async function withSameLines(baseOk: boolean, headLines: readonly string[] = []) {
+    const own = ["doctor: x — OK (n=1)", "doctor: x — note: unverified"];
+    const base = [...baselineOk, ...own];
+    const head = [...namingAndUncovered, ...own, ...headLines];
+    const port = fakePort(base, head, 1);
+    return await checkHMoveDoctorNaming({
+      ...common,
+      phase: "H_move",
+      hMoveInput,
+      port: {
+        async run(request) {
+          const result = await port.run(request);
+          if (!result.ok) return result;
+          const isBase = request.commit === common.baseCommit;
+          const start = (isBase ? baselineOk : namingAndUncovered).length;
+          const end = (isBase ? base : head).length;
+          const checks = [{ id: "x", ok: isBase && baseOk, start, end }];
+          return { ok: true, run: { ...result.run, checks } };
+        },
+      },
+    });
+  }
+
+  it("rejects a newly failed check whose lines are all the same as in T0", async () => {
+    expect(await withSameLines(true)).toEqual({
+      ok: false,
+      code: "unparseable_doctor_output",
+      detail: "newly failed doctor check adds no findings: x",
+    });
+    // T0 から失敗している check の同じ行は、これまでどおり相殺する。
+    expect(await withSameLines(false)).toMatchObject({ ok: true });
+    // 新しい診断があれば、相殺されずに比較で落ちる。
+    expect(await withSameLines(true, ["doctor: x — note: new"])).toMatchObject({
+      ok: false,
+      code: "non_naming_finding",
+    });
+  });
+
   it.each([
     ["H_move", undefined, "h_move_input_missing"],
     ["H_move", hMoveInputFor("e".repeat(40), "c".repeat(40)), "h_move_input_commit_mismatch"],
