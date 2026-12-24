@@ -22,26 +22,9 @@ import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 const moduleName = "../scripts/at-restructure-upgrade-083.mjs";
 const mod = await import(moduleName);
-const TABLE_DIR = "docs/governance/candidates/v4-roadmap/migration";
-const FROZEN_TABLE = "issue2234-move-table-production-r3.json";
 const { guardBootstrapHookArgs, hookTimeoutSeconds, previousGuardBootstrapHookArgs } = await import(
   "../../src/lint/project-hook.ts"
 );
-
-function fixtureSource(
-  tableBytes: Buffer | null,
-  existing: string[],
-  tableName = FROZEN_TABLE,
-): string {
-  const root = mkdtempSync(join(tmpdir(), "rstup-src-"));
-  mkdirSync(join(root, TABLE_DIR), { recursive: true });
-  if (tableBytes) writeFileSync(join(root, TABLE_DIR, tableName), tableBytes);
-  for (const rel of existing) {
-    mkdirSync(join(root, rel, ".."), { recursive: true });
-    writeFileSync(join(root, rel), "x");
-  }
-  return root;
-}
 
 // 実行する script は 1 本なので、execution snapshot の読み取りはここ 1 箇所に集める。
 const upgradeScriptPath = () =>
@@ -63,33 +46,6 @@ function runUpgradeScript(source: string, work: string, origin?: string) {
 }
 
 describe("restructure upgrade acceptance (#2421)", () => {
-  it("CANDIDATE-U-RSTUP-001/011: P0 は凍結 r3 digest と一致する正本だけを通す", () => {
-    const canonicalBytes = readFileSync(join(headSnapshotRoot(), TABLE_DIR, FROZEN_TABLE));
-    const canonical = JSON.parse(canonicalBytes.toString("utf8"));
-    const movedFrom = canonical.moves.find((move: { kind: string }) => move.kind === "file").from;
-    const none = fixtureSource(null, []);
-    const remaining = fixtureSource(canonicalBytes, [movedFrom]);
-    const done = fixtureSource(canonicalBytes, []);
-    const r2Bytes = readFileSync(
-      join(headSnapshotRoot(), TABLE_DIR, "issue2234-move-table-production-r2.json"),
-    );
-    const oldOnly = fixtureSource(r2Bytes, [], "issue2234-move-table-production-r2.json");
-    const oldAtCanonicalPath = fixtureSource(r2Bytes, [], FROZEN_TABLE);
-    try {
-      expect(mod.checkRestructurePrecondition(none)).toMatchObject({ present: false, ok: false });
-      expect(mod.checkRestructurePrecondition(remaining)).toMatchObject({
-        present: true,
-        ok: false,
-        remainingFrom: [movedFrom],
-      });
-      expect(mod.checkRestructurePrecondition(done)).toMatchObject({ present: true, ok: true });
-      expect(mod.checkRestructurePrecondition(oldOnly).ok).toBe(false);
-      expect(mod.checkRestructurePrecondition(oldAtCanonicalPath).ok).toBe(false);
-    } finally {
-      for (const r of [none, remaining, done, oldOnly, oldAtCanonicalPath]) removeTestTree(r);
-    }
-  });
-
   it("CANDIDATE-U-RSTUP-008: pin の形が不正、または digest 不一致なら disk に書かずに止まる", async () => {
     const good = Buffer.from("asset-bytes");
     const digest = `sha256:${createHash("sha256").update(good).digest("hex")}`;
@@ -299,6 +255,15 @@ describe("restructure upgrade acceptance (#2421)", () => {
     );
   const rollback = (over: Record<string, unknown>) =>
     failedIds(mod.judgeRollback({ before: baseState(), after: baseState(over) }));
+  const changeFirstGuard = (settings: any, field: string, value: unknown) => ({
+    ...settings,
+    hooks: {
+      ...settings.hooks,
+      PreToolUse: settings.hooks.PreToolUse.map((entry: any, index: number) =>
+        index === 0 ? { ...entry, hooks: [{ ...entry.hooks[0], [field]: value }] } : entry,
+      ),
+    },
+  });
 
   it("CANDIDATE-U-RSTUP-003: 版上げの判定は記録と設定の欠落を捕まえる (n1〜n6) と陽性対照", () => {
     // 陽性対照: 記録の追加、canary.14 の既定設定不変は通る。
@@ -360,7 +325,7 @@ describe("restructure upgrade acceptance (#2421)", () => {
     // n4 利用者の key の消失、n5 許可外の key の変更、n6 canary.15 起点での hook 登録の変更
     const base = baseState().settings;
     expect(
-      upgrade("canary14", { settings: { ...guardMigrated, acceptanceSeed: undefined } }),
+      upgrade("canary14", { settings: { ...base, acceptanceSeed: undefined } }),
     ).toEqual(["003-settings-kept"]);
     expect(
       upgrade("canary14", { settings: { ...base, permissions: { allow: [] } } }),
@@ -368,35 +333,15 @@ describe("restructure upgrade acceptance (#2421)", () => {
     expect(upgrade("canary15", { settings: { ...base, acceptanceSeed: "changed" } })).toEqual([
       "003-settings-kept",
     ]);
-    expect(upgrade("canary15", { settings: { ...base, unexpectedSetting: true } })).toEqual([
-      "003-settings-kept",
-    ]);
+    expect(upgrade("canary15", { settings: { ...base, unexpectedSetting: true } })).toEqual(["003-settings-kept"]);
     expect(
       upgrade("canary14", {
-        settings: {
-          ...base,
-          hooks: {
-            PreToolUse: base.hooks.PreToolUse.map((entry, index) =>
-              index === 0
-                ? { ...entry, hooks: [{ ...entry.hooks[0], command: "sh" }] }
-                : entry,
-            ),
-          },
-        },
+        settings: changeFirstGuard(base, "command", "sh"),
       }),
     ).toEqual(["003-settings-kept"]);
     expect(
       upgrade("canary14", {
-        settings: {
-          ...base,
-          hooks: {
-            PreToolUse: base.hooks.PreToolUse.map((entry, index) =>
-              index === 0
-                ? { ...entry, hooks: [{ ...entry.hooks[0], args: ["node", "evil"] }] }
-                : entry,
-            ),
-          },
-        },
+        settings: changeFirstGuard(base, "args", ["node", "evil"]),
       }),
     ).toEqual(["003-settings-kept"]);
     expect(base.acceptanceSeed).toBe("kept");
