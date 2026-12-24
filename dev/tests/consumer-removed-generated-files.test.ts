@@ -22,8 +22,8 @@ function configure(root: string): void {
 }
 
 function commitAll(root: string, message: string): void {
-  // .ut-tdd/ (runtime と状態) は commit しない。
-  git(root, "add", "-A", "--", ".", ":(exclude).ut-tdd");
+  // .ut-tdd/ (runtime と状態) は setup が書く .gitignore が外す。
+  git(root, "add", "-A");
   git(root, "commit", "-qm", message);
 }
 
