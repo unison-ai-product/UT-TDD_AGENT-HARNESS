@@ -11,7 +11,7 @@ created: 2026-10-23
 issue: 1300
 ---
 
-> **L6 contract marker**: `extractVerdict(logText: string) => Outcome<VerdictExtraction>` (`refactorJudgement` を足す)、`evaluateRefactorJudgementGate(changes: PlanChange[], entries: ReviewDispatchEntry[]) => RefactorJudgementGateDecision`、`readPullRequestChanges(pr: number, runGh: ExecFileSync) => PlanChange[]` は unit-test 粒度の contract である。DbC は §10 にまとめる。oracle は `dev/docs/test-design/harness/L7-unit/L7-merge-gate-refactor-stage-test-design.md` の `U-REFACTORGATE-048`〜`078` が固定する。本書は契約だけであり、実装は Codex lane の実装チケット (Red → 昇格 → Green → Refactor) で別に入れる。
+> **L6 contract marker**: `extractVerdict(logText: string) => Outcome<VerdictExtraction>` (`refactorJudgement` を足す)、`evaluateRefactorJudgementGate(changes: PlanChange[], entries: ReviewDispatchEntry[]) => RefactorJudgementGateDecision`、`readPullRequestChanges(pr: number, runGh: ExecFileSync) => PlanChange[]` は unit-test 粒度の contract である。DbC は §10 にまとめる。oracle は `dev/docs/test-design/harness/L7-unit/L7-merge-gate-refactor-stage-test-design.md` の `U-REFACTORGATE-048`〜`080` が固定する。本書は契約だけを書く。
 
 # merge gate の Refactor 判定欄 - 機能設計 (Issue #1300)
 
