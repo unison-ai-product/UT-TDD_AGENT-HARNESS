@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdirSync, readdirSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { MemoryEntry } from "../../src/memory/index.ts";
 import {
@@ -14,7 +14,7 @@ import { registerClaudeWakeGenerationForSessionStart } from "../../src/runtime/c
 import { resolveProjectMemoryRoot } from "../../src/runtime/project-memory-root.ts";
 import { seedFixtureTemplate } from "./support/claude-memory-wake-fixture.ts";
 
-const CHILD = join(import.meta.dirname, "support", "claude-wake-activation-child.mjs");
+const CHILD = resolve("dev/tests/support/claude-wake-activation-child.mjs");
 const wakeFixture = seedFixtureTemplate(
   "fixture/claude-wake-concurrent-activation",
   "ut-tdd-claude-wake-concurrent",
@@ -52,11 +52,11 @@ async function holdActivation(input: {
     { stdio: ["ignore", "pipe", "inherit"] },
   );
   let output = "";
-  await new Promise<void>((resolve, reject) => {
+  await new Promise<void>((held, reject) => {
     child.once("exit", () => reject(new Error(`child exited before holding: ${output}`)));
     child.stdout?.on("data", (chunk: Buffer) => {
       output += chunk.toString("utf8");
-      if (output.includes('"held"')) resolve();
+      if (output.includes('"held"')) held();
     });
   });
   return { child, output: () => output };
