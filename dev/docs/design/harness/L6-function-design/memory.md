@@ -77,6 +77,7 @@ Claude の受信先は `waitForClaudeMemory` の Stop 待機開始だけで登�
 (SessionStart) action でも登録する。登録 action は hook input に明示された `session_id` がある場合だけ、
 project root から解決した同一 project/workspace ID、hook の `source`、runtime source revision を既存
 `activateClaudeWakeGeneration` に渡し、generation marker・capability・authority を一組として更新する。
+CLI の `--session` override は session log の ID を選ぶが、wake registration の session ID には使わない。
 内部の委譲 session start は同じ SessionStart lifecycle side effects を使っても GUI wake registration を
 行わず、GUI session の受信登録を奪わない。hook input に `session_id` が無い場合も登録を作らない。
 登録失敗は SessionStart hook を止めず、canonical request と inbox entry は既存の保持規則に従う。
@@ -87,6 +88,9 @@ SessionStart の `source` は旧 generation の再有効化境界に使う。`so
 次の自身の Stop で再登録できる。再登録を許すのはこれら2値との完全一致だけであり、`clear`、空文字、未知値、
 source 欠落は旧 Stop を拒否する。clear と startup/resume を区別する marker/handoff 情報は既存 generation runtime state に束縛し、
 新しい台帳や外部の状態保存先を追加しない。
+`source: clear` だけでは、旧 session と同じ窓で実行された `/clear` か、別の窓で実行された `/clear` かを
+識別できない。同一 project/workspace で clear の SessionStart が置き換えた直前の generation は、窓の同一性を
+推測せず旧 session として拒否する。
 
 受信先 routing は marker の経過時間だけで reject しない。explicit session targetは `resolveLiveClaudeTarget`
 でauthorityまで検証する。15分の
