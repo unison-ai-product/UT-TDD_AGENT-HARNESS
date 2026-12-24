@@ -41,6 +41,7 @@ issue: 1300
 - adapter (`readPullRequestChanges`) は `execFileSync` を fake にして `gh api` の応答 (JSON 文字列) と例外を返させ、呼ばれた引数も記録する。
 - `runPrMerge` の行は、既存の `dev/tests/review-merge-gate.test.ts` と同じ isolated fixture を使い、fake の `GhPrMergePorts` に `getPullRequestChanges` を足す。merge port が呼ばれた回数と、`.ut-tdd/logs/review-merge-gate.jsonl` の receipt を観測する。
 - `U-REFACTORGATE-073`〜`078` の `runPrMerge` fixture は `package.json` の source marker (`utTdd.artifactProfile: "source"`) を持つ。`U-REFACTORGATE-079` の導入先 fixture は source marker を持たない。
+- `U-REFACTORGATE-079`〜`080` は `dev/tests/refactor-judgement-consumer-scope.test.ts` に置き、source marker のない導入先で changes port が未呼出しになることを観測する。
 - 既定値: `changes` = `[{ kind: "modified", path: "src/a.ts" }]` (対象)、exact HEAD の verdict entry は 1 件で `verdict: "PASS"`、`refactorJudgement: "commit-ok"`。行ごとに 1 点だけ変える。
 
 ## 3. 正式 oracle matrix
