@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 import { join } from "node:path";
 import * as setupApi from "../../../src/setup/index.ts";
 import {
@@ -21,7 +22,7 @@ export async function createSetupRefreshHarness() {
         setupApi.releaseArtifactFileNames(release.tag).compiledEsm,
       ),
       setupDeps: () => ({
-        ...setupApi.nodeSetupDeps(options.consumerRoot),
+        ...setupApi.nodeSetupDeps(realpathSync.native(options.consumerRoot)),
         gh: () => ({ ok: false, stdout: "" }),
         isInteractive: false,
         initializeHarnessDb: undefined,
