@@ -13,7 +13,7 @@
 - [ ] ① 設計 (docs/design/)
 - [ ] ② 実装 (src/)
 - [ ] ③ テスト設計 (docs/test-design/)
-- [ ] ④ テストコード (tests/)
+- [ ] ④ テストコード (dev/tests/)
 
 ## 検証
 

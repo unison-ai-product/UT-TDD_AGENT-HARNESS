@@ -1,6 +1,6 @@
 /**
  * Harness Policy Guard 段 A の実行入口 (issue #2556、`harness-check-pr-discipline` の step から呼ぶ)。
- * 契約: docs/design/harness/L6-function-design/harness-policy-guard.md §5。
+ * 契約: dev/docs/design/harness/L6-function-design/harness-policy-guard.md §5。
  * oracle: CANDIDATE-U-HPG-008 / 009 / 024 (配線)。
  *
  * git から変更一覧と baseline の内容を読み、`checkPolicyStageA` の結果を `harness-policy` status として投稿する。

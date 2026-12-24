@@ -1,5 +1,5 @@
 /**
- * L6 と L7 の oracle 二重定義の既存債務 (Issue #1038 AC2、docs/design/harness/L6-function-design/
+ * L6 と L7 の oracle 二重定義の既存債務 (Issue #1038 AC2、dev/docs/design/harness/L6-function-design/
  * oracle-layer-mirror-gate.md §3.4 の初期 27 件)。縮小のみ可で、追加は機構退役 (A6) で消えると
  * 確定したものを除き新規 PR で行わない。解消した ID は stale として fail-close するので削除する。
  *
