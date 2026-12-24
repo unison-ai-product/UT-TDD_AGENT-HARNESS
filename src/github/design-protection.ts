@@ -42,7 +42,7 @@ export const RESTRUCTURE_MOVE_PIN: RestructureMovePin | null = {
     "docs/governance/candidates/v4-roadmap/migration/issue2868-move-hand-edits-production-r3.json",
   handEditsSha256: "9871e2d52fbafcc59ce93c6350d980ed0ccfb2076d9090b08485d19d24c8afac",
   codemodEntryPath: "scripts/codemod-restructure-internal.mjs",
-  resolutionsSha256: "df5345a9f8bb04d9cb43865612d4a3654743fc318d037d7a2a5553e7b6939ba9",
+  resolutionsSha256: "098412a1520e2fdcc9997b866ee5ff54c37b2b267455581b407186e3c190af75",
 };
 export const IMPLEMENTATION_PATH_PREFIXES = ["src/", `${LEGACY_SCRIPT_ROOT}/`] as const;
 export const PROTECTED_PATH_PREFIXES = ["docs/design/", "docs/test-design/"] as const;
