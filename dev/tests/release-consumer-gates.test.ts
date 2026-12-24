@@ -21,19 +21,12 @@ import {
 import { loadGateConfirmDocs, parseGateStatuses } from "../../src/lint/gate-confirm.ts";
 import { buildNodeGeneration } from "../../src/runtime/node-bootstrap.ts";
 import type { PairDoc } from "../../src/vmodel/lint.ts";
+import { C1_DOC, C1_NAME } from "./support/consumer-doc-names.ts";
 import { describe, expect, heavyAfterAll, it } from "./support/hook-bounds.ts";
 import { writeIntegrationOverride } from "./support/integration-contract-override.ts";
 import * as placement from "./support/placed-repo-path.ts";
 import { rightArmGate, rightArmObligation } from "./support/right-arm-gate.ts";
 import { finalV2Contract, v1Contract } from "./support/right-lung-v2-fixture.ts";
-
-const L8_DOC_NAME = "L8-integration-test-design.md"; // v3.1 の配置の file 名
-const L9_DOC_NAME = "L9-system-test-design.md"; // v3.1 の配置の file 名
-const L10_DOC_NAME = "L10-ux-validation-test-design.md"; // v3.1 の配置の file 名
-/** 導入先は切替の後も旧番号の file 名で文書を持つ。 */
-const CONSUMER_L8_DOC = `docs/test-design/${L8_DOC_NAME}`;
-const CONSUMER_L9_DOC = `docs/test-design/${L9_DOC_NAME}`;
-const CONSUMER_L10_DOC = `docs/test-design/${L10_DOC_NAME}`;
 
 const CONSUMER_TEMPLATE_SLOTS = [
   [
@@ -144,7 +137,7 @@ function writeConsumerGateFixture(
   }
   writeFixtureDoc(
     root,
-    CONSUMER_L10_DOC,
+    C1_DOC.l10,
     adapt("docs/templates/vmodel/L10-ux-validation.md", "docs/design/L2-screen/"), // v3.1 の番号の C1 名 (Pack の契約で固定)
   );
   const l12 = "docs/test-design/L12-acceptance-test-design.md";
@@ -162,7 +155,7 @@ function writeConsumerGateFixture(
     writeFixtureDoc(
       root,
       "docs/design/L2-screen/wireframe.md",
-      `---\nlayer: L2\nstatus: confirmed\npair_artifact: ${CONSUMER_L10_DOC}\n---\n# Consumer wireframe\n`,
+      `---\nlayer: L2\nstatus: confirmed\npair_artifact: ${C1_DOC.l10}\n---\n# Consumer wireframe\n`,
     );
   }
 }
@@ -266,17 +259,17 @@ function writeConsumerG8Fixture(root: string, evidenceDirectory = "g8-integratio
     .replace(/^pair_artifact: .*$/m, "pair_artifact: docs/design/L5-detailed-design/")
     .replace(/^plan: .*$/m, "plan: docs/plans/PLAN-CONSUMER-01.md")
     .replace(/^\| <記入> \| <記入> \| <記入> \| <記入> \| <記入> \| <記入> \|$/m, rows);
-  writeFixtureDoc(root, CONSUMER_L8_DOC, l8);
+  writeFixtureDoc(root, C1_DOC.l8, l8);
 
   writeFixtureDoc(
     root,
     "docs/design/L5-detailed-design/module-decomposition.md",
-    `---\ndoc_type_id: DOC-L5-MODULE\nlayer: L5\nstatus: confirmed\npair_artifact: ${CONSUMER_L8_DOC}\nplan: docs/plans/PLAN-CONSUMER-01.md\n---\n# DOC-L5-MODULE\n\n**DOC-L5-MODULE**\n`,
+    `---\ndoc_type_id: DOC-L5-MODULE\nlayer: L5\nstatus: confirmed\npair_artifact: ${C1_DOC.l8}\nplan: docs/plans/PLAN-CONSUMER-01.md\n---\n# DOC-L5-MODULE\n\n**DOC-L5-MODULE**\n`,
   );
   writeFixtureDoc(
     root,
     "docs/design/L5-detailed-design/physical-data.md",
-    `---\ndoc_type_id: DOC-L5-PHYSICAL-DATA\nlayer: L5\nstatus: confirmed\npair_artifact: ${CONSUMER_L8_DOC}\nplan: docs/plans/PLAN-CONSUMER-01.md\n---\n# DOC-L5-PHYSICAL-DATA\n\n**DOC-L5-PHYSICAL-DATA**\n`,
+    `---\ndoc_type_id: DOC-L5-PHYSICAL-DATA\nlayer: L5\nstatus: confirmed\npair_artifact: ${C1_DOC.l8}\nplan: docs/plans/PLAN-CONSUMER-01.md\n---\n# DOC-L5-PHYSICAL-DATA\n\n**DOC-L5-PHYSICAL-DATA**\n`,
   );
   writeFixtureDoc(root, "tests/fixtures/g8-consumer/integration-results.txt", "passed\n");
   writeFixtureDoc(root, "tests/fixtures/g8-consumer/command-output.txt", "passed\n");
@@ -419,16 +412,16 @@ function writeConsumerG9Fixture(root: string): void {
     )
     .replace("|---|---|---|---|---|---|", "|---|---|---|---|---|---|---|")
     .replace("| <記入> | <記入> | <記入> | <記入> | <記入> | <記入> |", caseRows);
-  writeFixtureDoc(root, CONSUMER_L9_DOC, l9);
+  writeFixtureDoc(root, C1_DOC.l9, l9);
   writeFixtureDoc(
     root,
     "docs/design/L4-basic-design/architecture.md",
-    `---\ndoc_type_id: DOC-L4-ARCHITECTURE\nlayer: L4\nstatus: confirmed\npair_artifact: ${CONSUMER_L9_DOC}\nplan: docs/plans/PLAN-CONSUMER-01.md\n---\n# DOC-L4-ARCHITECTURE\n\n**DOC-L4-ARCHITECTURE**\n`,
+    `---\ndoc_type_id: DOC-L4-ARCHITECTURE\nlayer: L4\nstatus: confirmed\npair_artifact: ${C1_DOC.l9}\nplan: docs/plans/PLAN-CONSUMER-01.md\n---\n# DOC-L4-ARCHITECTURE\n\n**DOC-L4-ARCHITECTURE**\n`,
   );
   writeFixtureDoc(
     root,
     "docs/design/L5-detailed-design/module-decomposition.md",
-    `---\ndoc_type_id: DOC-L5-MODULE\nlayer: L5\nstatus: confirmed\npair_artifact: ${CONSUMER_L9_DOC}\nplan: docs/plans/PLAN-CONSUMER-01.md\n---\n# DOC-L5-MODULE\n\n**DOC-L5-MODULE**\n`,
+    `---\ndoc_type_id: DOC-L5-MODULE\nlayer: L5\nstatus: confirmed\npair_artifact: ${C1_DOC.l9}\nplan: docs/plans/PLAN-CONSUMER-01.md\n---\n# DOC-L5-MODULE\n\n**DOC-L5-MODULE**\n`,
   );
   writeFixtureDoc(root, "tests/fixtures/g9-consumer/system-results.txt", "passed\n");
   writeFixtureDoc(root, "tests/fixtures/g9-consumer/command-output.txt", "passed\n");
@@ -453,7 +446,7 @@ function updateConsumerG9Manifest(
 }
 
 function updateConsumerG9Design(root: string, mutate: (content: string) => string): void {
-  const path = join(root, CONSUMER_L9_DOC);
+  const path = join(root, C1_DOC.l9);
   writeFileSync(path, mutate(readFileSync(path, "utf8")), "utf8");
 }
 
@@ -565,7 +558,7 @@ function writeConsumerG10Fixture(root: string): void {
     .replace(/^pair_artifact: .*$/m, "pair_artifact: docs/design/L2-screen/screen-list.md")
     .replace(/^plan: .*$/m, "plan: docs/plans/PLAN-CONSUMER-01.md")
     .replace("| <記入> | <記入> | <記入> | <記入> |", rows);
-  writeFixtureDoc(root, CONSUMER_L10_DOC, l10);
+  writeFixtureDoc(root, C1_DOC.l10, l10);
 
   const screenRows = G10_CONSUMER_SCREEN_IDS.map(
     (screenId, index) =>
@@ -574,7 +567,7 @@ function writeConsumerG10Fixture(root: string): void {
   writeFixtureDoc(
     root,
     "docs/design/L2-screen/screen-list.md",
-    `---\ndoc_type_id: DOC-L2-SCREEN\nlayer: L2\nstatus: confirmed\npair_artifact: ${CONSUMER_L10_DOC}\nplan: docs/plans/PLAN-CONSUMER-01.md\n---\n# DOC-L2-SCREEN\n\n#### 第4章 画面一覧\n\n| 画面ID | 画面名称 | 概要 | 関連機能 | ロール |\n|---|---|---|---|---|\n${screenRows}\n`,
+    `---\ndoc_type_id: DOC-L2-SCREEN\nlayer: L2\nstatus: confirmed\npair_artifact: ${C1_DOC.l10}\nplan: docs/plans/PLAN-CONSUMER-01.md\n---\n# DOC-L2-SCREEN\n\n#### 第4章 画面一覧\n\n| 画面ID | 画面名称 | 概要 | 関連機能 | ロール |\n|---|---|---|---|---|\n${screenRows}\n`,
   );
   writeFixtureDoc(root, "tests/fixtures/g10-consumer/ux-results.txt", "passed\n");
   writeFixtureDoc(root, "tests/fixtures/g10-consumer/command-output.txt", "passed\n");
@@ -596,7 +589,7 @@ function updateConsumerG10Manifest(
 }
 
 function updateConsumerG10Design(root: string, mutate: (content: string) => string): void {
-  const path = join(root, CONSUMER_L10_DOC);
+  const path = join(root, C1_DOC.l10);
   writeFileSync(path, mutate(readFileSync(path, "utf8")), "utf8");
 }
 
@@ -1155,10 +1148,10 @@ describe("PR-G0 release-consumer gates", () => {
         path: placement.c1HarnessDesign("L2-screen/wireframe.md"),
         layer: "L2",
         status: "confirmed",
-        pairArtifact: placement.c1HarnessTestDesign(L10_DOC_NAME),
+        pairArtifact: placement.c1HarnessTestDesign(C1_NAME.l10),
       },
       {
-        path: placement.c1HarnessTestDesign(L10_DOC_NAME),
+        path: placement.c1HarnessTestDesign(C1_NAME.l10),
         layer: "L10",
         status: "confirmed",
         pairArtifact: placement.c1HarnessDesign("L2-screen/"),
@@ -1443,7 +1436,7 @@ describe("PR-GR consumer G8 predicates", () => {
   it("U-RCDEV-029: rejects a missing required case-table column (S)", () => {
     const root = fixtureRoot();
     writeConsumerG8Fixture(root);
-    const path = join(root, CONSUMER_L8_DOC);
+    const path = join(root, C1_DOC.l8);
     writeFileSync(path, readFileSync(path, "utf8").replace("期待結果", "結果"), "utf8");
 
     const result = evaluateStaticGate({ gate: rightArmGate("IT-"), repoRoot: root });
@@ -1457,7 +1450,7 @@ describe("PR-GR consumer G8 predicates", () => {
   it("U-RCDEV-029: rejects duplicate IT case IDs (I)", () => {
     const root = fixtureRoot();
     writeConsumerG8Fixture(root);
-    const path = join(root, CONSUMER_L8_DOC);
+    const path = join(root, C1_DOC.l8);
     writeFileSync(
       path,
       readFileSync(path, "utf8").replace("IT-CONSUMER-02", "IT-CONSUMER-01"),
@@ -1473,7 +1466,7 @@ describe("PR-GR consumer G8 predicates", () => {
   it("U-RCDEV-029: rejects a citation to an undefined L5 target (T)", () => {
     const root = fixtureRoot();
     writeConsumerG8Fixture(root);
-    const path = join(root, CONSUMER_L8_DOC);
+    const path = join(root, C1_DOC.l8);
     writeFileSync(
       path,
       readFileSync(path, "utf8").replace(
@@ -1492,7 +1485,7 @@ describe("PR-GR consumer G8 predicates", () => {
   it("U-RCDEV-029: rejects a case without an L5 citation (T)", () => {
     const root = fixtureRoot();
     writeConsumerG8Fixture(root);
-    const path = join(root, CONSUMER_L8_DOC);
+    const path = join(root, C1_DOC.l8);
     writeFileSync(
       path,
       readFileSync(path, "utf8").replace(" | DOC-L5-MODULE / DOC-L5-PHYSICAL-DATA |", " | |"),
@@ -1654,7 +1647,7 @@ describe("PR-GR consumer G8 predicates", () => {
     expect(harnessResult.passed).toBe(true);
     expect(harnessResult.messages).toContain("未判定 (review): QA/TL");
     // 導入先の形の fixture なので、置く先は論理名のままにする (移動の書き換えに掛けない)。
-    const logicalDocs = [placement.c1HarnessTestDesign(L8_DOC_NAME), `docs/${"process"}/gates.md`];
+    const logicalDocs = [placement.c1HarnessTestDesign(C1_NAME.l8), `docs/${"process"}/gates.md`];
     for (const path of logicalDocs)
       writeFixtureDoc(root, path, placement.readPlaced(repositoryRoot, path));
     // 切替後の契約は、設計の root で harness の配置と判定する。
@@ -2068,7 +2061,7 @@ describe("PR-G10 consumer G10 predicates", () => {
     writeFixtureDoc(
       root,
       "docs/design/L2-screen/screen-list.md",
-      `---\ndoc_type_id: DOC-L2-SCREEN\nlayer: L2\nstatus: confirmed\npair_artifact: ${CONSUMER_L10_DOC}\nplan: docs/plans/PLAN-CONSUMER-01.md\n---\n# DOC-L2-SCREEN\n\n#### 第4章 画面一覧\n\n| 画面ID | 画面名称 | 概要 | 関連機能 | ロール |\n|---|---|---|---|---|\n`,
+      `---\ndoc_type_id: DOC-L2-SCREEN\nlayer: L2\nstatus: confirmed\npair_artifact: ${C1_DOC.l10}\nplan: docs/plans/PLAN-CONSUMER-01.md\n---\n# DOC-L2-SCREEN\n\n#### 第4章 画面一覧\n\n| 画面ID | 画面名称 | 概要 | 関連機能 | ロール |\n|---|---|---|---|---|\n`,
     );
 
     const result = evaluateStaticGate({ gate: rightArmGate("UXV-"), repoRoot: root });
