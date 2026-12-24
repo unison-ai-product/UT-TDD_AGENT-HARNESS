@@ -1,7 +1,7 @@
 ---
 title: "L8 AC-012 リファクタ候補判断 receipt 結合テスト設計"
 layer: L5
-executed_at_layer: L8
+executed_at_layer: L9
 artifact_type: test_design
 artifact_role: topic_ac012_refactor_candidate_decisions
 status: confirmed
