@@ -43,15 +43,16 @@ const MARKERS = [
 const sourceRoot = process.cwd();
 const fixtures: HMoveStaticRouteFixture[] = [];
 
-/** HEAD が H_move tree の一時 repo と、照合済みの入力。 */
+/** HEAD が H_move commit の一時 repo と、照合済みの入力。 */
 function open(): { fixture: HMoveStaticRouteFixture; root: string; hMove: HMoveDoctorInput } {
   const fixture = createHMoveStaticRouteFixture({ repoRoot: sourceRoot });
   fixtures.push(fixture);
-  const { repo, hMoveCheck, hMoveContext } = fixture;
-  setHead(fixture, hMoveCheck.hMoveTreeDigest);
+  const { repo, hMoveCheck, hMoveContext, hMoveCommit } = fixture;
+  repo.git(["update-ref", "--no-deref", "HEAD", hMoveCommit]);
   return { fixture, root: repo.dir, hMove: { hMoveCheck, hMoveContext, delivered: new Set() } };
 }
 
+/** 指定した tree を持つ、親の無い新しい commit を HEAD にする。 */
 function setHead({ repo }: HMoveStaticRouteFixture, tree: string): void {
   repo.git(["update-ref", "--no-deref", "HEAD", repo.commit(tree, [])]);
 }
@@ -139,21 +140,27 @@ describe("doctor rejects an H_move input outside check 4", () => {
   });
 
   it("re-verifies the request against the checkout before running doctor", () => {
-    const { root, hMove } = open();
+    const { fixture, root, hMove } = open();
     const { t0Commit, moveTableDigest, hMoveTreeDigest, contractPath } = hMove.hMoveCheck;
     mkdirSync(dirname(join(root, contractPath)), { recursive: true });
     writeFileSync(join(root, contractPath), hMove.hMoveCheck.sourceBytes);
     const request = {
       t0Commit,
-      codemodCommit: t0Commit,
+      codemodCommit: fixture.codemodCommit,
       moveTablePath: hMove.hMoveContext.moveTablePath,
       moveTableDigest,
-      hMoveCommit: t0Commit,
+      hMoveCommit: fixture.hMoveCommit,
       hMoveTreeDigest,
       contractPath,
     };
-    expect(() => runHMoveDoctor(root, request)).toThrow(
+    expect(() => runHMoveDoctor(root, { ...request, hMoveCommit: t0Commit })).toThrow(
       "h_move_input_rejected: h_move_tree_mismatch",
+    );
+    // 正しい commit なら照合を通り、証跡の無いこの tree では次の G8 で止まる。
+    expect(() => runHMoveDoctor(root, request)).toThrow("h_move_gate_failed: G8");
+    setHead(fixture, hMoveTreeDigest);
+    expect(() => runHMoveDoctor(root, request)).toThrow(
+      "h_move_input_rejected: h_move_commit_not_checked_out",
     );
   });
 });

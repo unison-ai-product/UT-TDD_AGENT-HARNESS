@@ -321,6 +321,7 @@ describe("H_move doctor check runner wiring", () => {
     ["the check itself failed", placement, false, undefined],
     ["a violation is mixed in", [...placement, "file-placement - violation: x"], true, undefined],
     ["a passing check has no known marker", ["file-placement - misplaced=1"], true, undefined],
+    ["an error is mixed in", [...placement, "file-placement - error: x"], true, undefined],
     ["the word is not the marker of the line", ["a - result: warning: x"], true, undefined],
     ["the output has no per-check result", placement, true, []],
   ])("still counts the lines when %s", async (_label, lines, ok, checks) => {
@@ -328,6 +329,19 @@ describe("H_move doctor check runner wiring", () => {
       ok: false,
       code: "non_naming_finding",
       nonErrors: { base: [], head: [] },
+    });
+  });
+
+  it.each([
+    ["only an OK line", ["file-placement - OK (checked=1)"]],
+    ["no line", []],
+  ])("rejects a failed check with %s next to the expected D", async (_label, lines) => {
+    // 同じ行でも check が ok:true なら通るので、拒否の理由は check の失敗だけになる。
+    expect(await withHeadCheck(lines, true)).toMatchObject({ ok: true });
+    expect(await withHeadCheck(lines, false)).toEqual({
+      ok: false,
+      code: "unparseable_doctor_output",
+      detail: "failed doctor check contains no findings: x",
     });
   });
 
