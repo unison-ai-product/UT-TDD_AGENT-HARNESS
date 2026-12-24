@@ -219,7 +219,8 @@ export function retainedReview(event: ReviewCustodyAuditEvent): RetainedReview |
   return retained;
 }
 
-export const FLAG_LINE = /^VERDICT:[ \t]*FLAG\b/m;
+// 判定の抽出 (extractVerdict) は値を trim するので、全角空白などの後の FLAG もここで読む。
+export const FLAG_LINE = /^VERDICT:[^\S\r\n]*FLAG\b/m;
 
 export type RetainedEvent = ReviewCustodyAuditEvent & { readonly retained: RetainedReview };
 
