@@ -1376,8 +1376,7 @@ export async function waitForClaudeMemory(input: {
     readdirSync(supersededRoot).some((name) => {
       const match = /^(\d+)-(.+\.generation)$/.exec(name);
       if (match?.[2] !== ownMarkerName) return false;
-      const previousSessionName = match[2].slice(0, -".generation".length);
-      const handoffPath = join(root, "handoffs", `${match[1]}-${previousSessionName}.restart.json`);
+      const handoffPath = join(root, "handoffs", name.replace(/\.generation$/, ".restart.json"));
       try {
         const handoff = JSON.parse(readFileSync(handoffPath, "utf8")) as { source?: unknown };
         return handoff.source !== "startup" && handoff.source !== "resume";
@@ -1386,8 +1385,7 @@ export async function waitForClaudeMemory(input: {
       }
     });
   if (wasSupersededByClear && !existsSync(generationPath)) {
-    // SessionStart already registered a newer receiver. A late Stop hook from
-    // the prior session must not reactivate itself and supersede that receiver.
+    // A late Stop hook of the prior session must not supersede the newer receiver.
     return { kind: "superseded" };
   }
   const generation = `${process.pid}:${Date.now()}`;
