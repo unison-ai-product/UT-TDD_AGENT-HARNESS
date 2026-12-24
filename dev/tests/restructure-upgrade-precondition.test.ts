@@ -14,6 +14,12 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, heavyIt, it } from "./support/hook-bounds.ts";
 import { consumerBefore, freshInstalls } from "./support/restructure-upgrade-assertions.ts";
+import {
+  type FixtureFile,
+  type FixtureMutation,
+  fixtureSource,
+  nonRepoSource,
+} from "./support/restructure-upgrade-source-fixture.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
@@ -22,135 +28,12 @@ const moduleName = "../scripts/at-restructure-upgrade-083.mjs";
 const mod = await import(moduleName);
 const TABLE_DIR = "docs/governance/candidates/v4-roadmap/migration";
 
-type FixtureMutation =
-  | { kind: "edit"; path: string; contents: string }
-  | { kind: "stage-restore"; path: string; stagedContents: string; restoredContents: string }
-  | { kind: "skip-worktree-remove"; path: string; directory?: string }
-  | { kind: "untracked"; path: string; contents: Buffer };
-
-type FixtureFile = { path: string; contents: Buffer; mode: "100644" | "100755" | "120000" };
-
-function gitBlobId(root: string, path: string): string {
-  const result = spawnSync("git", ["hash-object", "--no-filters", join(root, ...path.split("/"))], {
-    encoding: "utf8",
-    windowsHide: true,
-  });
-  if (result.status !== 0) throw new Error(`fixture git hash-object failed: ${result.stderr}`);
-  return result.stdout.trim();
-}
-
-function fixtureSource(
-  tablePath: string | undefined,
-  tableBytes: Buffer | undefined,
-  existing: Array<string | FixtureFile>,
-  mutation?: FixtureMutation,
-) {
-  const root = mkdtempSync(join(tmpdir(), "rstup-p0-"));
-  const globalConfigRoot = mkdtempSync(join(tmpdir(), "rstup-git-config-"));
-  const globalConfig = join(globalConfigRoot, "config");
-  const isolatedHooks = join(root, "isolated-hooks");
-  const env = {
-    ...process.env,
-    GIT_CONFIG_NOSYSTEM: "1",
-    GIT_CONFIG_GLOBAL: globalConfig,
-  };
-  writeFileSync(globalConfig, "");
-  mkdirSync(isolatedHooks);
-  writeFileSync(join(root, "README.md"), "# fixture\n");
-  if (tablePath && tableBytes) {
-    const target = join(root, ...tablePath.split("/"));
-    mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, tableBytes);
-  }
-  const files = existing.map(
-    (file): FixtureFile =>
-      typeof file === "string" ? { path: file, contents: Buffer.from("x"), mode: "100644" } : file,
-  );
-  for (const { path, contents, mode } of files) {
-    const target = join(root, ...path.split("/"));
-    mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, contents, { mode: mode === "100755" ? 0o755 : 0o644 });
-  }
-  // Windows でも同じ mode を記録するため、index に直接書く。symlink は本文が link 先の通常 file として置く。
-  const modeSteps = files
-    .filter(({ mode }) => mode !== "100644")
-    .map(({ path, mode }) =>
-      mode === "100755"
-        ? ["update-index", "--chmod=+x", "--", path]
-        : ["update-index", "--cacheinfo", `120000,${gitBlobId(root, path)},${path}`],
-    );
-  try {
-    for (const args of [
-      ["init", "--quiet", "--initial-branch=main"],
-      ["config", "user.name", "UT-TDD test"],
-      ["config", "user.email", "test@example.invalid"],
-      ["config", "core.autocrlf", "false"],
-      ["config", "core.hooksPath", isolatedHooks],
-      ["config", "core.symlinks", "false"],
-      ["add", "-A"],
-      ...modeSteps,
-      ["commit", "--quiet", "-m", "fixture"],
-    ]) {
-      const result = spawnSync("git", args, {
-        cwd: root,
-        env,
-        encoding: "utf8",
-        windowsHide: true,
-      });
-      if (result.status !== 0) throw new Error(`fixture git ${args[0]} failed: ${result.stderr}`);
-    }
-  } finally {
-    rmSync(globalConfigRoot, { recursive: true, force: true });
-  }
-  if (mutation?.kind === "untracked") {
-    const target = join(root, ...mutation.path.split("/"));
-    mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, mutation.contents);
-  } else if (mutation?.kind === "edit") {
-    writeFileSync(join(root, ...mutation.path.split("/")), mutation.contents);
-  } else if (mutation?.kind === "stage-restore") {
-    const target = join(root, ...mutation.path.split("/"));
-    writeFileSync(target, mutation.stagedContents);
-    const result = spawnSync("git", ["add", "--", mutation.path], {
-      cwd: root,
-      encoding: "utf8",
-      windowsHide: true,
-    });
-    if (result.status !== 0) throw new Error(`fixture git add failed: ${result.stderr}`);
-    writeFileSync(target, mutation.restoredContents);
-  } else if (mutation?.kind === "skip-worktree-remove") {
-    const result = spawnSync("git", ["update-index", "--skip-worktree", "--", mutation.path], {
-      cwd: root,
-      encoding: "utf8",
-      windowsHide: true,
-    });
-    if (result.status !== 0) throw new Error(`fixture git update-index failed: ${result.stderr}`);
-    rmSync(join(root, ...mutation.path.split("/")));
-    if (mutation.directory)
-      rmSync(join(root, ...mutation.directory.split("/")), { recursive: true, force: true });
-  }
-  return root;
-}
-
-function nonRepoSource(tablePath: string, tableBytes: Buffer, existing: string[]) {
-  const root = mkdtempSync(join(tmpdir(), "rstup-no-git-"));
-  for (const [path, bytes] of [
-    [tablePath, tableBytes] as const,
-    ...existing.map((path) => [path, Buffer.from("x")] as const),
-  ]) {
-    const target = join(root, ...path.split("/"));
-    mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, bytes);
-  }
-  return root;
-}
-
 const PLACEMENT = "dev/docs/design/harness/L4-basic-design/repository-placement.md";
 
 /** 現行行の 1 か所だけを変えた L4 と script の複製 (検証側)。src は snapshot のものを読む。 */
 function verifierWith(rowDigest: string, from: string, to: string): string {
   const snapshot = headSnapshotRoot();
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "rstup-verifier-")));
+  const verifierRoot = realpathSync(mkdtempSync(join(tmpdir(), "rstup-verifier-")));
   const script = "dev/scripts/at-restructure-upgrade-083.mjs";
   const lines = readFileSync(join(snapshot, PLACEMENT), "utf8").split("\n");
   const row = lines.findIndex((line) => line.startsWith("|") && line.includes(rowDigest));
@@ -164,10 +47,10 @@ function verifierWith(rowDigest: string, from: string, to: string): string {
     ),
   };
   for (const [rel, text] of Object.entries(copies)) {
-    mkdirSync(dirname(join(root, rel)), { recursive: true });
-    writeFileSync(join(root, rel), text);
+    mkdirSync(dirname(join(verifierRoot, rel)), { recursive: true });
+    writeFileSync(join(verifierRoot, rel), text);
   }
-  return root;
+  return verifierRoot;
 }
 
 describe("restructure upgrade P0 precondition (#2421)", () => {
@@ -218,7 +101,7 @@ describe("restructure upgrade P0 precondition (#2421)", () => {
     () => {
       const launcher = ".ut-tdd/bin/ut-tdd.mjs";
       const userFile = ".ut-tdd/bin/my-tool.mjs";
-      const root = fixtureSource(undefined, undefined, [
+      const consumerRoot = fixtureSource(undefined, undefined, [
         {
           path: launcher,
           contents: Buffer.from('console.log("checked=23, failed=0");\n'),
@@ -228,18 +111,18 @@ describe("restructure upgrade P0 precondition (#2421)", () => {
         { path: ".claude/settings.json", contents: Buffer.from("{}\n"), mode: "100644" },
       ]);
       const put = (rel: string, contents: string) => {
-        const target = join(root, ...rel.split("/"));
+        const target = join(consumerRoot, ...rel.split("/"));
         mkdirSync(dirname(target), { recursive: true });
         writeFileSync(target, contents);
       };
-      const bundle = join(root, ".ut-tdd", "runtime", "bundle");
+      const bundle = join(consumerRoot, ".ut-tdd", "runtime", "bundle");
       put(".ut-tdd/runtime/activation/active.json", JSON.stringify({ bundle_path: bundle }));
       put(
         ".ut-tdd/runtime/bundle/bundle-manifest.json",
         JSON.stringify({ identity: { compiled_esm_digest: "sha256:origin" } }),
       );
       try {
-        const before = mod.captureState(root, bundle, process.env);
+        const before = mod.captureState(consumerRoot, bundle, process.env);
         // launcher は起点と更新先の両方の新規導入が書く。my-tool.mjs は利用者の file。
         const installed = {
           records: new Map([...before.records].filter(([rel]) => rel === launcher)),
@@ -247,7 +130,7 @@ describe("restructure upgrade P0 precondition (#2421)", () => {
         };
         const expectedFromFreshInstall = { origin: installed, post: installed };
         const failures = () => {
-          const after = mod.captureState(root, bundle, process.env);
+          const after = mod.captureState(consumerRoot, bundle, process.env);
           const upgraded = { ...after, esm: "sha256:post" };
           return [
             ...["canary14", "canary15"].map((origin) =>
@@ -270,14 +153,14 @@ describe("restructure upgrade P0 precondition (#2421)", () => {
           [["005-records-kept", rel]],
         ];
         expect(failures()).toEqual([[], [], []]);
-        const original = readFileSync(join(root, ...launcher.split("/")), "utf8");
+        const original = readFileSync(join(consumerRoot, ...launcher.split("/")), "utf8");
         put(launcher, `${original}// changed\n`);
         expect(failures()).toEqual(lost(launcher));
         put(launcher, original);
-        rmSync(join(root, ...userFile.split("/")));
+        rmSync(join(consumerRoot, ...userFile.split("/")));
         expect(failures()).toEqual(lost(userFile));
       } finally {
-        removeTestTree(root);
+        removeTestTree(consumerRoot);
       }
     },
   );
