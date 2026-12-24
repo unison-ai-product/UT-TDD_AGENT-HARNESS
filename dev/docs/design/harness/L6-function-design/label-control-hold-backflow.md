@@ -22,7 +22,7 @@ UTV4-AC-049 (b) は「incident が open の間に、影響下のチケットを 
 
 **AC の文言の改訂は #2471 (W0) で PO が確かめる。** `hold` を「影響下のチケットか PR に付ける」とする解釈は、正本 (FR-037 / AC-049、`docs/governance/candidates/` 配下) に明文が無い。本書は control の 2026-12-10 の判断 (#2477 のコメント) に従って実装する契約を定める。文言の 1 行の明記は #2471 で追う。PO の確認で解釈が変わったときは、本書の §2 と L7 を改訂する。
 
-範囲外: AC-049 (a)(c) の改訂・撤回 (W0)。AC-049 (d) の hotfix branch への直接 push の拒否は branch protection の設定であり、本書は関数を定めない (既存の `harness-check.yml` の `hotfix-postmortem-missing` はそのまま)。依存 graph からの影響判定は作らない (FR-037)。
+範囲外: AC-049 (a)(c) の改訂・撤回 (W0)。AC-049 (d) の hotfix branch への直接 push の拒否は branch protection の設定であり、本書は関数を定めない。依存 graph からの影響判定は作らない (FR-037)。
 
 ## 2. hold の判定 (AC-049 (b)、AC-060 (b))
 
