@@ -2,7 +2,7 @@
 layer: L4
 owner: PM
 sub_doc: ui-standard
-status: draft  # AC-082 の層番号・pair 対応を vmodel-contract v2 と照合中。
+status: confirmed  # G4 = PLAN-L4-14 confirmed + intra_runtime review APPROVE (Critical 0)。L4-L6 freeze 不変条件を満たす。次回 PO が「define first / build later」で defer に戻す場合は status を draft へ戻し本 doc 内容を carry 化してよい (可逆)。
 parent_doc: dev/docs/design/harness/L2-screen/ui-element.md
 pair_artifact: dev/docs/test-design/harness/L10-system/L10-system-test-design.md
 related_l0: dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md
