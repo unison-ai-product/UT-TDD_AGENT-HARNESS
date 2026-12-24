@@ -23,9 +23,7 @@ export function changeSetIntegrityMessages(result: ChangeSetIntegrityResult): st
 
 export interface ChangeImpactResult {
   sourceFiles: string[];
-  hasDesignUpdate: boolean;
   hasTestUpdate: boolean;
-  missingDesign: boolean;
   missingTest: boolean;
   ok: boolean;
 }
@@ -114,17 +112,13 @@ function uniqueSorted(values: string[]): string[] {
 export function analyzeChangeImpact(input: ChangeImpactInput): ChangeImpactResult {
   const changedFiles = input.changedFiles.map(norm);
   const sourceFiles = changedFiles.filter(isSource).sort();
-  const hasDesignUpdate = changedFiles.some(isDesignUpdate);
   const hasTestUpdate = changedFiles.some(isTestUpdate);
-  const missingDesign = sourceFiles.length > 0 && !hasDesignUpdate;
   const missingTest = sourceFiles.length > 0 && !hasTestUpdate;
   return {
     sourceFiles,
-    hasDesignUpdate,
     hasTestUpdate,
-    missingDesign,
     missingTest,
-    ok: !missingDesign && !missingTest,
+    ok: !missingTest,
   };
 }
 
@@ -354,16 +348,10 @@ export function changeImpactMessages(result: ChangeImpactResult): string[] {
   }
   if (result.ok) {
     return [
-      `change-impact — OK (src changes ${result.sourceFiles.length}件に design + test/test-design 更新あり)`,
+      `change-impact — OK (src changes ${result.sourceFiles.length}件に test/test-design 更新あり)`,
     ];
   }
-  const missing = [
-    result.missingDesign ? "design" : null,
-    result.missingTest ? "test/test-design" : null,
-  ]
-    .filter(Boolean)
-    .join(" + ");
   return [
-    `change-impact — ⚠ src changes ${result.sourceFiles.length}件に対する ${missing} 更新なし (${result.sourceFiles.join(", ")})`,
+    `change-impact — ⚠ src changes ${result.sourceFiles.length}件に対する test/test-design 更新なし (${result.sourceFiles.join(", ")})`,
   ];
 }

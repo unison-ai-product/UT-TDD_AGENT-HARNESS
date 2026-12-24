@@ -18,28 +18,24 @@ import { assessReviewSession } from "../../src/runtime/review-guard.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 describe("change-impact lint", () => {
-  it("src changes require both design and test/test-design updates", () => {
+  it("U-CHGIMPACT-001: src changes require a test/test-design update", () => {
     const result = analyzeChangeImpact({
       changedFiles: ["src/lint/foo.ts", "docs/design/harness/L6-function-design/foo.md"],
     });
     expect(result.ok).toBe(false);
-    expect(result.missingDesign).toBe(false);
     expect(result.missingTest).toBe(true);
   });
 
-  it("passes when src changes have design and test coverage in the same change set", () => {
+  it("U-CHGIMPACT-002: passes src + test changes without a design update in the same change set", () => {
+    // 実装 PR は既存の設計書を変えない (#898)。設計書の同時変更は求めない。
     const result = analyzeChangeImpact({
-      changedFiles: [
-        "src/lint/foo.ts",
-        "docs/design/harness/L6-function-design/foo.md",
-        "tests/foo.test.ts",
-      ],
+      changedFiles: ["src/lint/foo.ts", "dev/tests/foo.test.ts"],
     });
     expect(result.ok).toBe(true);
     expect(changeImpactMessages(result)[0]).toContain("OK");
   });
 
-  it("recognizes moved harness design and test roots without treating other dev paths as artifacts", () => {
+  it("recognizes moved harness test roots without treating other dev paths as artifacts", () => {
     const moved = analyzeChangeImpact({
       changedFiles: [
         "src/lint/foo.ts",
@@ -48,9 +44,7 @@ describe("change-impact lint", () => {
       ],
     });
     expect(moved).toMatchObject({
-      hasDesignUpdate: true,
       hasTestUpdate: true,
-      missingDesign: false,
       missingTest: false,
       ok: true,
     });
@@ -67,9 +61,7 @@ describe("change-impact lint", () => {
       ],
     });
     expect(nonTarget).toMatchObject({
-      hasDesignUpdate: false,
       hasTestUpdate: false,
-      missingDesign: true,
       missingTest: true,
       ok: false,
     });
