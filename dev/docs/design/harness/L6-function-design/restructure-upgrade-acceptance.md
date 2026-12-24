@@ -20,7 +20,7 @@ issue: 2421
 
 | 日付 | 改訂 | 理由 |
 |---|---|---|
-| 2026-12-24 | r6 (draft) | P0 が正本の移動表digestを検証せず旧表のみでも通過し得る点を修正し、旧hook入口を正しい2本に限定する契約を追加する |
+| 2026-12-24 | r6 (draft) | P0 が正本の移動表digestを検証せず旧表のみでも通過し得る点を修正し、旧hook入口の検証条件を追加する |
 | 2026-12-08 | 初版 (草案) | #2339 は AC-083 の (a)(b)(d)(f) だけを扱い、(c)(e) は「canary.16 の受入で扱う」とだけ書かれていた。12/10 の切り替えの後に実行できる受入 script を、切り替えの前に main へ置くため、契約を先に定める |
 
 ## 1. 範囲と所有境界
@@ -40,13 +40,13 @@ issue: 2421
 
 ## 3. 手順と判定
 
-1. **前提の確認 (P0)**: 更新先の source に、正本の移動表 `docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r5.json` があり、SHA-256 が `1237aef0b1e19a36bf3e5568ee56810766c5234101ec0527264f7d854b8cdb03` と一致し、その `moves[].from` のどれもが source tree に存在しないこと。旧表だけの source、正本名を使った別内容の表、正本表が欠落した source は、`from` が全て消えていても不合格とする。また、旧 root に残る hook は `scripts/git-hooks/commit-msg` と `scripts/git-hooks/pre-push` の2本だけで、各 file のGit blob IDが `deb9c0df70a1d9301226902a8278941042109bff` / `5b380910e6fb2ed76cd32aa3318bafacaa71fb35`、Git modeが `100755` であり、各移動先 `dev/scripts/git-hooks/<name>` が追跡済みの regular executable file として存在することを確認する。旧側に余分なfile、片側欠落、未追跡file、歴史的な旧hook実体、内容やmodeの異なるwrapper、転送先の欠落・未追跡・非実行fileがある場合は不合格とする。満たさなければ「再編後の版が無い」として **exit 4** で止め、起点の取得・導入や版上げを始めない。再編前のmainではこのexit 4が期待どおりのRedである。
+1. **前提の確認 (P0)**: `repository-placement.md` §4.1 の「凍結した表の一覧」で現行とされる行から、正本の移動表の path・SHA-256・`base_commit` を取る。r5 の現行行は `docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r5.json`、`05413445744de8f60689489d5f779db8cad5e917bd7fad3a7f65404dd3e5efc4`、`dae5cb7461cf4169dd7f9c202620bd5b1af10b48` である。表がこのdigestと一致し、`moves[].from` のうち正しい旧hook入口の組に該当しないものがsource treeに存在しないことを確認する。旧表だけのsource、正本名を使った別内容の表、正本表が欠落したsourceは、旧hook入口を除き`from`が全て消えていても不合格とする。旧hook入口の例外は `scripts/git-hooks/commit-msg` と `scripts/git-hooks/pre-push` の2本に限り、各fileのGit blob IDが `deb9c0df70a1d9301226902a8278941042109bff` / `5b380910e6fb2ed76cd32aa3318bafacaa71fb35`、Git modeが`100755`であり、移動先 `dev/scripts/git-hooks/<name>` が追跡済みregular executable fileとして存在する場合だけ認める。旧側の余分なfile、片側欠落、未追跡file、歴史的な旧hook実体、内容やmodeの異なるwrapper、転送先の欠落・未追跡・非実行fileがあれば不合格とする。失敗時は「再編後の版が無い」として**exit 4**で止め、起点の取得・導入や版上げを始めない。再編前のmainではこのexit 4が期待どおりのRedである。
 2. **起点の導入**: 起点の asset を pin と照合し (不一致は exit 3、取得物の不在は exit 2)、使い捨て consumer に起点の launcher で `setup --solo` を実行する。起点の `status` と `doctor --setup-smoke` が通ることを確かめる。
-3. **記録と設定の種まき**: consumer に、(a) 追跡される記録の file (`.ut-tdd/` の runtime 以外の記録と、consumer 自身の file) を最低 1 件ずつ、(b) `.claude/settings.json` の利用者の設定 (起点が書いた hook 以外の key) を 1 件置き、前の状態として相対 path・mode・sha256 の一覧と、`active.json` と `settings.json` の bytes を保存する。
+3. **記録と設定の種まき**: consumer に、(a) 利用者所有の記録 file (`.ut-tdd/` の runtime 以外の記録と、consumer 自身の file) を最低 1 件ずつ、(b) `.claude/settings.json` の利用者の設定 (起点が書いた hook 以外の key) を 1 件置く。前状態は、利用者所有fileと配布物が管理する生成fileを分けて、相対path・mode・sha256で保存し、`active.json` と `settings.json` のbytesも保存する。所有区分は実際のorigin assetのmanifestと配布物管理pathの完全一致で決め、ディレクトリ単位の除外はしない。
 4. **版上げ**: 同じ consumer root で、削除も clone のやり直しもせず、更新先の asset で `setup --solo` を再実行する。
-5. **更新の検査 (AC-083 (c))**: (i) `active.json` が指す bundle の `bundle-manifest.json` の `identity.compiled_esm_digest` が、更新先 asset の `<tag>.consumer-runtime.json` の `generation.compiled_esm_digest` (`expectedEsm`) と一致し、かつ起点の digest と異なる。`expectedEsm` は必須で、未指定または空のときは判定が失敗する (`004-active-is-post`)。(ii) 手順 3 の記録の file が全て、path・mode・sha256 まで同一である (移動表で動いた consumer の path があれば、移動先に同じ bytes がある)。(iii) `settings.json` の差分が、起点ごとに固定した許可の一覧 (canary.15 起点は差分なし、canary.14 起点は guard 登録の移行だけ) の中にあり、利用者の設定の key が残る。(iv) `status` が exit 0、`doctor --setup-smoke` が `failed=0` で `checked` が起点以上。(v) 起点の bundle の全 file が前後で byte 同一。
+5. **更新の検査 (AC-083 (c))**: (i) `active.json` が指す bundle の `bundle-manifest.json` の `identity.compiled_esm_digest` が、更新先 asset の `<tag>.consumer-runtime.json` の `generation.compiled_esm_digest` (`expectedEsm`) と一致し、かつ起点の digest と異なる。`expectedEsm` は必須で、未指定または空のときは判定が失敗する (`004-active-is-post`)。(ii) 利用者所有の全fileがpath・mode・sha256まで維持される (移動表で動いたconsumer pathがあれば移動先に同じbytesがある)。(iii) 生成fileは更新先の配布物が管理するexact path集合に限り、更新先assetの内容・mode・sha256と一致する。所有区分外のfileは従来どおり維持を要求し、生成物という理由だけで無条件除外しない。(iv) `settings.json` の差分が、起点ごとに固定した許可の一覧 (canary.15 起点は差分なし、canary.14 起点は guard 登録の移行だけ) の中にあり、利用者の設定の key が残る。(v) `status` が exit 0、`doctor --setup-smoke` が `failed=0` で `checked` が起点以上。(vi) 起点の bundle の全 file が前後で byte 同一。
 6. **rollback (AC-083 (e))**: `update rollback` の CLI が無い間は、canary.14 / canary.15 の release note の戻す手順と同じ、保存した `active.json` と `settings.json` を戻す手順で行う (`active.json` は read-only のため、消してから戻す)。CLI が入った後は、その CLI を使う経路を追加し、手順の経路と併せて確かめる (CLI の追加は本書の改訂で行う)。
-7. **rollback の検査**: (i) `active.json` が起点の generation を指す。(ii) `settings.json` が更新前と `cmp` で一致する。(iii) 手順 3 の記録の一覧が更新前と一致する。(iv) 起点の launcher で `status` が exit 0、`doctor --setup-smoke` が `failed=0` で `checked` が起点と同数。
+7. **rollback の検査**: (i) `active.json` が起点の generation を指す。(ii) `settings.json` が更新前と `cmp` で一致する。(iii) 利用者所有のfileは更新前とpath・mode・sha256が一致する。生成fileは手順5の更新先assetのexact path/content/mode/digestを保つ。手順6で戻すpointer/settings以外の generated files は旧状態へ復元しない仕様のため、ここで更新前との一致を要求しない。(iv) 利用者所有fileと生成物の両方について、区分外のfileを含む無条件除外を許さない。(v) 起点の launcher で `status` が exit 0、`doctor --setup-smoke` が `failed=0` で `checked` が起点と同数。
 
 ## 4. 出力と終了符号
 
@@ -73,7 +73,7 @@ issue: 2421
 
 - `checkRestructurePrecondition(sourceRoot) => PreconditionResult`: 手順 1 (P0)。`present` (本番の移動表があるか)、`remainingFrom` (tree に残る `moves[].from`)、`ok` を返す。
 - `runRestructureUpgradeAcceptance(input) => AcceptanceResult`: 手順 2〜7 を 1 起点について実行し、手順ごとの判定と終了符号を返す。
-- `judgeUpgrade({ origin, before, after, originBundleAfter, expectedEsm }) => Verdict[]` / `judgeRollback({ before, after }) => Verdict[]`: 手順 5・7 の判定。実 consumer から採った前後の状態 (記録の一覧、`settings.json`、`active.json` の identity、smoke の件数、起点の bundle の一覧、`HEAD`) と、更新先の期待 digest `expectedEsm` (更新先 asset の `consumer-runtime.json` の `generation.compiled_esm_digest`、必須) だけを入力にし、入力を注入して否定を検査できる (L7 003〜005)。
+- `judgeUpgrade({ origin, before, after, originBundleAfter, expectedEsm }) => Verdict[]` / `judgeRollback({ before, after }) => Verdict[]`: 手順 5・7 の判定。実consumerから採った前後状態 (利用者所有file、origin/post配布物の管理file、`settings.json`、`active.json`のidentity、smoke件数、起点bundle一覧、`HEAD`) と更新先の期待digest `expectedEsm` (更新先assetの`consumer-runtime.json`の`generation.compiled_esm_digest`、必須)だけを入力にし、利用者所有fileの消失/変更、生成物の期待値不一致、設定不一致を注入して否定を検査できる (L7 003〜005)。
 - `combineOrigins(results) => number`: 2 起点の結果から全体の終了符号を決める (§4)。
 
 | contract point | 条件 |
