@@ -358,3 +358,17 @@ export function checkG14Artifacts({
     }
   }
 }
+
+/**
+ * G9 の必須見出しのうち、文書に無いものを違反の文にする。題名の工程名は「システムテスト」が正で、
+ * canary.16 までの雛形で書いた consumer 文書の「総合テスト」も同じ見出しとして受ける。
+ */
+export function missingG9Headings(content: string, headings: readonly string[]): string[] {
+  return headings
+    .filter(
+      (heading) =>
+        !content.includes(heading) &&
+        !content.includes(heading.replace("システムテスト設計書", "総合テスト設計書")),
+    )
+    .map((heading) => `missing section ${heading}`);
+}

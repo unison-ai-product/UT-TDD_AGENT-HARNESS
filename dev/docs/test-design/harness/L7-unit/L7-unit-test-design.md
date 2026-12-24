@@ -2,7 +2,7 @@
 layer: L6
 executed_at_layer: L7
 artifact_type: test_design
-status: confirmed
+status: draft
 pair_artifact: dev/docs/design/harness/L6-function-design/
 parent_doc: dev/docs/design/harness/L6-function-design/function-spec.md
 related_l0: dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md
@@ -156,11 +156,14 @@ L6 機能設計の各**関数 signature + DbC + edge** が L7 単体テスト (U
 |------|------|--------------|
 | U-BACKFILL-001 | `parseRequires` / `parseGlossaryTerms` | `parseRequires`: YAML `requires:` list の path を配列で返す / `requires: []` → `[]` / section 無し → `[]`。`parseGlossaryTerms`: `§6 用語更新` section 内の `- **term**:` の term のみ抽出 / 次 heading 以降は含まない / section 無し → `[]` |
 | U-BACKFILL-002 | `parsePlan` | frontmatter の `plan_id`/`kind`/`status` + `parseRequires` + `parseGlossaryTerms` を `ParsedPlan` に構造化。`plan_id` frontmatter 有り → その値 / `requires` / `glossaryTerms` が正確に取れること |
-| U-BACKFILL-003 | `KIND_BACKFILL` マトリクス | key set は `src/lint/backfill-pairing.ts` の `KIND_BACKFILL` 定義を参照し、key 一覧・件数は複製しない。独立した期待値として `required` / `conditional` / `none` の分類を固定し、実テストは add-impl (required)、refactor と troubleshoot (conditional)、impl・design・reverse・recovery (none) の代表 key を個別に照合する。 |
-| U-BACKFILL-004 | `analyzeBackfill` | ① required (add-impl) に Reverse requires 有 → `reverseOrphans=[]` / `ok=true` / ② required (add-impl) に Reverse 無 → `reverseOrphans=[{plan_id, kind}]` / `ok=false` / ③ conditional (refactor) に Reverse 無 → `conditionalPending` に 1 件 / `reverseOrphans=[]` / `ok=true` (warn のみ、ok を落とさない) / ④ §6 用語が glossary 未 merge → `glossaryGaps=[{plan_id, term}]` / `ok=false` / ⑤ `status="archived"` → 対象外 (reverseOrphans に含まれない) |
+| U-BACKFILL-003 | `KIND_BACKFILL` マトリクス | key set は `src/lint/backfill-pairing.ts` の `KIND_BACKFILL` 定義を参照し、key 一覧・件数は複製しない。独立した期待値として `required` / `conditional` / `none` の分類を固定し、実テストは add-impl (required)、refactor / retrofit / troubleshoot (conditional)、impl / design / add-design / charter / poc / reverse / recovery (none) の代表 key を個別に照合する。 |
+| U-BACKFILL-004 | `analyzeBackfill` | ① required (add-impl) に Reverse requires 有 → `reverseOrphans=[]` / `ok=true` / ② required (add-impl) に Reverse 無 → `reverseOrphans=[{plan_id, kind}]` / `ok=false` / ③ pre-enforcement conditional (refactor) に Reverse 無 → `conditionalPending` に 1 件 / `reverseOrphans=[]` / `ok=true` (note のみ) / ④ §6 用語が glossary 未 merge → `glossaryGaps=[{plan_id, term}]` / `ok=false` / ⑤ `status="archived"` → 対象外 (reverseOrphans に含まれない) |
+| U-BACKFILL-004a | `analyzeBackfill` | 2026-06-23 以後の required add-impl は Reverse 側から対象 PLAN を参照し、対象 PLAN 側も Reverse PLAN を参照する。Reverse 側の parent による pairing は許可し、片方向だけなら `reverseLinkMissing` / `ok=false`。 |
+| U-BACKFILL-004b | `analyzeBackfill` | conditional は `updated >= 2026-06-22` かつ legacy allowlist 外なら、未リンク時に `backprop_decision: not_required` と trim 後 10 文字以上の理由が必要。欠落 / 不正判断は `conditionalDecisionMissing` / `ok=false`。有効な判断は pass。pre-enforcement と legacy allowlist は `conditionalPending` の note に残り `ok=true`。 |
+| U-BACKFILL-004c | `analyzeBackfill` | legacy conditional ID と supplied audit set の差分 (allowlist の記録欠落 / 未許可 ID の混入) を `legacyAuditGaps` に記録し `ok=false`。 |
 | U-BACKFILL-005 | `backfillMessages` | 孤児なし (空 plans) → `"OK"` を含む文言 1 件 / reverseOrphan あり → `"Reverse 無き impl"` を含む warn 文言 |
 
-> **歴史的退役**: `U-BACKFILL-006` の正式 oracle 宣言は #1358 A4 PR-1 で退役した。実 `docs/plans/` コーパスを入力にする実装 guard と test body は後続 PR（退役 2/2）で物理削除する。合成入力で振る舞いを検証する `U-BACKFILL-001..005` は維持する。
+> **歴史的退役**: `U-BACKFILL-006` の正式 oracle 宣言は #1358 A4 PR-1 で退役した。実 `docs/plans/` コーパスを入力にする実装 guard と test body は後続 PR（退役 2/2）で物理削除する。合成入力で振る舞いを検証する `U-BACKFILL-001..005` と `U-BACKFILL-004a..004c` は維持する。
 
 ### §1.12 U-SCRUMREV / U-PROP (governance enforcement lints 由来、PLAN-L7-10 / IMP-064/065)
 
@@ -624,7 +627,7 @@ U-DEPD / U-REGEXP の oracle は `dev/docs/test-design/harness/L7-unit/L7-depend
 - **module-drift.md coding-rules addendum (analyzeCodingRules/loadCodingRuleDocs/loadCodingWorkflowDocs/codingRulesMessages/checkCodingRules) → U-CODE-001〜010** (requirements-level coding rule SSoT + workflow placement + error/module-boundary + machine-surface-language の機械検出。doctor hard guard。孤児 0)
 - **module-drift.md DDD/TDD strictness addendum (analyzeDddTddRules/loadDddTddInputs/dddTddRulesMessages/checkDddTddRules) → U-DDDTDD-001〜008** (DDD/TDD SSoT + workflow placement + Red-first evidence + test oracle + integration GWT の機械検出。doctor hard guard。孤児 0)
 - **team/launch-policy.ts → U-TEAM-003** (add-feature 差分、IMP-050。`teamDefinitionSchema` / `mustSerialize` の U-TEAM-001〜002 は #1119 群4 で退役。孤児 0)
-- **backfill-pairing.md §2.3 関数 (parseRequires/parseGlossaryTerms/normalizeTerm/parsePlan/analyzeBackfill/backfillMessages) → U-BACKFILL-001〜005** (add-feature 差分、IMP-051。normalizeTerm は parseGlossaryTerms/analyzeBackfill の内部パス経由で被覆。U-BACKFILL-006 の正式宣言は #1358 A4 PR-1 で退役。PLAN コーパス guard の実装と test body は後続 PR（退役 2/2）で物理削除。孤児 0)
+- **backfill-pairing.md §2.3 関数 (parseRequires/parseGlossaryTerms/normalizeTerm/parsePlan/analyzeBackfill/backfillMessages) → U-BACKFILL-001〜005 / 004a〜004c** (add-feature 差分、IMP-051。normalizeTerm は parseGlossaryTerms/analyzeBackfill の内部パス経由で被覆。U-BACKFILL-006 の正式宣言は #1358 A4 PR-1 で退役。PLAN コーパス guard の実装と test body は後続 PR（退役 2/2）で物理削除。孤児 0)
 - **vmodel-pair-freeze.md §1-§3 関数 (loadPairDocs/analyzePairFreeze/pairFreezeMessages/lintVmodel) → U-VPAIR-001〜006** (add-feature 差分、PLAN-L7-11/IMP-067。lintVmodel は loadPairDocs→analyzePairFreeze→pairFreezeMessages の orchestration で U-VPAIR-005 実 repo ガードに内包。孤児 0)
 - **vmodel-pair-freeze.md §7 関数 (analyzeVerificationGroups/verificationGroupMessages、loadPairDocs status 拡張) → U-VTRIG-001〜005** (add-feature 差分、PLAN-L7-12/IMP-068。doctor checkVerificationGroups は U-VTRIG-005 実 repo ガードに内包。孤児 0)
 - S7 で退役した PLAN-only oracle family と個別 ID の記録は、`U-PLANSCH` が [S7-36 retirement freeze](L7-s7-36-retirement-freeze-test-design.md)、`U-PLANLINT` が [PLAN lint library retirement §4](L7-plan-lint-library-retirement-test-design.md#4-u-planlint-旧-oracle-id-の退役履歴) にある。#2040 の退役対象 family は `U-PLANSCH` / `U-PLANLINT` を含む。
@@ -1596,11 +1599,13 @@ project/workspaceへの配達、旧 Stop waiter の新generationによるclaim�
 | ID | fixture / mutation | falsifiable oracle |
 | --- | --- | --- |
 | `CANDIDATE-MEMWAKE-LIVENESS-010` | SessionStartで同一project/workspaceのsession IDとvalid schema markerを登録し、fake clockを15分超進めてからroutingする。marker/schema/workspaceの一軸変異も個別に実行 | valid markerはageだけでrejectされず同じworkspaceへroute。marker滞留は従来のbacklog warningに反映。invalid markerはtouchもroutingも0 |
-| `CANDIDATE-MEMWAKE-LIVENESS-011` | session SのStop waiterを開始し、同一workspaceで新しいsession TのSessionStart registration (/clear) を完了してからSを再開する。加えてTの登録完了後に遅れてSのStopを開始 | Tのgenerationがauthorityとなり、既存waiter/遅延StopのSはどちらも`superseded`。Sによるclaim/writeとT generationの置換は0 |
+| `CANDIDATE-MEMWAKE-LIVENESS-011` | session SのStop waiterを開始し、同一workspaceで`source: clear`のsession TのSessionStart registrationを完了してからSを再開する。加えてTの登録完了後に遅れてSのStopを開始 | Tのgenerationがauthorityとなり、既存waiter/遅延StopのSはどちらも`superseded`。Sによるclaim/writeとT generationの置換は0 |
 | `CANDIDATE-MEMWAKE-LIVENESS-012` | action Aをinboxへ発行。Sが未claimのままTへ交代し、TのStop waiterを開始。比較でAを先にclaimまたはterminal化 | 未claim AはTが既存CASで一度だけ受領しinboxは既存規約どおりterminal/除去。claim済み・terminal AはTへ再配送されず二重claim 0 |
 | `CANDIDATE-MEMWAKE-LIVENESS-013` | active marker無しでreview dispatchと`memory add --notice-kind action`を各実行。local project/workspace identityの解決可否を独立に変異し、後続SessionStartでclaim | 解決可能なら両方とも同一workspace lane targetでinboxに一件保持し、新sessionが既存claim CASで一度受領。解決不能ならpublish 0。review canonical requestはwriter成功時に一件保持 |
 | `CANDIDATE-MEMWAKE-LIVENESS-014` | 15分超のlocal markerとforeign workspace markerを混在させ、implicit actionを実経路で発行。foreign project consumerとlocal consumerのclaimを試し、foreign marker retire後にlocalで再実行 | implicit action targetはlocal project root由来laneのみ。foreign consumerのclaim 0。local session登録がforeign marker conflictで失敗する間も同一workspace inbox entryを保持。foreign marker retire後、local sessionが同じentryを一度だけ受領 |
 | `CANDIDATE-MEMWAKE-LIVENESS-015` | explicit session target、project ID / workspace ID / generation / authority / inbox target をそれぞれ1軸変異し、statusとactionを別々に提示 | explicit target mismatchとforeign identityはtyped deny、retarget/broadcast/claim 0。implicit lane actionは同一project/workspace内のsessionが既存CASで一度だけclaim。statusは既存session別seenとsession間再提示の #1062 契約のまま、actionをclaimしない |
+| `CANDIDATE-MEMWAKE-LIVENESS-016` | GUI session `gui` をhook input `session_id` 付きの `session start --session override` action で登録し、その後内部委譲 session `delegated` の start side effects を実行する。別fixtureではhook inputの `session_id` を欠落させ、CLI option `--session cli-only` だけを渡す | wake targetはhook input由来の `gui` のまま (override/委譲で置換しない)。`delegated` / `cli-only` のgenerationは作られない。session ID欠落時はfallback CLI IDも登録しない |
+| `CANDIDATE-MEMWAKE-LIVENESS-017` | `source: startup` と `source: resume` を独立fixtureで使い、session Sの後にsession Tを登録。TのStop waitを終了させた後、SのStopでlane actionを受け取る。負例は `clear`、空文字、未知値、source欠落 | 完全一致のstartup/resumeだけSが次のStopで再登録し、既存lane actionを一度だけ受領。clear/空/未知/欠落ではSの再登録とclaimが0 |
 
 各 oracle は既存 `dev/tests/claude-memory-wake.test.ts`、`dev/tests/claude-memory-backlog.test.ts`、
 `dev/tests/claude-status-notice.test.ts` の実経路を用いる。test-only portだけの代替、age定数の変更、

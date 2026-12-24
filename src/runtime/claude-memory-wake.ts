@@ -1264,7 +1264,7 @@ export function renderClaudeWakeMessage(entry: ClaudeInboxEntry): string {
           exact_head: entry.exactHead,
           review_revision: entry.reviewRevision,
           author_family: entry.authorFamily,
-          submit_command: `ut-tdd review submit --pr ${entry.pr} --head ${entry.exactHead} --request ${entry.requestDigest.slice(0, 12)}`,
+          submit_command: `ut-tdd review submit --pr ${entry.pr} --head ${entry.exactHead} --request ${entry.requestDigest}`,
         }
       : {}),
     body: [...entry.body].slice(0, CLAUDE_WAKE_BODY_MAX_CHARS).join(""),
@@ -1371,15 +1371,21 @@ export async function waitForClaudeMemory(input: {
   const generationPath = join(root, `${safeFilePart(input.sessionId)}.generation`);
   const supersededRoot = join(root, "superseded");
   const ownMarkerName = `${safeFilePart(input.sessionId)}.generation`;
-  const wasSuperseded =
+  const wasSupersededByClear =
     existsSync(supersededRoot) &&
     readdirSync(supersededRoot).some((name) => {
       const match = /^(\d+)-(.+\.generation)$/.exec(name);
-      return match?.[2] === ownMarkerName;
+      if (match?.[2] !== ownMarkerName) return false;
+      const handoffPath = join(root, "handoffs", name.replace(/\.generation$/, ".restart.json"));
+      try {
+        const handoff = JSON.parse(readFileSync(handoffPath, "utf8")) as { source?: unknown };
+        return handoff.source !== "startup" && handoff.source !== "resume";
+      } catch {
+        return true;
+      }
     });
-  if (wasSuperseded && !existsSync(generationPath)) {
-    // SessionStart already registered a newer receiver. A late Stop hook from
-    // the prior session must not reactivate itself and supersede that receiver.
+  if (wasSupersededByClear && !existsSync(generationPath)) {
+    // A late Stop hook of the prior session must not supersede the newer receiver.
     return { kind: "superseded" };
   }
   const generation = `${process.pid}:${Date.now()}`;

@@ -84,7 +84,7 @@ Lock the chunking boundary, the similarity threshold, the no-match fallback
 (never silently pass empty context), and a typed output schema (not free-form
 prose) so L6 unit tests can assert against the contract.
 
-## L7 implementation gates
+## Implementation gates at L7
 
 - `npm run typecheck` clean — no `any` on model-call paths.
 - Unit tests cover: normal response, API error / timeout, and context-overflow

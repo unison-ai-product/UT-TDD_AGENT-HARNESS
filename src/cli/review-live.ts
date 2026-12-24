@@ -311,7 +311,7 @@ function reportLiveDispatch(input: {
   const { result, requestedAt } = input;
   const next =
     !result.ok && result.backlog
-      ? reviewSubmitCommand(Number(input.pr), input.head, result.backlog.requestDigest.slice(0, 12))
+      ? reviewSubmitCommand(Number(input.pr), input.head, result.backlog.requestDigest)
       : undefined;
   const storedForCodex = !result.ok && next && result.reason === "codex_review_wake_unavailable";
   const summary = storedForCodex

@@ -90,6 +90,7 @@ describe("Claude への通知に失敗した依頼", () => {
     const output = JSON.parse(json.stdout);
     expect(output).toMatchObject({ ok: false, reason: "review_wake_publish_failed" });
     expect(output.next).toContain(command);
+    expect(output.next).toMatch(/ --request [0-9a-f]{64}$/);
     // 出し直しは同じ依頼に収束し、未完了の依頼を増やさない。
     expect(readdirSync(join(root, ".ut-tdd", "review", "requests"))).toHaveLength(1);
   });

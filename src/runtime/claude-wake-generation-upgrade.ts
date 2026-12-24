@@ -270,12 +270,10 @@ function reconcileActivationJournals(root: string): Result<Record<never, never>>
     const savedMarker = previousMarkerPath
       ? join(root, "superseded", `${value.authorityEpoch}-${value.previousMarkerName}`)
       : undefined;
-    // A crash at journal_planned happens before supersession. In that window the previous
-    // marker is still canonical, and removing a same-session marker would destroy it.
-    const supersessionStarted = savedMarker ? existsSync(savedMarker) : false;
+    // A crash at journal_planned precedes supersession: the previous marker stays canonical.
     if (
       !previousMarkerPath ||
-      supersessionStarted ||
+      (savedMarker && existsSync(savedMarker)) ||
       value.previousMarkerName !== `${value.sessionId}.generation`
     ) {
       removeIfPresent(join(root, `${value.sessionId}.generation`));
@@ -398,6 +396,7 @@ export function inspectClaudeWakeGeneration(
 export function activateClaudeWakeGeneration(input: {
   readonly root: string;
   readonly sessionId: string;
+  readonly source?: string;
   readonly workspaceId: string;
   readonly generation: string;
   readonly runtimeSourceRevision: string;
@@ -493,6 +492,7 @@ export function activateClaudeWakeGeneration(input: {
       workspaceId: input.workspaceId,
       previousSessionId: previousSession,
       replacementSessionId: authority.sessionId,
+      source: input.source,
       authorityEpoch: epoch,
     } as const;
     atomicWrite(

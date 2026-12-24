@@ -59,9 +59,9 @@ const P = {
   discrepancy: process_("l8-discrepancy-register.yaml"),
   registry: process_("vmodel-layer-registry.yaml"),
   contract: process_("vmodel-contract.yaml"),
-  l8: testDesign("L8-integration-test-design.md"),
-  l9: testDesign("L9-system-test-design.md"),
-  l10: testDesign("L10-ux-validation-test-design.md"),
+  l8: testDesign("L8-integration-test-design.md"), // v3.1 の配置の path
+  l9: testDesign("L9-system-test-design.md"), // v3.1 の配置の path
+  l10: testDesign("L10-ux-validation-test-design.md"), // v3.1 の配置の path
   business: design("L1-requirements", "business-requirements.md"),
   l1Functional: design("L1-requirements", "functional-requirements.md"),
   screen: design("L1-requirements", "screen-requirements.md"),

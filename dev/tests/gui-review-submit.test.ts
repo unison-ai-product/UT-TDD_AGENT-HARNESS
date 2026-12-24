@@ -62,7 +62,9 @@ describe("GUI review submit (Issue #907)", () => {
     const dispatched = await dispatch(root, "claude");
     expect(dispatched.code, dispatched.stderr).toBe(0);
     expect(dispatched.stdout).not.toContain("published");
-    expect(dispatched.stdout).toContain(`review submit --pr ${PR} --head ${HEAD}`);
+    expect(dispatched.stdout).toMatch(
+      new RegExp(`review submit --pr ${PR} --head ${HEAD} --request [0-9a-f]{64}\\b`),
+    );
     const json = JSON.parse((await dispatch(root, "claude", ["--json"])).stdout);
     expect(json).toMatchObject({ ok: false, reason: "codex_review_wake_unavailable" });
     expect(files(root, "requests")).toHaveLength(1);
@@ -181,12 +183,14 @@ describe("GUI review submit (Issue #907)", () => {
 
   it("CANDIDATE-U-GUIRV-010: 判定 file が無ければ契約と提出の command を示し、何も書かない", async () => {
     const root = fixture();
-    issue(root, "codex");
+    const { digest } = issue(root, "codex");
     openSession("claude");
     const result = await submit(root);
     expect(result.code, result.stderr).toBe(0);
     expect(result.stdout).toContain("FINDING[correctness]:");
-    expect(result.stdout).toContain(`review submit --pr ${PR} --head ${HEAD} --verdict-file`);
+    expect(result.stdout).toContain(
+      `review submit --pr ${PR} --head ${HEAD} --request ${digest} --verdict-file`,
+    );
     expectUntouched(root);
   });
 
@@ -221,7 +225,7 @@ describe("GUI review submit (Issue #907)", () => {
     const second = issue(root, "codex", { memoryId: "memory:second" });
     const sameFamily = issue(root, "claude", { memoryId: "memory:own" });
     openSession("claude");
-    const choose = (digest: string) => ["--request", digest.slice(0, 12)];
+    const choose = (digest: string) => ["--request", digest];
     const ambiguous = await submit(root, PASS);
     expect(ambiguous.code).toBe(1);
     expect(ambiguous.stderr).toContain("review_request_ambiguous");
@@ -245,6 +249,23 @@ describe("GUI review submit (Issue #907)", () => {
     const chosen = await submit(root, PASS, HEAD, choose(second.digest));
     expect(chosen.code, chosen.stderr).toBe(0);
     expect(files(root, "receipts")).toEqual([`${second.digest}.json`]);
+
+    // 提出済みの依頼を指す再送は、残った依頼があっても見知らぬ値と区別し、何も変えない。
+    const receipt = join(root, ".ut-tdd", "review", "receipts", `${second.digest}.json`);
+    const bytes = () =>
+      [receipt, first.path, second.path].map((path) => readFileSync(path, "utf8"));
+    const before = bytes();
+    for (const id of [second.digest.slice(0, 12), second.digest]) {
+      const again = await submit(root, FLAG, HEAD, ["--request", id]);
+      expect(again.code).toBe(1);
+      expect(again.stderr).toContain("review_receipt_already_exists");
+    }
+    expect((await submit(root, FLAG, HEAD, ["--request", "0".repeat(64)])).stderr).toContain(
+      "review_request_not_found",
+    );
+    expect(bytes()).toEqual(before);
+    expect(files(root, "receipts")).toEqual([`${second.digest}.json`]);
+    expect(readReviewCustodyAudit(root)).toHaveLength(1);
   });
 
   it("CANDIDATE-U-GUIRV-017: 英数字以外の文字を含む path でも Claude の保存先を引ける", () => {

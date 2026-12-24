@@ -30,7 +30,7 @@ Forward (本体) は `../forward/` に定義する。本 dir は **Forward 以�
 | **Design-bottomup** | [design-bottomup.md](design-bottomup.md) | `poc` | 専門職継承 (多くは `fe` / `fullstack`) | `cross` | **S0-S4** (Discovery 合成) | aim + uiux | — | backend-derived FE 要件 → L1 screen / L2 画面設計 |
 | **Recovery** | [recovery.md](recovery.md) | `recovery` | 専門職継承 (復旧対象、例 fullstack) | `cross` | **禁止** (phase なし) | tl + po | 停止・暴走系だけ tl (再開点) + po (スコープ) | 収束後 → 中断工程 / 再発防止 → L14 |
 | **Incident** | [incident.md](incident.md) | `troubleshoot` + `recovery` (内包) | 専門職継承 (障害対象) | `L7` (troubleshoot) / `cross` (recovery) | 禁止 | オンコール + tl + pm | オンコール + tl + pm の三者 | 収束後 → L12/L13 / 恒久対策 → L1-L6 / postmortem → L14 |
-| **Refactor** | [refactor.md](refactor.md) | `refactor` | `be/fe/fullstack/db/agent` | `L7` | 禁止 | se + tl | — | L7 内部改善のみ (L8/L9 を保護網に流用) |
+| **Refactor** | [refactor.md](refactor.md) | `refactor` | `be/fe/fullstack/db/agent` | `L7` | 禁止 | se + tl | — | L7 内部改善のみ (L9/L10 を保護網に流用) |
 | **Retrofit** | [retrofit.md](retrofit.md) | `retrofit` | `be/fe/fullstack/db/agent` | `L7` | 禁止 | se + tl | config_drift は tl 単独 | upgrade 後 → L4 / 影響範囲 L4-L7 / 要件変更 → L1/L3 |
 | **Add-feature** | [add-feature.md](add-feature.md) | `add-design` + `add-impl` (内包) | 親 PLAN と一致 | `L3-L7` | 禁止 | aim + tl | — | 既存維持 + L3/L7 差分 (影響範囲へ直接接続) |
 | **version-up** | [version-up.md](version-up.md) | 親 kind 維持 + `version_target` (新 kind なし) | 対象 work 継承 | 対象実 layer | 禁止 | aim + tl + po | po (将来版活性化) | 将来版活性化時 → add-feature で L2/L3→L7 合流 |
@@ -54,7 +54,7 @@ concept §2.5 の **9-mode** は legacy framing として **Forward + 上表 8 m
 | v3.1 新規 | Refactor / Retrofit |
 | 前段調査 | Research (§2.5 9-mode 外。kind/branch として正本) |
 | 9-mode 後の追加 | Design-bottomup / version-up / Verify |
-| **工程専門** (mode でない) | screen-design (Forward L2 内) / frontend-design (Forward L10 内) — concept §2.5、独立経路にせず Forward 設計文脈の工程専門として運用 |
+| **工程専門** (mode でない) | screen-design (Forward L2 内) / frontend-design (Forward L11 内) — concept §2.5、独立経路にせず Forward 設計文脈の工程専門として運用 |
 
 ---
 
