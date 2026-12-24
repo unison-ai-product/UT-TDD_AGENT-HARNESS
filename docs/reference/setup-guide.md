@@ -54,6 +54,8 @@ setup が作るもの:
 
 作られたファイルは、確認してから commit してください。
 
+`.github/ISSUE_TEMPLATE/` や `.editorconfig` のように使わないファイルは、人の判断で消して commit してかまいません。残りの生成物を commit してあれば、生成 CI の setup は消したファイルを作り直しません。ただし、`AGENTS.md`、`CLAUDE.md`、`.claude/CLAUDE.md`、`.claude/settings.json`、`.codex/`、`ut-tdd.project.json`、`.gitignore`、`.github/workflows/harness-check.yml` はハーネスが動くのに必要なので消さないでください。版上げでは無いファイルがもう一度作られます。使わないものは、消したまま commit してください。
+
 release asset からの導入 (`--consumer-runtime-release`) は `--solo` だけに対応しています (`--team` や `--dry-run` と一緒に指定すると exit 1 で止まります)。
 チーム開発で使う場合は、上の手順で導入したあとに、launcher で次を実行します。まず `--dry-run` を付けて書き込む内容を確かめ、問題なければ `--dry-run` を外して実行してください。
 
