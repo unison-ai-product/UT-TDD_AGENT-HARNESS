@@ -239,7 +239,7 @@ export {
 import type { EnsureHooksPathResult } from "../git/hooks-path.ts";
 import {
   embeddedSkillAssets,
-  ensureSkillAssetsIgnored,
+  ensureRuntimeStateIgnored,
   materializeSkillAssets,
 } from "../shared/embedded-skills.ts";
 import { readRegularFileSync } from "../shared/fs.ts";
@@ -815,7 +815,7 @@ export function runSetup(args: SetupArgs, deps: SetupDeps): SetupResult {
         materializeSkillAssets(deps.repoRoot, embeddedSkillAssets());
         const path = join(deps.repoRoot, GITIGNORE_PATH);
         const existing = deps.readText(path);
-        const next = ensureSkillAssetsIgnored(existing);
+        const next = ensureRuntimeStateIgnored(existing);
         if (next === existing) return false;
         deps.writeText(path, next);
         return true;
