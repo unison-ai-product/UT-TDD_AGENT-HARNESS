@@ -178,9 +178,13 @@ describe("shared clean Pack fixture (#2583 A)", () => {
 // #2583 A (lazy 化): 先行 build は Pack consumer test を含む run だけが払う。
 describe("shared fixture prebuild selection (#2583 A)", () => {
   it("CANDIDATE-SHARED-CLEAN-PACK-004: prebuild is requested only when a selected file uses the Pack fixture", () => {
-    expect(needsSharedFixturePrebuild(["dev/tests/consumer-worktree-setup-red.test.ts"])).toBe(true);
+    expect(needsSharedFixturePrebuild(["dev/tests/consumer-worktree-setup-red.test.ts"])).toBe(
+      true,
+    );
     expect(needsSharedFixturePrebuild(["dev/tests/shared-clean-pack.test.ts"])).toBe(true);
-    expect(needsSharedFixturePrebuild(["dev/tests/ac-pr-merge-entry-evidence.test.ts"])).toBe(false);
+    expect(needsSharedFixturePrebuild(["dev/tests/ac-pr-merge-entry-evidence.test.ts"])).toBe(
+      false,
+    );
     expect(needsSharedFixturePrebuild(["dev/tests/does-not-exist.test.ts"])).toBe(false);
     expect(needsSharedFixturePrebuild([])).toBe(false);
   });

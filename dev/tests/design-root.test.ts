@@ -80,7 +80,10 @@ describe("release consumer design root (PLAN-L7-676 PR-2b)", () => {
       expect(loadPairDocs(root)).toEqual([]);
       expect(lintVmodel(undefined, root).messages.join("\n")).not.toContain("ENOENT");
       expect(loadGateConfirmDocs(root)).toEqual({
-        gateText: readFileSync(join(headSnapshotRoot(), "dev/docs/governance/gate-design.md"), "utf8"),
+        gateText: readFileSync(
+          join(headSnapshotRoot(), "dev/docs/governance/gate-design.md"),
+          "utf8",
+        ),
         docs: [],
       });
       expect(loadL6CompletionInputs(root).l6Docs).toEqual([]);

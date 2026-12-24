@@ -2,7 +2,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { escapeRegExp, renderPrTraceBlock, validatePrTraceBody } from "../../src/github/pr-trace.ts";
+import {
+  escapeRegExp,
+  renderPrTraceBlock,
+  validatePrTraceBody,
+} from "../../src/github/pr-trace.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 const VALID_FIELDS = {
@@ -16,7 +20,10 @@ function headPrTemplates(): [string, string] {
   const root = headSnapshotRoot();
   return [
     readFileSync(join(root, ".github", "PULL_REQUEST_TEMPLATE.md"), "utf8"),
-    readFileSync(join(root, "product/parts/templates/github/common/PULL_REQUEST_TEMPLATE.md"), "utf8"),
+    readFileSync(
+      join(root, "product/parts/templates/github/common/PULL_REQUEST_TEMPLATE.md"),
+      "utf8",
+    ),
   ];
 }
 

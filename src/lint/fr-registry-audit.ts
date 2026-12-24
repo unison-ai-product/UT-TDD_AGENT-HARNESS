@@ -35,14 +35,20 @@ export function loadFrDocs(repoRoot: string = ROOT): FrDocSource {
     l1Functional: readFileSync(
       resolve(
         repoRoot,
-        logicalDocPath(repoRoot, "dev/docs/design/harness/L1-requirements/functional-requirements.md"),
+        logicalDocPath(
+          repoRoot,
+          "dev/docs/design/harness/L1-requirements/functional-requirements.md",
+        ),
       ),
       "utf-8",
     ),
     l3Functional: readFileSync(
       resolve(
         repoRoot,
-        logicalDocPath(repoRoot, "dev/docs/design/harness/L3-functional/functional-requirements.md"),
+        logicalDocPath(
+          repoRoot,
+          "dev/docs/design/harness/L3-functional/functional-requirements.md",
+        ),
       ),
       "utf-8",
     ),

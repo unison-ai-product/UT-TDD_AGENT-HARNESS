@@ -63,7 +63,9 @@ describe("Issue #2084 Red: ロードマップの正本の静的検査と終了�
   });
 
   it("precondition: L7 に oracle 001〜016 が全て宣言されている", () => {
-    const l7 = snapshotFile("dev/docs/test-design/harness/L7-unit/L7-roadmap-canonical-test-design.md");
+    const l7 = snapshotFile(
+      "dev/docs/test-design/harness/L7-unit/L7-roadmap-canonical-test-design.md",
+    );
     for (let n = 1; n <= 16; n++) {
       const id = `CANDIDATE-U-RMAP-${String(n).padStart(3, "0")}`;
       expect(l7).toContain(`| \`${id}\` |`);
