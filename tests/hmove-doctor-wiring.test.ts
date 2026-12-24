@@ -23,8 +23,6 @@ import {
   type HMoveStaticRouteFixture,
 } from "./support/hmove-static-route-fixture.ts";
 
-import { headSnapshotRoot } from "./support/workspace-roots.ts";
-
 const IDS = [
   "right-lung-doc-governance",
   "g8-integration-workflow",
@@ -183,7 +181,7 @@ describe("doctor timings follow the output lines", () => {
   });
 
   it("returns the real doctor timings in the order of its lines", () => {
-    const { result, checkIds } = runDoctorMeasured(nodeDoctorDeps(headSnapshotRoot()), {
+    const { result, checkIds } = runDoctorMeasured(nodeDoctorDeps(sourceRoot), {
       profile: "source-doc-lane",
       timing: true,
     });
