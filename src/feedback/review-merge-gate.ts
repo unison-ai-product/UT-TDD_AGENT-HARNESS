@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { PolicyGateDecision } from "../github/policy-guard-review.ts";
 import type { BaselinePreview } from "./baseline-preview.ts";
@@ -10,7 +10,7 @@ import {
   type ReviewRequest,
   type ReviewVerdict,
 } from "./review-dispatch.ts";
-import { reviewInputRoots } from "./review-input-roots.ts";
+import { readReviewFile, reviewInputRoots } from "./review-input-roots.ts";
 import {
   type AdmissionIdentity,
   ciDenyReasons,
@@ -145,7 +145,7 @@ function readReviewFiles<T>(
     for (const name of readdirSync(directory)
       .filter((entry) => entry.endsWith(".json"))
       .sort()) {
-      const value = JSON.parse(readFileSync(join(directory, name), "utf8")) as T;
+      const value = readReviewFile<T>(join(directory, name));
       values.set(canonicalJson(value), value);
     }
   }
