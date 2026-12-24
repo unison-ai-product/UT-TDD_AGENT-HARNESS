@@ -7,7 +7,6 @@ import { describe, expect, it } from "vitest";
 import {
   analyzeDocConsistency,
   checkCarryConsistency,
-  checkNfrCount,
   checkScreenIdValidity,
   expandFrL1Refs,
   loadDocConsistencyDocs,
@@ -36,17 +35,9 @@ describe("doc consistency (doc 間整合の自動化)", () => {
     expect(screen.orphans).toEqual([]);
   });
 
-  it("チェック3 NFR件数整合: nfr.md 宣言 15 件 = 実定義数 15 (mismatch なし)", () => {
-    const nfr = checkNfrCount(docs.nfr);
-    expect(nfr.declared).toBe(15);
-    expect(nfr.actual).toBe(15);
-    expect(nfr.mismatch).toBe(false);
-  });
-
-  it("統合結果: 全チェック orphan/mismatch = 0", () => {
+  it("統合結果: 全チェック orphan = 0", () => {
     expect(result.carryOrphans).toEqual([]);
     expect(result.screenIdOrphans).toEqual([]);
-    expect(result.nfrCount.mismatch).toBe(false);
     expect(result.definedScreenCount).toBe(15);
   });
 });

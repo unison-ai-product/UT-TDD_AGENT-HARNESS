@@ -6,7 +6,6 @@
 import { describe, expect, it } from "vitest";
 import {
   analyzeFrRegistry,
-  extractDeclaredCounts,
   extractExplainedGapNums,
   loadFrDocs,
   parseFrRows,
@@ -16,15 +15,21 @@ describe("FR registry audit (機能一覧 漏れ監査)", () => {
   const docs = loadFrDocs();
   const result = analyzeFrRegistry(docs);
 
-  it("§1 機能一覧 table を 51 行構造化抽出 (P0:19 / P1:24 / P2:8、FR-L1-51 artifact progress 追加 PLAN-L7-56/REVERSE-56)", () => {
+  it("§1 機能一覧 table を構造化抽出し、件数を表の行から数える", () => {
     const rows = parseFrRows(docs.l1Functional);
-    expect(rows.length).toBe(51);
-    expect(result.totals).toEqual({ registered: 51, p0: 19, p1: 24, p2: 8 });
+    const count = (priority: string) => rows.filter((row) => row.priority === priority).length;
+    expect(rows.length).toBeGreaterThan(0);
+    expect(result.totals).toEqual({
+      registered: rows.length,
+      p0: count("P0"),
+      p1: count("P1"),
+      p2: count("P2"),
+    });
   });
 
-  it("header の件数確定宣言 (計 51 / P0 19 / P1 24 / P2 8) を抽出", () => {
-    const declared = extractDeclaredCounts(docs.l1Functional);
-    expect(declared).toEqual({ total: 51, p0: 19, p1: 24, p2: 8 });
+  it("文書に手書きした件数が実数と違っても違反にしない (件数は表から数える)", () => {
+    const l1Functional = `${docs.l1Functional}\n計 1 件 (P0: 1 / P1: 0 / P2: 0)\n`;
+    expect(analyzeFrRegistry({ ...docs, l1Functional })).toEqual(result);
   });
 
   it("carry/forward 宣言の欠番 = {} (空) を認識 (FR-L1-36/38/43 は登録済のため除外)", () => {
@@ -49,11 +54,7 @@ describe("FR registry audit (機能一覧 漏れ監査)", () => {
     expect(result.attributeOrphans).toEqual([]);
   });
 
-  it("漏れ型4 件数整合: §1 実数が header 宣言と一致 (mismatch = 0)", () => {
-    expect(result.countMismatches).toEqual([]);
-  });
-
-  it("漏れ型5 画面被覆: 全 P0 FR-L1 に対応画面あり (orphan = 0)", () => {
+  it("漏れ型4 画面被覆: 全 P0 FR-L1 に対応画面あり (orphan = 0)", () => {
     expect(result.screenCoverageOrphans).toEqual([]);
   });
 

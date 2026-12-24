@@ -8,6 +8,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { parseFrRows } from "../../src/lint/fr-registry-audit.ts";
 import {
   analyzeG3Trace,
   extractAcIds,
@@ -52,10 +53,9 @@ describe("G3-trace coverage (機能一覧 + ドメイン整合の機械検証)",
   const docs = loadDocs();
   const result = analyzeG3Trace(docs);
 
-  it("L1 FR-L1 51 件全件抽出される (P0:19 + P1:24 + P2:8、FR-L1-51 artifact progress 追加 PLAN-L7-56/REVERSE-56)", () => {
+  it("L1 FR-L1 は §1 の表の行を全件抽出する", () => {
     const frL1 = extractFrL1Ids(docs.l1Functional);
-    // L1 表で確定済の件数 (50 + FR-L1-51 artifact progress color projection = 51 件、PLAN-L7-56/REVERSE-56)
-    expect(frL1.size).toBe(51);
+    expect(frL1.size).toBe(parseFrRows(docs.l1Functional).length);
     expect(frL1.has("FR-L1-45")).toBe(true);
     expect(frL1.has("FR-L1-49")).toBe(true);
     expect(frL1.has("FR-L1-50")).toBe(true);
@@ -150,8 +150,8 @@ describe("G3-trace coverage (機能一覧 + ドメイン整合の機械検証)",
     expect(result.orphanAt).toEqual([]);
   });
 
-  it("件数サマリ (G3 readiness v4 整合確認、FR-L1 51 / NFR 15)", () => {
-    expect(result.totals.frL1).toBe(51);
+  it("件数サマリ (G3 readiness v4 整合確認)", () => {
+    expect(result.totals.frL1).toBe(extractFrL1Ids(docs.l1Functional).size);
     expect(result.totals.l3Fr).toBeGreaterThanOrEqual(26);
     expect(result.totals.ac).toBeGreaterThanOrEqual(110);
     expect(result.totals.l1Nfr).toBe(15);
