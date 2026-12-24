@@ -35,7 +35,11 @@ const analyze = (
   previousBaseline: CodeSizeBaseline | null = null,
   mergeBaseMeasures: CodeSizeBaseline | null = {},
   renames: readonly CodeRename[] = [],
-) => analyzeCodeSize({ sources, baseline, previousBaseline, mergeBaseMeasures, renames });
+  changedBaseRecords: CodeSizeBaseline = {},
+) => {
+  const compared = { previousBaseline, mergeBaseMeasures, changedBaseRecords };
+  return analyzeCodeSize({ sources, baseline, renames, ...compared });
+};
 const reasons = (result: CodeSizeResult, kind: string) =>
   result.findings.filter((finding) => finding.kind === kind).map((finding) => finding.reason);
 const kindsOf = (result: CodeSizeResult) => result.findings.map((finding) => finding.kind);
@@ -270,7 +274,8 @@ describe("code size gate candidate oracles", () => {
   });
 
   it("U-CODESIZE-008: ignores a baseline row whose file is gone and keeps evaluating", () => {
-    const result = analyze([codeFile("src/other.ts", 501)], { "src/gone.ts": row(900) });
+    const gone = { "src/gone.ts": row(900) };
+    const result = analyze([codeFile("src/other.ts", 501)], gone, gone, null, [], gone);
     expect(result.findings.map((item) => item.path)).toEqual(["src/other.ts"]);
     expect(reasons(result, "code-size-required")).toContain("new-file-over-limit");
     expect(result.ok).toBe(false);
@@ -278,6 +283,9 @@ describe("code size gate candidate oracles", () => {
 
   it("U-CODESIZE-009: forbids baseline growth but allows function excess moves", () => {
     const grown = (result: CodeSizeResult) => reasons(result, "code-size-baseline-grown");
+    /** 比較元の行と merge-base の実測が同じで、この変更でファイルを変えた入力。 */
+    const changed = (files: CodeSizeSource[], rows: CodeSizeBaseline, base: CodeSizeBaseline) =>
+      analyze(files, rows, base, null, [], base);
     const a = (lineCount: number, excess = 0) => codeFile("src/a.ts", lineCount, excess);
     const b = (excess: number) => codeFile("src/b.ts", 300, excess);
     // (a) unchanged
@@ -294,14 +302,14 @@ describe("code size gate candidate oracles", () => {
     expect
       .soft(
         grown(
-          analyze([a(300), b(30)], { "src/b.ts": row(null, 30) }, { "src/a.ts": row(null, 30) }),
+          changed([a(300), b(30)], { "src/b.ts": row(null, 30) }, { "src/a.ts": row(null, 30) }),
         ),
       )
       .toHaveLength(0);
     // (e) total grew from 30 to 35
     expect(
       grown(
-        analyze(
+        changed(
           [a(300, 10), b(25)],
           { "src/a.ts": row(null, 10), "src/b.ts": row(null, 25) },
           { "src/a.ts": row(null, 30) },
@@ -312,7 +320,7 @@ describe("code size gate candidate oracles", () => {
     expect
       .soft(
         grown(
-          analyze(
+          changed(
             [a(300, 40), codeFile("src/c.ts", 300, 10)],
             { "src/a.ts": row(null, 40), "src/c.ts": row(null, 10) },
             { "src/a.ts": row(null, 30), "src/c.ts": row(null, 20) },
@@ -333,7 +341,7 @@ describe("code size gate candidate oracles", () => {
     // (g) shrunk
     expect
       .soft(
-        grown(analyze([a(300, 10)], { "src/a.ts": row(null, 10) }, { "src/a.ts": row(null, 30) })),
+        grown(changed([a(300, 10)], { "src/a.ts": row(null, 10) }, { "src/a.ts": row(null, 30) })),
       )
       .toHaveLength(0);
   });
@@ -341,29 +349,20 @@ describe("code size gate candidate oracles", () => {
   it("U-CODESIZE-010: carries rows over same-class renames and rejects class changes", () => {
     const previous = { "src/big.ts": row(1300) };
     const rename = (to: string): CodeRename[] => [{ from: "src/big.ts", to }];
-    const moved = analyze(
-      [codeFile("src/sub/big.ts", 1300)],
-      { "src/sub/big.ts": row(1300) },
-      previous,
-      null,
-      rename("src/sub/big.ts"),
-    );
-    expect.soft(moved.findings).toHaveLength(0);
-    const grew = analyze(
-      [codeFile("src/sub/big.ts", 1301)],
-      { "src/sub/big.ts": row(1301) },
-      previous,
-      null,
-      rename("src/sub/big.ts"),
-    );
+    // 移した path の、merge-base の実測は比較元の行と同じ。
+    const move = (count: number, rows: CodeSizeBaseline) =>
+      analyze(
+        [codeFile("src/sub/big.ts", count)],
+        rows,
+        previous,
+        null,
+        rename("src/sub/big.ts"),
+        previous,
+      );
+    expect.soft(move(1300, { "src/sub/big.ts": row(1300) }).findings).toHaveLength(0);
+    const grew = move(1301, { "src/sub/big.ts": row(1301) });
     expect(reasons(grew, "code-size-baseline-grown").length).toBeGreaterThan(0);
-    const kept = analyze(
-      [codeFile("src/sub/big.ts", 1300)],
-      { "src/sub/big.ts": row(1300), "src/big.ts": row(1300) },
-      previous,
-      null,
-      rename("src/sub/big.ts"),
-    );
+    const kept = move(1300, { "src/sub/big.ts": row(1300), "src/big.ts": row(1300) });
     expect(kept.findings).toHaveLength(0);
     for (const [from, to] of [
       ["src/big.ts", logicalTest("big.ts")],
