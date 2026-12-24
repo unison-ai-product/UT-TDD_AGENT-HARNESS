@@ -325,11 +325,18 @@ describe("review verdict contract (U-RVCON)", () => {
     });
   });
 
-  it("CANDIDATE-U-RVCON-022: 型の無い・未知型の FINDING は finding_type_invalid で fail-close する", () => {
-    expect(extractVerdict("VERDICT: FLAG\nFINDING: untyped")).toEqual(
-      failure("finding_type_invalid"),
-    );
-    expect(extractVerdict("VERDICT: PASS\nFINDING: untyped")).toEqual(
+  it("CANDIDATE-U-RVCON-022: 型の無い FINDING は correctness として読み、未知型は fail-close する", () => {
+    expect(extractVerdict("VERDICT: FLAG\nFINDING: untyped\nFINDING[preference]: nit")).toEqual({
+      ok: true,
+      value: { verdict: "FLAG", blockingFindings: ["untyped"] },
+    });
+    // 止める側の型で読むので、型を書き忘れた PASS は通らない。
+    for (const verdict of ["PASS", "PASS-WEAK"]) {
+      expect(extractVerdict(`VERDICT: ${verdict}\nFINDING: untyped`)).toEqual(
+        failure("findings_on_pass"),
+      );
+    }
+    expect(extractVerdict("VERDICT: FLAG\nFINDING[]: empty type")).toEqual(
       failure("finding_type_invalid"),
     );
     expect(extractVerdict("VERDICT: FLAG\nFINDING[foo]: unknown type")).toEqual(
