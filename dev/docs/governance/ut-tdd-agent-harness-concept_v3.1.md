@@ -936,7 +936,7 @@ v2.1 では「branch type 別 workflow を OR 条件で扱う」「該当 workfl
 | `docs/*` | (PLAN 不要、例外) | ドキュメントのみ修正 |
 | `chore/*` | (PLAN 不要、例外) | 雑務 (依存更新 / CI 設定変更等) |
 
-`branch-kind-check` が PR 起票時に prefix と PLAN kind の整合を機械検証する。**正本は要件定義書 §6.1** (本表はその要約。全 12 kind 網羅・例外 branch の扱いは §6.1 / §7.4)。
+prefix は用途を示す名付けの目安である。PLAN は廃止したので、prefix と PLAN kind の整合は検査しない。**正本は要件定義書 §6.1** (本表はその要約)。
 
 ## 7.4 PoC → main 直 merge 禁止 (概念)
 
@@ -1200,7 +1200,6 @@ CODEOWNERS で Layer 3 / Layer 4 が自動アサインされる (具体的 path 
 | **Conventional Commits** | コミットメッセージ規約 |
 | **vmodel_lint** | 4 artifact 揃い + 双方向 trace を検証する CLI (実装詳細は要件定義書 §7 + 個別 PLAN) |
 | **ut-tdd doctor** | 統合検証 CLI |
-| **branch-kind-check** | ブランチ prefix と PLAN kind の整合性検証 |
 | **failure_log** | 個人作業ログ (local-ignore)。チーム共有 audit trail は別経路 (§8.5) |
 | **harness-check** | 全 PR 共通の Required Status Check (内部で branch type 分岐) |
 | **Phase 0-A (solo) / Phase 0-B (team)** | CODEOWNERS bootstrap 2-stage (要件 §6.5)。0-A=branch protection なし / CODEOWNERS なし / harness-check 非 Required。0-B=CODEOWNERS + branch protection + Required。solo→team の格上げは人間サインオフのガバナンス変更。`ut-tdd setup` が出し分け emission を担う (導入層 L6、PLAN-L6-05) |
