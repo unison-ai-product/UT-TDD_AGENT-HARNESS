@@ -320,7 +320,7 @@ function reportLiveDispatch(input: {
   const { result, requestedAt } = input;
   const next =
     !result.ok && result.backlog && result.reason === "codex_review_wake_unavailable"
-      ? reviewSubmitCommand(Number(input.pr), input.head)
+      ? reviewSubmitCommand(Number(input.pr), input.head, result.backlog.requestDigest.slice(0, 12))
       : undefined;
   const summary = next
     ? `request stored, no Codex wake; run in the Codex session: ${next}`

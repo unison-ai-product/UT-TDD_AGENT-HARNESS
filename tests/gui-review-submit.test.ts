@@ -1,193 +1,42 @@
 import { execFileSync } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Command } from "commander";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { registerLiveReviewCommands } from "../../src/cli/review-live.ts";
-import {
-  issueReviewRequest,
-  type ReviewAttestationRequest,
-} from "../../src/feedback/review-attestation.ts";
-import { evaluateMergeGate, loadReviewInputs } from "../../src/feedback/review-merge-gate.ts";
+import { afterEach, describe, expect, it } from "vitest";
+import { loadReviewInputs } from "../../src/feedback/review-merge-gate.ts";
 import { readReviewCustodyAudit } from "../../src/feedback/review-verdict-custody.ts";
 import { resolveReviewerSession } from "../../src/runtime/reviewer-session.ts";
-import { prepareReviewFixtureRoot, withReviewHome } from "./support/delegation-record-fixture.ts";
-import { removeTestTree } from "./support/temp-tree.ts";
+import { claudeProjectSlug } from "../../src/state-db/token-tracker.ts";
+import { prepareReviewFixtureRoot } from "./support/delegation-record-fixture.ts";
+import {
+  CLAUDE_ID,
+  CODEX_ID,
+  cleanupGuiReviewRoots,
+  dispatch,
+  expectUntouched,
+  FLAG,
+  files,
+  gate,
+  HEAD,
+  home,
+  issue,
+  openSession,
+  PASS,
+  PR,
+  prepareGuiReviewRoot,
+  roots,
+  runReview,
+  submit,
+  writeSession,
+} from "./support/gui-review-fixture.ts";
 
 // 契約: docs/design/harness/L6-function-design/gui-review-submit.md (Issue #907)
-// oracle: docs/test-design/harness/L7-gui-review-submit-test-design.md (CANDIDATE-U-GUIRV-001〜012)
+// oracle: docs/test-design/harness/L7-gui-review-submit-test-design.md (CANDIDATE-U-GUIRV-001〜014, 017)
 
-type Family = "codex" | "claude";
+afterEach(cleanupGuiReviewRoots);
 
-const HEAD = "a".repeat(40);
-const PR = 907;
-const CLAUDE_ID = "11111111-2222-4333-8444-555555555555";
-const CODEX_ID = "01a2a5e2-0eef-7290-9b68-a382146c8a85";
-const PASS = "ATTACK: replayed an old head -> denied\nVERDICT: PASS\nREFACTOR: not-applicable\n";
-const FLAG =
-  "VERDICT: FLAG\nFINDING[correctness]: the guard fails open\nREFACTOR: not-applicable\n";
-const SESSION_KEYS = ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"] as const;
-const roots: string[] = [];
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-  for (const root of roots.splice(0)) removeTestTree(root);
-});
-
-function home(): string {
-  return process.env.USERPROFILE ?? "";
-}
-
-/** 実物と同じ形の session 記録を一時 home に置く。 */
-function writeSession(family: Family, models: readonly string[]): void {
-  if (family === "claude") {
-    const directory = join(home(), ".claude", "projects", "opened-in-gui");
-    mkdirSync(directory, { recursive: true });
-    const line = (model: string, isSidechain = false) =>
-      JSON.stringify({ type: "assistant", isSidechain, message: { model } });
-    writeFileSync(
-      join(directory, `${CLAUDE_ID}.jsonl`),
-      [
-        JSON.stringify({ type: "queue-operation" }),
-        ...models.map((model) => line(model)),
-        line("claude-haiku-4-5", true),
-        line("<synthetic>"),
-      ].join("\n"),
-    );
-    return;
-  }
-  const directory = join(home(), ".codex", "sessions", "2026", "12", "24");
-  mkdirSync(directory, { recursive: true });
-  writeFileSync(
-    join(directory, `rollout-2026-12-24T10-00-00-${CODEX_ID}.jsonl`),
-    [
-      JSON.stringify({
-        type: "session_meta",
-        payload: { id: CODEX_ID, originator: "codex_vscode" },
-      }),
-      ...models.map((model) => JSON.stringify({ type: "turn_context", payload: { model } })),
-    ].join("\n"),
-  );
-}
-
-function openSession(...families: Family[]): void {
-  for (const key of SESSION_KEYS) vi.stubEnv(key, undefined);
-  if (families.includes("claude")) {
-    vi.stubEnv("CLAUDECODE", "1");
-    vi.stubEnv("CLAUDE_CODE_SESSION_ID", CLAUDE_ID);
-  }
-  if (families.includes("codex")) vi.stubEnv("CODEX_THREAD_ID", CODEX_ID);
-}
-
-function fixture(): string {
-  const root = mkdtempSync(join(tmpdir(), "ut-gui-review-"));
-  roots.push(prepareReviewFixtureRoot(root, "fixture/gui-review"));
-  withReviewHome(root);
-  writeSession("claude", ["claude-opus-5-6"]);
-  writeSession("codex", ["gpt-6-luna", "gpt-6.1-sol"]);
-  return root;
-}
-
-function issue(root: string, authorFamily: Family, over: Partial<ReviewAttestationRequest> = {}) {
-  const issued = issueReviewRequest({
-    repoRoot: root,
-    strict: true,
-    request: {
-      memoryId: "memory:gui-review",
-      pr: PR,
-      exactHead: HEAD,
-      reviewRevision: "gui-review-1",
-      authorFamily,
-      requestedAt: "2026-12-24T00:00:00.000Z",
-      ...over,
-    },
-  });
-  if (!issued.ok) throw new Error(issued.reason);
-  return issued;
-}
-
-const runReview = vi.fn(() => {
-  throw new Error("a second reviewer process must not start");
-});
-
-async function cli(root: string, args: readonly string[], currentHead = HEAD) {
-  let stdout = "";
-  let stderr = "";
-  const publishReceipt = vi.fn();
-  const program = new Command().exitOverride();
-  registerLiveReviewCommands(program.command("review"), {
-    repoRoot: () => root,
-    providerAvailable: () => true,
-    validateReviewSubject: (_root, _pr, head) =>
-      head === currentHead ? { ok: true } : { ok: false, reason: "pull_request_head_mismatch" },
-    runReview,
-    publishReceipt,
-  });
-  const out = vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
-    stdout += String(chunk);
-    return true;
-  });
-  const err = vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
-    stderr += String(chunk);
-    return true;
-  });
-  const saved = process.exitCode;
-  process.exitCode = undefined;
-  try {
-    await program.parseAsync(["node", "ut-tdd", "review", ...args]);
-    return { code: process.exitCode ?? 0, stdout, stderr, publishReceipt };
-  } finally {
-    process.exitCode = saved;
-    out.mockRestore();
-    err.mockRestore();
-  }
-}
-
-function submit(root: string, body?: string, currentHead = HEAD) {
-  const args = ["submit", "--pr", String(PR), "--head", HEAD];
-  if (body !== undefined) {
-    const file = join(home(), "verdict-draft.txt");
-    writeFileSync(file, body);
-    args.push("--verdict-file", file);
-  }
-  return cli(root, args, currentHead);
-}
-
-function files(root: string, category: "requests" | "receipts" | "verdicts"): string[] {
-  const directory = join(root, ".ut-tdd", "review", category);
-  return existsSync(directory) ? readdirSync(directory) : [];
-}
-
-function gate(root: string) {
-  return evaluateMergeGate({
-    pr: PR,
-    ...loadReviewInputs(root),
-    facts: {
-      pr: PR,
-      headSha: HEAD,
-      evaluatedHeadSha: HEAD,
-      state: "OPEN",
-      checksGreen: true,
-      isDraft: false,
-      mergeable: "MERGEABLE",
-    },
-    now: new Date(Date.now() + 1_000).toISOString(),
-  });
-}
-
-function expectUntouched(root: string): void {
-  expect(files(root, "receipts")).toEqual([]);
-  expect(files(root, "verdicts")).toEqual([]);
-  expect(readReviewCustodyAudit(root)).toEqual([]);
-}
+const fixture = () =>
+  prepareGuiReviewRoot((root) => prepareReviewFixtureRoot(root, "fixture/gui-review"));
 
 describe("GUI review submit (Issue #907)", () => {
   it("CANDIDATE-U-GUIRV-001: Codex 著の PR を Claude のセッションが 1 回の審査で合流可能にする", async () => {
@@ -210,26 +59,11 @@ describe("GUI review submit (Issue #907)", () => {
 
   it("CANDIDATE-U-GUIRV-002: Claude 著の PR を dispatch から Codex のセッションの提出まで通す", async () => {
     const root = fixture();
-    const memory = join(root, ".ut-tdd", "memory", "feedback-gui.md");
-    mkdirSync(join(root, ".ut-tdd", "memory"), { recursive: true });
-    writeFileSync(
-      memory,
-      '---\nmemory_id: memory:gui\nkind: feedback\ntitle: "gui"\ntags: []\nupdated_at: 2026-12-24T00:00:00.000Z\n---\nreview task\n',
-    );
-    const args = [
-      "live-dispatch",
-      "--memory-id=memory:gui",
-      "--memory-path=.ut-tdd/memory/feedback-gui.md",
-      `--pr=${PR}`,
-      `--head=${HEAD}`,
-      "--revision=gui-1",
-      "--author-family=claude",
-    ];
-    const dispatched = await cli(root, args);
+    const dispatched = await dispatch(root, "claude");
     expect(dispatched.code, dispatched.stderr).toBe(0);
     expect(dispatched.stdout).not.toContain("published");
     expect(dispatched.stdout).toContain(`review submit --pr ${PR} --head ${HEAD}`);
-    const json = JSON.parse((await cli(root, [...args, "--json"])).stdout);
+    const json = JSON.parse((await dispatch(root, "claude", ["--json"])).stdout);
     expect(json).toMatchObject({ ok: false, reason: "codex_review_wake_unavailable" });
     expect(files(root, "requests")).toHaveLength(1);
 
@@ -365,6 +199,57 @@ describe("GUI review submit (Issue #907)", () => {
       { verdict: "FLAG", blockingFindings: ["the guard fails open"] },
     ]);
     expect(gate(root).ok).toBe(false);
+  });
+
+  it("CANDIDATE-U-GUIRV-013: 著者 family を誤った依頼が残っていても、審査できる依頼を選ぶ", async () => {
+    const root = fixture();
+    issue(root, "claude", { requestedAt: "2026-12-24T00:00:00.000Z" });
+    const correct = issue(root, "codex", { requestedAt: "2026-12-24T00:01:00.000Z" });
+    openSession("claude");
+    const result = await submit(root, PASS);
+    expect(result.code, result.stderr).toBe(0);
+    expect(files(root, "receipts")).toEqual([`${correct.digest}.json`]);
+    expect(loadReviewInputs(root).receipts).toMatchObject([{ reviewerFamily: "claude" }]);
+    // 残った誤りの依頼へ、再送の判定が流れない。
+    expect((await submit(root, PASS)).stderr).toContain("review_receipt_already_exists");
+    expect(files(root, "receipts")).toHaveLength(1);
+  });
+
+  it("CANDIDATE-U-GUIRV-014: 1 つに決まらなければ候補を示し、--request で選べる", async () => {
+    const root = fixture();
+    const first = issue(root, "codex", { memoryId: "memory:first" });
+    const second = issue(root, "codex", { memoryId: "memory:second" });
+    const sameFamily = issue(root, "claude", { memoryId: "memory:own" });
+    openSession("claude");
+    const choose = (digest: string) => ["--request", digest.slice(0, 12)];
+    const ambiguous = await submit(root, PASS);
+    expect(ambiguous.code).toBe(1);
+    expect(ambiguous.stderr).toContain("review_request_ambiguous");
+    for (const { digest } of [first, second])
+      expect(ambiguous.stderr).toContain(choose(digest).join(" "));
+    expect(ambiguous.stderr).not.toContain(sameFamily.digest.slice(0, 12));
+    expectUntouched(root);
+
+    const denied = await submit(root, PASS, HEAD, choose(sameFamily.digest));
+    expect(denied.stderr).toContain("same_family_reviewer_denied");
+    expect((await submit(root, PASS, HEAD, ["--request", "*"])).stderr).toContain(
+      "review_request_id_invalid",
+    );
+    expect((await submit(root, PASS, HEAD, ["--request", "0".repeat(64)])).stderr).toContain(
+      "review_request_not_found",
+    );
+    expectUntouched(root);
+
+    const guide = await submit(root, undefined, HEAD, choose(second.digest));
+    expect(guide.stdout).toContain(`${choose(second.digest).join(" ")} --verdict-file`);
+    const chosen = await submit(root, PASS, HEAD, choose(second.digest));
+    expect(chosen.code, chosen.stderr).toBe(0);
+    expect(files(root, "receipts")).toEqual([`${second.digest}.json`]);
+  });
+
+  it("CANDIDATE-U-GUIRV-017: 英数字以外の文字を含む path でも Claude の保存先を引ける", () => {
+    expect(claudeProjectSlug("C:\\dev\\_tmp-example")).toBe("C--dev--tmp-example");
+    expect(claudeProjectSlug("/home/me/my_app.web")).toBe("-home-me-my-app-web");
   });
 
   it("CANDIDATE-U-GUIRV-012: 別 worktree の request を見つけ、曖昧・読めない request は選ばない", async () => {

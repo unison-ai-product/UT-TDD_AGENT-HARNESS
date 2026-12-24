@@ -1292,7 +1292,7 @@ export function renderClaudeWakeMessage(entry: ClaudeInboxEntry): string {
           exact_head: entry.exactHead,
           review_revision: entry.reviewRevision,
           author_family: entry.authorFamily,
-          submit_command: `ut-tdd review submit --pr ${entry.pr} --head ${entry.exactHead}`,
+          submit_command: `ut-tdd review submit --pr ${entry.pr} --head ${entry.exactHead} --request ${entry.requestDigest.slice(0, 12)}`,
         }
       : {}),
     body: [...entry.body].slice(0, CLAUDE_WAKE_BODY_MAX_CHARS).join(""),

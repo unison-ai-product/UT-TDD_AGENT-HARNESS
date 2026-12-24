@@ -6,6 +6,7 @@ import { resolveRepositoryRoot } from "../feedback/repository-root.ts";
 import { homeOf } from "../feedback/review-context-namespace.ts";
 import {
   prepareReviewSubmission,
+  type ReviewRequestCandidate,
   type ReviewSubmission,
   SUBMITTED_REVIEW_ROLE,
   submitReviewVerdict,
@@ -29,6 +30,7 @@ interface SubmitOptions {
   readonly pr: string;
   readonly head: string;
   readonly verdictFile?: string;
+  readonly request?: string;
   readonly json?: boolean;
 }
 
@@ -37,14 +39,24 @@ type SubmitDeps = Pick<
   "repoRoot" | "validateReviewSubject" | "publishReceipt"
 >;
 
-export function reviewSubmitCommand(pr: number, head: string): string {
-  return `ut-tdd review submit --pr ${pr} --head ${head}`;
+export function reviewSubmitCommand(pr: number, head: string, requestId?: string): string {
+  const command = `ut-tdd review submit --pr ${pr} --head ${head}`;
+  return requestId ? `${command} --request ${requestId}` : command;
+}
+
+/** 候補を選ぶための行。後に出た依頼の PASS は、同じ memory の前の依頼を置き換える。 */
+function candidateLines(candidates: readonly ReviewRequestCandidate[]): string[] {
+  return candidates.map(
+    ({ digest, request }) =>
+      `  --request ${digest.slice(0, 12)}  author=${request.authorFamily} author_model=${request.authorModel ?? "-"} memory=${request.memoryId} requested_at=${request.requestedAt}`,
+  );
 }
 
 /** 受け取った依頼の出力契約と、提出に使う command。何も書かない。 */
 function submissionGuide(
   submission: ReviewSubmission,
   policy: ReviewPolicyContext | undefined,
+  requestId: string | undefined,
 ): string {
   const { request, reviewer } = submission;
   const digest = reviewIdentityDigest(request);
@@ -54,7 +66,7 @@ function submissionGuide(
     `reviewer: ${reviewer.provider} ${reviewer.model} (session ${reviewer.sessionId})`,
     ...(policy ? [policy.section] : []),
     reviewOutputContract(draft, undefined, SUBMITTED_REVIEW_ROLE),
-    `next: ${reviewSubmitCommand(request.pr, request.exactHead)} --verdict-file "${draft}"`,
+    `next: ${reviewSubmitCommand(request.pr, request.exactHead, requestId)} --verdict-file "${draft}"`,
   ].join("\n\n");
 }
 
@@ -96,20 +108,25 @@ function runSubmit(opts: SubmitOptions, json: boolean, deps: SubmitDeps): void {
   const repoRoot = resolveRepositoryRoot(deps.repoRoot());
   const pr = Number(opts.pr);
   const head = opts.head.toLowerCase();
+  const requestId = opts.request?.toLowerCase();
+  if (requestId !== undefined && !/^[0-9a-f]{8,64}$/.test(requestId))
+    throw new Error("review_request_id_invalid");
   const prepared = prepareReviewSubmission({
     repoRoot,
     pr,
     head,
+    requestId,
     env: process.env,
     validateSubject: () => deps.validateReviewSubject(repoRoot, pr, head),
     resolveReviewer: () =>
       resolveReviewerSession({ env: process.env, homeDir: homeOf(process.env) }),
   });
-  if (!prepared.ok) throw new Error(prepared.reason);
+  if (!prepared.ok)
+    throw new Error([prepared.reason, ...candidateLines(prepared.candidates ?? [])].join("\n"));
   const { submission } = prepared;
   const policy = reviewPolicyForCli(submission.root, submission.request, SUBMITTED_REVIEW_ROLE);
   if (opts.verdictFile === undefined) {
-    process.stdout.write(`${submissionGuide(submission, policy)}\n`);
+    process.stdout.write(`${submissionGuide(submission, policy, requestId)}\n`);
     return;
   }
   const verdictText = readFileSync(opts.verdictFile, "utf8");
@@ -129,6 +146,7 @@ export function registerReviewSubmit(review: Command, deps: SubmitDeps): void {
     .requiredOption("--pr <number>", "pull request number")
     .requiredOption("--head <sha>", "exact reviewed HEAD")
     .option("--verdict-file <path>", "verdict text; omit it to print the output contract")
+    .option("--request <digest>", "choose one request when several are open for the same head")
     .option("--json", "JSON output")
     .action((opts: SubmitOptions, command: Command) => {
       try {
