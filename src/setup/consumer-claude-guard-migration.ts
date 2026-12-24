@@ -116,8 +116,7 @@ const legacyRecordingTimeoutSeconds = 5;
 function recordingMigration(
   id: "session-start" | "post-tool-use" | "session-summary",
   invocation: Record<string, unknown>,
-  statusMessage: string,
-  matcher?: string,
+  { statusMessage, matcher }: { readonly statusMessage: string; readonly matcher?: string },
 ): HookEntryMigration {
   return {
     prior: {
@@ -146,22 +145,18 @@ const claudeRecordingMigrations: readonly EventMigrations[] = [
   [
     "PostToolUse",
     [
-      recordingMigration(
-        "post-tool-use",
-        claudeInvocation("post-tool-use"),
-        postToolUseMessage,
-        "Edit|Write|MultiEdit|Bash|PowerShell",
-      ),
+      recordingMigration("post-tool-use", claudeInvocation("post-tool-use"), {
+        statusMessage: postToolUseMessage,
+        matcher: "Edit|Write|MultiEdit|Bash|PowerShell",
+      }),
     ],
   ],
   [
     "Stop",
     [
-      recordingMigration(
-        "session-summary",
-        claudeInvocation("session-summary"),
-        sessionSummaryMessage,
-      ),
+      recordingMigration("session-summary", claudeInvocation("session-summary"), {
+        statusMessage: sessionSummaryMessage,
+      }),
     ],
   ],
 ];
@@ -169,27 +164,27 @@ const claudeRecordingMigrations: readonly EventMigrations[] = [
 const codexRecordingMigrations: readonly EventMigrations[] = [
   [
     "SessionStart",
-    [recordingMigration("session-start", codexInvocation("session-start"), sessionStartMessage)],
+    [
+      recordingMigration("session-start", codexInvocation("session-start"), {
+        statusMessage: sessionStartMessage,
+      }),
+    ],
   ],
   [
     "PostToolUse",
     [
-      recordingMigration(
-        "post-tool-use",
-        codexInvocation("post-tool-use"),
-        postToolUseMessage,
-        "apply_patch|write_file|exec_command|local_shell|Bash",
-      ),
+      recordingMigration("post-tool-use", codexInvocation("post-tool-use"), {
+        statusMessage: postToolUseMessage,
+        matcher: "apply_patch|write_file|exec_command|local_shell|Bash",
+      }),
     ],
   ],
   [
     "Stop",
     [
-      recordingMigration(
-        "session-summary",
-        codexInvocation("session-summary"),
-        sessionSummaryMessage,
-      ),
+      recordingMigration("session-summary", codexInvocation("session-summary"), {
+        statusMessage: sessionSummaryMessage,
+      }),
     ],
   ],
 ];
