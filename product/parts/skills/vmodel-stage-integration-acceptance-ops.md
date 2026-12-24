@@ -97,7 +97,7 @@ inferred from the top-most rung alone.
   (production-equivalent multi-tenant staging, masked multi-tenant data).
 - **Common omission**: an integration test case with no `traces_from` back to
   a basic-design ID. Treat that as a design gap, not a valid test — the same
-  discipline [[spec-driven-development]] applies to L8 GWT blocks.
+  discipline [[spec-driven-development]] applies to L9 GWT blocks.
 
 ## Rung 2: system test
 
@@ -226,7 +226,7 @@ path.
 
 ## Boundary with existing skills
 
-- **[[spec-driven-development]]** owns the spec-to-test contract and the L8
+- **[[spec-driven-development]]** owns the spec-to-test contract and the L9
   GWT-block traceability discipline in general; this skill is the specific
   application of that discipline to the L9-L12 ascent ladder and adds the
   four-rung sequencing and Go/No-Go judgement spec-driven-development does not
