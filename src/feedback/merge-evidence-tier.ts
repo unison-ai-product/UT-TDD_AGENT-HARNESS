@@ -1,6 +1,6 @@
 /**
  * merge 結果 receipt の evidence tier (Issue #2473, AC-067 (b))。
- * 設計: dev/docs/design/harness/L6-function-design/merge-receipt-evidence-tier.md
+ * 設計: docs/design/harness/L6-function-design/merge-receipt-evidence-tier.md
  */
 
 export type EvidenceTier = "cross_agent" | "intra_runtime_subagent";

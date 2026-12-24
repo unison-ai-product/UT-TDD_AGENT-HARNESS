@@ -1,6 +1,6 @@
 # UT-TDD Agent Harness
 
-索引行の記号: G = `dev/docs/governance/operating-rules-general.md`、R = `dev/docs/governance/operating-rules-review-merge.md`、D = `dev/docs/governance/operating-rules-delegation-routing.md`。「同名の節」は本ファイルと同じ見出しの節で、移動先では見出しに括弧書きの付記が付く場合がある。
+索引行の記号: G = `docs/governance/operating-rules-general.md`、R = `docs/governance/operating-rules-review-merge.md`、D = `docs/governance/operating-rules-delegation-routing.md`。「同名の節」は本ファイルと同じ見出しの節で、移動先では見出しに括弧書きの付記が付く場合がある。
 
 ## Claude Code Read Order
 
@@ -8,21 +8,21 @@ Claude Code treats the following as canonical in this repository:
 
 1. `CLAUDE.md`
 2. `.claude/CLAUDE.md`
-3. `dev/docs/governance/README.md`
-4. `dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md`
-5. `dev/docs/governance/ut-tdd-agent-harness-requirements_v1.2.md`
-6. `dev/docs/governance/ut-tdd-agent-harness-extraction-plan_v0.1.md`
-7. `dev/docs/governance/repository-structure.md`
+3. `docs/governance/README.md`
+4. `docs/governance/ut-tdd-agent-harness-concept_v3.1.md`
+5. `docs/governance/ut-tdd-agent-harness-requirements_v1.2.md`
+6. `docs/governance/ut-tdd-agent-harness-extraction-plan_v0.1.md`
+7. `docs/governance/repository-structure.md`
 8. `docs/adr/ADR-001-ut-tdd-harness-redesign-and-language.md`
 
 The full canonical-set index (including V-model machinery docs) is
-`dev/docs/governance/README.md`; this list is the startup minimum, not a competing
+`docs/governance/README.md`; this list is the startup minimum, not a competing
 definition (PLAN-L7-459 H1).
 
 Migration snapshots and migration docs are not normal startup reads. Read them
 only when migration, gap audit, or regression-source inspection requires it.
 
-Do not load `dev/docs/design/harness/L3-functional/roadmap.md` as a normal startup
+Do not load `docs/design/harness/L3-functional/roadmap.md` as a normal startup
 read. The verification roadmap is read dynamically only when a V-model layer
 group has completed Forward freeze and a verification cycle is being run.
 
@@ -79,7 +79,7 @@ PII、secret、licensing、外部API前提の変更は高影響境界であり�
 かかわらず変更前にPO承認を得る。advisor相談は承認の代替ではない。それ以外でPOへ上げてよいのは、
 advisor相談と実測後にも複数案の実在するtrade-offが残り、product scopeなどPO権限を要する判断に
 限る。その場合も、相談したadvisor/model、検証した事実、解消できなかったtrade-off、推奨案を
-`dev/docs/governance/design-decision-elicitation.md` の形式で提示する。
+`docs/governance/design-decision-elicitation.md` の形式で提示する。
 単なる事実確認、既存責務から導ける所有境界、可逆な実装順序、進捗報告をPO判断にしてはならない。
 Fable/Solの双方が利用不能なら相談attemptとfailureを記録し、判断を捏造しない。高影響境界は
 advisor unavailableの証跡を添えてPOへ上げる。高影響境界に該当せず既存契約から一意に決まる判断は
@@ -117,7 +117,7 @@ advisor unavailableの証跡を添えてPOへ上げる。高影響境界に該�
 - Read the relevant files before editing.
 - Match local naming, structure, and test placement.
 - Do not declare completion without tests or explicit verification.
-- 最小実装原則・UT-TDD 管理下の CLI 扱い・誤った残骸の除去は dev/docs/governance/operating-rules-general.md §Coding Rules (最小実装・残骸除去) (実装するとき)。
+- 最小実装原則・UT-TDD 管理下の CLI 扱い・誤った残骸の除去は docs/governance/operating-rules-general.md §Coding Rules (最小実装・残骸除去) (実装するとき)。
 - Use Claude Code native tool-use only. Never write XML-like pseudo tool calls
   such as `<invoke name="Bash">` / `<parameter name="command">` or role markers
   such as `court` into assistant text. If such text appears in prior context,
@@ -131,11 +131,11 @@ advisor unavailableの証跡を添えてPOへ上げる。高影響境界に該�
 - Push at coherent task boundaries when requested.
 - CI is `harness-check`: typecheck, Vitest, Biome lint, and doctor.
 - Review evidence is required before confirmation gates where applicable.
-- merge 後の確認・Green の偽装禁止・「merge しない」指示の優先は dev/docs/governance/operating-rules-review-merge.md §Git Rules (merge 後の確認) (merge するとき)。
+- merge 後の確認・Green の偽装禁止・「merge しない」指示の優先は docs/governance/operating-rules-review-merge.md §Git Rules (merge 後の確認) (merge するとき)。
 - PR merge は `ut-tdd` が予約した GitHub の自動 merge、または `ut-tdd pr merge --pr <N>` 経由とし、`gh pr merge` の直叩きで迂回しない。
 - closing review の PASS verdict 受領前に merge しない (例外なし)。
 - Hybrid commit 協調の核心: history を書き換える前に `git log` / `git reflog` を確認する。**他ランタイムの commit を `reset` / `revert` / `checkout` / force で破棄・デグレさせない**。自分の意図ファイルだけを path 明示で stage し (`git add -A` / `git add .` 禁止)、commit 直前に `git status` + `git diff --staged` を確認する。
-- メモリは必ず `ut-tdd memory add` 経由で書く (手書き禁止。dev/docs/governance/operating-rules-review-merge.md §引き継ぎ・検証の基準点 = HEAD)。
+- メモリは必ず `ut-tdd memory add` 経由で書く (手書き禁止。docs/governance/operating-rules-review-merge.md §引き継ぎ・検証の基準点 = HEAD)。
 
 ### 運用規律の再締結 (PO ルール 2026-08-03、両ランタイム共通)
 
@@ -175,7 +175,7 @@ advisor unavailableの証跡を添えてPOへ上げる。高影響境界に該�
 
 ## GitHub Issue Hierarchy
 
-- 正本は `dev/docs/governance/github-issue-hierarchy.md`。
+- 正本は `docs/governance/github-issue-hierarchy.md`。
 - 新規 Issue の前に既存の成果目標を検索し、bounded slice は GitHub の正式な sub-issue にする。
 - top-level Issue は独立した成果目標だけに限定し、`Related` や本文の `Parent: #N` を親子関係の
   代替にしない。
@@ -209,7 +209,7 @@ advisor unavailableの証跡を添えてPOへ上げる。高影響境界に該�
   初回投影や整合する行の更新を行う。`source-doc-lane` と toolchain プロファイルでは
   この検査を実行しない。CLI は実行時に singleton lock を使用し、`--result-file` 指定時には
   要求された出力を書き出す。
-- doctor 以外の本文は dev/docs/governance/operating-rules-general.md §Shared Guard Discipline (並列上限・Vitest snapshot・Docker・foreign-edit に触れるとき)。
+- doctor 以外の本文は docs/governance/operating-rules-general.md §Shared Guard Discipline (並列上限・Vitest snapshot・Docker・foreign-edit に触れるとき)。
 
 ## Safety Boundaries
 

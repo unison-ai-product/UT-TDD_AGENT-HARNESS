@@ -1,6 +1,6 @@
 /**
  * doc-split gate の I/O adapter (issue #1032)。
- * 契約: dev/docs/design/harness/L6-function-design/doc-split-gate.md §5 / §7 / §8.1。
+ * 契約: docs/design/harness/L6-function-design/doc-split-gate.md §5 / §7 / §8.1。
  * 読み取りだけを行い、harness.db にも `.ut-tdd/` にも書かない。読めない入力は fail-close の finding にする。
  */
 

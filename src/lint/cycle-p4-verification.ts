@@ -66,7 +66,7 @@ const EXPECTED_REQUIREMENTS = [
 const OWNER_RE =
   /\b(doctor|db|projection|roadmap|handover|telemetry|fr-roadmap|test-design|verification|skill|source-isolation|migration)\b/i;
 const CURRENT_OPERATIONAL_FILES = [
-  "dev/docs/design/harness/L3-functional/roadmap.md",
+  "docs/design/harness/L3-functional/roadmap.md",
   ".ut-tdd/audit/A-136-cycle-p4-verification-audit.md",
   "src/doctor/roadmap-verification.ts",
 ] as const;

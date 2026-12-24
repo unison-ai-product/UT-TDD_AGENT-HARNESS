@@ -1,6 +1,6 @@
 /**
  * 本体 (harness の source repo) と導入先で同じ code が `tests`・`scripts`・`skills` を引く境界
- * (dev/docs/design/harness/L6-function-design/logical-path-roots.md)。
+ * (docs/design/harness/L6-function-design/logical-path-roots.md)。
  *
  * code には論理名 (導入先の配置の名前) だけを書き、file に触れるときにここで実際の配置へ解決する。
  * どの関数も読み取りだけを行う。
