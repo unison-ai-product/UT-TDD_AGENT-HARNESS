@@ -72,7 +72,9 @@ export function evaluateWorkGuard(input: WorkGuardInput): WorkGuardResult {
         `[ut-tdd-work-guard] BLOCK: ${input.targetPath} はこのセッションが触っていない uncommitted ファイルです` +
         ` (他ランタイムの in-flight 成果の可能性)。盲目的に編集すると相手の未コミット成果をクロバーします。` +
         ` git log / git status で出所を確認し、相手の commit の上に積む / 自分の意図ファイルのみ編集すること。` +
-        ` 意図的に編集する場合のみ UT_TDD_ALLOW_FOREIGN_EDIT=1 (理由を記録) で override。`,
+        ` 自分の作業の続き・利用者が直したファイル・formatter の出力だと確かめたら、` +
+        `.ut-tdd/state/foreign-edit-override に理由を書いてから再試行する (1 回で消費し、記録が残る)。` +
+        ` 人が設定する UT_TDD_ALLOW_FOREIGN_EDIT=1 でも override できる (guard preflight は --allow-foreign-edit)。`,
     };
   }
   return { decision: "pass", reason: "clean-or-own", message: "" };

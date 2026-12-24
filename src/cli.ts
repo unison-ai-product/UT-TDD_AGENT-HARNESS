@@ -37,7 +37,7 @@ import { registerFeedbackCommands } from "./cli/feedback.ts";
 import { loadGateChecklist, resolveGateModes } from "./cli/gate-support.ts";
 import { registerGithubGuardCommands } from "./cli/github-guards.ts";
 import {
-  hookTargetPaths,
+  evaluateWorkGuardHook,
   parseHookInput,
   sessionTouchedFilesForGuard,
 } from "./cli/guard-hook-input.ts";
@@ -1191,15 +1191,7 @@ hook
       process.exitCode = 2;
       return;
     }
-    const override = resolveForeignEditOverride({
-      env: process.env.UT_TDD_ALLOW_FOREIGN_EDIT,
-    });
-    const result = evaluateWorkGuardTargets({
-      targetPaths: hookTargetPaths(input, repoRoot),
-      uncommittedFiles: loadChangedFiles(repoRoot),
-      sessionTouchedFiles: sessionTouchedFilesForGuard(repoRoot, input.session_id),
-      bypass: override.bypass,
-    });
+    const result = evaluateWorkGuardHook(repoRoot, input);
     if (result.blocked) process.stderr.write(`${result.blocked.message}\n`);
     const exitCode = result.decision === "block" ? 2 : 0;
     finishReceipt?.(input, exitCode, result.blocked?.message);
