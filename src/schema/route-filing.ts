@@ -1,4 +1,4 @@
-import { ROUTE_SIGNAL_MAP, routeSignalCandidates } from "./route-map.ts";
+import { longestRouteMatch, ROUTE_SIGNAL_MAP, routeSignalCandidates } from "./route-map.ts";
 
 export interface RouteFilingFinding {
   code: string;
@@ -136,7 +136,7 @@ export function routeFiling(input: {
   const signal = input.signal.trim();
   const mode = routeSignalCandidates(signal)[0] ?? "forward";
   const template = FILING_TARGET_BY_MODE[mode] ?? FILING_TARGET_BY_MODE.forward;
-  const routeEntry = ROUTE_SIGNAL_MAP.find((entry) => entry.mode === mode);
+  const routeEntry = longestRouteMatch(ROUTE_SIGNAL_MAP, signal);
   const findings =
     mode === "forward" && routeSignalCandidates(signal).length === 0
       ? [finding("route-filing-unknown-signal", "unknown signal falls back to forward")]

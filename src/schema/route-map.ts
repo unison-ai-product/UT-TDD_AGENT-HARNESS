@@ -29,14 +29,22 @@ export const ROUTE_SIGNAL_MAP: RouteSignalEntry[] = [
     mode: "redesign",
     command: ROUTE_COMMAND_TASK_CLASSIFY,
     preflight: true,
-    requiresApproval: true,
+    requiresApproval: false,
   },
   {
-    tokens: ["agent_runaway", "runaway", "context_exhaustion", "forced_stop", "regression_dev"],
+    // 停止・暴走系だけは人のサインオフで起動する (PO 確定 2026-06-02、forced-stop-feedback.md §1)。
+    tokens: ["agent_runaway", "runaway", "forced_stop"],
     mode: "recovery",
     command: ROUTE_COMMAND_DOCTOR,
     preflight: true,
     requiresApproval: true,
+  },
+  {
+    tokens: ["context_exhaustion", "regression_dev"],
+    mode: "recovery",
+    command: ROUTE_COMMAND_DOCTOR,
+    preflight: true,
+    requiresApproval: false,
   },
   {
     tokens: ["dependency_outdated", "upgrade", "config_drift"],
@@ -143,6 +151,18 @@ export function routeMatchLength(entry: RouteSignalEntry, normalizedSignal: stri
       return normalizedSignal.includes(normalizedToken) ? token.length : 0;
     }),
   );
+}
+
+/** signal に最長一致する entry。同じ長さなら先に並ぶものを採る。 */
+export function longestRouteMatch(
+  routeMap: readonly RouteSignalEntry[],
+  signal: string,
+): RouteSignalEntry | undefined {
+  const normalized = signal.trim().toLowerCase();
+  return routeMap
+    .map((entry) => ({ entry, matchLength: routeMatchLength(entry, normalized) }))
+    .filter((candidate) => candidate.matchLength > 0)
+    .sort((a, b) => b.matchLength - a.matchLength)[0]?.entry;
 }
 
 export function routeSignalCandidates(signal: string): string[] {

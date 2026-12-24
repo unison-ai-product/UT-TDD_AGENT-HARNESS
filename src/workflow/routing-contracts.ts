@@ -3,11 +3,11 @@ import { z } from "zod";
 import { type RecommendedCommandV1, recommendedCommandV1Schema } from "../schema/index.ts";
 import { type FilingTarget, type RouteFilingResult, routeFiling } from "../schema/route-filing.ts";
 import {
+  longestRouteMatch,
   ROUTE_COMMAND_DOCTOR,
   ROUTE_COMMAND_TASK_CLASSIFY,
   ROUTE_SIGNAL_MAP,
   type RouteSignalEntry,
-  routeMatchLength,
   routeSignalCandidates,
 } from "../schema/route-map.ts";
 import type { ContractResult, Finding, Severity } from "./contracts-types.ts";
@@ -196,7 +196,7 @@ const FINDING_ROUTE_MAP: Record<RouteFindingType, FindingRouteCandidate> = {
     mode: "recovery",
     route_signal: "regression_dev",
     proposed_plan_prefix: "PLAN-RECOVERY-",
-    requires_human_approval: true,
+    requires_human_approval: false,
     auto_create: false,
     rationale:
       "監査/調査で見つかった退行は既存 regression_dev signal 経由で Recovery 起票候補にする",
@@ -212,7 +212,7 @@ const FINDING_ROUTE_MAP: Record<RouteFindingType, FindingRouteCandidate> = {
     mode: "recovery",
     route_signal: "regression_dev",
     proposed_plan_prefix: "PLAN-RECOVERY-",
-    requires_human_approval: true,
+    requires_human_approval: false,
     auto_create: false,
     rationale: "前提崩れは検証/運用の退行として Recovery 起票候補にする",
     required_recovery_fields: [
@@ -227,7 +227,7 @@ const FINDING_ROUTE_MAP: Record<RouteFindingType, FindingRouteCandidate> = {
     mode: "recovery",
     route_signal: "regression_dev",
     proposed_plan_prefix: "PLAN-RECOVERY-",
-    requires_human_approval: true,
+    requires_human_approval: false,
     auto_create: false,
     rationale: "定義済み workflow からの逸脱は Recovery 起票候補にする",
     required_recovery_fields: [
@@ -546,20 +546,11 @@ export function evaluateRouteCommand(input: {
   const findingType = normalizeFindingType(input.finding_type) ?? inferFindingType(input.signal);
   const findingRoute = findingType ? FINDING_ROUTE_MAP[findingType] : null;
   const routeInputSignal = findingRoute?.route_signal ?? input.signal;
-  const routeInputNormalized = routeInputSignal.trim().toLowerCase();
-  const routeMap = [
-    ...(findingRoute ? [findingRouteEntry(findingRoute)] : []),
-    ...(input.route_map ?? []),
-    ...ROUTE_SIGNAL_MAP,
-  ];
-  const route = routeMap
-    .map((entry, index) => ({
-      entry,
-      index,
-      matchLength: routeMatchLength(entry, routeInputNormalized),
-    }))
-    .filter((candidate) => candidate.matchLength > 0)
-    .sort((a, b) => b.matchLength - a.matchLength || a.index - b.index)[0]?.entry;
+  const routeMap = [...(input.route_map ?? []), ...ROUTE_SIGNAL_MAP];
+  const route = longestRouteMatch(
+    [...(findingRoute ? [findingRouteEntry(findingRoute)] : []), ...routeMap],
+    routeInputSignal,
+  );
   if (!route) {
     return {
       ...result([
@@ -584,7 +575,13 @@ export function evaluateRouteCommand(input: {
     };
   }
   const approval = resolveApproval({
-    route,
+    route: {
+      mode: route.mode,
+      // finding type へ読み替えても、元の signal が求める承認は残す。
+      requiresApproval:
+        route.requiresApproval ||
+        (longestRouteMatch(routeMap, input.signal)?.requiresApproval ?? false),
+    },
     input: { ...input, signal: routeInputSignal },
     policy: input.approval_policy,
     escalationBoundaries,
