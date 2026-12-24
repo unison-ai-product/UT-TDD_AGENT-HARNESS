@@ -59,7 +59,7 @@ function snapshotText(path: string): string {
 }
 
 const POLICY = "docs/governance/ddd-tdd-rules.md";
-const L8 = "docs/test-design/harness/L8-integration-test-design.md";
+const L8 = "docs/test-design/harness/L8-integration-test-design.md"; // v3.1 の配置の path
 const DDD_TDD_PATHS = [
   POLICY,
   "docs/process/forward/L00-L06-design-phase.md",

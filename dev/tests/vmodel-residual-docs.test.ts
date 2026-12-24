@@ -28,7 +28,8 @@ const OLD_DESIGN = "docs/design/harness";
 const OLD_TEST = "docs/test-design/harness";
 const NEW_DESIGN = `dev/${OLD_DESIGN}`;
 const NEW_TEST = `dev/${OLD_TEST}`;
-const VISUAL = `${OLD_DESIGN}/L10-ux/visual-design.md`;
+const VISUAL = `${OLD_DESIGN}/L10-ux/visual-design.md`; // v3.1 の番号のまま残す経過措置の path (O-08)
+const CONSUMER_UX = "docs/design/L10-ux/x.md"; // v3.1 の番号の導入先の path
 const PROPOSAL = `${OLD_TEST}/proposal-document-coverage-routing.md`;
 const SCREEN_LIST = `${OLD_DESIGN}/L2-screen/screen-list.md`;
 
@@ -92,10 +93,10 @@ describe("旧 root に残す登録済みの文書を対象に含める (vmodel-r
     const designCases: [string, boolean][] = [
       [`${NEW_DESIGN}/L5-detailed-design/a.md`, true],
       [VISUAL, true],
-      [`${OLD_DESIGN}/L10-ux/sub/x.md`, true],
+      [`${OLD_DESIGN}/L10-ux/sub/x.md`, true], // v3.1 の番号のまま残す経過措置の path (O-08)
       [`${OLD_DESIGN}/L5-detailed-design/leftover.md`, false],
       [`${OLD_DESIGN}/README.md`, false],
-      [`${OLD_DESIGN}/L10-ux-copy/x.md`, false],
+      [`${OLD_DESIGN}/L10-ux-copy/x.md`, false], // v3.1 の番号に似せた path (経過措置に当てない入力)
       [PROPOSAL, false],
     ];
     for (const [path, expected] of designCases)
@@ -109,7 +110,7 @@ describe("旧 root に残す登録済みの文書を対象に含める (vmodel-r
       expect([path, isVModelDocPath(path, NEW_TEST)]).toEqual([path, expected]);
     expect(isVModelDocPath(VISUAL, OLD_DESIGN)).toBe(true);
     expect(isVModelDocPath(`${OLD_DESIGN}/L5-detailed-design/leftover.md`, OLD_DESIGN)).toBe(true);
-    expect(isVModelDocPath("docs/design/L10-ux/x.md", "docs/design")).toBe(true);
+    expect(isVModelDocPath(CONSUMER_UX, "docs/design")).toBe(true);
   });
 
   it("CANDIDATE-U-VROOT-017: 新 root の全件と残置の .md だけを、旧 root の path のまま昇順で返す", () => {
@@ -136,12 +137,12 @@ describe("旧 root に残す登録済みの文書を対象に含める (vmodel-r
       test: Object.keys(TEST_DOCS).sort(),
     });
     const consumer = {
-      "docs/design/L10-ux/x.md": doc("L10"),
+      [CONSUMER_UX]: doc("L10"),
       "docs/design/L5-detailed-design/y.md": doc("L5"),
       "docs/test-design/L7-z.md": doc("L7"),
     };
     expect(listed(tree(consumer))).toEqual({
-      design: ["docs/design/L10-ux/x.md", "docs/design/L5-detailed-design/y.md"],
+      design: [CONSUMER_UX, "docs/design/L5-detailed-design/y.md"],
       test: ["docs/test-design/L7-z.md"],
     });
     expect(listed(tree({ ...placed(DESIGN_DOCS), ...TEST_DOCS }))).toEqual({

@@ -129,7 +129,7 @@ describe("doc split gate candidate oracles", () => {
     expect(classifyDoc(`${L6}sub/deep/x.md`, ROOTS)).toBe("l6-topic");
     expect(classifyDoc(`${L7}L7-x-test-design.md`, ROOTS)).toBe("l7-topic");
     expect(classifyDoc(`${L7}sub/L7-x-test-design.md`, ROOTS)).toBe("l7-topic");
-    expect(classifyDoc(`${L7}L8-integration-test-design.md`, ROOTS)).toBe("layer-doc");
+    expect(classifyDoc(`${L7}L9-integration-test-design.md`, ROOTS)).toBe("layer-doc");
     expect(classifyDoc(`${L7}sub/x-test-design.md`, ROOTS)).toBe("layer-doc");
     expect(classifyDoc("docs/design/harness/L5-detailed-design/internal.md", ROOTS)).toBe(
       "layer-doc",

@@ -6,6 +6,9 @@ import { analyzeLayerPairGate, evaluateStaticGate } from "../../src/gate/static.
 import { analyzePairFreeze, loadPairDocs, type PairDoc } from "../../src/vmodel/lint.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
+const OLD_HARNESS_PAIR = "docs/test-design/harness/L10-ux-validation-test-design.md"; // v3.1 の配置の path
+const CONSUMER_PAIR = "docs/test-design/L10-ux-validation-test-design.md"; // v3.1 の番号の導入先の path
+
 type PairLayout = "old-harness" | "new-harness" | "consumer";
 
 const layouts: Record<
@@ -15,7 +18,7 @@ const layouts: Record<
   "old-harness": {
     designRoot: "docs/design/harness",
     testDesignRoot: "docs/test-design/harness",
-    expectedPair: "docs/test-design/harness/L10-ux-validation-test-design.md",
+    expectedPair: OLD_HARNESS_PAIR,
   },
   "new-harness": {
     designRoot: "dev/docs/design/harness",
@@ -25,7 +28,7 @@ const layouts: Record<
   consumer: {
     designRoot: "docs/design",
     testDesignRoot: "docs/test-design",
-    expectedPair: "docs/test-design/L10-ux-validation-test-design.md",
+    expectedPair: CONSUMER_PAIR,
   },
 };
 
@@ -64,7 +67,7 @@ function createRoot(
     }
     if (options.includeLegacyPair) {
       write(
-        "docs/test-design/harness/L10-ux-validation-test-design.md",
+        OLD_HARNESS_PAIR,
         "---\nlayer: L2\nstatus: confirmed\npair_artifact: docs/design/harness/L2-screen/\n---\nlegacy pair fixture\n",
       );
     }
@@ -126,7 +129,7 @@ describe("static G2 pair root resolution", () => {
   });
 
   it.each([
-    "dev/docs/test-design/harness/L10-ux-validation-test-design.md",
+    "dev/docs/test-design/harness/L10-ux-validation-test-design.md", // v3.1 の名前を拒否する入力
     "docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md",
     "dev/docs/test-design/L11-ux/L11-ux-validation-test-design.md",
     "dev/dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md",
@@ -142,11 +145,11 @@ describe("static G2 pair root resolution", () => {
   });
 
   it.each([
-    ["old-harness", "docs/test-design/harness/L10-ux-validation.md"],
+    ["old-harness", "docs/test-design/harness/L10-ux-validation.md"], // v3.1 の名前を拒否する入力
     ["old-harness", "docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md"],
-    ["new-harness", "dev/docs/test-design/harness/L11-ux/L10-ux-validation-test-design.md"],
+    ["new-harness", "dev/docs/test-design/harness/L11-ux/L10-ux-validation-test-design.md"], // v3.1 の名前を拒否する入力
     ["new-harness", "dev/docs/test-design/harness/L11-ux/L11-ux-validation.md"],
-    ["consumer", "docs/test-design/L10-ux-validation.md"],
+    ["consumer", "docs/test-design/L10-ux-validation.md"], // v3.1 の名前を拒否する入力
     ["consumer", "docs/test-design/L11-ux/L11-ux-validation-test-design.md"],
   ] as const)("CANDIDATE-U-LPGROOT-006 rejects wrong %s filename %s", (layout, wireframePair) => {
     const root = createRoot(layout, { wireframePair });
@@ -209,22 +212,14 @@ describe("static G2 pair root resolution", () => {
 
   it("CANDIDATE-U-LPGROOT-008 preserves the legacy string API and uses explicit object paths", () => {
     const docs = [
-      pairDoc(
-        "docs/design/harness/L2-screen/wireframe.md",
-        "L2",
-        "docs/test-design/harness/L10-ux-validation-test-design.md",
-      ),
-      pairDoc(
-        "docs/test-design/harness/L10-ux-validation-test-design.md",
-        "L2",
-        "docs/design/harness/L2-screen/",
-      ),
+      pairDoc("docs/design/harness/L2-screen/wireframe.md", "L2", OLD_HARNESS_PAIR),
+      pairDoc(OLD_HARNESS_PAIR, "L2", "docs/design/harness/L2-screen/"),
     ];
     expect(analyzeLayerPairGate(docs, "G2", "L2").ok).toBe(true);
     expect(
       analyzeLayerPairGate(docs, "G2", {
         layer: "L2",
-        l10PairPath: "docs/test-design/harness/L10-ux-validation-test-design.md",
+        l10PairPath: OLD_HARNESS_PAIR,
       }).ok,
     ).toBe(true);
     expect(
