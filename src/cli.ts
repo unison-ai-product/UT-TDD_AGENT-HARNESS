@@ -296,7 +296,6 @@ function resolveTaskText(opts: { task?: string; taskFile?: string }): string | n
 function readHookInput(
   defaultEvent: string,
   sessionId?: string,
-  fallbackSessionId: string | null = "ut-tdd-cli",
 ): { input: SessionHookInput; hookSessionId?: string } {
   const raw = process.stdin.isTTY ? "" : readStdin();
   const normalized = raw.replace(/^\uFEFF/, "").trim();
@@ -313,7 +312,7 @@ function readHookInput(
     input: {
       ...parsed,
       hook_event_name: parsed.hook_event_name ?? defaultEvent,
-      session_id: sessionId ?? hookSessionId ?? fallbackSessionId ?? undefined,
+      session_id: sessionId ?? hookSessionId ?? "ut-tdd-cli",
     },
     hookSessionId,
   };
@@ -999,7 +998,7 @@ session
   .description("record SessionStart through the shared session-log core")
   .option("--session <id>", SESSION_OPTION_DESCRIPTION)
   .action((opts: { session?: string }) => {
-    const { input, hookSessionId } = readHookInput(HOOK_EVENT_SESSION_START, opts.session, null);
+    const { input, hookSessionId } = readHookInput(HOOK_EVENT_SESSION_START, opts.session);
     const repoRoot = requireRuntimeRepoRoot();
     const deps = nodeDeps(repoRoot, gitHead);
     dispatch(input, deps, HOOK_EVENT_SESSION_START);
