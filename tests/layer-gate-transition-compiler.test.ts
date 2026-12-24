@@ -93,7 +93,7 @@ describe("layer-gate-transition compiler v2", () => {
       };
       for (const artifact of [
         ...Object.values(expected),
-        "docs/process/evidence/g11-uat-review-design.md",
+        logicalDocPath("docs/process/evidence/g11-uat-review-design.md"),
       ]) {
         const path = join(root, artifact);
         mkdirSync(join(path, ".."), { recursive: true });
@@ -229,7 +229,7 @@ describe("layer-gate-transition compiler v2", () => {
         evidenceFamilies: ["TRACE", "UAT"],
         approvalRole: "PO/TL",
         defectRouting: "reverse_to_owning_layer",
-        governanceArtifact: "docs/process/evidence/g11-uat-review-design.md",
+        governanceArtifact: logicalDocPath("docs/process/evidence/g11-uat-review-design.md"),
         caseIdPrefix: "UAT-",
         evidenceManifest: ".ut-tdd/evidence/g11-uat/engine-swap.json",
       },
@@ -409,8 +409,8 @@ describe("layer-gate-transition compiler v2", () => {
       ),
     ).toMatchObject({
       ...R2_MOVES,
-      L11: "docs/process/evidence/g11-uat-review-design.md",
-      L13: "docs/process/evidence/g13-post-deploy-verification-design.md",
+      L11: logicalDocPath("docs/process/evidence/g11-uat-review-design.md"),
+      L13: logicalDocPath("docs/process/evidence/g13-post-deploy-verification-design.md"),
     });
     expect(result.pairExceptions.map((entry) => entry.layer)).toEqual(["L11", "L13"]);
   });
