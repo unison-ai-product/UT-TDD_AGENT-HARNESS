@@ -360,11 +360,7 @@ const request: ReviewRequest = {
   requestedAt: "2026-08-20T00:00:00Z",
 };
 const d1 = {
-  memoryId: "MEM-REVIEW-363",
-  pr: 363,
-  exactHead: current.artifactSourceCommit,
-  reviewRevision: planRevision,
-  authorFamily: "codex" as const,
+  ...request,
   reviewerFamily: "claude" as const,
   verdict: "PASS" as const,
   state: "merge_ready" as const,
