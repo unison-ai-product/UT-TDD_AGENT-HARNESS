@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { Worker } from "node:worker_threads";
 import { describe, expect, it, vi } from "vitest";
+import { resolveLiveClaudeTarget } from "../../src/runtime/claude-memory-wake.ts";
 import { BUILTIN_GITHUB_TEMPLATES } from "../../src/setup/templates.ts";
 import { codexModelListStub } from "./support/codex-model-list-stub.ts";
 import { writeFakeCodex } from "./support/fake-codex-recorder.ts";
@@ -20,7 +21,6 @@ import {
   writeFakeClaude,
 } from "./support/planret-s4-runtime-oracle.ts";
 import { ensureTrackedProjectIdentity } from "./support/project-identity-fixture.ts";
-import { resolveLiveClaudeTarget } from "../../src/runtime/claude-memory-wake.ts";
 
 const sessionStartProbe = vi.hoisted(() => ({
   materializeCallback: null as null | ((repoRoot: string) => void),
