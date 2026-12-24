@@ -31,16 +31,8 @@ const canary11Entry = (
 export const canary7UpgradedSettingsRaw = [
   canary7SettingsRaw.slice(0, canary7SettingsRaw.indexOf("      {")),
   "      ",
-  canary11Entry(
-    "agent-guard",
-    "Agent|Task",
-    "agent-guard: subagent allowlist/model enforcement",
-  ),
+  canary11Entry("agent-guard", "Agent|Task", "agent-guard: subagent allowlist/model enforcement"),
   ",\n      ",
-  canary11Entry(
-    "work-guard",
-    "Edit|Write|MultiEdit",
-    "work-guard: foreign edit protection",
-  ),
+  canary11Entry("work-guard", "Edit|Write|MultiEdit", "work-guard: foreign edit protection"),
   canary7SettingsRaw.slice(canary7SettingsRaw.indexOf('\n    ],\n    "SessionStart"')),
 ].join("");

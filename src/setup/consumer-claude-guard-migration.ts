@@ -101,9 +101,9 @@ const guardMigrations = stockGuards.flatMap(([id, matcher, legacyMessages, boots
       { message, args: previous, timeout: canary11TimeoutSeconds },
     ])
     .map(({ message, args, timeout }) => ({
-    prior: priorHook(message, timeout, { args, onFailure: "block" }),
-    next: next(message),
-  }));
+      prior: priorHook(message, timeout, { args, onFailure: "block" }),
+      next: next(message),
+    }));
   return [...legacy, ...bootstrap].filter(
     ({ prior, next: target }) => !isDeepStrictEqual(prior, target),
   );
