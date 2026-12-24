@@ -109,15 +109,16 @@ function readRefactorChanges(
   }
 }
 
-function denyPrMerge(
-  pr: number,
-  repoRoot: string,
-  timestamp: string,
-  reason: string,
-  from: Partial<Pick<MergeGateDecision, "headSha" | "verdict" | "authorizedEntry">> & {
+function denyPrMerge(input: {
+  pr: number;
+  repoRoot: string;
+  timestamp: string;
+  reason: string;
+  from?: Partial<Pick<MergeGateDecision, "headSha" | "verdict" | "authorizedEntry">> & {
     preview?: MergeResultPreview;
-  } = {},
-): PrMergeResult {
+  };
+}): PrMergeResult {
+  const { pr, repoRoot, timestamp, reason, from = {} } = input;
   const { headSha = null, verdict = null, authorizedEntry = null, preview } = from;
   const result = { ok: false, pr, headSha, verdict, decision: "deny", reason } as const;
   return makeResult({
@@ -142,7 +143,7 @@ export function runPrMerge(input: {
     from?: Partial<Pick<MergeGateDecision, "headSha" | "verdict" | "authorizedEntry">> & {
       preview?: MergeResultPreview;
     },
-  ): PrMergeResult => denyPrMerge(input.pr, repoRoot, timestamp, reason, from);
+  ): PrMergeResult => denyPrMerge({ pr: input.pr, repoRoot, timestamp, reason, from });
   try {
     repoRoot = resolveRepositoryRoot(input.repoRoot);
   } catch (error) {
