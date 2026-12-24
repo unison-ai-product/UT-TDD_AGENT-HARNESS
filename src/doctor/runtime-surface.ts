@@ -45,9 +45,14 @@ export function checkGitHooksPath(
   if (pointsAtTrackedHooks(configured, repoRoot)) {
     return { messages: [`git-hooks-path - OK (core.hooksPath=${configured})`], ok: true };
   }
+  // setup は既存の値を上書きしない。別の値 (移動前の scripts/git-hooks など) が残るときは、setup ではなく git config を案内する。
+  const enable =
+    configured === null
+      ? "ut-tdd setup --enable-git-hooks (harness source の checkout では ut-tdd setup だけでも設定されます)"
+      : `git config --local core.hooksPath ${path} (ut-tdd setup は既存の値を上書きしません)`;
   return {
     messages: [
-      `git-hooks-path - advisory: core.hooksPath=${configured ?? "(未設定)"} は ${path} を指していません (tracked の commit-msg と pre-push autofix が動きません)。有効化の手順: ut-tdd setup --enable-git-hooks (harness source の checkout では ut-tdd setup だけでも設定されます)`,
+      `git-hooks-path - advisory: core.hooksPath=${configured ?? "(未設定)"} は ${path} を指していません (tracked の commit-msg と pre-push autofix が動きません)。有効化の手順: ${enable}`,
     ],
     ok: true,
   };
