@@ -89,10 +89,10 @@ test は `tests/logical-roots.test.ts` に置く。
 | `CANDIDATE-U-LOGPATH-049` | 負例: 同じ文書の旧・新の copy を、(a) merge-base、(b) head に置き、内容が同じ場合と違う場合を試す。正例として、移動した対に、経過措置で旧 root にだけ残る文書 (`L10-ux/`) を足す | (a)(b) は `pair_document_ambiguous`。正例は失敗しない | 選んだ root だけを読み、他方の copy を無視する。同じ内容なら許す |
 | `CANDIDATE-U-LOGPATH-050` | 負例: 別の内容の 2 文書を、旧の名前 (`L8-integration-test-design.md`) と改番後の名前の path に置き、文書 ID が同じになる tree | `pair_document_ambiguous` | 後から読んだ文書で上書きする |
 | `CANDIDATE-U-LOGPATH-051` | 移動と同時に対を退役させ、記録の path を (a) 旧、(b) 新で書く。(c) 同じ対を旧と新の表記で 2 回宣言する | (a)(b) は `ok: true`。(c) は重複の宣言で失敗する | 記録の path を文字列のまま照合する |
-| `CANDIDATE-U-LOGPATH-052` | 本体で `dev/scripts/` があり、`scripts/` の下が (a) 互換の入口 2 本だけ、(b) 2 本とほかの file 1 本、(c) 入口 1 本だけ。(a) の tree を runtime-portability の読み手にも渡す | (a) `logicalRootDirs` は `dev/scripts` だけで、`singleLogicalRoot` は例外にならず、読み手は `logical_root_duplicate` にしない。(b)(c) は両 root を返し、`singleLogicalRoot` は `logical_root_ambiguous` |
-| `CANDIDATE-U-LOGPATH-053` | 置き場の検査に、互換の入口 2 path と `scripts/git-hooks/other` をかける | 2 path は `misplaced` に出ず、`other` は `misplaced` |
-| `CANDIDATE-U-LOGPATH-054` | 配布の plan と materialize の入力に、(a) `dev/scripts/git-hooks/` の実体と互換の入口 2 本、(b) 入口 1 本だけなど、同じ配布名になる別の組 | (a) 成功し、配布の hook の内容とコピー元は `dev/` 側の実体。(b) 失敗する |
-| `CANDIDATE-U-LOGPATH-055` | 移動後の tree の temp git repo に `core.hooksPath=scripts/git-hooks` を設定したまま、不正な message の commit と push をする。doctor の `git-hooks-path` も見る | commit は `commit-msg` が拒否する。push は `pre-push` が `dev/scripts/git-hooks/pre-push` を stdin と引数つきで呼び、その終了コードで終わる。doctor は動くことと移行の勧めを示す。試験は互換の入口を足す PR (#2975) に置く |
+| `CANDIDATE-U-LOGPATH-052` | 本体で `dev/scripts/` があり、`scripts/` の下が (a) 互換の入口 2 本だけ、(b) 2 本とほかの file 1 本、(c) 入口 1 本だけ。(a) の tree を runtime-portability の読み手にも渡す | (a) `logicalRootDirs` は `dev/scripts` だけで、`singleLogicalRoot` は例外にならず、読み手は `logical_root_duplicate` にしない。(b)(c) は両 root を返し、`singleLogicalRoot` は `logical_root_ambiguous` | `scripts/` があれば常に旧 root に数える。(b)(c) も移動先だけを返す |
+| `CANDIDATE-U-LOGPATH-053` | 置き場の検査に、互換の入口 2 path と `scripts/git-hooks/other` をかける | 2 path は `misplaced` に出ず、`other` は `misplaced` | 入口を `misplaced` に数える。`scripts/git-hooks/` の下を prefix で許す |
+| `CANDIDATE-U-LOGPATH-054` | 配布の plan と materialize の入力に、(a) `dev/scripts/git-hooks/` の実体と互換の入口 2 本、(b) 入口 1 本だけなど、同じ配布名になる別の組 | (a) 成功し、配布の hook の内容とコピー元は `dev/` 側の実体。(b) 失敗する | 旧 path の hook も配布の候補に残す。同じ配布名の衝突を一律に無視する |
+| `CANDIDATE-U-LOGPATH-055` | 移動後の tree の temp git repo に `core.hooksPath=scripts/git-hooks` を設定したまま、不正な message の commit と push をする。doctor の `git-hooks-path` も見る | commit は `commit-msg` が拒否する。push は `pre-push` が `dev/scripts/git-hooks/pre-push` を stdin と引数つきで呼び、その終了コードで終わる。doctor は動くことと移行の勧めを示す。試験は互換の入口を足す PR (#2975) に置く | 入口を置かない。入口が引数・stdin・終了コードを落とす。doctor が「動きません」と示す |
 
 ### 3.3 群 2: DB と relation graph
 
