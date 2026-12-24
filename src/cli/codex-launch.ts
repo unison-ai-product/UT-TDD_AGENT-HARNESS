@@ -1,6 +1,6 @@
 /**
  * CLI の Codex 起動経路 (委譲 / advisor / task route) を最新世代の解決へつなぐ (Issue #2939)。
- * 契約: docs/design/harness/L6-function-design/codex-model-series-resolution.md §4.1
+ * 契約: dev/docs/design/harness/L6-function-design/codex-model-series-resolution.md §4.1
  */
 import { resolveRepositoryRoot } from "../feedback/repository-root.ts";
 import type { AdapterPlan } from "../runtime/adapter.ts";

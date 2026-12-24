@@ -1,6 +1,6 @@
 # Claude Code Runtime Policy - UT-TDD Agent Harness
 
-本ファイルは 10,000 文字以下に保つ (PO 指示 2026-11-26)。移した節の本文は `docs/governance/operating-rules-claude.md` にある (以下 `C`)。Hooks 一覧・Allowlist・Adapter Rule Markers は機械照合のためここに原文で残す。
+本ファイルは 10,000 文字以下に保つ (PO 指示 2026-11-26)。移した節の本文は `dev/docs/governance/operating-rules-claude.md` にある (以下 `C`)。Hooks 一覧・Allowlist・Adapter Rule Markers は機械照合のためここに原文で残す。
 
 ## Active Runtime Boundary
 
@@ -17,7 +17,7 @@ Current runtime boundary:
 - Hook configuration: `.claude/settings.json`
 
 Claude Code read priority is `../CLAUDE.md` -> this file ->
-`../docs/governance/README.md`. Codex project rules are in `../AGENTS.md`.
+`../dev/docs/governance/README.md`. Codex project rules are in `../AGENTS.md`.
 
 ## Hooks
 
@@ -124,7 +124,7 @@ current operating path.
 
 Cutover evidence is recorded in the migration strategy under `docs/migration/`.
 The projection writer and its tests are here.
-- `tests/projection-writer.test.ts`
+- `dev/tests/projection-writer.test.ts`
 - `src/state-db/projection-writer.ts`
 
 ## Local Preconditions

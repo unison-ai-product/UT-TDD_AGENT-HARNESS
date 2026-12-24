@@ -28,7 +28,7 @@ export interface Ac082Scan {
 const V_MODEL_PREFIX = "docs/templates/vmodel/";
 const L6_TEMPLATE_PATHS = new Set([
   "docs/templates/design/L6-function-spec-template.md",
-  "docs/templates/vmodel/L6-function-spec.md",
+  "product/parts/templates/design/L6-function-spec.md",
   "product/parts/templates/design/L6-function-spec-template.md",
   "product/parts/templates/design/L6-function-spec.md",
 ]);

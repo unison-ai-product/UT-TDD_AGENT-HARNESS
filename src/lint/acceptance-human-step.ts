@@ -1,6 +1,6 @@
 /**
  * 受入文書の検査 `acceptance-human-step` (FR-085 / AC-101 (c))。
- * 契約: docs/design/harness/L6-function-design/human-free-acceptance.md §7
+ * 契約: dev/docs/design/harness/L6-function-design/human-free-acceptance.md §7
  *
  * L12 の受入文書に、人の操作を前提にする手順を書けないようにする。構造検査 (AT の行の各段が
  * 実行できる参照を持ち、機械の検証手段が解決でき、参照先が AT ID を引用する) を主とし、
@@ -47,7 +47,7 @@ export interface VerifierResolver {
   fileCites(path: string, atId: string): boolean;
   /** oracle ID・AT ID を表の 1 列目で定義している行 (L7・L12 の文書)。参照しているだけの行は含めない。 */
   definitionLines(id: string): string[];
-  /** その AT ID を、tests/ か L7 の文書が引用しているか (command の対応付け)。 */
+  /** その AT ID を、dev/tests/ か L7 の文書が引用しているか (command の対応付け)。 */
   citedByTestsOrDesign(atId: string): boolean;
   jobExists(name: string): boolean;
   /** 参照の path を、テスト file の形の判定に使う論理名にする。 */

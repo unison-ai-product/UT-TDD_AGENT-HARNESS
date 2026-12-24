@@ -3,7 +3,7 @@
 - **Status**: accepted
 - **Date**: 2026-05-27 (最終更新 2026-10-07、改訂履歴は末尾)
 - **Deciders**: PM (Opus) + PO (ユーザー)
-- **関連**: `docs/governance/ut-tdd-agent-harness-concept_v3.1.md` / `docs/governance/ut-tdd-agent-harness-requirements_v1.2.md` / archived source cutover notes
+- **関連**: `dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md` / `dev/docs/governance/ut-tdd-agent-harness-requirements_v1.2.md` / archived source cutover notes
 
 ## 背景
 
@@ -40,7 +40,7 @@ v4 では、もう 1 つ言語の判断が必要になった。管理知能 (意
    - **無くても core は動く** (P-02 の 4): 管理知能は任意の companion として配る。無い環境では、core は手動の計画で動き、管理知能が要る機能は fail-close で縮退する。
    - **品質の条件** (P-02 の 5〜8、10): Windows を第一級として CI マトリクスに入れる (path、長いパス名、子プロセス、cp932)。版と依存は lock とハッシュで完全に固定し、脆弱性の監査を入れる。lint と型検査は strict を必須にする。プロパティテストと mutation テストを最初から入れる。メモリと時間の上限、singleton lock を設ける。issue の本文などの外部テキストは、非信頼のデータとして扱う。
 
-> **決定 4 の運用上の注記 (2026-11-16、[#1689](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1689))**: v4 の 1.0.0 では管理知能 (別プロセスの Python) を**作らない**。`docs/governance/candidates/ut-tdd-concept-v4-requirements.md` の 2026-11-12 の見直しで、UTV4-FR-060 (同 115 行) を撤回し、UTV4-FR-061 (同 116 行) も Python の実装を持たない形にした (同 13 行の改訂メモ)。control lane (LLM) が GitHub と CLI で指揮し、閉じる権限は gate だけが持つ。決定 4 の本文 (Python・別プロセス・型付き JSON 境界・信頼の根にしない) は**消さず、書き換えない**。管理知能を作る場合の言語と境界の決定として残す。**再検討の条件**は、同 115 行の記載「PO の仕分け待ちの Issue が 1 週間で一定数を超えたとき」である。この条件を満たして管理知能を作ると決めるまで、決定 4 は 1.0.0 の実装を拘束しない。
+> **決定 4 の運用上の注記 (2026-11-16、[#1689](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1689))**: v4 の 1.0.0 では管理知能 (別プロセスの Python) を**作らない**。`dev/docs/governance/candidates/ut-tdd-concept-v4-requirements.md` の 2026-11-12 の見直しで、UTV4-FR-060 (同 115 行) を撤回し、UTV4-FR-061 (同 116 行) も Python の実装を持たない形にした (同 13 行の改訂メモ)。control lane (LLM) が GitHub と CLI で指揮し、閉じる権限は gate だけが持つ。決定 4 の本文 (Python・別プロセス・型付き JSON 境界・信頼の根にしない) は**消さず、書き換えない**。管理知能を作る場合の言語と境界の決定として残す。**再検討の条件**は、同 115 行の記載「PO の仕分け待ちの Issue が 1 週間で一定数を超えたとき」である。この条件を満たして管理知能を作ると決めるまで、決定 4 は 1.0.0 の実装を拘束しない。
 
 ### 技術スタック
 
