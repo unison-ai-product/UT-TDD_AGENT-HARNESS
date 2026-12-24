@@ -11,11 +11,13 @@ const FAST_EXCLUDES = [
   "dev/tests/doctor.test.ts",
   "dev/tests/projection-writer.test.ts",
   "dev/tests/runtime-hook-entrypoints.test.ts",
+  "dev/tests/claude-wake-session-start.test.ts",
 ] as const;
 const CLI_FILES = [
   "dev/tests/cli-surface.test.ts",
   "dev/tests/distribution-acceptance.test.ts",
   "dev/tests/runtime-hook-entrypoints.test.ts",
+  "dev/tests/claude-wake-session-start.test.ts",
 ] as const;
 const CLI_FILE_SET = new Set<string>(CLI_FILES);
 const WINDOWS_EXCLUDES = FAST_EXCLUDES.filter((file) => !CLI_FILE_SET.has(file));
