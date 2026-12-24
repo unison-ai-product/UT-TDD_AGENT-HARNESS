@@ -37,19 +37,28 @@ function normalize(value: string): string {
     .replace(/\/+$/, "");
 }
 
+/** 設定値を repo root からの相対の形へそろえる (絶対 path は相対にする)。 */
+function repoRelative(configured: string, repoRoot: string): string {
+  return normalize(
+    isAbsolute(configured) ? relative(resolve(repoRoot), resolve(configured)) : configured,
+  );
+}
+
 /** 設定値が repo の tracked hook directory を指すか。相対 (`scripts/git-hooks`) と、同じ場所を指す絶対 path を受理する。 */
 export function pointsAtTrackedHooks(configured: string | null, repoRoot: string): boolean {
   if (configured === null) return false;
   try {
     const expected = trackedHooksPath(repoRoot);
-    return (
-      normalize(
-        isAbsolute(configured) ? relative(resolve(repoRoot), resolve(configured)) : configured,
-      ) === expected
-    );
+    return repoRelative(configured, repoRoot) === expected;
   } catch {
     return false;
   }
+}
+
+/** 設定値が移動前の旧既定値 (`TRACKED_HOOKS_PATH`) を指すか。書き方の違いは `pointsAtTrackedHooks` と同じに扱う。 */
+export function pointsAtLegacyHooks(configured: string | null, repoRoot: string): boolean {
+  if (configured === null) return false;
+  return repoRelative(configured, repoRoot) === TRACKED_HOOKS_PATH;
 }
 
 export interface EnsureHooksPathResult {
