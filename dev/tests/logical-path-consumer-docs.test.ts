@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { matchesZone } from "../../src/document-disposition/domain/repository-docs-snapshot.ts";
-import { analyzeBranchKind } from "../../src/lint/branch-kind.ts";
 import { classifyTrackedSurface } from "../../src/lint/bun-final-retirement.ts";
 import { loadNodeBanDocuments } from "../../src/lint/bun-permanent-ban.ts";
 import { loadDesignDocOwnerBaseline } from "../../src/lint/design-doc-owner-inputs.ts";
@@ -234,8 +233,6 @@ describe("文書を読む検査", () => {
     const moved = at("product", "parts", skill);
     for (const path of [skill, moved]) {
       expect(matchesZone(path, "skills"), path).toBe(true);
-      const result = analyzeBranchKind({ branch: "docs/x", changedPaths: [path], plans: [] });
-      expect(result.findings.map((finding) => finding.code)).toContain("skill_doc_plan_missing");
     }
     for (const path of [
       at("tests", "a.test.ts"),

@@ -20,7 +20,6 @@ import {
   checkAgentContractDetection,
   checkAgentSlots,
   checkAssetDrift,
-  checkBranchKind,
   checkChangeImpact,
   checkChangeSetIntegrity,
   checkCodexWrapperParity,
@@ -1530,9 +1529,8 @@ describe("runDoctor", () => {
     }
   });
 
-  it("includes branch-kind-check in doctor output", () => {
-    const r = realRepoDoctor();
-    expect(r.messages.some((m) => m.includes("doctor: branch-kind-check - OK"))).toBe(true);
+  it("does not require a PLAN from the branch name (V4D-078)", () => {
+    expect(FULL_DOCTOR_OUTPUT_IDS as readonly string[]).not.toContain("branch-kind-check");
   });
 
   it("includes GitHub CI policy hard gate in doctor output", () => {
@@ -1868,7 +1866,6 @@ describe("runDoctor", () => {
     expect(checkChangeImpact).toBeTypeOf("function");
     expect(checkChangeSetIntegrity).toBeTypeOf("function");
     expect(checkVerificationProfile).toBeTypeOf("function");
-    expect(checkBranchKind).toBeTypeOf("function");
   });
 
   it("keeps doctor runtime-state re-exports stable after extraction", () => {
@@ -2010,7 +2007,6 @@ describe("runDoctor", () => {
       ["change-impact", checkChangeImpact(missingRoot)],
       ["change-set-integrity", checkChangeSetIntegrity(missingRoot)],
       ["verification-profile", checkVerificationProfile(missingRoot)],
-      ["branch-kind", checkBranchKind(missingRoot)],
       ["coding-rules", checkCodingRules(missingRoot)],
       ["ddd-tdd-rules", checkDddTddRules(missingRoot)],
       ["runtime-portability", checkRuntimePortability(missingRoot)],
@@ -2125,7 +2121,6 @@ describe("runDoctor", () => {
       "change-impact",
       "change-set-integrity",
       "verification-profile",
-      "branch-kind-check",
       "coding-rules",
       "design-language",
       "ddd-tdd-rules",
