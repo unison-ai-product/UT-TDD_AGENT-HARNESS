@@ -24,7 +24,7 @@ function runCli(cwd: string, args: string[], input: unknown, env: NodeJS.Process
 }
 
 describe("Claude SessionStart wake generation registration", () => {
-  it("CANDIDATE-MEMWAKE-LIVENESS-011: Claude SessionStart registers and replaces the wake generation", async () => {
+  it("CANDIDATE-MEMWAKE-LIVENESS-016: hook session ID owns registration across CLI overrides and delegation", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "ut-tdd-session-start-wake-registration-"));
     try {
       ensureTrackedProjectIdentity(cwd, "fixture/session-start-wake-registration");
@@ -153,6 +153,7 @@ describe("Claude SessionStart wake generation registration", () => {
     "clear",
     "",
     "unknown-source",
+    "__ut_tdd_claude_stop__",
     undefined,
   ] as const)("CANDIDATE-MEMWAKE-LIVENESS-018: source %s does not permit a replaced session to reactivate", async (source) => {
     const cwd = mkdtempSync(join(tmpdir(), "ut-tdd-session-start-wake-deny-"));
