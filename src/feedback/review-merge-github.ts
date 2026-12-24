@@ -2,7 +2,11 @@ import { execFileSync } from "node:child_process";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "../github/gh-command.ts";
 import { type PocAdmissionFacts, readPocAdmissionFacts } from "../github/poc-merge-admission.ts";
 import { type CiState, evaluateCiState } from "./merge-gate-ci.ts";
-import { type MergeGateConfig, readMergeGateConfig } from "./merge-gate-config.ts";
+import {
+  type MergeGateConfig,
+  type MergeMethod,
+  readMergeGateConfig,
+} from "./merge-gate-config.ts";
 import type { HoldFacts } from "./merge-hold.ts";
 import { readGhHoldFacts } from "./merge-hold-github.ts";
 import { type PolicyPrFacts, readGhPolicyFacts } from "./policy-gate-facts.ts";
@@ -47,8 +51,9 @@ export interface GhPrMergePorts {
   getPullRequest: (pr: number, requiredChecks?: readonly string[] | null) => MergeGateFacts;
   /** 既定ブランチと必須 check。省略時は全 check を判定し、main と比べる (緩む方向の既定は無い)。 */
   readGateConfig?: (repoRoot: string) => MergeGateConfig;
-  mergePullRequest: (pr: number, headSha: string) => void;
-  reconcileMerge?: (pr: number, approvedHead: string) => MergeReconciliation;
+  /** 方式を省略したときは merge。 */
+  mergePullRequest: (pr: number, headSha: string, method?: MergeMethod) => void;
+  reconcileMerge?: (pr: number, approvedHead: string, method?: MergeMethod) => MergeReconciliation;
   checkBaselineConflict?: (repoRoot: string, headSha: string) => string | null;
   readMergeCommitTree?: (pr: number) => string | null;
   /** PR の author と、この merge を実行する admitter の GitHub login。取得できない値は null。 */
@@ -132,19 +137,32 @@ function isFullOid(value: unknown): value is string {
   return typeof value === "string" && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(value);
 }
 
+const sameOid = (value: unknown, expected: string): boolean =>
+  isFullOid(value) && value.toLowerCase() === expected.toLowerCase();
+
 function reconcileGhMerge(
   pr: number,
-  approvedHead: string,
+  approved: { head: string; method: MergeMethod },
   runGh: ExecFileSync,
 ): MergeReconciliation {
+  // squash / rebase では承認済み head が合流 commit の親にならないので、PR の head で確かめる。
+  const byParent = approved.method === "merge";
   const options = {
     encoding: "utf8" as const,
     timeout: GH_COMMAND_TIMEOUT_MS,
     env: ghCommandEnv(process.env),
   };
   const view = JSON.parse(
-    runGh("gh", ["pr", "view", String(pr), "--json", "state,mergeCommit"], options),
-  ) as { state?: unknown; mergeCommit?: { oid?: unknown } | null } | null;
+    runGh(
+      "gh",
+      ["pr", "view", String(pr), "--json", `state,mergeCommit${byParent ? "" : ",headRefOid"}`],
+      options,
+    ),
+  ) as {
+    state?: unknown;
+    mergeCommit?: { oid?: unknown } | null;
+    headRefOid?: unknown;
+  } | null;
 
   if (view?.state === "OPEN" || view?.state === "CLOSED") {
     return { ok: false, reason: `pr_state_${view.state}` };
@@ -158,14 +176,17 @@ function reconcileGhMerge(
   const commit = JSON.parse(
     runGh("gh", ["api", `repos/{owner}/{repo}/git/commits/${oid}`], options),
   ) as { sha?: unknown; parents?: unknown } | null;
-  if (!isFullOid(commit?.sha) || commit.sha.toLowerCase() !== oid.toLowerCase()) {
-    return { ok: false, reason: "merge_commit_oid_mismatch" };
+  if (!sameOid(commit?.sha, oid)) return { ok: false, reason: "merge_commit_oid_mismatch" };
+  if (!byParent) {
+    return sameOid(view.headRefOid, approved.head)
+      ? { ok: true }
+      : { ok: false, reason: "approved_head_not_merged" };
   }
-  if (!Array.isArray(commit.parents)) return { ok: false, reason: "merge_commit_parents_invalid" };
+  if (!Array.isArray(commit?.parents)) return { ok: false, reason: "merge_commit_parents_invalid" };
 
   const parents = commit.parents.map((parent: { sha?: unknown } | null) => parent?.sha);
   if (!parents.every(isFullOid)) return { ok: false, reason: "merge_commit_parents_invalid" };
-  if (!parents.some((parent) => parent.toLowerCase() === approvedHead.toLowerCase())) {
+  if (!parents.some((parent) => sameOid(parent, approved.head))) {
     return { ok: false, reason: "approved_head_not_direct_parent" };
   }
   return { ok: true };
@@ -249,14 +270,14 @@ export function createGhPrMergePorts(
   return {
     getPullRequest: (pr, requiredChecks) => readGhFacts(pr, runGh, requiredChecks),
     readGateConfig: (repoRoot) => readMergeGateConfig(repoRoot, runGh),
-    mergePullRequest: (pr, headSha) => {
-      runGh("gh", ["pr", "merge", String(pr), "--merge", "--match-head-commit", headSha], {
+    mergePullRequest: (pr, headSha, method = "merge") => {
+      runGh("gh", ["pr", "merge", String(pr), `--${method}`, "--match-head-commit", headSha], {
         stdio: "inherit",
         timeout: GH_COMMAND_TIMEOUT_MS,
         env: ghCommandEnv(process.env),
       });
     },
-    reconcileMerge: (pr, approvedHead) => reconcileGhMerge(pr, approvedHead, runGh),
+    reconcileMerge: (pr, head, method = "merge") => reconcileGhMerge(pr, { head, method }, runGh),
     readMergeCommitTree: (pr) => readGhMergeCommitTree(pr, runGh),
     readAdmission: (pr) => readGhAdmission(pr, runGh),
     readHoldFacts: (pr) => readGhHoldFacts(pr, runGh),

@@ -226,6 +226,7 @@ describe("baseline conflict の既定ブランチと適用外 (L6 merge-gate-con
     const { exec } = fakeExec([], { branch: "develop" });
     expect(readMergeGateConfig("/repo", exec)).toEqual({
       defaultBranch: "develop",
+      mergeMethod: "merge",
       requiredChecks: null,
     });
   });

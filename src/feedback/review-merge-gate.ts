@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { PolicyGateDecision } from "../github/policy-guard-review.ts";
 import type { BaselinePreview } from "./baseline-preview.ts";
 import type { EvidenceTier } from "./merge-evidence-tier.ts";
+import type { MergeMethod } from "./merge-gate-config.ts";
 import {
   analyzeReviewDispatch,
   type ReviewDispatchEntry,
@@ -372,18 +373,19 @@ export function buildMergedPreview(
 
 export function attemptMerge(
   ports: GhPrMergePorts,
-  pr: number,
-  headSha: string,
+  [pr, headSha, method]: [pr: number, headSha: string, method: MergeMethod | undefined],
 ): { ok: boolean; reason: string } {
+  const target: Parameters<GhPrMergePorts["mergePullRequest"]> =
+    method === undefined || method === "merge" ? [pr, headSha] : [pr, headSha, method];
   try {
-    ports.mergePullRequest(pr, headSha);
+    ports.mergePullRequest(...target);
     return { ok: true, reason: "merge_ready" };
   } catch (error) {
     const failure = `gh_merge_failed:${errorMessage(error)}`;
     if (!ports.reconcileMerge) return { ok: false, reason: failure };
 
     try {
-      const reconciliation = ports.reconcileMerge(pr, headSha);
+      const reconciliation = ports.reconcileMerge(...target);
       if (!reconciliation.ok) return { ok: false, reason: `${failure},${reconciliation.reason}` };
     } catch (reconcileError) {
       return { ok: false, reason: `${failure},reconcile_failed:${errorMessage(reconcileError)}` };

@@ -213,7 +213,7 @@ export function runPrMerge(input: {
   }
 
   emitMergeProgress("merge", `pr=#${input.pr}`);
-  const attempt = attemptMerge(input.ports, input.pr, decision.headSha);
+  const attempt = attemptMerge(input.ports, [input.pr, decision.headSha, config?.mergeMethod]);
   if (!attempt.ok) {
     return makeResult({
       result: {
