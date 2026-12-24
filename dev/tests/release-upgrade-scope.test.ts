@@ -11,7 +11,10 @@ import { dirname, join } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { buildCleanDistributionPlan } from "../../src/setup/distribution.ts";
 import { selectPackBuildInputs } from "../../src/setup/pack-build-inputs.ts";
-import { RELEASE_UPGRADE_SKIP_PREFIXES, releaseUpgradeScope } from "../../src/shared/change-lane.ts";
+import {
+  RELEASE_UPGRADE_SKIP_PREFIXES,
+  releaseUpgradeScope,
+} from "../../src/shared/change-lane.ts";
 import { describe, expect, it } from "./support/hook-bounds.ts";
 import { FIXTURE_PACK_BUILD_INPUT_C1_NAMES } from "./support/pack-build-inputs-wiring-oracle.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
@@ -47,18 +50,22 @@ function runScope(
     git(dir, "commit", "-q", "-m", "head", "--allow-empty");
     const head = git(dir, "rev-parse", "HEAD");
     const output = join(dir, "..", `out-${base}.txt`);
-    const result = spawnSync(process.execPath, [join(ROOT, "dev/scripts/release-upgrade-scope.mjs")], {
-      cwd: dir,
-      encoding: "utf8",
-      env: {
-        ...process.env,
-        GITHUB_OUTPUT: output,
-        GITHUB_STEP_SUMMARY: "",
-        SCOPE_EVENT_NAME: eventName,
-        SCOPE_BASE_SHA: base,
-        SCOPE_HEAD_SHA: head,
+    const result = spawnSync(
+      process.execPath,
+      [join(ROOT, "dev/scripts/release-upgrade-scope.mjs")],
+      {
+        cwd: dir,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          GITHUB_OUTPUT: output,
+          GITHUB_STEP_SUMMARY: "",
+          SCOPE_EVENT_NAME: eventName,
+          SCOPE_BASE_SHA: base,
+          SCOPE_HEAD_SHA: head,
+        },
       },
-    });
+    );
     expect(result.status).toBe(0);
     const text = readFileSync(output, "utf8");
     rmSync(output, { force: true });

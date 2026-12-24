@@ -159,7 +159,10 @@ describe("session-log event lifecycle (U-SLOG)", () => {
 
   it("U-SLOG-014: summarize は PowerShell を Bash と同様に verb 分類し、引数を残さない", () => {
     expect(
-      summarize({ tool_name: "PowerShell", tool_input: { command: "bun x vitest run dev/tests/x" } }),
+      summarize({
+        tool_name: "PowerShell",
+        tool_input: { command: "bun x vitest run dev/tests/x" },
+      }),
     ).toBe("PowerShell (vitest)");
     expect(
       summarize({

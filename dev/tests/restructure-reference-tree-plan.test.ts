@@ -13,7 +13,9 @@ describe("exact target tree planning", () => {
         { mode: "100644", oid: "b".repeat(40), path: "src/consumer.ts" },
       ],
       blobs: new Map([[oid, base]]),
-      moves: [{ from: "product/parts/templates/prompts", to: "product/parts/prompts", kind: "dir" }],
+      moves: [
+        { from: "product/parts/templates/prompts", to: "product/parts/prompts", kind: "dir" },
+      ],
       edits: [
         {
           file: "product/parts/templates/prompts/readme.md",
@@ -51,7 +53,9 @@ describe("exact target tree planning", () => {
           { mode: "100644", oid: "b".repeat(40), path: "product/parts/prompts/a.md" },
         ],
         blobs: new Map([[oid, base]]),
-        moves: [{ from: "product/parts/templates/prompts", to: "Product/parts/prompts", kind: "dir" }],
+        moves: [
+          { from: "product/parts/templates/prompts", to: "Product/parts/prompts", kind: "dir" },
+        ],
         edits: [],
         normalizePath: normalize,
       }),
