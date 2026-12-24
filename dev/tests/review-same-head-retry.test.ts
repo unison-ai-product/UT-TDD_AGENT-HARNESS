@@ -226,6 +226,19 @@ describe("A01: 途中で止まった審査を同じ head でやり直す", () =>
     });
     expect(gate(root).ok).toBe(false);
   });
+
+  it("CANDIDATE-U-RVREJ-015: VERDICT: の後が全角空白の未記録の FLAG も、後の PASS を止める", () => {
+    const root = repo();
+    const value = request();
+    const one = start(root, value);
+    const two = start(root, value);
+    const flag = verdictText(value, 1, "FLAG").replace("VERDICT: ", "VERDICT:\u3000");
+    writeFileSync(one.path, flag, "utf8");
+    expect(finish({ root, value, started: two, verdict: "PASS" })).toEqual({
+      ok: false,
+      reason: "attempt_outcome_indeterminate",
+    });
+  });
 });
 
 describe("A03: 判定は審査した worktree の場所に縛られない", () => {
