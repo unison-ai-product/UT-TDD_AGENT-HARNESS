@@ -185,6 +185,76 @@ describe("restructure upgrade P0 precondition (#2421)", () => {
     ]);
   });
 
+  heavyIt(
+    "CANDIDATE-U-RSTUP-003 / 005: launcher の改変と、その隣の利用者の file の喪失を記録の判定が落とす",
+    "git",
+    () => {
+      const launcher = ".ut-tdd/bin/ut-tdd.mjs";
+      const userFile = ".ut-tdd/bin/my-tool.mjs";
+      const root = fixtureSource(undefined, undefined, [
+        {
+          path: launcher,
+          contents: Buffer.from('console.log("checked=23, failed=0");\n'),
+          mode: "100644",
+        },
+        userFile,
+        { path: ".claude/settings.json", contents: Buffer.from("{}\n"), mode: "100644" },
+      ]);
+      const put = (rel: string, contents: string) => {
+        const target = join(root, ...rel.split("/"));
+        mkdirSync(dirname(target), { recursive: true });
+        writeFileSync(target, contents);
+      };
+      const bundle = join(root, ".ut-tdd", "runtime", "bundle");
+      put(".ut-tdd/runtime/activation/active.json", JSON.stringify({ bundle_path: bundle }));
+      put(
+        ".ut-tdd/runtime/bundle/bundle-manifest.json",
+        JSON.stringify({ identity: { compiled_esm_digest: "sha256:origin" } }),
+      );
+      try {
+        const before = mod.captureState(root, bundle, process.env);
+        // launcher は起点と更新先の両方の新規導入が書く。my-tool.mjs は利用者の file。
+        const installed = {
+          records: new Map([...before.records].filter(([rel]) => rel === launcher)),
+          texts: {},
+        };
+        const expectedFromFreshInstall = { origin: installed, post: installed };
+        const failures = () => {
+          const after = mod.captureState(root, bundle, process.env);
+          const upgraded = { ...after, esm: "sha256:post" };
+          return [
+            ...["canary14", "canary15"].map((origin) =>
+              mod.judgeUpgrade({
+                origin,
+                before,
+                after: upgraded,
+                expectedFromFreshInstall,
+                expectedEsm: "sha256:post",
+              }),
+            ),
+            mod.judgeRollback({ before, after, expectedFromFreshInstall }),
+          ].map((verdicts: Array<{ id: string; ok: boolean; detail: string }>) =>
+            verdicts.filter((v) => !v.ok).map((v) => [v.id, v.detail]),
+          );
+        };
+        const lost = (rel: string) => [
+          [["003-records-kept", rel]],
+          [["003-records-kept", rel]],
+          [["005-records-kept", rel]],
+        ];
+        expect(failures()).toEqual([[], [], []]);
+        const original = readFileSync(join(root, ...launcher.split("/")), "utf8");
+        put(launcher, `${original}// changed\n`);
+        expect(failures()).toEqual(lost(launcher));
+        put(launcher, original);
+        rmSync(join(root, ...userFile.split("/")));
+        expect(failures()).toEqual(lost(userFile));
+      } finally {
+        removeTestTree(root);
+      }
+    },
+  );
+
   it("§4 使い捨て consumer の HOME は作業場所の下に置く", () => {
     const env = mod.isolatedEnv(join("w", "work"));
     expect([env.HOME, env.USERPROFILE]).toEqual([
