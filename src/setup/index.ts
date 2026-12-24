@@ -249,7 +249,7 @@ import {
   materializeSkillAssets,
 } from "../shared/embedded-skills.ts";
 import { readRegularFileSync } from "../shared/fs.ts";
-import { isConsumerRuntimeLockBusy } from "./consumer-runtime-lock.ts";
+import { isConsumerRuntimeUntouched } from "./consumer-runtime-lock.ts";
 import { readActiveConsumerRuntime } from "./consumer-runtime-recovery.ts";
 import { captureRuntimeTree, restoreRuntimeTree } from "./runtime-tree-snapshot.ts";
 import { BUILTIN_GITHUB_TEMPLATES, COMMON_FILES, type TemplateSet } from "./templates.ts";
@@ -424,13 +424,13 @@ export async function installConsumerRuntimeRelease(
   });
   return completeConsumerRuntimeInstallation({
     ...installed,
-    setup: () => {
+    setup: async () => {
       if (prior && !input.updateWorktree)
         return updateConsumerRuntimeOnly(runtimeInput, consumerRoot, { fault, refreshFiles });
       if (input.runtimeOnly)
         return installConsumerRuntimeOnly(runtimeInput, consumerRoot, input.fault);
       if (!input.setupDeps) throw new Error("consumer_runtime_setup_dependencies_missing");
-      return runSetupAsync(
+      const result = await runSetupAsync(
         {
           phase: "0-A",
           dryRun: false,
@@ -440,6 +440,9 @@ export async function installConsumerRuntimeRelease(
         },
         input.setupDeps(),
       );
+      // 初回導入と作り直しでも、commit 済みの古い hook を移す。移さないと 1 回目の doctor が赤になる。
+      replayCanary7ClaudeGuardMigration(consumerRoot);
+      return result;
     },
   });
 }
@@ -915,7 +918,7 @@ export async function runSetupAsync(args: SetupArgs, deps: SetupDeps): Promise<S
     const result = runSetup(args, deps);
     return { ...result, consumerRuntime };
   } catch (error) {
-    if (isConsumerRuntimeLockBusy(error)) throw error;
+    if (isConsumerRuntimeUntouched(error)) throw error;
     let setupRestoreError: unknown;
     let runtimeRestoreError: unknown;
     try {

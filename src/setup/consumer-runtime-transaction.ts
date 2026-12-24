@@ -27,7 +27,7 @@ import type {
   SetupResult,
 } from "./consumer-runtime-contracts.ts";
 import { consumerRuntimeInstallFailure } from "./consumer-runtime-failure.ts";
-import { isConsumerRuntimeLockBusy } from "./consumer-runtime-lock.ts";
+import { isConsumerRuntimeUntouched } from "./consumer-runtime-lock.ts";
 
 export const COMMIT_UPDATED_FILES_NOTICE =
   "上のファイルを新しい版に合わせて更新しました。確認して commit してください (commit しないと CI の差分検査で止まります)。";
@@ -229,8 +229,8 @@ export function createConsumerRuntimeOnlyInstaller<TSnapshot>(ports: {
         consumerRuntime,
       };
     } catch (error) {
-      // まだ何も書いていない。巻き戻すと、lock を持つ別の setup の書き込みを消してしまう。
-      if (isConsumerRuntimeLockBusy(error)) throw error;
+      // まだ何も書いていない。巻き戻すと、並んで走る別の setup の書き込みを消してしまう。
+      if (isConsumerRuntimeUntouched(error)) throw error;
       let launcherRestoreError: unknown;
       let runtimeRestoreError: unknown;
       try {
