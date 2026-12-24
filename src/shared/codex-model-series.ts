@@ -1,6 +1,6 @@
 /**
  * Codex の系列の表と、世代付き ID の解析・版の比較 (Issue #2939)。
- * 契約: docs/design/harness/L6-function-design/codex-model-series-resolution.md §3
+ * 契約: dev/docs/design/harness/L6-function-design/codex-model-series-resolution.md §3
  *
  * 依存を持たない純粋な module。系列の列挙はこの表だけに置く。新しい系列は 1 行足し、
  * 新しい世代では何も変えない (世代付き ID をここに書かない)。

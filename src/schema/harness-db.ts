@@ -10,7 +10,7 @@ export { HARNESS_DB_INDEXES, HARNESS_DB_TABLES } from "./harness-db-catalog.ts";
  * (span ②) はこの registry の列名で行を書く。table 追加は registry への append + SCHEMA_VERSION
  * bump の 1 箇所で済む (CLAUDE.md: ハードコード単一正本化 / 将来拡張容易性)。
  *
- * 設計正本: docs/design/harness/L5-detailed-design/physical-data.md §2.7 (基本 7) + §9.1 (拡張 10)。
+ * 設計正本: dev/docs/design/harness/L5-detailed-design/physical-data.md §2.7 (基本 7) + §9.1 (拡張 10)。
  * 本 span は core 17 table を載せる。§9.4-§9.7 (UT evidence / relation-graph / MCP / doc-export) の
  * projection table は、それぞれの射影を配線する span (46+) が registry に追記する。
  *

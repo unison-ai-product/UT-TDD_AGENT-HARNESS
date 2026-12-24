@@ -1,7 +1,7 @@
 import { reviewerAdmissionDenial } from "../feedback/review-admission-check.ts";
 
 // review identity を渡した委譲の入口の検査 (#1600)。request を書く前に、失敗を文字列で返す。
-// 契約: docs/design/harness/L6-function-design/review-request-admission.md §4
+// 契約: dev/docs/design/harness/L6-function-design/review-request-admission.md §4
 
 interface ReviewIdentityOptions {
   reviewPr?: string;
