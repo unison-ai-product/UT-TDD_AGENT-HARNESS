@@ -1,0 +1,398 @@
+{
+  "schema_version": 1,
+  "move_table_sha256": "1237aef0b1e19a36bf3e5568ee56810766c5234101ec0527264f7d854b8cdb03",
+  "files": [
+    {
+      "path": ".ut-tdd/audit/redteam/records/RT-S-001-2975-move.json",
+      "reason": "移動後の tree で RT-S-001 を再実行した記録 (redteam-gate、Issue #2868)"
+    },
+    {
+      "path": ".ut-tdd/audit/redteam/records/RT-S-002-2975-move.json",
+      "reason": "移動後の tree で RT-S-002 を再実行した記録 (redteam-gate、Issue #2868)"
+    },
+    {
+      "path": ".ut-tdd/audit/redteam/records/RT-S-004-2975-move.json",
+      "reason": "移動後の tree で RT-S-004 を再実行した記録 (redteam-gate、Issue #2868)"
+    },
+    {
+      "path": ".ut-tdd/audit/redteam/records/RT-S-008-2975-move.json",
+      "reason": "移動後の tree で RT-S-008 を再実行した記録 (redteam-gate、Issue #2868)"
+    },
+    {
+      "path": "dev/docs/governance/DERIVED_REGISTRY.md",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/docs/process/vmodel-contract.yaml",
+      "reason": "feat(vmodel): switch moved contract to schema v2 with left-arm pairs (Refs #2848)"
+    },
+    {
+      "path": "dev/tests/acceptance-human-step-red.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/asset-catalog.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/ban-lint-detection-power.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/ci-impact-graph.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/consumer-g1-screen-namespace.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/consumer-runtime-absent-exit-red.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/delegation-record-timeout.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/derived-regeneration-red.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/design-freeze-owner-confirmed-body-red.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/design-protection-restructure-036-040-red.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/design-protection-restructure-fixture-red.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/design-protection-retirement.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/design-root.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/disposition/catalog.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/disposition/issue-only-projection.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/disposition/tracked-authoring-loader.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/doctor-file-placement.test.ts",
+      "reason": "fix(placement): 置き場の判定を段階 3 の registry へ切り替える (Refs #2868)"
+    },
+    {
+      "path": "dev/tests/doctor-roadmap-verification.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/doctor-test-repository-isolation.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/fixtures/zero-trust-download-fixtures.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/g3-trace.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/gate-run-publish-cli-red.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/github-ops-guard.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/github-pr-trace.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/hook-compat-entries.test.ts",
+      "reason": "Issue #2868: 追加された hook 互換 entry の検証テストを移動先の一覧へ含める"
+    },
+    {
+      "path": "dev/tests/layer-gate-transition-compiler.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/logical-path-cli.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/logical-roots-projection.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/memory-clean-cut-removal.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/memory-episode-retirement-selection.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/model-id-ssot.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/oracle-helper-scope-bindings.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/outstanding.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/pack-authoring-template-scope.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/pack-publication-audit-wiring.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/placement-hook-integration.test.ts",
+      "reason": "fix(placement): 置き場の判定を段階 3 の registry へ切り替える (Refs #2868)"
+    },
+    {
+      "path": "dev/tests/placement-path-rules.test.ts",
+      "reason": "fix(placement): 置き場の判定を段階 3 の registry へ切り替える (Refs #2868)"
+    },
+    {
+      "path": "dev/tests/project-memory-root.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/proposal-document-coverage.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/record-schema-gate-run-family.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/redteam-mechanism.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/release-consumer-skills.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/release-upgrade-scope.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/repo-layout-move-invariance.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/resource-kernel-fixture-manifest.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/restructure-move-table-validation.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/restructure-reference-tree-plan.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/restructure-tree-hash-tree-red.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/restructure-upgrade-acceptance.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/roadmap-canonical-static-red.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/runtime-portability-findings.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/runtime-portability.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/schema-inventory.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/session-log.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/shared-clean-pack.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/sub-doc-schema-integrity.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/support/ci-job-split-fixture.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/support/consumer-runtime-update-fixture.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/support/consumer-runtime-update-red-helper.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/support/consumer-worktree-runtime.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/support/design-protection-restructure-move-fixture.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/support/g1-g3-trace-fixture.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/support/pack-publication-audit-generation.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/support/pack-runtime-installer-fixture.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/support/planret-s7-acceptance.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/support/right-lung-v2-fixture.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/support/roadmap-canonical-fixtures.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/target-placement-registry.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/team-run-retirement.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/verb-classify.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/vmodel-consumer-lint.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/vmodel-pair.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/windows-hide-default.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/zero-trust-download-commands.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "dev/tests/zero-trust-download-integration.test.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "scripts/git-hooks/commit-msg",
+      "reason": "Issue #2868: 既存 core.hooksPath の互換用 commit-msg wrapper を旧位置に保持する"
+    },
+    {
+      "path": "scripts/git-hooks/pre-push",
+      "reason": "Issue #2868: 既存 core.hooksPath の互換用 pre-push wrapper を旧位置に保持する"
+    },
+    {
+      "path": "src/doctor/file-placement.ts",
+      "reason": "fix(placement): 置き場の判定を段階 3 の registry へ切り替える (Refs #2868)"
+    },
+    {
+      "path": "src/doctor/runtime-surface.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "src/document-disposition/domain/repository-docs-snapshot.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "src/lint/coding-rules.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "src/lint/ddd-tdd-rules.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "src/lint/fr-registry-audit.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "src/lint/g10-ux-workflow.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "src/lint/g8-integration-workflow.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "src/lint/g9-system-workflow.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "src/lint/import-specifier.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "src/lint/module-drift.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "src/lint/sub-doc-catalog-drift.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "src/lint/verification-profile-catalog.ts",
+      "reason": "移動後の biome check --write と regenerate"
+    },
+    {
+      "path": "src/placement/placement-registry.ts",
+      "reason": "fix(placement): 置き場の判定を段階 3 の registry へ切り替える (Refs #2868)"
+    },
+    {
+      "path": "src/schema/file-placement.ts",
+      "reason": "fix(placement): 置き場の判定を段階 3 の registry へ切り替える (Refs #2868)"
+    }
+  ]
+}
