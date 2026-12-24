@@ -1,5 +1,14 @@
 import type { OldVocabAllowedFile } from "./ac082-allowed-files.ts";
 import { OLD_VOCAB_ALLOWED_FILES, validateOldVocabAllowedFiles } from "./ac082-allowed-files.ts";
+import {
+  hasHeaderNote,
+  isConsumerPathCell,
+  isLayerNamePosition,
+  isPastRecordPath,
+  maskTransitionalPaths,
+  sourceNameRanges,
+  type TextRange,
+} from "./ac082-boundaries.ts";
 
 export { OLD_VOCAB_ALLOWED_FILES, type OldVocabAllowedFile } from "./ac082-allowed-files.ts";
 
@@ -31,6 +40,7 @@ export type Ac082VocabularyResult =
         allowed_file: number;
         source_name: number;
         transitional_path: number;
+        consumer_path: number;
         duplicate_exclusion: string[];
       };
       allowedByFile: Record<string, number>;
@@ -244,7 +254,14 @@ function findUnitHits(input: UnitHitsInput): Ac082VocabularyHit[] {
     const startAfter = tokenStart + layer.length + separator.length;
     const candidate = input.text.slice(startAfter);
     for (const term of input.old.get(layer) ?? []) {
-      if (termAt(candidate, 0, term)) {
+      if (
+        termAt(candidate, 0, term) &&
+        isLayerNamePosition(layer, input.text, {
+          start: startAfter,
+          end: startAfter + term.length,
+          form: "after-token",
+        })
+      ) {
         hits.push({
           path: input.path,
           line: input.line,
@@ -265,11 +282,20 @@ function findUnitHits(input: UnitHitsInput): Ac082VocabularyHit[] {
         "",
       );
       const offset = leftTrim.length - term.length;
-      if (offset >= 0 && termAt(leftTrim, offset, term)) {
+      const start = previousTokenEnd + offset;
+      if (
+        offset >= 0 &&
+        termAt(leftTrim, offset, term) &&
+        isLayerNamePosition(layer, input.text, {
+          start,
+          end: start + term.length,
+          form: "before-token",
+        })
+      ) {
         hits.push({
           path: input.path,
           line: input.line,
-          column: input.offset + offset + 1,
+          column: input.offset + start + 1,
           layer,
           term,
           kind: "paired",
@@ -304,13 +330,19 @@ function findUnitHits(input: UnitHitsInput): Ac082VocabularyHit[] {
 
 interface TextUnitHits {
   hits: Ac082VocabularyHit[];
+  /** 経過措置の path の文字列の中で当たった件数 (照合から外した分)。 */
+  transitionalPath: number;
   citesV31: boolean;
+  /** 導入先へ届く名前だけを持つセル (§2.4 の 5)。 */
+  consumerPath: boolean;
+  /** その行の移植元の名前の範囲。 */
+  sourceNames: readonly TextRange[];
 }
 
 function findTextHits(
   { path, text }: Ac082TextFile,
-  old: Map<string, string[]>,
-  standalone: string[],
+  terms: Pick<UnitHitsInput, "old" | "standalone">,
+  transitional: readonly string[],
 ): TextUnitHits[] {
   const groups: TextUnitHits[] = [];
   const lines = text.split(/\r?\n/);
@@ -318,16 +350,36 @@ function findTextHits(
     const raw = lines[lineIndex];
     const isTableRow = raw.startsWith("|");
     const units = isTableRow ? raw.split("|").slice(1, raw.endsWith("|") ? -1 : undefined) : [raw];
-    let offset = isTableRow ? 1 : 0;
-    for (const unit of units) {
+    let nextOffset = isTableRow ? 1 : 0;
+    const cells = units.map((unit) => {
+      const cell = { text: unit, offset: nextOffset };
+      nextOffset += unit.length + 1;
+      return cell;
+    });
+    const sourceNames = sourceNameRanges(raw, isTableRow ? cells : undefined);
+    for (const [cell, { text: unit, offset }] of cells.entries()) {
+      const scan = (value: string) =>
+        findUnitHits({ path, line: lineIndex + 1, offset, text: value, ...terms });
+      const { text: visible, masked } = maskTransitionalPaths(unit, transitional);
       groups.push({
-        hits: findUnitHits({ path, line: lineIndex + 1, offset, text: unit, old, standalone }),
+        hits: scan(visible),
+        transitionalPath: masked.reduce((sum, value) => sum + scan(value).length, 0),
         citesV31: /v3\.1/i.test(unit),
+        consumerPath: isConsumerPathCell({ path, lines }, { line: lineIndex, cell }),
+        sourceNames,
       });
-      offset += unit.length + (isTableRow ? 1 : 0);
     }
   }
   return groups;
+}
+
+/** 番号との組は、名前の範囲の中でも許容にしない (§2.4 の 3)。 */
+function isSourceName(hit: Ac082VocabularyHit, ranges: readonly TextRange[]): boolean {
+  const start = hit.column - 1;
+  return (
+    hit.kind === "standalone" &&
+    ranges.some((range) => range.start <= start && start + hit.term.length <= range.end)
+  );
 }
 
 function resolveAuditPath(path: string, aliases: readonly { from: string; to: string }[]): string {
@@ -378,6 +430,7 @@ export function findOldLayerVocabulary(input: {
     allowed_file: 0,
     source_name: 0,
     transitional_path: 0,
+    consumer_path: 0,
     duplicate_exclusion: overlaps,
   };
   const allowedByFile = Object.fromEntries(allowedFiles.map(({ path }) => [path, 0]));
@@ -386,6 +439,7 @@ export function findOldLayerVocabulary(input: {
   let srcCount = 0;
   let auditCount = 0;
   let evidenceCount = 0;
+  let pastRecordCount = 0;
   const files = [...input.files].sort((a, b) => byteCompare(a.path, b.path));
   for (const file of files) {
     const path = resolveAuditPath(file.path, input.pathAliases ?? []);
@@ -395,20 +449,38 @@ export function findOldLayerVocabulary(input: {
     const src = path.startsWith("src/");
     const audit = inPath(file.path, ".ut-tdd/audit") || inPath(path, "dev/.ut-tdd/audit");
     const evidence = inPath(file.path, ".ut-tdd/evidence") || inPath(path, "dev/.ut-tdd/evidence");
+    const record = audit || evidence || isPastRecordPath(path);
     const state = inPath(path, ".ut-tdd/state");
-    if (!src && !audit && !evidence && !state && !inScope(path, transitional)) continue;
-    const allowedFile = allowedByPath.has(path) && !transitional.some((p) => inPath(path, p));
-    const groups = findTextHits({ path, text: file.text }, v.old, v.standalone);
+    if (!src && !record && !state && !inScope(path, transitional)) continue;
+    const allowedRow = transitional.some((p) => inPath(path, p))
+      ? undefined
+      : allowedByPath.get(path);
+    const noteMissing = allowedRow?.requiresHeaderNote === true && !hasHeaderNote(file.text);
+    if (noteMissing) headerMissing.push(path);
+    const groups = findTextHits({ path, text: file.text }, v, transitional);
     for (const group of groups) {
-      const { hits } = group;
-      if (audit) auditCount += hits.length;
-      else if (evidence) evidenceCount += hits.length;
+      const { hits, transitionalPath } = group;
+      if (record) {
+        const count = hits.length + transitionalPath;
+        if (audit) auditCount += count;
+        else if (evidence) evidenceCount += count;
+        else pastRecordCount += count;
+        continue;
+      }
+      allowed.transitional_path += transitionalPath;
+      // 注記の無い file では、行の引用も含めて当たりをすべて違反にする (fail-close)。
+      if (noteMissing) violations.push(...hits);
       else if (group.citesV31) allowed.v31 += hits.length;
-      else if (allowedFile) {
+      else if (group.consumerPath) allowed.consumer_path += hits.length;
+      else if (allowedRow) {
         allowed.allowed_file += hits.length;
         allowedByFile[path] += hits.length;
       } else if (src) srcCount += hits.length;
-      else violations.push(...hits);
+      else {
+        const named = hits.filter((hit) => isSourceName(hit, group.sourceNames));
+        allowed.source_name += named.length;
+        violations.push(...hits.filter((hit) => !named.includes(hit)));
+      }
     }
   }
   violations.sort((a, b) => byteCompare(a.path, b.path) || a.line - b.line || a.column - b.column);
@@ -422,6 +494,6 @@ export function findOldLayerVocabulary(input: {
     srcCount,
     auditCount,
     evidenceCount,
-    recordCount: auditCount + evidenceCount,
+    recordCount: auditCount + evidenceCount + pastRecordCount,
   };
 }

@@ -108,17 +108,17 @@ describe("vmodel layer registry Red candidates (pure)", () => {
 
   it("U-LRG-006: wrong L10 name reports actual and expected", async () => {
     const r = await run((i) => {
-      right(i, "L10").name = "総合テスト";
+      right(i, "L10").name = "総合テスト"; // v3.1 の名前を拒否する入力
     });
     const f = r.findings.find((x) => x.startsWith("lr.name_mismatch:L10"));
-    expect(f).toContain("総合テスト");
+    expect(f).toContain("総合テスト"); // v3.1 の名前 (拒否の報告に出る値)
     expect(f).toContain("システムテスト");
   });
 
   it("U-LRG-007: v3.1 meaning of L8/L9 is rejected", async () => {
     const r = await run((i) => {
       right(i, "L8").name = "結合テスト";
-      right(i, "L9").name = "総合テスト";
+      right(i, "L9").name = "総合テスト"; // v3.1 の名前を拒否する入力
     });
     has(r.findings, "lr.name_mismatch:L8");
     has(r.findings, "lr.name_mismatch:L9");
@@ -167,7 +167,7 @@ describe("vmodel layer registry Red candidates (pure)", () => {
 
   it("U-LRG-013: general review kept as L11", async () => {
     const r = await run((i) => {
-      right(i, "L11").name = "総合レビュー";
+      right(i, "L11").name = "総合レビュー"; // v3.1 の名前を拒否する入力
     });
     has(r.findings, "lr.general_review_remains:L11");
     has(r.findings, "lr.name_mismatch:L11");

@@ -47,7 +47,7 @@ describe("#2876 束 A4: 実 repo を読む test の root 解決", () => {
   it("CANDIDATE-U-RRROOT-001: template の個別 path は移動先が在ればそれを、無ければ旧配置を読む", () => {
     const legacy = tree({
       "docs/templates/vmodel/L1-requirements.md": "L1\n",
-      "docs/templates/vmodel/L8-integration-test-design.md": "L8\n",
+      "docs/templates/vmodel/L8-integration-test-design.md": "L8\n", // v3.1 の配置の path
     });
     const moved = tree({
       "product/parts/templates/design/L1-requirements.md": "L1\n",
@@ -55,7 +55,7 @@ describe("#2876 束 A4: 実 repo を読む test の root 解決", () => {
     });
     for (const legacyPath of [
       "docs/templates/vmodel/L1-requirements.md",
-      "docs/templates/vmodel/L8-integration-test-design.md",
+      "docs/templates/vmodel/L8-integration-test-design.md", // v3.1 の配置の path
     ]) {
       expect(placedRepoPath(legacy, legacyPath)).toBe(legacyPath);
       const placed = placedRepoPath(moved, legacyPath);
@@ -104,7 +104,7 @@ describe("#2876 束 A4: 実 repo を読む test の root 解決", () => {
         Object.entries(docs).map(([path, text]) => [`dev/docs/design/harness/${path}`, text]),
       ),
       "dev/docs/test-design/harness/L7-unit/L7-x.md": "x\n",
-      "docs/design/harness/L10-ux/visual-design.md": "left\n",
+      "docs/design/harness/L10-ux/visual-design.md": "left\n", // v3.1 の番号のまま残す経過措置の path (O-08)
       "docs/test-design/harness/L9-leftover.md": "left\n",
     });
     const expected = (root: string) => {
@@ -146,7 +146,7 @@ describe("#2876 束 A4: 実 repo を読む test の root 解決", () => {
   it("CANDIDATE-U-RRROOT-005: impl-plan-trace の mutation fixture は移動後の配置でも L6 文書を写して解決する", () => {
     const moved = tree({
       "dev/docs/design/harness/L6-function-design/module-drift.md": "m\n",
-      "docs/design/harness/L10-ux/visual-design.md": "left\n",
+      "docs/design/harness/L10-ux/visual-design.md": "left\n", // v3.1 の番号のまま残す経過措置の path (O-08)
     });
     const legacy = tree({ "docs/design/harness/L6-function-design/module-drift.md": "m\n" });
     for (const from of [moved, legacy]) {
