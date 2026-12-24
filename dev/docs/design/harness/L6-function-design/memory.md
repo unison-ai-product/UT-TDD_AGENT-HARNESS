@@ -84,8 +84,8 @@ project root から解決した同一 project/workspace ID、hook の `source`�
 SessionStart の `source` は旧 generation の再有効化境界に使う。`source: clear` で置き換えられた旧 session は
 旧 Stop から再登録できず、既存 wait と登録後に遅れて始まる Stop のどちらも `superseded` として終了する。
 `source: startup` または `source: resume` で置き換えられた旧 session は、後続 session の Stop が終わった後の
-次の自身の Stop で再登録できる。source の異なる値・欠落時の扱いは本 draft では明示せず、L6/L7 review で
-確定する。clear と startup/resume を区別する marker/handoff 情報は既存 generation runtime state に束縛し、
+次の自身の Stop で再登録できる。再登録を許すのはこれら2値との完全一致だけであり、`clear`、空文字、未知値、
+source 欠落は旧 Stop を拒否する。clear と startup/resume を区別する marker/handoff 情報は既存 generation runtime state に束縛し、
 新しい台帳や外部の状態保存先を追加しない。
 
 受信先 routing は marker の経過時間だけで reject しない。explicit session targetは `resolveLiveClaudeTarget`
