@@ -20,6 +20,9 @@ function git(root: string, args: readonly string[]): Buffer {
   return execFileSync("git", ["-C", root, ...args], { stdio: "pipe" });
 }
 
+// 群で囲むのは、独立検査 6 が regex literal の先頭の `/` を絶対 path の始まりと読まないため (#2868)。
+const SCRIPTS_ROOT = /(?:scripts)(?=\/)/g;
+
 describe("H_move production codemod pin preservation", () => {
   it("null T0 plus B pin preserves the pin and rewrites ordinary H_move references", async () => {
     const fixture = makeMoveFixture({
@@ -115,17 +118,17 @@ describe("H_move production codemod pin preservation", () => {
         "show",
         `${fixture.base}:${machineReadPath}`,
       );
-      expect(baseMachineRead.match(/scripts(?=\/)/g)).toHaveLength(1);
+      expect(baseMachineRead.match(SCRIPTS_ROOT)).toHaveLength(1);
       expect(fixtureGit(fixture.root, "show", `${expectedTree}:${machineReadPath}`)).toBe(
-        baseMachineRead.replace(/scripts(?=\/)/g, "dev/scripts"),
+        baseMachineRead.replace(SCRIPTS_ROOT, "dev/scripts"),
       );
       const baseStructure = fixtureGit(
         fixture.root,
         "show",
         `${fixture.base}:${repositoryStructurePath}`,
       );
-      expect(baseStructure.match(/scripts(?=\/)/g)).toHaveLength(5);
-      const expectedStructure = baseStructure.replace(/scripts(?=\/)/g, "dev/scripts");
+      expect(baseStructure.match(SCRIPTS_ROOT)).toHaveLength(5);
+      const expectedStructure = baseStructure.replace(SCRIPTS_ROOT, "dev/scripts");
       expect(expectedStructure).not.toContain("dev/dev/scripts");
       expect(fixtureGit(fixture.root, "show", `${expectedTree}:${repositoryStructurePath}`)).toBe(
         expectedStructure,
@@ -138,7 +141,7 @@ describe("H_move production codemod pin preservation", () => {
       expect(
         fixtureGit(fixture.root, "show", `${expectedTree}:dev/scripts/codemod-restructure.mjs`),
       ).toBe(
-        baseCodemod.replaceAll('"../src/', '"../../src/').replace(/scripts(?=\/)/g, "dev/scripts"),
+        baseCodemod.replaceAll('"../src/', '"../../src/').replace(SCRIPTS_ROOT, "dev/scripts"),
       );
       expect(
         fixtureGit(

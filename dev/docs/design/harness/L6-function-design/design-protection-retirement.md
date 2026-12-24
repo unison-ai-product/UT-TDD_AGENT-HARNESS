@@ -57,7 +57,7 @@ issue: 1084
 
 oracle ID は `src/lint/oracle-test-trace.ts` の `ORACLE_ID` と同じ形 (`CANDIDATE-` 接頭辞は外して数える) とする。
 
-- dual-root 期間の test-design roots は `docs/test-design/` と `dev/docs/test-design/`、test roots は `dev/tests/` と `dev/tests/` とする。各 commit の Git tree からその commit に存在する root だけを読む。旧のみ・新のみ・混在を許す。root path が無いことは空の一側として扱うが、指定 commit の tree/blob を読み取れないことは成功や空集合へ読み替えない。
+- dual-root 期間の test-design roots は `docs/test-design/` と `dev/docs/test-design/`、test roots は `tests/` と `dev/tests/` とする。各 commit の Git tree からその commit に存在する root だけを読む。旧のみ・新のみ・混在を許す。root path が無いことは空の一側として扱うが、指定 commit の tree/blob を読み取れないことは成功や空集合へ読み替えない。
 - `docsGone` = base の旧・新 test-design roots の union に現れ、head の同じ union に現れない ID。head 側の退役注記の行に現れるだけの ID は「現れない」に数える。**配置後 document ID (`placedDocId(path)`)** は `dev/docs/design/harness/L6-function-design/target-placement-registry.md` §3.4 にある `TARGET_PLACEMENT_ROWS` と同じ対応で決める。新 path (`dev/...`) はその path 自身を ID とし、旧 path は対応する `path` row の `target + source suffix`、または `layer-files` row の `target + L<toLayer>- + source filename の残り` を ID とする。`keep` prefix、および row に対応しない旧 path は旧 path 自身を ID とする。たとえば `docs/test-design/harness/L7-featx.md` は TPR-030 により `dev/docs/test-design/harness/L7-unit/L7-featx.md` と同じ ID になる。ID が同じ旧・新 file の bytes は、その revision の `git ls-tree -r -z` が返す blob OID で比較する (同一 OID は同一 bytes)。同一文書の OID が異なる場合は `retire-read-failed` で fail-close する。
 - `testsGone` = base の旧・新 test roots の union に現れ、head の同じ union に現れない ID。別々の文書に同じ oracle ID が記載されていることは文書競合ではない。ID は集合として扱うので重複は一つとなり、同じ ID が2つの設計にあるだけで失敗させない。
 - `docsGone` と `testsGone` が集合として等しく、空でないことを要求する。違えば `retire-id-mismatch` (差の ID を detail に両側の向きで返す)、両方空なら `retire-no-id`。

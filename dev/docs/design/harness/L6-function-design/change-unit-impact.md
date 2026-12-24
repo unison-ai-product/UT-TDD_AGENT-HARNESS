@@ -46,8 +46,8 @@ Issue 本文に、次の目印で囲んだ 1 ブロックを置く。ブロッ�
 | 区分 | 許可 (これだけ) |
 |---|---|
 | 正本 doc root (`docs/design/` `docs/test-design/` `docs/governance/` `dev/docs/design/` `dev/docs/test-design/` `dev/docs/governance/`) | 拡張子 `md` `json` `yaml` `yml` `mjs` (小文字) |
-| code・test・script・CI (`src/` `dev/tests/` `dev/scripts/` `.github/` `dev/tests/` `dev/scripts/`) | 拡張子 `ts` `mjs` `cjs` `json` `yaml` `yml` `ps1` `sh` (小文字)、file 名 `.gitkeep`。拡張子の途中に文書形式 (`x.md.ts` 等) を含む file は除く。旧 root と新 root の両方を許可するが、path・拡張子・file 名の制限は共通とする |
-| 拡張子なしの実行 file | 完全一致の 6 本のみ: `dev/scripts/git-hooks/commit-msg` `dev/scripts/git-hooks/pre-push` `dev/scripts/ut-tdd` と移動後の `dev/scripts/git-hooks/commit-msg` `dev/scripts/git-hooks/pre-push` `dev/scripts/ut-tdd` |
+| code・test・script・CI (`src/` `tests/` `scripts/` `.github/` `dev/tests/` `dev/scripts/`) | 拡張子 `ts` `mjs` `cjs` `json` `yaml` `yml` `ps1` `sh` (小文字)、file 名 `.gitkeep`。拡張子の途中に文書形式 (`x.md.ts` 等) を含む file は除く。旧 root と新 root の両方を許可するが、path・拡張子・file 名の制限は共通とする |
+| 拡張子なしの実行 file | 完全一致の 6 本のみ: `scripts/git-hooks/commit-msg` `scripts/git-hooks/pre-push` `scripts/ut-tdd` と移動後の `dev/scripts/git-hooks/commit-msg` `dev/scripts/git-hooks/pre-push` `dev/scripts/ut-tdd` |
 | 設定 file（固定一覧） | リポジトリ root 相対 path の全体を完全一致で照合する固定一覧のみ (basename のみの一致は不可): `package.json` `package-lock.json` `tsconfig.json` `biome.json` `biome.jsonc` `.gitignore` `.gitattributes` `.editorconfig` `.nvmrc` `vitest.config.ts` `dev/vitest.config.ts` |
 | 常に残存 (上記の許可より優先) | path の正規化崩れ (`..` や `.` の segment、空 segment、先頭 `/`、`:` や制御文字や `*?"<>|`、segment 末尾の空白や dot)、置き場の大文字小文字違い (`Docs/design/` 等)、変更文書らしい名前 (change/chg と番号の組、例 `change-unit-2483` `2483-change`。置き場・拡張子に関わらず) |
 

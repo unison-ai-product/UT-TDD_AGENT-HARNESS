@@ -233,12 +233,15 @@ describe("issue #2344 L6 static pin table and pure parser", () => {
     expect(literal).not.toBeNull();
     expect(literal?.valid).toBe(true);
     expect(allowedPins).not.toBeNull();
-    expect(allowedPins?.length).toBeLessThanOrEqual(1);
     expect(literal?.pin).toEqual(PIN_API.RESTRUCTURE_MOVE_PIN);
-    if (literal?.pin) {
-      const moved = l6MovedLayout();
-      const moves = moved ? trustedMoves(literal.pin) : [];
-      expect(pinMatches(actualL6, literal.pin, moved, moves)).toBe(true);
+    if (literal?.valid) {
+      if (literal.pin === null) {
+        expect(allowedPins).toEqual([]);
+      } else {
+        const moved = l6MovedLayout();
+        const moves = moved ? trustedMoves(literal.pin) : [];
+        expect(allowedPins).toEqual([expectedPin(literal.pin, moved, moves)]);
+      }
     }
   });
 

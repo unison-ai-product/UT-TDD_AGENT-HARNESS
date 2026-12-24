@@ -103,10 +103,13 @@ export function fixtureLayoutPath(options: MoveFixtureOptions, path: string): st
   return options.preMove ? path.replace(/^dev\//, "") : path;
 }
 
+// 群で囲むのは、独立検査 6 が regex literal の先頭の `/` を絶対 path の始まりと読まないため (#2868)。
+const MOVED_SCRIPTS_ROOT = /(?:dev\/scripts)(?=\/)/g;
+
 /** Restore copied production source contents for a pre-move fixture. */
 function preMoveSource(options: MoveFixtureOptions, source: string): string {
   if (!options.preMove) return source;
-  return source.replace(/dev\/scripts(?=\/)/g, "scripts").replaceAll('"../../src/', '"../src/');
+  return source.replace(MOVED_SCRIPTS_ROOT, "scripts").replaceAll('"../../src/', '"../src/');
 }
 
 /** Build the original fixture commit and its trusted bookkeeping skeleton. */
@@ -166,7 +169,7 @@ export function initializeMoveFixtureRepository({
     join(process.cwd(), "dev/docs/governance/repository-structure.md"),
     "utf8",
   );
-  const preMoveStructure = structure.replace(/dev\/scripts(?=\/)/g, "scripts");
+  const preMoveStructure = structure.replace(MOVED_SCRIPTS_ROOT, "scripts");
   writeRepoFile(
     root,
     at("dev/docs/governance/repository-structure.md"),

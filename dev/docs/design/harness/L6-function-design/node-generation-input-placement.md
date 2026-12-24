@@ -22,8 +22,8 @@ Node generation の作成 (`buildNodeGeneration`) と再検査 (`verifyNodeGener
 
 | 入力 | 旧配置 | 新配置 | 配置表の行 |
 |---|---|---|---|
-| `provenance` | `dev/docs/governance/node-toolchain-provenance.json` | `dev/docs/governance/node-toolchain-provenance.json` | TPR-020 |
-| `builder` | `dev/scripts/build-node.mjs` | `dev/scripts/build-node.mjs` | TPR-041 |
+| `provenance` | `docs/governance/node-toolchain-provenance.json` | `dev/docs/governance/node-toolchain-provenance.json` | TPR-020 |
+| `builder` | `scripts/build-node.mjs` | `dev/scripts/build-node.mjs` | TPR-041 |
 
 再編の後、source repo では新配置にあるが、Pack の commit では配布名を変えないので旧配置のままである (`pack-build-inputs.md` §5.2)。同じ code が両方の repo で動くため、固定の path ではどちらかが必ず壊れる。再編を試した commit から Pack を作ると、`distribution package` が新配置の path を探して ENOENT で止まった (2026-12-22 の予行)。
 

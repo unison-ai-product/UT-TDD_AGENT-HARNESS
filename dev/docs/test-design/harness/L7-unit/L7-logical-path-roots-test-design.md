@@ -50,7 +50,7 @@ test は `dev/tests/logical-roots.test.ts` に置く。
 | `CANDIDATE-U-LOGPATH-005` | 負例: H空 を、(a) root が無い、(b) root はあるが対象の拡張子が 0 件、に分ける。C の 0 件は正例として置く | (a) は `logical_root_missing`、(b) は `logical_root_empty`。C は空の配列 | 0 件を合格にする |
 | `CANDIDATE-U-LOGPATH-006` | `singleLogicalRoot` を H旧、H新、H両、H空、C偶 に | 順に旧、新、`logical_root_ambiguous`、`logical_root_missing`、論理名 | 両方あるときに一方を選ぶ |
 | `CANDIDATE-U-LOGPATH-007` | `toLogicalPath` に、移動先の path、論理名、移動表に無い `dev/other/x.ts`、`dev/testsuite/x.ts` を、`harness` の真偽それぞれで渡す | 真のときだけ移動先の path が論理名になる。ほかは入力のまま。2 回適用しても同じ | `dev/` を無条件に外す。区切りを見ずに前方一致で判定する |
-| `CANDIDATE-U-LOGPATH-008` | `dualRootDirs` に `dev/docs/process` と `dev/docs/process` | どちらも `["dev/docs/process", "dev/docs/process"]` | 新の形に `dev/` を重ねる |
+| `CANDIDATE-U-LOGPATH-008` | `dualRootDirs` に `docs/process` と `dev/docs/process` | どちらも `["docs/process", "dev/docs/process"]` | 新の形に `dev/` を重ねる |
 | `CANDIDATE-U-LOGPATH-009` | H新 で、`gate-id-format`、`coding-rules`、relation graph の工程文書の読み手 | H旧 と同じ件数で、0 件ではない | `dualRootDirs` の修正を外す |
 
 ### 3.2 群 1: 検査
@@ -63,13 +63,13 @@ test は `dev/tests/logical-roots.test.ts` に置く。
 | `CANDIDATE-U-LOGPATH-013` | 負例: 012 の移動と同時に、(a) baseline の行を引き上げる、(b) 同じ論理名の行を旧・新の両方に置く | (a) は `code-size-baseline-grown`、(b) は baseline を解釈できない違反 | 移動した行を新規とみなす。後の行で上書きする |
 | `CANDIDATE-U-LOGPATH-014` | H旧、H新、C に `collectOracleIds` と `collectOracleCitationSites` | ID の集合が 3 つとも同じ。path は実際の path | `tests` を固定で走査する |
 | `CANDIDATE-U-LOGPATH-015` | 負例: H空 に oracle の収集。H新 で引用を 1 件消した tree | 前者は例外。後者は、その ID が未引用になる | 走査の失敗を空の集合にする |
-| `CANDIDATE-U-LOGPATH-016` | biome の設定が無い H新、C、C偶 に autofix の既定の対象 | H新 は `dev/tests/`、C と C偶 は `dev/tests/` だけ | 既定の対象を固定する |
+| `CANDIDATE-U-LOGPATH-016` | biome の設定が無い H新、C、C偶 に autofix の既定の対象 | H新 は `dev/tests/`、C と C偶 は `tests/` だけ | 既定の対象を固定する |
 | `CANDIDATE-U-LOGPATH-017` | code-size、doc-split、privacy-scan の baseline を H旧、H新、C に置く | 作業木の baseline を 3 つとも読む | 論理名だけを読み、無いときに空の baseline とする |
 | `CANDIDATE-U-LOGPATH-018` | 負例: 017 の各 baseline を H両 に置く | どれも失敗する。空の baseline として続けない | 一方を選ぶ。例外を「無し」に変える |
-| `CANDIDATE-U-LOGPATH-019` | `dev/scripts/x.mjs` と `dev/scripts/x.mjs` の変更に、それぞれ保護対象の変更を足した差分。`package.json` の印を外す変更も同時に入れる | どちらも実装 PR と判定し、保護対象の変更を拒否する | 本体の印で判定 path を狭める |
-| `CANDIDATE-U-LOGPATH-020` | 実装 file を (a) `dev/scripts/` から `dev/scripts/` へ、(b) `dev/scripts/` から判定 path の外へ rename | (a) は `implementation-moved-out` にならない。(b) はなる | 新配置を判定 path に入れない |
+| `CANDIDATE-U-LOGPATH-019` | `scripts/x.mjs` と `dev/scripts/x.mjs` の変更に、それぞれ保護対象の変更を足した差分。`package.json` の印を外す変更も同時に入れる | どちらも実装 PR と判定し、保護対象の変更を拒否する | 本体の印で判定 path を狭める |
+| `CANDIDATE-U-LOGPATH-020` | 実装 file を (a) `scripts/` から `dev/scripts/` へ、(b) `dev/scripts/` から判定 path の外へ rename | (a) は `implementation-moved-out` にならない。(b) はなる | 新配置を判定 path に入れない |
 | `CANDIDATE-U-LOGPATH-021` | 退役記録を H旧、H新、C に追加する差分 | 3 つとも宣言として読む | 旧の置き場だけを読む |
-| `CANDIDATE-U-LOGPATH-022` | `audit quality` を、tests を除く指定で H新、C、C偶 に | H新 は `dev/tests/`、C は `dev/tests/` を除く。C偶 の `dev/tests/` は除かない | 判定を固定する |
+| `CANDIDATE-U-LOGPATH-022` | `audit quality` を、tests を除く指定で H新、C、C偶 に | H新 は `dev/tests/`、C は `tests/` を除く。C偶 の `dev/tests/` は除かない | 判定を固定する |
 | `CANDIDATE-U-LOGPATH-023` | task classify の全文書 path を H旧、H新 で確かめる。負例として、H新 から 1 件消す | H旧、H新 は違反 0 件。負例は `missing-required-doc` が 1 件 | 移動先へ写さない。写した path を確かめずに合格にする |
 | `CANDIDATE-U-LOGPATH-024` | code-size と oracle の違反の案内を、本体と導入先で出す | 示す path は、その repo で実在する配置になる | 案内の path を固定する |
 | `CANDIDATE-U-LOGPATH-025` | 負例: commit の旧・新の両方に同じ文書を置き、(a) 同じ内容、(b) 違う内容にする。`pathAtCommit` に旧の path と新の path をそれぞれ渡す | 4 通りとも `path_at_commit_ambiguous`。正例として、片方だけの commit はその path、どちらにも無い commit は null | 渡した path があれば、すぐ返す。同じ内容なら許す |
@@ -97,7 +97,7 @@ test は `dev/tests/logical-roots.test.ts` に置く。
 | `CANDIDATE-U-LOGPATH-030` | H旧、H新、C で test の一覧を投影する | 件数と test 名が 3 つとも同じで、0 件ではない。C偶 の `dev/tests/` は含まない | `tests` を固定で走査する |
 | `CANDIDATE-U-LOGPATH-031` | H旧、H新、C で relation graph を作る | tests、skills、scripts の設定 file の node と、src との対応の数が同じ | root を固定する |
 | `CANDIDATE-U-LOGPATH-032` | 負例: H空 で 030 と 031 | どちらも例外。fail-open の処理で空にならない | 例外を握りつぶす |
-| `CANDIDATE-U-LOGPATH-033` | descent-obligation で、H新 の `dev/tests/` と C の `dev/tests/` の file | どちらも役割は `test`、層は `L7` | 旧の接頭辞だけで判定する |
+| `CANDIDATE-U-LOGPATH-033` | descent-obligation で、H新 の `dev/tests/` と C の `tests/` の file | どちらも役割は `test`、層は `L7` | 旧の接頭辞だけで判定する |
 | `CANDIDATE-U-LOGPATH-034` | V-model の正本 7 文書を H旧、H新 に置く。負例として、1 文書を H両 にする | H旧、H新 は同じ行を投影する。負例は例外 | 論理名だけを読み、正本が無いとみなす |
 | `CANDIDATE-U-LOGPATH-035` | 右肺のテスト設計 5 文書の旧・新の path を証跡として渡す | 10 件とも右肺の証跡と判定する。似た名前の別文書は判定しない | 旧の path とだけ照合する |
 
@@ -107,10 +107,10 @@ test は `dev/tests/logical-roots.test.ts` に置く。
 |---|---|---|---|
 | `CANDIDATE-U-LOGPATH-040` | roadmap の正本、受入の台帳、GitHub の方針、context の対象文書、regenerate の登録簿を、H旧、H新、C に置く | 5 つとも、3 つの配置で同じ内容を読む | 論理名だけを読む |
 | `CANDIDATE-U-LOGPATH-041` | 負例: 040 の各文書を H両 に置く | どれも `dual_root_file_ambiguous` で失敗する | 一方を選ぶ |
-| `CANDIDATE-U-LOGPATH-042` | regenerate の script の走査を H新、C、C偶 と、負例の H空 に | H新 は `dev/scripts/`、C と C偶 は `dev/scripts/` だけ。H空 は例外 | root を固定する |
+| `CANDIDATE-U-LOGPATH-042` | regenerate の script の走査を H新、C、C偶 と、負例の H空 に | H新 は `dev/scripts/`、C と C偶 は `scripts/` だけ。H空 は例外 | root を固定する |
 | `CANDIDATE-U-LOGPATH-043` | 本体と導入先で、同じ登録簿から一覧を作る | 出力の bytes が再編の前と同じ | 生成物の本文に移動先の path を書く |
-| `CANDIDATE-U-LOGPATH-044` | `skill new` を H旧、H新、C、H両 に | 順に `product/parts/skills/`、`product/parts/skills/`、`product/parts/skills/`、失敗。失敗では file を書かない | 出力先を固定する |
-| `CANDIDATE-U-LOGPATH-045` | hook の設定を、信頼済みの H旧、H新 と、明示して有効にした C に | 順に `dev/scripts/git-hooks`、`dev/scripts/git-hooks`、`dev/scripts/git-hooks` を設定する | 値を固定する |
+| `CANDIDATE-U-LOGPATH-044` | `skill new` を H旧、H新、C、H両 に | 順に `skills/`、`product/parts/skills/`、`skills/`、失敗。失敗では file を書かない | 出力先を固定する |
+| `CANDIDATE-U-LOGPATH-045` | hook の設定を、信頼済みの H旧、H新 と、明示して有効にした C に | 順に `scripts/git-hooks`、`dev/scripts/git-hooks`、`scripts/git-hooks` を設定する | 値を固定する |
 | `CANDIDATE-U-LOGPATH-046` | 負例: H両 の hook | 設定せず `skipped` と理由を返す。既存の設定は変わらない | 一方を選んで設定する |
 
 ## 4. 既存 oracle との関係

@@ -24,7 +24,7 @@ updated: 2026-12-22
 | --- | --- | --- |
 | `docs/templates/vmodel/L<n>-*.md` | `product/parts/templates/design/` と `product/parts/templates/test-design/` (層番号の振り直しあり。例: `L8-integration-test-design.md` → `test-design/L9-integration-test-design.md`) | TPR-060〜074 (layer-files) |
 | `docs/templates/vmodel/README.md`・`optional/`・`review-examples/` | `product/parts/templates/README.md`・`optional/`・`review-examples/` | TPR-076〜078 |
-| `product/parts/templates/github/` | `product/parts/templates/github/` | TPR-003 |
+| `docs/templates/github/` | `product/parts/templates/github/` | TPR-003 |
 | `skills/` | `product/parts/skills/` | TPR-001 |
 | `docs/templates/prompts/` | `product/parts/templates/prompts/` | TPR-004 |
 | `docs/governance/` | `dev/docs/governance/` (`candidates/v4-roadmap/migration/` は keep で残る) | TPR-020 |
@@ -56,7 +56,7 @@ updated: 2026-12-22
 
 ### 3.0 GitHub CI policy と setup template の source root (TPR-003)
 
-`product/parts/templates/github/` は product placement table で `product/parts/templates/github/` に移動する。`docs/templates/adapter/` は TRN-011 で旧位置に残る。source checkout の読み手は旧 root の存在だけで探索を終えず、次の規則で file ごとに入力を解決する。
+`docs/templates/github/` は product placement table で `product/parts/templates/github/` に移動する。`docs/templates/adapter/` は TRN-011 で旧位置に残る。source checkout の読み手は旧 root の存在だけで探索を終えず、次の規則で file ごとに入力を解決する。
 
 - CI policy の GitHub template 候補には source・Pack の両 profile とも C1 path `product/parts/templates/github/...` を含める。`runtimeProfile === "source"` のときだけ `resolveTemplateSourcePath` を使って配置表の新 root を候補にし、Pack profile では C1 候補を維持して `product/parts/...` を候補に加えない。runtime workflow と source-only attestation workflow の条件は変えない。
 - `loadTemplates` は存在する `BUILTIN_GITHUB_TEMPLATES` を基底とする。`isHarnessSourceCheckout(repoRoot)` が真のときだけ、GitHub templates の root を `placedRootDir("product/parts/templates/github")` で解決する。同一 key が新旧両配置にある場合は新配置の内容を選び、新配置だけ・旧配置だけの key もそれぞれ採る。root の走査順は契約しない。adapter templates は TRN-011 の旧 root を維持する。非 source checkout では配置表上の source root を探索しない。実在する consumer 独自 docs template は同一 key の builtin を上書きする。

@@ -16,7 +16,7 @@ issue: 2412
 
 `dev/docs/design/harness/L4-basic-design/repository-placement.md` (以下 RP) §4.1 は、④-1 の本番の移動表を「registry (段階 3 の目標構造のルール) から生成し、review を経て凍結する」と定める。RP §4.2 の「後続」は、段階 3 への差し替えに次の 3 つを含める。本書はこの 3 つの中身と、行から表を作る生成器を定める。
 
-- 旧 governed root (`src/`・`docs/`・`dev/tests/`・`dev/scripts/`) のルールを外す
+- 旧 governed root (`src/`・`docs/`・`tests/`・`scripts/`) のルールを外す
 - 区分 (system / parts / dev / tool-root) を付ける
 - `product/`・`dev/` に行を持たせる
 
@@ -92,11 +92,11 @@ base: `origin/main` の `c3bcc82b9` (`git ls-tree` と `git ls-files` の実測)
 
 | ID | form | target | 移動元 | 本番 | 根拠 |
 |---|---|---|---|---|---|
-| TPR-001 | path | `product/parts/skills/` | `product/parts/skills/` | 入れる | RP §3.1 の `parts/skills/`、§2 矛盾 1 |
+| TPR-001 | path | `product/parts/skills/` | `skills/` | 入れる | RP §3.1 の `parts/skills/`、§2 矛盾 1 |
 | TPR-002 | layer-files | `product/parts/templates/design/` | `docs/templates/design/` の `L6-` (→ `L6-`) | 入れる | RP §3.1 の `templates/design/`。vmodel の行 (TPR-060〜066) と同じ dir に入るので `layer-files` にする |
-| TPR-003 | path | `product/parts/templates/github/` | `product/parts/templates/github/` | 入れる | RP §3.1 の `templates/github/` |
-| TPR-004 | path | `product/parts/templates/prompts/` | `product/parts/templates/prompts/` | 入れる | RP §3.1、§4.1 のリハーサルの表 |
-| TPR-005 | path | `product/parts/templates/state/` | `product/parts/templates/state/` | 入れる | RP §3.1、§4.1 のリハーサルの表 |
+| TPR-003 | path | `product/parts/templates/github/` | `docs/templates/github/` | 入れる | RP §3.1 の `templates/github/` |
+| TPR-004 | path | `product/parts/templates/prompts/` | `docs/templates/prompts/` | 入れる | RP §3.1、§4.1 のリハーサルの表 |
+| TPR-005 | path | `product/parts/templates/state/` | `docs/templates/state/` | 入れる | RP §3.1、§4.1 のリハーサルの表 |
 | TPR-007 | path | `product/parts/adapters/claude/` | なし | 入れる | RP §3.1。中身は §8 の O-05 |
 | TPR-008 | path | `product/parts/adapters/codex/` | なし | 入れる | RP §3.1。中身は §8 の O-05 |
 
@@ -126,9 +126,9 @@ vmodel の層の雛形以外の 3 つは、RP §3.1 の図に置き場が無い�
 
 | ID | form | target | 移動元 |
 |---|---|---|---|
-| TPR-076 | path | `product/parts/templates/optional/` | `product/parts/templates/optional/` |
-| TPR-077 | path | `product/parts/templates/review-examples/` | `product/parts/templates/review-examples/` |
-| TPR-078 | path | `product/parts/templates/README.md` | `product/parts/templates/README.md` |
+| TPR-076 | path | `product/parts/templates/optional/` | `docs/templates/vmodel/optional/` |
+| TPR-077 | path | `product/parts/templates/review-examples/` | `docs/templates/vmodel/review-examples/` |
+| TPR-078 | path | `product/parts/templates/README.md` | `docs/templates/vmodel/README.md` |
 
 - 雛形の名前の層番号を振り直すと、雛形を名前で読む code (例: `src/setup/vmodel-template-assets.ts` の `ut-tdd-vmodel-templates/L8-integration-test-design.md` のような alias つきの指定) の書き換えが要る。書き換えは codemod (#2237) の範囲であり、本書では定めない。
 
@@ -150,13 +150,13 @@ vmodel の層の雛形以外の 3 つは、RP §3.1 の図に置き場が無い�
 | ID | form | target | 移動元 | 本番 | 根拠 |
 |---|---|---|---|---|---|
 | TPR-020 | path | `dev/docs/governance/` | `docs/governance/`。`keep`: `docs/governance/candidates/v4-roadmap/migration/` | 入れる | RP §3.1。`keep` は本番の表の置き場 (RP §4.1 の「置き場」) を動かさないため (RP §4.1 の規則 7) |
-| TPR-021 | path | `dev/docs/design/harness/L0-planning/` | `dev/docs/design/harness/L0-planning/` | 入れる | RP §3.1、#1791 (L0〜L6 は据え置き) |
-| TPR-022 | path | `dev/docs/design/harness/L1-requirements/` | `dev/docs/design/harness/L1-requirements/` | 入れる | 同上 |
-| TPR-023 | path | `dev/docs/design/harness/L2-screen/` | `dev/docs/design/harness/L2-screen/` | 入れる | 同上 |
-| TPR-024 | path | `dev/docs/design/harness/L3-functional/` | `dev/docs/design/harness/L3-functional/` | 入れる | 同上 |
-| TPR-025 | path | `dev/docs/design/harness/L4-basic-design/` | `dev/docs/design/harness/L4-basic-design/` | 入れる | 同上 |
-| TPR-026 | path | `dev/docs/design/harness/L5-detailed-design/` | `dev/docs/design/harness/L5-detailed-design/` | 入れる | 同上 |
-| TPR-027 | path | `dev/docs/design/harness/L6-function-design/` | `dev/docs/design/harness/L6-function-design/` | 入れる | 同上 |
+| TPR-021 | path | `dev/docs/design/harness/L0-planning/` | `docs/design/harness/L0-planning/` | 入れる | RP §3.1、#1791 (L0〜L6 は据え置き) |
+| TPR-022 | path | `dev/docs/design/harness/L1-requirements/` | `docs/design/harness/L1-requirements/` | 入れる | 同上 |
+| TPR-023 | path | `dev/docs/design/harness/L2-screen/` | `docs/design/harness/L2-screen/` | 入れる | 同上 |
+| TPR-024 | path | `dev/docs/design/harness/L3-functional/` | `docs/design/harness/L3-functional/` | 入れる | 同上 |
+| TPR-025 | path | `dev/docs/design/harness/L4-basic-design/` | `docs/design/harness/L4-basic-design/` | 入れる | 同上 |
+| TPR-026 | path | `dev/docs/design/harness/L5-detailed-design/` | `docs/design/harness/L5-detailed-design/` | 入れる | 同上 |
+| TPR-027 | path | `dev/docs/design/harness/L6-function-design/` | `docs/design/harness/L6-function-design/` | 入れる | 同上 |
 | TPR-030 | layer-files | `dev/docs/test-design/harness/L7-unit/` | `docs/test-design/harness/` の `L7-` (→ `L7-`) | 入れる | RP §3.1 の右腕の dir 名、#1791 |
 | TPR-031 | layer-files | `dev/docs/test-design/harness/L9-integration/` | 同 `L8-` (→ `L9-`) | 入れる | 同上 (v3.1 の L8 結合 → v4 の L9) |
 | TPR-032 | layer-files | `dev/docs/test-design/harness/L10-system/` | 同 `L9-` (→ `L10-`) | 入れる | 同上 (v3.1 の L9 総合 → v4 の L10) |
@@ -166,14 +166,14 @@ vmodel の層の雛形以外の 3 つは、RP §3.1 の図に置き場が無い�
 | TPR-036 | layer-files | `dev/docs/test-design/harness/L13-post-deploy/` | 同 `L13-` (→ `L13-`) | 入れる | 同上 |
 | TPR-037 | layer-files | `dev/docs/test-design/harness/L14-operational/` | 同 `L14-` (→ `L14-`) | 入れる | 同上 |
 | TPR-038 | path | `dev/docs/test-design/harness/L8-as-built/` | なし | 入れる | RP §3.1、#1791 (v4 の L8 は新設) |
-| TPR-039 | path | `dev/docs/archive/plans/` | `dev/docs/archive/plans/` | 入れる | RP §3.1 |
-| TPR-040 | path | `dev/tests/` | `dev/tests/` | 入れる | RP §3.1。条件は §7 |
-| TPR-041 | path | `dev/scripts/` | `dev/scripts/` | 入れる | RP §3.1。条件は §7 |
+| TPR-039 | path | `dev/docs/archive/plans/` | `docs/archive/plans/` | 入れる | RP §3.1 |
+| TPR-040 | path | `dev/tests/` | `tests/` | 入れる | RP §3.1。条件は §7 |
+| TPR-041 | path | `dev/scripts/` | `scripts/` | 入れる | RP §3.1。条件は §7 |
 | TPR-042 | path | `dev/vitest.config.ts` | `vitest.config.ts` | 入れる | RP §3.1 の `dev/ … vitest.config.ts`。TPR-040 と組 |
 | TPR-043 | path | `dev/records/` | なし | 入れる | RP §3.1 |
 | TPR-044 | path | `dev/release/` | なし | 入れる | RP §3.1、§4 の component ルール。中身は §8 の O-01 |
 | TPR-045 | path | `dev/README.md` | なし | 入れる | RP §3.1 |
-| TPR-079 | path | `dev/docs/process/` | `dev/docs/process/` | 入れる | RP §3.5 の設計資料。`dev/docs/process/evidence/g11-uat-review-design.md` と `g13-post-deploy-verification-design.md` を含む。O-09 の決定を本番行へ昇格し、TRN-016 から除外する |
+| TPR-079 | path | `dev/docs/process/` | `docs/process/` | 入れる | RP §3.5 の設計資料。`docs/process/evidence/g11-uat-review-design.md` と `g13-post-deploy-verification-design.md` を含む。O-09 の決定を本番行へ昇格し、TRN-016 から除外する |
 
 TPR-079 は仮計数でなく、`base_commit` の追跡 tree から通常の subtree 規則で対象 file を導出する。cf0fb9b78 の全追跡 tree を用いたメモリ試算では、実 `TARGET_PLACEMENT_ROWS` と `PRODUCTION_ROW_IDS` に TPR-079 を追加し、実 `TRANSITIONAL_PLACEMENT_ROWS` から TRN-016 を除いた上で `rowsToMoves` を実行・展開した結果、移動行は 336→337、対象 file は 1545→1573 (28 file 増)、移動先衝突は 0。これらは設計時の整合証跡であり、実装時の registry / file 件数を固定値にしない。
 
@@ -257,7 +257,7 @@ RP §4.1 の「表に無い path」は、切り替えと同じ commit の列で�
 
 **governed root**
 
-- 段階 3 の governed root は、`product/`・`dev/` と旧 governed root の `src/`・`docs/`・`dev/tests/`・`dev/scripts/` の 6 つのままとする (RP §4 の「未知の種類」の列挙と同じ)。旧 governed root から外すのは、動かした移動元のルールだけである (§4)。
+- 段階 3 の governed root は、`product/`・`dev/` と旧 governed root の `src/`・`docs/`・`tests/`・`scripts/` の 6 つのままとする (RP §4 の「未知の種類」の列挙と同じ)。旧 governed root から外すのは、動かした移動元のルールだけである (§4)。
 - 旧 governed root を governed root から外さないのは、動かした移動元に残った file や、stale な PR が足した file を `unplaced` にして、patrol の `misplaced` と guard の拒否に乗せるためである (RP §4.1 の「表に無い path」の 1 つ目と 2 つ目)。外すと `outside-governed` になり、報告されない。
 
 **判定の順序** (RP §4.2 と同じ形)
@@ -290,7 +290,7 @@ RP §4.1 の「表に無い path」は、切り替えと同じ commit の列で�
 2. `.vscode/` の追跡の停止、O-14 の `.gitkeep` の削除。
 3. 前処理の後の commit を `base_commit` に決める。
 
-**`dev/tests/`・`dev/scripts/`・`vitest.config.ts` (TPR-040〜042) の条件**: 本番の exact head で、`package.json` の scripts、`vitest.config.ts`、CI の workflow の参照が codemod (#2237) の書き換えで通る (typecheck と Vitest、RP §4.1 の「期待 tree とリハーサルの成功の定義」の 4) ことを、使い捨ての branch のリハーサルで確かめる。確かめられなければ、範囲を縮めずに、切り替えを遅らせて直す。
+**`tests/`・`scripts/`・`vitest.config.ts` (TPR-040〜042) の条件**: 本番の exact head で、`package.json` の scripts、`vitest.config.ts`、CI の workflow の参照が codemod (#2237) の書き換えで通る (typecheck と Vitest、RP §4.1 の「期待 tree とリハーサルの成功の定義」の 4) ことを、使い捨ての branch のリハーサルで確かめる。確かめられなければ、範囲を縮めずに、切り替えを遅らせて直す。
 
 **受入の対象の定義** (review で確かめる)
 
@@ -298,7 +298,7 @@ RP §4.1 の「表に無い path」は、切り替えと同じ commit の列で�
 - **UTV4-AC-082 (a) の検査の範囲** (検査器は #2419):
   - 対象は、切り替えの後の tree で追跡されている file のうち、`product/` と `dev/` の下にあるもの (本番の表で動かした file と、切り替えの後に新しく置いた file)。
   - 対象外は、経過措置の行の `path` の下 (`src/` を含む)、`dev/docs/archive/` の下、移動表の置き場 (`docs/governance/candidates/v4-roadmap/migration/`) の証跡、`.ut-tdd/audit/` と `.ut-tdd/evidence/` の下である。過去の時点の記録と、まだ動かしていない path は数えない。`.ut-tdd/audit/` と `.ut-tdd/evidence/` は、移動表の証跡と同じ理由 (過去の時点の記録) で対象外とする (control の決定、2026-12-09)。
-  - **過去の時点の記録の場所** (r4、control の決定 2026-12-09、#2196 のコメント 7538476527): `docs/handover/`・`docs/migration/`・`docs/research/` の下、`docs/improvement-backlog.md`、`dev/docs/governance/candidates/v4-decision-ledger.json` と、その切り替えの後の path (`dev/docs/handover/`・`dev/docs/migration/`・`dev/docs/research/` の下、`dev/docs/improvement-backlog.md`、`dev/docs/governance/candidates/v4-decision-ledger.json`) も対象外とする。どれも日付のある記録で、その時点の v3.1 の名前を書いている。過去の記録は書き換えないので数えない。最初の 4 つは今は経過措置の行 O-10 の下にあり、ledger は TPR-020 で動く。動いた前後で扱いを変えない。件数は `.ut-tdd/audit/` と同じく別の行 (`recordCount`) で報告し、0 件の判定に入れない (OVB 書 §2.4)。
+  - **過去の時点の記録の場所** (r4、control の決定 2026-12-09、#2196 のコメント 7538476527): `docs/handover/`・`docs/migration/`・`docs/research/` の下、`docs/improvement-backlog.md`、`docs/governance/candidates/v4-decision-ledger.json` と、その切り替えの後の path (`dev/docs/handover/`・`dev/docs/migration/`・`dev/docs/research/` の下、`dev/docs/improvement-backlog.md`、`dev/docs/governance/candidates/v4-decision-ledger.json`) も対象外とする。どれも日付のある記録で、その時点の v3.1 の名前を書いている。過去の記録は書き換えないので数えない。最初の 4 つは今は経過措置の行 O-10 の下にあり、ledger は TPR-020 で動く。動いた前後で扱いを変えない。件数は `.ut-tdd/audit/` と同じく別の行 (`recordCount`) で報告し、0 件の判定に入れない (OVB 書 §2.4)。
   - **測る tree**: (a) の判定は、凍結した本番の表と codemod (#2237) を通したリハーサルの exact head (切り替えの後の tree) で測る。切り替えの前の tree に仮の path の対応 (`docs` → `dev/docs` など) を当てた測定は、移動表の file 名の変更 (TPR-031〜034・068〜071 など) と許容 file の path が反映されないので、参考の値とし判定に使わない。
   - **`src/` の扱い**: `src/` は経過措置の行 (`ownerIssue` #2420) なので、(a) の 0 件の対象に入れない。ただし検査器は `src/` の中の残りの件数を別の行として報告し、#2420 の受入でその件数を 0 にする。層番号を値として持つ code (層の registry、#2338) は、grep ではなく層の registry の検査が受け持つ。`.ut-tdd/audit/` と `.ut-tdd/evidence/` の中の件数も同じく別の行で報告し、0 件の判定に入れない。
   - **重なり**: 許容 file が経過措置の行の `path` の下にもあるときは、その file を範囲の外とし (許容の件数に入れず)、重なりを 1 行だけ報告する (non-fatal)。
@@ -333,7 +333,7 @@ RP §4.1 の「表に無い path」は、切り替えと同じ commit の列で�
 | O-06 | `docs/templates/ops-controls/` | RP §3.1 に無い | `product/parts/templates/ops-controls/` (RP §3.1 の図の改訂が要る) |
 | O-07 | `docs/test-design/harness/` の層番号で始まらない 2 件 | 層の dir が決まらない | 各 file の frontmatter の層を確かめ、層の dir へ 1 件ずつ行にする |
 | O-08 | `docs/design/harness/L10-ux/` | RP §3.1 の design は L1〜L6 だけで、#1791 の表は左腕に L10 を持たない | #1791 の表を引いて決める。決まるまで動かさない。dir 名に旧番号が残るが、経過措置の行なので AC-082 (a) の対象外 (§7) |
-| O-09 (resolved #2412, 2026-12-18) | `dev/docs/process/` | RP §3.5 は右腕の設計を層の dir へ戻すと定めるが、現行配置の `dev/docs/process/evidence/` にある g11・g13 の 2 件は gate の証跡の設計で、行き先が定まらない | TPR-079 として `dev/docs/process/` 全体を `dev/docs/process/` へ移す。`g11-uat-review-design.md` と `g13-post-deploy-verification-design.md` も同じ subtree move に含め、TRN-016 から除外する。根拠: gate の証跡の設計であり、現行配置では test-design-naming の規則上、右腕の L11 / L13 に相当する `docs/test-design/` 配下へ置けない。移動後は `dev/docs/process/` に置くため、右腕層の naming 規則を適用しない。層の dir へ移す案は #2454 の CI (doctor の test-design-naming と U-RCDEV-034 の G13 gate) で退けられた。RP §3.5 の記述も本書と矛盾しないよう同時に改訂済み (2026-12-09) |
+| O-09 (resolved #2412, 2026-12-18) | `docs/process/` | RP §3.5 は右腕の設計を層の dir へ戻すと定めるが、現行配置の `docs/process/evidence/` にある g11・g13 の 2 件は gate の証跡の設計で、行き先が定まらない | TPR-079 として `docs/process/` 全体を `dev/docs/process/` へ移す。`g11-uat-review-design.md` と `g13-post-deploy-verification-design.md` も同じ subtree move に含め、TRN-016 から除外する。根拠: gate の証跡の設計であり、現行配置では test-design-naming の規則上、右腕の L11 / L13 に相当する `docs/test-design/` 配下へ置けない。移動後は `dev/docs/process/` に置くため、右腕層の naming 規則を適用しない。層の dir へ移す案は #2454 の CI (doctor の test-design-naming と U-RCDEV-034 の G13 gate) で退けられた。RP §3.5 の記述も本書と矛盾しないよう同時に改訂済み (2026-12-09) |
 | O-10 | `docs/memory/`、`docs/handover/`、`docs/migration/`、`docs/reference/`、`docs/research/`、`docs/feedback-log.md`、`docs/improvement-backlog.md` | RP §3.1 に無い。`docs/memory/` は `dev/records/` と役割が重なりうる | `docs/memory/` は中身を確かめて `dev/records/` との関係を決める。残りは `dev/docs/<同じ名前>` |
 | O-11 | `tsconfig.json`、`tsconfig.node.json` | RP §3.1 は `product/` と `dev/` の 2 つを定め、分割は移動では表せない | 前処理で役割を分けてから行にする |
 | O-12 | root の manifest・lock・`.node-version` と `product/` の manifest | RP §3.1 は root と `product/` の両方に置く。npm workspaces の lock は root に 1 つ。`.node-version` を動かすと CI の参照の書き換えが要る | root の 2 つは TPR-050・051 のまま残す。TPR-010〜014 は本番に入れない |

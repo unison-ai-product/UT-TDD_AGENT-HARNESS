@@ -18,7 +18,7 @@ issue: 2868
 
 ## 1. 目的と範囲
 
-再編で、本体 (harness の source repo) の `docs/`・`dev/tests/`・`dev/scripts/`・`product/parts/skills/` は `dev/` や `product/parts/` の下へ移る。同じ `src/` は bundle として導入先でも動き、導入先の配置は変わらない。再編の変換が `src/` の path 文字列を新配置へ書き換えると、導入先の file を見なくなる。書き換えないと、本体の file を見なくなる。
+再編で、本体 (harness の source repo) の `docs/`・`tests/`・`scripts/`・`skills/` は `dev/` や `product/parts/` の下へ移る。同じ `src/` は bundle として導入先でも動き、導入先の配置は変わらない。再編の変換が `src/` の path 文字列を新配置へ書き換えると、導入先の file を見なくなる。書き換えないと、本体の file を見なくなる。
 
 本書は、本体と導入先の両方で使う path について、code に書く名前と、file に触れる境界での引き方を定める。
 
@@ -63,7 +63,7 @@ issue: 2868
 
 ### 5.1 code-size (`code-size-gate.md` §2・§5)
 
-- 種別、baseline の行、merge-base の実測は、論理名で照合する。`dev/tests/x.test.ts` から `dev/tests/x.test.ts` への移動は種別の変更でも新規 file でもなく、baseline の行をそのまま引き継ぐ。
+- 種別、baseline の行、merge-base の実測は、論理名で照合する。`tests/x.test.ts` から `dev/tests/x.test.ts` への移動は種別の変更でも新規 file でもなく、baseline の行をそのまま引き継ぐ。
 - `code-size-baseline.json` の key は論理名でも移動先の path でも読む。同じ論理名の行が 2 つあれば、解釈できない baseline として扱う。
 - 移動と同時に行の値を引き上げた場合は、移動が無い場合と同じく `code-size-baseline-grown` にする。
 - merge-base に baseline が旧・新の両方ある場合は、§5.6 に従い `code-size-baseline-base-unreadable` にする。
@@ -74,7 +74,7 @@ issue: 2868
 
 ### 5.3 設計書保護 (`design-protection-diff-gate.md` §3)
 
-判定 path の `dev/scripts/` は、`isHarnessSourceCheckout` の結果によらず `dev/scripts/` と `dev/scripts/` の両方とする。この gate が調べるのは PR の差分で、本体の印 (`package.json`) も同じ PR で変えられる。印で狭めると、印を外す変更で検査を避けられる。広い側に倒しても、導入先で増えるのは `dev/scripts/` を持つ repo の実装 PR の判定だけである。
+判定 path の `scripts/` は、`isHarnessSourceCheckout` の結果によらず `scripts/` と `dev/scripts/` の両方とする。この gate が調べるのは PR の差分で、本体の印 (`package.json`) も同じ PR で変えられる。印で狭めると、印を外す変更で検査を避けられる。広い側に倒しても、導入先で増えるのは `dev/scripts/` を持つ repo の実装 PR の判定だけである。
 
 ### 5.4 task classify の文書 path
 

@@ -37,7 +37,7 @@ issue: 2868
 | `CANDIDATE-U-NGINP-003` | O、N、M のそれぞれで generation を作り、続けて `verifyNodeGeneration` で再検査する | どれも通る。receipt の `builder.path` は選んだ path、`builder.sha256` と `toolchain_provenance_sha256` はその配置の file の digest、`tsconfig_node.path` は `tsconfig.node.json` | receipt に固定の path を書く。作成と再検査で違う選び方をする |
 | `CANDIDATE-U-NGINP-004` | 負例 (作成): O に、入力ごとに (a) もう一方の配置の copy を足す、(b) file を消す | (a) は `node-bootstrap-<入力名>-ambiguous`、(b) は `node-bootstrap-<入力名>-missing` で失敗する。compile は 0 回で、generation も lease も残らない | 一方を優先して続ける。compile の後で選ぶ |
 | `CANDIDATE-U-NGINP-005` | 負例 (再検査): O で作った generation に対し、作成の後で、入力ごとに (a) もう一方の配置の copy を足す、(b) file を消す。(c) `builder` を内容を変えずに新配置へ移す | (a) は `node-bootstrap-<入力名>-ambiguous`、(b) は `node-bootstrap-<入力名>-missing`、(c) は `node-bootstrap-builder-path-mismatch` で失敗する | 再検査で receipt の path だけを読み、配置を選び直さない |
-| `CANDIDATE-U-NGINP-006` | O と N のそれぞれで、compile を注入せずに generation を作り、続けて再検査する | どちらも通る。作られた CLI の file に記録された path は、O では `dev/scripts/build-node.mjs`、N では `dev/scripts/build-node.mjs` で、receipt の `builder.path` と一致する | 選択・receipt・再検査は正しいまま、builder の起動引数だけを旧配置または新配置の path に固定する |
+| `CANDIDATE-U-NGINP-006` | O と N のそれぞれで、compile を注入せずに generation を作り、続けて再検査する | どちらも通る。作られた CLI の file に記録された path は、O では `scripts/build-node.mjs`、N では `dev/scripts/build-node.mjs` で、receipt の `builder.path` と一致する | 選択・receipt・再検査は正しいまま、builder の起動引数だけを旧配置または新配置の path に固定する |
 
 ## 4. 既存 oracle との関係
 

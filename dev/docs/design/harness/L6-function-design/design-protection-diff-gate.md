@@ -86,7 +86,7 @@ PR の種別は変更 path の集合だけで決める。PLAN の kind、branch 
 契約 PR (src も dev/scripts も含まず、設計文書だけを直す PR) は非実装 PR として通る。
 src も docs も含まない PR も非実装 PR で、この gate の対象外である。第 3 の分類 **再編移動 PR** (`restructure-move`) は、実装 PR のうち §4 の違反があり、固定値 (pin) が有効で、`design-protection-restructure-move.md` の条件 (base に固定した codemod の出力との tree の一致、手編集の閉じた一覧、移動表の digest) をすべて満たした PR である。§4 の拒否規則を適用せず PASS にする。条件を 1 つでも満たさなければ実装 PR として §4 の違反で BLOCK のままにする。`classifyPullRequestChanges` の戻り値は 2 値のままである。
 
-初版の分類対象は、PO が採用した `src/` と `dev/scripts/` に限る。`dev/scripts/` は再編後の置き場 `dev/scripts/` を含む (`logical-path-roots.md` §5.3)。
+初版の分類対象は、PO が採用した `src/` と `scripts/` に限る。`scripts/` は再編後の置き場 `dev/scripts/` を含む (`logical-path-roots.md` §5.3)。
 `.claude/hooks/`、`.claude/settings.json`、`.codex/`、`.github/workflows/` だけの実行系変更は、設計文書の変更を伴っても、この分類では非実装 PR となる。
 この gate は、それらの単独変更による設計書の書き換えを防ぐ保証を持たない。workflow の内容を検査する §7 の CI policy とは別の境界である。
 分類対象は実行系の設定へ広げない (issue #973、2026-11-02 決定)。広げれば、実行系の設定と設計文書を同じ PR で変えることを止める効果はあるが、今はその効果を見送る。`.claude/hooks/` の entrypoint の変更も、`src/` を含まなければ非実装 PR であり、対象外のまま残る (`src/` の本体の変更は対象である)。見送る理由は、工程 ④ で path の配置が動く前に判定表を増やすと移動 PR の差分が膨らむことである。再開するのは、工程 ④ の移動 PR で判定表を触るとき、または実行系の設定だけの PR で設計文書を変える例を実際に観測したときとする。

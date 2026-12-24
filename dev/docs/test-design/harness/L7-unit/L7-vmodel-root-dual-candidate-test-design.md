@@ -22,7 +22,7 @@ issue: 2876
 
 - 001〜003 は temp directory を repo root として使う。実 repo の file は読まない。
 - 004 と 009 だけが実 repo を読む。`tests/design-root.test.ts` の既存の読み取り契約 (`src/doctor/test-repository-isolation.ts` の `head_snapshot`) の範囲で、HEAD の snapshot root を読む。読み取りの回数を増やす場合は、同じ PR で契約の回数を実測値に合わせる。
-- 010〜013 は temp directory に、L6 文書 2 件とその対の L7 文書 2 件を置く。旧配置は L6 が `dev/docs/design/harness/L6-function-design/`、L7 が `docs/test-design/harness/`、新配置は L6 が `dev/docs/design/harness/L6-function-design/`、L7 が `dev/docs/test-design/harness/L7-unit/` である。特に書かない限り、文書は全て confirmed で G6 は PASS とし、判定は `checkL6Completion` の `ok` で見る。
+- 010〜013 は temp directory に、L6 文書 2 件とその対の L7 文書 2 件を置く。旧配置は L6 が `docs/design/harness/L6-function-design/`、L7 が `docs/test-design/harness/`、新配置は L6 が `dev/docs/design/harness/L6-function-design/`、L7 が `dev/docs/test-design/harness/L7-unit/` である。特に書かない限り、文書は全て confirmed で G6 は PASS とし、判定は `checkL6Completion` の `ok` で見る。
 - 016〜021 も temp directory だけを使う。移動後の fixture N は、新 root に L1〜L6 の設計文書と L7 の test-design を置き、旧 root に登録済みの残置 2 件 (`docs/design/harness/L10-ux/visual-design.md`、`docs/test-design/harness/proposal-document-coverage-routing.md`) を置く。移動前の fixture O は、同じ文書を全て旧配置に置く。件数だけでなく、`placedDocId` で写した path の集合を比べる。経過措置の行が消えたときは、この fixture と期待を同じ PR で直す。
 
 ## 3. oracle

@@ -22,9 +22,9 @@ gate の判定は、次の 3 file (以下 gate asset) を読む。
 
 | 配布名 | 移動先 | 配置表の行 |
 |---|---|---|
-| `dev/docs/governance/gate-design.md` | `dev/docs/governance/gate-design.md` | TPR-020 |
-| `dev/docs/process/gates.md` | `dev/docs/process/gates.md` | TPR-079 |
-| `dev/docs/process/vmodel-contract.yaml` | `dev/docs/process/vmodel-contract.yaml` | TPR-079 |
+| `docs/governance/gate-design.md` | `dev/docs/governance/gate-design.md` | TPR-020 |
+| `docs/process/gates.md` | `dev/docs/process/gates.md` | TPR-079 |
+| `docs/process/vmodel-contract.yaml` | `dev/docs/process/vmodel-contract.yaml` | TPR-079 |
 
 code はこの配布名を、次の 2 つの役割に兼用している。
 
