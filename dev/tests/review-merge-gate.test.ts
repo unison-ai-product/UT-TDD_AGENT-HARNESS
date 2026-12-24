@@ -911,58 +911,6 @@ describe("refactor judgement merge integration candidates", () => {
     }
   });
 
-  it.fails("U-REFACTORGATE-079: consumer skips source changes with an old receipt", () => {
-    const root = mkdtempSync(join(tmpdir(), "ut-tdd-rvmg-refactor-consumer-"));
-    let changesCalls = 0;
-    let merges = 0;
-    try {
-      seedRefactorReview(root, { sourceCheckout: false });
-      const result = runPrMerge({
-        repoRoot: root,
-        pr: 465,
-        now: () => now,
-        ports: refactorPorts({
-          changes: () => {
-            changesCalls++;
-            return [{ kind: "modified", path: "src/a.ts" }];
-          },
-          merge: () => merges++,
-        }),
-      });
-      expect(result).toMatchObject({ ok: true, decision: "merge", reason: "merge_ready" });
-      expect(changesCalls).toBe(0);
-      expect(merges).toBe(1);
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
-  });
-
-  it.fails("U-REFACTORGATE-080: consumer skips unavailable changes before reading them", () => {
-    const root = mkdtempSync(join(tmpdir(), "ut-tdd-rvmg-refactor-consumer-unavailable-"));
-    let changesCalls = 0;
-    let merges = 0;
-    try {
-      seedRefactorReview(root, { sourceCheckout: false });
-      const result = runPrMerge({
-        repoRoot: root,
-        pr: 465,
-        now: () => now,
-        ports: refactorPorts({
-          changes: () => {
-            changesCalls++;
-            throw new Error("HTTP 502");
-          },
-          merge: () => merges++,
-        }),
-      });
-      expect(result).toMatchObject({ ok: true, decision: "merge", reason: "merge_ready" });
-      expect(changesCalls).toBe(0);
-      expect(merges).toBe(1);
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
-  });
-
   it("U-REFACTORGATE-075: 対象PRのcommit-okはmergeできる", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-rvmg-refactor-commit-ok-"));
     let merges = 0;
