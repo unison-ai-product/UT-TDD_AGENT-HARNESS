@@ -241,7 +241,7 @@ PLAN 専用 oracle family `U-REVIEW` / `U-XREVIEW` / `U-TORDER` / `U-PLANSCH` / 
 | ID | 対象 | Oracle |
 |---|---|---|
 | U-CHGIMPACT-001 | `analyzeChangeImpact` (missing test) | `src/**` + design 更新のみ → `missingTest=true` / `ok=false` |
-| U-CHGIMPACT-002 | `analyzeChangeImpact` (covered) | `src/**` + design 更新 + tests または test-design 更新 → `ok=true` |
+| U-CHGIMPACT-002 | `analyzeChangeImpact` (covered) | `src/**` + tests または test-design 更新 → `ok=true`。設計書の更新が無くても通る (誤実装「設計書の同時変更を要求する」を落とす) |
 | U-CHGIMPACT-003 | `analyzeChangeImpact` (docs-only) | docs/test のみで `src/**` 変更なし → `sourceFiles=[]` / `ok=true` |
 | U-CHGIMPACT-004 | `parseGitPorcelain` | modified / rename / untracked の porcelain path を正規化し、rename は新 path を採用 |
 | U-CHGIMPACT-UNTRACKED-001 | `parseUntrackedAddedPaths` | `-z --untracked-files=all` の NUL区切り生出力から非ASCII pathを含む untracked-added (`??`) entryを quoting破損なしで抽出する (Sol r1 FLAG 1、issue #721)。 |
@@ -620,7 +620,7 @@ U-DEPD / U-REGEXP の oracle は `dev/docs/test-design/harness/L7-unit/L7-depend
 - **skill-index.md §1-§5 関数 (analyzeSkillAssignments 索引反転 / scoreSkill de-saturate / runtime-provenance learning / wildcard checklist scoring 除外 / scanSkillCatalog+catalogAutomationAssets の category 投影) → U-SKILL-IDX-001〜011** (add-design 差分、PLAN-L6-37 + PLAN-REVERSE-277。索引キー = L+駆動+メタデータ、category fallback、indexable-by-something fail-close、de-saturate、CLI↔DB scorer SSoT。孤児 0)
 - **skill new scaffolder (scaffoldSkill) → U-SKILL-NEW-001〜003** (PLAN-L6-37 同梱 add-feature。規約準拠雛形生成 + 生成後 lint ok + 配布境界。孤児 0)
 - **skill-admission.md §4-§8 関数 (analyzeSkillFit/computeSkillNovelty/analyzeDecisionPoints/repairSkillCandidate/resolveAdmission/analyzeSkillSupersession/renderSkillCatalogIndex/analyzeAdmissionCoverage) → U-SKILL-ADMIT-001〜009** (add-design 差分、PLAN-L6-67。品質 3 要件、4種判定、judge fail-open 封止、台帳/カタログ drift の決定論検査。孤児 0)
-- **module-drift.md change-impact addendum (analyzeChangeImpact/parseGitPorcelain/loadChangedFiles/changeImpactMessages) → U-CHGIMPACT-001〜004** (コード変更に対する設計・テスト更新漏れ検出。doctor hard guard。孤児 0)
+- **module-drift.md change-impact addendum (analyzeChangeImpact/parseGitPorcelain/loadChangedFiles/changeImpactMessages) → U-CHGIMPACT-001〜004** (コード変更に対するテスト更新漏れ検出。doctor hard guard。孤児 0)
 - **module-drift.md coding-rules addendum (analyzeCodingRules/loadCodingRuleDocs/loadCodingWorkflowDocs/codingRulesMessages/checkCodingRules) → U-CODE-001〜010** (requirements-level coding rule SSoT + workflow placement + error/module-boundary + machine-surface-language の機械検出。doctor hard guard。孤児 0)
 - **module-drift.md DDD/TDD strictness addendum (analyzeDddTddRules/loadDddTddInputs/dddTddRulesMessages/checkDddTddRules) → U-DDDTDD-001〜008** (DDD/TDD SSoT + workflow placement + Red-first evidence + test oracle + integration GWT の機械検出。doctor hard guard。孤児 0)
 - **team/launch-policy.ts → U-TEAM-003** (add-feature 差分、IMP-050。`teamDefinitionSchema` / `mustSerialize` の U-TEAM-001〜002 は #1119 群4 で退役。孤児 0)
