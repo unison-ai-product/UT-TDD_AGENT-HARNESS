@@ -1,5 +1,5 @@
 // redteam の再実行と記録の道具の純粋関数 (Issue #2564、親 #2482)。
-// 契約: dev/docs/design/harness/L6-function-design/redteam-rerun-tool.md (§3 §5 §6)
+// 契約: docs/design/harness/L6-function-design/redteam-rerun-tool.md (§3 §5 §6)
 // file・環境変数・時刻・プロセスに触れない。入力を変更せず、不正な入力でも例外を投げない。
 // 実行 (git・Vitest・file の書き込み) は後続の rerun-runner.ts が担う。
 import { createHash } from "node:crypto";
@@ -18,7 +18,7 @@ import { prRerunDenial } from "./release-gate.ts";
 export const AUDIT_DIR = ".ut-tdd/audit/redteam/";
 export const RECEIPTS_DIR = ".ut-tdd/audit/redteam/receipts";
 export const RECORDS_DIR_PATH = ".ut-tdd/audit/redteam/records";
-export const TEST_PATH = "dev/tests/redteam-scenarios.test.ts";
+export const TEST_PATH = "tests/redteam-scenarios.test.ts";
 
 const REVISION = /^[0-9a-f]{40}$/;
 const sha256 = (text: string): string => createHash("sha256").update(text).digest("hex");

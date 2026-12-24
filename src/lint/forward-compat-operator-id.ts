@@ -1,6 +1,6 @@
 /**
  * UTV4-AC-111 (a) / U-FCR-017: 記録に載せる操作者の不透明な識別子 `deriveOperatorId` (純関数)。
- * 契約: dev/docs/design/harness/L6-function-design/forward-compat-reservation.md §3。
+ * 契約: docs/design/harness/L6-function-design/forward-compat-reservation.md §3。
  * 値は `op_` + HMAC-SHA256 (key = operator_salt の 32 byte、msg = "ut-tdd-operator\0" + repository_identity + "\0" + principal)
  * の先頭 16 桁 (hex)。salt が無い・空・32 byte でないときは `actor_unresolved` を返し、値を作らない。
  * salt の生成と保存は本関数の外 (範囲外) で、ここでは受け取った salt だけを使う。

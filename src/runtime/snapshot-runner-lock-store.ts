@@ -1,5 +1,5 @@
 // snapshot runner の lock dir の読み書き (issue #1665)。
-// 契約: dev/docs/design/harness/L6-function-design/snapshot-runner-lock-protocol.md §2・§3。
+// 契約: docs/design/harness/L6-function-design/snapshot-runner-lock-protocol.md §2・§3。
 // 世代ファイル (gen-<g>.json) と released-<g> は作った後に消さず、rename も書き換えもしない (I2)。
 // 判定 (分類・順番) は deps の純関数に任せ、ここはファイルの操作と失敗の扱い (手順書 §3.3) だけを持つ。
 

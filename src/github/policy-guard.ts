@@ -1,6 +1,6 @@
 /**
  * Harness Policy Guard 段 A: PR 入口の決定的検査 (issue #2556)。
- * 契約: dev/docs/design/harness/L6-function-design/harness-policy-guard.md §4 / §5 / §8。
+ * 契約: docs/design/harness/L6-function-design/harness-policy-guard.md §4 / §5 / §8。
  * oracle: CANDIDATE-U-HPG-001〜010。
  *
  * 純粋関数。LLM・secret・network・PR 本文を使わず、同じ入力は同じ結果を返す。
@@ -85,14 +85,14 @@ export const POLICY_TARGET_EXACT = [
   "CLAUDE.md",
   ".claude/CLAUDE.md",
   "AGENTS.md",
-  "dev/docs/design/harness/L6-function-design/harness-policy-guard.md",
+  "docs/design/harness/L6-function-design/harness-policy-guard.md",
 ] as const;
 
 /**
  * 許容量ではなく網羅の台帳である baseline。増やすことが正当なので引き上げ検査から外す。
  * 追加する変更はそれ自体が HP-002 の判定対象 (docs/governance は対象 path)。
  */
-export const BASELINE_RATCHET_EXEMPT = ["dev/docs/governance/redteam-baseline.json"] as const;
+export const BASELINE_RATCHET_EXEMPT = ["docs/governance/redteam-baseline.json"] as const;
 
 const GOVERNANCE_DIRS = dualRootDirs("docs/governance");
 

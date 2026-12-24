@@ -327,7 +327,7 @@ P-1〜P-4 は新 FR にしない。P-1 は FR-024、P-2 は FR-038、P-3 は FR-
 
 1. **PR #892 を広げない。** 1 PR = 1 論点の規律に従い、#892 の merge 後に別 PR で入れる。
 2. **高影響境界の判断を先に取る。** FR-A〜D はいずれも高影響境界に触れる。advisor (design) に相談した上で、PO 承認を得る。承認は V4D として台帳に記録する。
-3. **既存 FR の改訂 (§3) を入れる。** 新しい ID は作らない。`node dev/docs/governance/candidates/v4-ledger-check.mjs` で対応を確かめる。
+3. **既存 FR の改訂 (§3) を入れる。** 新しい ID は作らない。`node docs/governance/candidates/v4-ledger-check.mjs` で対応を確かめる。
 4. **新 FR 4 本と受入行を入れる。** FR-A・FR-D と、FR-B の秘密情報部分は、release 必須 yes の判定基準 (V4D-095) に当たる。
 5. **設計文書は §2 の上位から書く。** 最初の PoC は「review 依頼 → 受領」の状態遷移表 1 つにする。この 1 つで §2-1 (遷移表)、§2-5 (Statement 形の receipt)、FR-A (受領の完全性) をまとめて試せる。
 6. **方式選択は advisor に回す。** 遷移表の置き場、署名の信頼根、Windows での通信制御は trade-off のある方式選択である。

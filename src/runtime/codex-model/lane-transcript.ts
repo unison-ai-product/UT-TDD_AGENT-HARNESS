@@ -1,6 +1,6 @@
 /**
  * Codex の transcript から、GUI の root thread かどうかと直近の effort を読む (Issue #2939)。
- * 契約: dev/docs/design/harness/L6-function-design/codex-gui-lane-model-currency.md §4
+ * 契約: docs/design/harness/L6-function-design/codex-gui-lane-model-currency.md §4
  *
  * hook の入口が対象外の thread を先に外すために使うので、node の標準の module だけに依存する。
  */

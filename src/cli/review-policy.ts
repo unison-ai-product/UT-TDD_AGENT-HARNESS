@@ -1,6 +1,6 @@
 /**
  * Harness Policy Guard 段 B の review lane 側の配線 (issue #2556)。
- * 契約: dev/docs/design/harness/L6-function-design/harness-policy-guard.md §6。
+ * 契約: docs/design/harness/L6-function-design/harness-policy-guard.md §6。
  * oracle: CANDIDATE-U-HPG-011〜017 / 025。
  *
  * 別の request も verdict も作らない。既存の review の task に節を足し、verdict を記録した後に、
