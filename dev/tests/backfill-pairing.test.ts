@@ -79,6 +79,15 @@ dependencies:
     expect(p.kind).toBe("add-impl");
     expect(p.requires).toEqual(["docs/plans/PLAN-L6-07-agent-slots.md"]);
     expect(p.glossaryTerms).toEqual(["peak_parallel"]);
+    expect(p.parent).toBe("");
+  });
+
+  it.each([
+    ["docs/plans/PLAN-L7-08-agent-slots.md", "docs/plans/PLAN-L7-08-agent-slots.md"],
+    ["null", ""],
+  ])("parent: %s を %j として読む", (written, expected) => {
+    const content = `---\nplan_id: PLAN-REVERSE-08\nkind: reverse\nparent: ${written}\n---\n`;
+    expect(parsePlan("PLAN-REVERSE-08.md", content).parent).toBe(expected);
   });
 });
 
