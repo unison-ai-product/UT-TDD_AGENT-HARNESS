@@ -4,7 +4,7 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: dev/docs/design/harness/L6-function-design/old-vocabulary-boundary.md
-status: draft
+status: confirmed
 updated: 2026-12-24
 issue: 2419
 ---
