@@ -208,6 +208,8 @@ GitHub の合成 merge commit 1 件だけになり、guard が `Merge` で始ま
 3. **再実行時の再生成規則**。setup はこのファイルを丸ごと書き直すが、既存ファイルの `env:` block の version / digest が
    あればその値を保持して書き戻す。consumer が pin を上げても setup の再実行で巻き戻らない。block が無い初回だけ
    既定値を書く。env block 以外の consumer 編集は保持しない。
+   `--consumer-runtime-release` で導入・版上げしたときは、導入した Release の version / digest を env block に書く
+   (値だけを替える)。既存の CI がより新しい version を指していれば残す。
 4. **checkout は `fetch-depth: 0`**。生成 workflow の `actions/checkout` に指定する。
 5. **branch-type guard の範囲導出** (guard 仕様の正本は本節。L4 `architecture.md` の github 行は責務の要約のみ)。
    `github guard` は `--base-ref` から自分で `git log --format=%s <base>..HEAD` を実行して commit subject を得る。
