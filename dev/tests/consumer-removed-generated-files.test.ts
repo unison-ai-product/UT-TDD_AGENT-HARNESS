@@ -65,7 +65,7 @@ heavyAfterEach("teardown", () => {
   for (const root of roots.splice(0)) removeTestTree(root);
 });
 
-describe("U-CICONS-019: setup respects generated files the consumer removed", () => {
+describe("CANDIDATE-U-CICONS-019: setup respects generated files the consumer removed", () => {
   it("(a) stays clean after the consumer deletes optional files and commits", () => {
     const root = repository();
     setup(root);

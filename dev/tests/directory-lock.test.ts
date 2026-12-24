@@ -17,7 +17,7 @@ function deadPid(): number {
   return child.pid;
 }
 
-describe("directory lock (U-RTRECOV-001/002)", () => {
+describe("directory lock (CANDIDATE-U-RTRECOV-001/002)", () => {
   let root = "";
   let lock = "";
   const leave = (index: number, owner: unknown) => {
@@ -30,7 +30,7 @@ describe("directory lock (U-RTRECOV-001/002)", () => {
   });
   afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-  it("U-RTRECOV-001: a lock left by dead processes is taken over, repeatedly", () => {
+  it("CANDIDATE-U-RTRECOV-001: a lock left by dead processes is taken over, repeatedly", () => {
     const pid = deadPid();
     leave(0, { pid, host: hostname(), token: "a" });
     leave(1, { pid, host: hostname(), token: "b" });
@@ -45,13 +45,13 @@ describe("directory lock (U-RTRECOV-001/002)", () => {
     ["a live holder", () => ({ pid: process.pid, host: hostname() })],
     ["another host", () => ({ pid: deadPid(), host: `${hostname()}-other` })],
     ["an unreadable record", () => "broken"],
-  ])("U-RTRECOV-002: keeps a lock held by %s", (_name, owner) => {
+  ])("CANDIDATE-U-RTRECOV-002: keeps a lock held by %s", (_name, owner) => {
     leave(0, owner());
     expect(() => acquireDirectoryLock(lock)).toThrow(DirectoryLockBusyError);
     expect(readdirSync(lock)).toEqual(["owner-0.json"]);
   });
 
-  it("U-RTRECOV-002: keeps a lock without any owner and says how to clear it", () => {
+  it("CANDIDATE-U-RTRECOV-002: keeps a lock without any owner and says how to clear it", () => {
     mkdirSync(lock);
     expect(() => acquireDirectoryLock(lock)).toThrow(/holder unknown.*remove this directory/);
     expect(readdirSync(lock)).toEqual([]);
