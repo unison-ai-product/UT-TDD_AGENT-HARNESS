@@ -308,7 +308,10 @@ function publishClaudeReviewWake(input: {
   publishClaudeInboxEntry(input.repoRoot, notification);
 }
 
-/** Codex には wake の配線が無い。request は保存済みなので、Codex のセッションが打つ command を示す (#907)。 */
+/**
+ * wake に失敗しても request は保存済みなので、審査者のセッションが打つ command を示す (#907)。
+ * Codex には wake の配線が無いので成功として扱い、Claude への通知の失敗は失敗のままにする。
+ */
 function reportLiveDispatch(input: {
   readonly result: LiveReviewDispatchResult;
   readonly requestedAt: string;
@@ -318,10 +321,11 @@ function reportLiveDispatch(input: {
 }): void {
   const { result, requestedAt } = input;
   const next =
-    !result.ok && result.backlog && result.reason === "codex_review_wake_unavailable"
+    !result.ok && result.backlog
       ? reviewSubmitCommand(Number(input.pr), input.head, result.backlog.requestDigest.slice(0, 12))
       : undefined;
-  const summary = next
+  const storedForCodex = !result.ok && next && result.reason === "codex_review_wake_unavailable";
+  const summary = storedForCodex
     ? `request stored, no Codex wake; run in the Codex session: ${next}`
     : result.ok
       ? "published"
@@ -330,7 +334,12 @@ function reportLiveDispatch(input: {
   process.stdout.write(
     input.json ? `${JSON.stringify(output, null, 2)}\n` : `review live-dispatch: ${summary}\n`,
   );
-  process.exitCode = result.ok || next ? 0 : 1;
+  if (next && !storedForCodex) {
+    process.stderr.write(
+      `review live-dispatch: request stored; run in the Claude session: ${next}\n`,
+    );
+  }
+  process.exitCode = result.ok || storedForCodex ? 0 : 1;
 }
 
 export function registerLiveReviewCommands(
