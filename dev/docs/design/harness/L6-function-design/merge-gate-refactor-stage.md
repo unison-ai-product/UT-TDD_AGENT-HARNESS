@@ -11,7 +11,7 @@ created: 2026-10-23
 issue: 1300
 ---
 
-> **L6 contract marker**: `extractVerdict(logText: string) => Outcome<VerdictExtraction>` (`refactorJudgement` を足す)、`evaluateRefactorJudgementGate(changes: PlanChange[], entries: ReviewDispatchEntry[]) => RefactorJudgementGateDecision`、`readPullRequestChanges(pr: number, runGh: ExecFileSync) => PlanChange[]` は unit-test 粒度の contract である。DbC は §10 にまとめる。oracle は `dev/docs/test-design/harness/L7-unit/L7-merge-gate-refactor-stage-test-design.md` の `U-REFACTORGATE-048`〜`080` が固定する。本書は契約だけを書く。
+> **L6 contract marker**: `extractVerdict(logText: string) => Outcome<VerdictExtraction>` (`refactorJudgement` を足す)、`evaluateRefactorJudgementGate(changes: PlanChange[], entries: ReviewDispatchEntry[]) => RefactorJudgementGateDecision`、`readPullRequestChanges(pr: number, runGh: ExecFileSync) => PlanChange[]` は unit-test 粒度の contract である。DbC は §10 にまとめる。oracle は `dev/docs/test-design/harness/L7-unit/L7-merge-gate-refactor-stage-test-design.md` の `U-REFACTORGATE-048`〜`078` と、昇格前の `CANDIDATE-U-REFACTORGATE-079`〜`080` が固定する。本書は契約だけを書く。
 
 # merge gate の Refactor 判定欄 - 機能設計 (Issue #1300)
 
@@ -212,4 +212,4 @@ export function readPullRequestChanges(pr: number, runGh: ExecFileSync): PlanCha
 
 ## 12. oracle 対応
 
-`U-REFACTORGATE-048`〜`080` を `dev/docs/test-design/harness/L7-unit/L7-merge-gate-refactor-stage-test-design.md` に置く (`001`〜`047` は案 A とともに撤回し、番号は再利用しない)。`048`〜`078` の実テストは `dev/tests/review-verdict-contract.test.ts` (抽出と出力契約)、`dev/tests/review-attestation.test.ts` (receipt への写し)、`dev/tests/review-dispatch.test.ts` (receipt の検証と entry への写し)、`dev/tests/refactor-judgement-gate.test.ts` (gate と adapter)、`dev/tests/review-merge-gate.test.ts` (`runPrMerge` への組み込み) に置く。`079`〜`080` は導入先で source-only gate を適用しない契約であり、実テストを `dev/tests/refactor-judgement-consumer-scope.test.ts` に置く。
+`U-REFACTORGATE-048`〜`078` と、昇格前の `CANDIDATE-U-REFACTORGATE-079`〜`080` を `dev/docs/test-design/harness/L7-unit/L7-merge-gate-refactor-stage-test-design.md` に置く (`001`〜`047` は案 A とともに撤回し、番号は再利用しない)。`048`〜`078` の実テストは `dev/tests/review-verdict-contract.test.ts` (抽出と出力契約)、`dev/tests/review-attestation.test.ts` (receipt への写し)、`dev/tests/review-dispatch.test.ts` (receipt の検証と entry への写し)、`dev/tests/refactor-judgement-gate.test.ts` (gate と adapter)、`dev/tests/review-merge-gate.test.ts` (`runPrMerge` への組み込み) に置く。`079`〜`080` は導入先で source-only gate を適用しない契約であり、実テストを `dev/tests/refactor-judgement-consumer-scope.test.ts` に置く。
