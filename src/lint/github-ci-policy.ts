@@ -317,7 +317,7 @@ const LANE_SKIPPABLE_FULL_ONLY_STEP_MATCHERS: readonly ((text: string) => boolea
   (text) => text.includes("npm run test:windows"),
   (text) => text.includes("npm run test:vitest-snapshot -- "),
   (text) =>
-    text === "write Windows shard evidence\nnode scripts/windows-ci-shard-evidence.mjs shard",
+    text === "write Windows shard evidence\nnode dev/scripts/windows-ci-shard-evidence.mjs shard",
   (text) => text === "upload Windows shard evidence\nactions/upload-artifact@v4",
   isWindowsShardAggregateSuccessStep,
   (text) => text.includes("audit quality"),
@@ -397,7 +397,7 @@ const nodeGenerationStep = (lane: (typeof NODE_GENERATION_LEGS)[number]) =>
       NODE_GENERATION_LANE: lane.replace("node-generation-", ""),
       NODE_GENERATION_EVIDENCE_FILE: `${githubExpression("runner.temp")}/node-generation-evidence.json`,
     },
-    run: "node scripts/node-generation-ci.mjs",
+    run: "node dev/scripts/node-generation-ci.mjs",
   });
 const SOURCE_LINUX_STEP_MANIFESTS = sourceLinuxStepManifests(commonRuntimeSteps, classifyFields);
 

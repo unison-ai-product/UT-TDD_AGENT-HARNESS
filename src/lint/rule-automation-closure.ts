@@ -155,7 +155,7 @@ export function loadRuleAutomationClosureDocs(
 ): RuleAutomationClosureDoc[] {
   const file = logicalDocPath(
     repoRoot,
-    "docs/design/harness/L3-functional/upstream-schedule-reconciliation.md",
+    "dev/docs/design/harness/L3-functional/upstream-schedule-reconciliation.md",
   );
   const target = join(repoRoot, ...file.split("/"));
   if (!existsSync(target)) return [];

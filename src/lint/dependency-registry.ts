@@ -1,6 +1,6 @@
 /**
  * 依存の登録簿と lint の純粋関数 (issue #871、UTV4-AC-087)。
- * 契約: docs/design/harness/L6-function-design/dependency-registry.md
+ * 契約: dev/docs/design/harness/L6-function-design/dependency-registry.md
  * 承認の検証・署名・allowlist は持たない (PO 決定 2026-12-11)。
  */
 
@@ -334,7 +334,7 @@ function unregisteredMessage(dep: NewDependency): string {
     decision: "adopted",
     decision_record: "<V4D-nnn>",
   });
-  return `${dep.name} は登録簿に無い新しい依存。採否は PO にその場で確認し、結果を docs/governance/dependency-registry.json に書く。雛形: ${stub}`;
+  return `${dep.name} は登録簿に無い新しい依存。採否は PO にその場で確認し、結果を dev/docs/governance/dependency-registry.json に書く。雛形: ${stub}`;
 }
 
 export function analyzeDependencyRegistry(

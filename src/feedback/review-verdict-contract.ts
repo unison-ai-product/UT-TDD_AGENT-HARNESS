@@ -104,8 +104,8 @@ export function reviewOutputContract(
     "FLAG の場合は、`FINDING[correctness]:` を 1 件以上出力してください。",
     "PASS または PASS-WEAK の場合は `FINDING[correctness]:` を出力しないでください (`FINDING[preference]:` は出力してよい)。",
     "最終の行頭 `VERDICT:` を出力した後に、行頭で `REFACTOR:` を 1 件出力してください。値は `commit-ok`、`none-ok`、`not-applicable`、`commit-tests-changed`、`none-rejected` のいずれかです。",
-    "`src/` または `scripts/` を変更する PR では Refactor の有無、「Refactor なし」の理由、および Refactor commit の `tests/` と `docs/test-design/` の内容差分を確認して値を選んでください。それ以外の PR は `not-applicable` としてください。",
-    "「Refactor なし」を認める条件は `docs/governance/coding-rules.md` の「量・分割・Refactor の目安」に従ってください。",
+    "`src/` または `dev/scripts/` を変更する PR では Refactor の有無、「Refactor なし」の理由、および Refactor commit の `dev/tests/` と `docs/test-design/` の内容差分を確認して値を選んでください。それ以外の PR は `not-applicable` としてください。",
+    "「Refactor なし」を認める条件は `dev/docs/governance/coding-rules.md` の「量・分割・Refactor の目安」に従ってください。",
     destination,
     ...envelope,
     ...(blind

@@ -36,7 +36,7 @@ export interface L6CompletionResult {
 }
 
 // L7 test-design の置き場は、旧配置の直下と新配置の L7 dir の 2 形だけ (再帰しない)。
-const GATE_DESIGN_PATH = "docs/governance/gate-design.md";
+const GATE_DESIGN_PATH = "dev/docs/governance/gate-design.md";
 const L7_DOC_DIRS = layerFileDirs("docs/test-design/harness", 7);
 const L7_FILE_RE = /^L7-[^/\\]+\.md$/;
 
@@ -148,7 +148,7 @@ export function analyzeL6Completion(inputs: L6CompletionInputs): L6CompletionRes
   const hasExplicitL7Docs = inputs.l7Docs !== undefined;
   const l7Docs = inputs.l7Docs ?? [
     {
-      path: "docs/test-design/harness/L7-unit-test-design.md",
+      path: "dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md",
       text: inputs.l7Text,
     },
   ];

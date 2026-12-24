@@ -9,7 +9,7 @@ Record the steps in the GitHub Issue. Use the
 Target: $ARGUMENTS
 
 Search for an existing Issue for the same outcome before filing one. Follow
-`docs/governance/github-issue-hierarchy.md` for parent and child Issues.
+`dev/docs/governance/github-issue-hierarchy.md` for parent and child Issues.
 
 Produce:
 

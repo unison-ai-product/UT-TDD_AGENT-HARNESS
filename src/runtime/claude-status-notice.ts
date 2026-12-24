@@ -1,6 +1,6 @@
 /**
  * noticeKind=status の発行後処理・期限・提示 (Pack#46、issue #1062)。
- * 契約: docs/design/harness/L6-function-design/notification-kind.md §4。
+ * 契約: dev/docs/design/harness/L6-function-design/notification-kind.md §4。
  * oracle: CANDIDATE-U-NOTIFKIND-008 / 009 / 011〜015。status は claim しない (Stop を止めない)。
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
