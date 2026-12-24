@@ -86,10 +86,10 @@ concurrency:
 jobs:
   harness-check:
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: "24.22.3"
+          node-version-file: .node-version
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
@@ -155,12 +155,12 @@ describe("Issue #1411 Node pin Red oracles", () => {
     throw new Error("Issue #1411 requires the source attestation workflow and Pack template");
   registerPlanret016Oracle(sourceDocs, reviewAttestation);
 
-  it("U-CIPOL-040: review-attestation pins the reviewed Node version", () => {
-    expect(workflowNodeVersion(reviewAttestation.content)).toBe("24.22.3");
+  it("U-CIPOL-040: review-attestation reads the reviewed Node version from .node-version", () => {
+    expect(workflowNodeVersion(reviewAttestation.content)).toBe(".node-version");
   });
 
   it("U-CIPOL-041: Pack policy fixture mirrors the template's reviewed Node pin", () => {
-    const reviewedNodeVersion = "24.22.3";
+    const reviewedNodeVersion = ".node-version";
     const fixtureVersion = workflowNodeVersion(PACK_WORKFLOW);
     const templateVersion = workflowNodeVersion(packTemplate.content);
 
@@ -928,8 +928,8 @@ describe("github-ci-policy lint", () => {
   });
 
   it.each([
-    ["setup-bun action", "actions/setup-node@v4", "oven-sh/setup-bun@v2"],
-    ["setup-bun future action", "actions/setup-node@v4", "oven-sh/setup-bun@v3"],
+    ["setup-bun action", /actions\/setup-node@\S+/, "oven-sh/setup-bun@v2"],
+    ["setup-bun future action", /actions\/setup-node@\S+/, "oven-sh/setup-bun@v3"],
     ["bun install", "npm ci --no-audit --no-fund", "bun install --frozen-lockfile"],
     ["bun run typecheck", "npm run typecheck", "bun run typecheck"],
     ["bun run test:pack", "npm run test:pack", "bun run test:pack"],
@@ -1012,7 +1012,7 @@ describe("github-ci-policy lint", () => {
         mutateJobStep(
           SOURCE_WORKFLOW_WITH_LANE,
           "classify",
-          (step) => step.uses === "actions/setup-node@v4",
+          (step) => String(step.uses).startsWith("actions/setup-node@"),
           (step) => {
             step.uses = "actions/setup-node@v3";
           },
@@ -1576,7 +1576,7 @@ describe("github-ci-policy lint", () => {
       ).toContain("missing_permission");
 
       const withoutAttestation = VALID_ATTESTATION_WORKFLOW.replace(
-        "actions/attest-build-provenance@v2",
+        /actions\/attest-build-provenance@\S+/,
         "actions/upload-artifact@v4",
       );
       expect(

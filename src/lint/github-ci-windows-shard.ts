@@ -4,6 +4,15 @@ import { WINDOWS_SHARD_IDS } from "./windows-ci-shard-admission.ts";
 export const githubExpression = (expression: string): string =>
   ["$", `{{ ${expression} }}`].join("");
 
+/**
+ * ゼロトラストダウンロード原則 1: Action は commit SHA で指す (L6 github-ci-node-version-file §2)。
+ * 40 桁の SHA を 0 の列へそろえて比べる。値は固定せず、タグや branch はそのまま残るので不一致になる。
+ */
+const COMMIT_SHA_PLACEHOLDER = "0".repeat(40);
+export const pinnedAction = (action: string): string => `${action}@${COMMIT_SHA_PLACEHOLDER}`;
+export const canonicalActionRef = (uses: string): string =>
+  uses.replace(/@[0-9a-f]{40}$/, `@${COMMIT_SHA_PLACEHOLDER}`);
+
 const full = githubExpression("steps.classify.outputs.lane == 'full'");
 const shard = githubExpression("matrix.shard");
 const temp = githubExpression("runner.temp");
@@ -48,7 +57,7 @@ export function harnessLaneEvidenceSteps(
     },
     {
       name: `upload ${legLabel} evidence`,
-      uses: "actions/upload-artifact@v4",
+      uses: pinnedAction("actions/upload-artifact"),
       with: {
         name: `harness-lane-${githubExpression("steps.lane-evidence.outputs.leg")}-run-${runId}-attempt-${attempt}-evidence`,
         path: `${temp}/lane-evidence.json`,
@@ -62,7 +71,7 @@ export function harnessLaneEvidenceSteps(
 export const unitReportUploadStep = (unit: string, report: string, suffix = ""): object => ({
   name: `upload unit vitest report (${unit.replace("harness-check-", "")})`,
   if: githubExpression("always()"),
-  uses: "actions/upload-artifact@v4",
+  uses: pinnedAction("actions/upload-artifact"),
   with: {
     name: `unit-report-${unit}${suffix}-attempt-${attempt}`,
     path: `${temp}/${report}`,
@@ -90,7 +99,7 @@ export function unitDoneSteps(unit: string, report?: string, sharded = false): r
     },
     {
       name: `upload unit done marker (${label})`,
-      uses: "actions/upload-artifact@v4",
+      uses: pinnedAction("actions/upload-artifact"),
       with: {
         name: `unit-done-${unit}${suffix}-attempt-${attempt}`,
         path: `${temp}/unit-done.json`,
@@ -130,7 +139,7 @@ export function aggregateSuccessSteps(spec: AggregateSuccessStepSpec): readonly 
     {
       name: spec.uploadName,
       ...condition,
-      uses: "actions/upload-artifact@v4",
+      uses: pinnedAction("actions/upload-artifact"),
       with: {
         name: `${prefix}-${slot}-run-${runId}-attempt-${attempt}-success`,
         path: `${temp}/${spec.successFile}`,
@@ -163,7 +172,8 @@ export const windowsShardAggregateSuccessSteps = () =>
 
 export const isWindowsShardAggregateSuccessStep = (text: string): boolean =>
   text === "write Windows shard aggregate success marker\nnode dev/scripts/ci-unit-done.mjs" ||
-  text === "upload Windows shard aggregate success marker\nactions/upload-artifact@v4";
+  text ===
+    `upload Windows shard aggregate success marker\n${pinnedAction("actions/upload-artifact")}`;
 
 /** node generation の証跡の upload と、その後の完了印 (#2524)。 */
 export const nodeGenerationTailSteps = (lane: string): readonly object[] => {
@@ -171,7 +181,7 @@ export const nodeGenerationTailSteps = (lane: string): readonly object[] => {
   return [
     {
       name: `upload sealed Node generation evidence (${lane})`,
-      uses: "actions/upload-artifact@v4",
+      uses: pinnedAction("actions/upload-artifact"),
       with: {
         name: `${lane}-run-${runId}-attempt-${attempt}-evidence`,
         path: `${temp}/node-generation-evidence.json\ndist/node-generations`,
@@ -213,7 +223,7 @@ export const WINDOWS_SHARD_REGRESSION_STEPS = [
   {
     name: "upload Windows shard evidence",
     if: full,
-    uses: "actions/upload-artifact@v4",
+    uses: pinnedAction("actions/upload-artifact"),
     with: {
       name: `windows-shard-${githubExpression("steps.shard-evidence.outputs.index")}-of-3-run-${runId}-attempt-${attempt}-evidence`,
       path: `${temp}/shard-evidence.json`,
@@ -229,15 +239,15 @@ export const WINDOWS_SHARD_REGRESSION_STEPS = [
 
 export function harnessAggregateSteps(requiredCommand: string): readonly object[] {
   return [
-    { name: "checkout", uses: "actions/checkout@v5", with: { "fetch-depth": 0 } },
+    { name: "checkout", uses: pinnedAction("actions/checkout"), with: { "fetch-depth": 0 } },
     {
       name: "setup node (aggregate admission runtime)",
-      uses: "actions/setup-node@v4",
-      with: { "node-version": "24.22.3" },
+      uses: pinnedAction("actions/setup-node"),
+      with: { "node-version-file": ".node-version" },
     },
     {
       name: "download Node generation evidence",
-      uses: "actions/download-artifact@v4",
+      uses: pinnedAction("actions/download-artifact"),
       with: {
         pattern: "node-generation-*-run-*-attempt-*",
         path: evidenceDirectory,
@@ -245,7 +255,7 @@ export function harnessAggregateSteps(requiredCommand: string): readonly object[
     },
     {
       name: "download harness lane evidence",
-      uses: "actions/download-artifact@v4",
+      uses: pinnedAction("actions/download-artifact"),
       with: {
         pattern: "harness-lane-*-run-*-attempt-*",
         path: evidenceDirectory,
@@ -254,7 +264,7 @@ export function harnessAggregateSteps(requiredCommand: string): readonly object[
     },
     {
       name: "download Windows shard evidence",
-      uses: "actions/download-artifact@v4",
+      uses: pinnedAction("actions/download-artifact"),
       with: {
         pattern: "windows-shard-*-run-*-attempt-*",
         path: evidenceDirectory,
@@ -337,7 +347,7 @@ export function harnessSelectionSteps(): readonly object[] {
     {
       name: "download unit vitest reports",
       if: always,
-      uses: "actions/download-artifact@v4",
+      uses: pinnedAction("actions/download-artifact"),
       with: {
         pattern: "unit-report-*-attempt-*",
         path: UNIT_REPORT_DIRECTORY,
@@ -347,7 +357,7 @@ export function harnessSelectionSteps(): readonly object[] {
     {
       name: "download unit done markers",
       if: always,
-      uses: "actions/download-artifact@v4",
+      uses: pinnedAction("actions/download-artifact"),
       with: {
         pattern: "unit-done-*-attempt-*",
         path: UNIT_REPORT_DIRECTORY,

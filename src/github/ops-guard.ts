@@ -39,7 +39,10 @@ export interface ReleasePublicationPlan {
 }
 
 const CONVENTIONAL_COMMIT_RE =
-  /^(?:feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(?:\([a-z0-9._-]+\))?!?: .{1,200}$/;
+  /^(?:feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(?:\([^)]+\))?!?: .+/;
+// commit subject の規則は dev/scripts/git-hooks/commit-msg と同じ (U-CICONS-019 が一致を固定する)。
+const GIT_GENERATED_SUBJECT_RE = /^(?:Merge |Revert "|fixup! |squash! |amend! )/;
+const REVERT_TITLE_PREFIX = 'Revert "';
 
 export function normalizeBranchRef(ref: string): string {
   return ref
@@ -71,7 +74,11 @@ export function evaluateGithubOpsGuard(input: GithubOpsGuardInput): GithubOpsGua
   }
 
   const prTitle = input.prTitle?.trim();
-  if (prTitle && !CONVENTIONAL_COMMIT_RE.test(prTitle)) {
+  if (
+    prTitle &&
+    !prTitle.startsWith(REVERT_TITLE_PREFIX) &&
+    !CONVENTIONAL_COMMIT_RE.test(prTitle)
+  ) {
     findings.push({
       code: "commitlint-invalid",
       severity: "error",
@@ -82,7 +89,7 @@ export function evaluateGithubOpsGuard(input: GithubOpsGuardInput): GithubOpsGua
 
   for (const subject of input.commitSubjects ?? []) {
     const trimmed = subject.trim();
-    if (!trimmed || trimmed.startsWith("Merge ")) continue;
+    if (!trimmed || GIT_GENERATED_SUBJECT_RE.test(trimmed)) continue;
     if (!CONVENTIONAL_COMMIT_RE.test(trimmed)) {
       findings.push({
         code: "commitlint-invalid",

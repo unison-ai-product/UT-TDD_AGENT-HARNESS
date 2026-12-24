@@ -2559,15 +2559,15 @@ doc lane は既存 manifest が求める `source-doc-lane` doctor の成功も�
 全証跡の束縛は `run_id: string`、`run_attempt: number`、`head_sha: string`。各 job の `GITHUB_RUN_ID`、`GITHUB_RUN_ATTEMPT`、checkout HEAD から作り、checkout HEAD と `GITHUB_SHA` の一致を必須とする。
 
 - Linux と各 Windows leg は `classify` 成功直後に `steps.classify.outputs.lane` (`full` / `doc`) と `leg` (`linux` / `windows-1` / `windows-2` / `windows-3`) を束縛値とともに `runner.temp` の `lane-evidence.json` に書く。
-  直後に `actions/upload-artifact@v4` で同ファイルだけを `harness-lane-<leg>-attempt-<run_attempt>` に保存する。
+  直後に `actions/upload-artifact` で同ファイルだけを `harness-lane-<leg>-attempt-<run_attempt>` に保存する。
   Windows の `<leg>` は matrix の shard 番号から作る。
 - full lane の Windows 回帰は `npm run test:windows -- --shard=<matrix.shard> --reporter=default --reporter=json --outputFile=<report>` を 1 回実行する。
   snapshot runner は `--outputFile` を値付きオプションとして受け、reporter とともに Vitest へ透過する。
   出力先は `runner.temp` 内の新規の絶対パスとする。
   成功直後に JSON の `testResults` から `assertionResults` に `status: passed` または `failed` がある実行ファイルの一意な `name` を数えて `file_count` とする。report 欠落・不正は step 失敗とする。
-- Windows 回帰成功後、束縛値、`shard` (matrix の `1/3` 等)、実行結果 `result` (回帰 step の `outcome`)、`file_count` を `runner.temp` の `shard-evidence.json` に書き、`actions/upload-artifact@v4` で同ファイルだけを `windows-shard-<index>-attempt-<run_attempt>` に保存する。
+- Windows 回帰成功後、束縛値、`shard` (matrix の `1/3` 等)、実行結果 `result` (回帰 step の `outcome`)、`file_count` を `runner.temp` の `shard-evidence.json` に書き、`actions/upload-artifact` で同ファイルだけを `windows-shard-<index>-attempt-<run_attempt>` に保存する。
   doc lane では回帰・shard 証跡の生成と upload を行わない。両 upload は `if-no-files-found: error` とする。
-- 一次ゲート成功後、同じ run の `harness-lane-*-attempt-*` と `windows-shard-*-attempt-*` を個別の `actions/download-artifact@v4` step で同じ `${{ runner.temp }}/windows-ci-evidence` に取得する。
+- 一次ゲート成功後、同じ run の `harness-lane-*-attempt-*` と `windows-shard-*-attempt-*` を個別の `actions/download-artifact` step で同じ `${{ runner.temp }}/windows-ci-evidence` に取得する。
   `merge-multiple: false` とし、配置は `<artifact名>/lane-evidence.json` または `<artifact名>/shard-evidence.json` とする。
 失敗した job だけを再実行した run における Node generation と Windows lane / shard evidence の attempt 解決は [`ci-aggregate-attempt-resolution.md`](ci-aggregate-attempt-resolution.md) §1〜§7 (#2531) を正本とする。
 - `src/lint/github-ci-policy.ts` は両 leg の生成・upload、集約の両 download と、一次ゲート後の script のコマンド・順序・条件を step manifest で照合し、削除・置換・追加の skip 条件を拒否する。

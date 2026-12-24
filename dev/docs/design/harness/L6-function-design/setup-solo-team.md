@@ -220,11 +220,15 @@ GitHub の合成 merge commit 1 件だけになり、guard が `Merge` で始ま
    `github guard` は `--base-ref` から自分で `git log --format=%s <base>..HEAD` を実行して commit subject を得る。
    caller が渡すファイルを範囲の根拠にしない。`<base>` は `origin/<base-ref>` を優先し、無ければ `<base-ref>` を使う。
    範囲が解決できない (ref 不在) 場合は fail-close とする。
-   `Merge` で始まる subject の skip は commit subject にだけ適用し、PR title には適用しない。
+   commit subject の判定は `dev/scripts/git-hooks/commit-msg` (`autofix-before-fail.md` §8) と同じにする。型は要件 v1.2 §6.6 の 11 種で、
+   scope は `)` 以外の文字なら何でもよく (大文字、`,`、`/`、日本語を含む)、長さは検査しない。git が作る `Merge `、`Revert "`、`fixup! `、
+   `squash! `、`amend! ` で始まる commit subject は通す。PR title には `Revert "` だけを通し (GitHub の Revert ボタンの既定の題)、ほかの 4 つの skip は適用しない。
+   それ以外の題 (`Bump x from 1 to 2` など) は error のままにし、著者名による免除は設けない。hook は配布物に入らず、guard は bundle の中で動くので、
+   規則の file は共有せず、両方に同じ題を通す `U-CICONS-020` で一致を固定する。
    生成 workflow は `--commit-file` を渡さず、`git log` の事前ファイル化もしない。`--commit-file` option は
    後方互換のため残し、指定された場合に限りその内容を commit subject として使う (範囲導出より優先)。
    本体の `.github/workflows/harness-check.yml` も同じ guard を `git log --format=%s -n 20` と `--commit-file` で呼び、その形を
    `src/lint/github-ci-policy.ts` が固定している。本体の checkout は `fetch-depth: 0` だが、`-n 20` は PR の範囲ではなく直近 20 件を見るので、
    PR の commit が 20 件を超えると漏れ、main 側の commit を混ぜる。実装 PR は本体の workflow と CI policy も同じ呼び方 (`--base-ref` から範囲を導出し、`--commit-file` を渡さない) に揃える。
 
-正式な L7 test oracle (`U-CICONS-001..019`) は `dev/docs/test-design/harness/L7-unit/L7-consumer-ci-workflow-test-design.md` に定義する。
+正式な L7 test oracle (`U-CICONS-001..021`) は `dev/docs/test-design/harness/L7-unit/L7-consumer-ci-workflow-test-design.md` に定義する。

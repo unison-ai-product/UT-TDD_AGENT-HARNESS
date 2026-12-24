@@ -78,7 +78,7 @@ function expectViolation(docs: GithubWorkflowDoc[]): void {
 }
 
 describe("Issue #1873 node-version-file Red oracles", () => {
-  it.fails("CANDIDATE-U-CIPOL-042: runtime legs use node-version-file and reject literal or wrong path", () => {
+  it("CANDIDATE-U-CIPOL-042: runtime legs use node-version-file and reject literal or wrong path", () => {
     expectRealShape(["runtime"]);
     expectGreenShape();
     expectViolation(mutate("runtime", (c) => replaceNth(c, FILE_FORM, 1, LITERAL)));
@@ -87,13 +87,13 @@ describe("Issue #1873 node-version-file Red oracles", () => {
     );
   });
 
-  it.fails("CANDIDATE-U-CIPOL-043: aggregate setup-node uses node-version-file", () => {
+  it("CANDIDATE-U-CIPOL-043: aggregate setup-node uses node-version-file", () => {
     expectRealShape(["runtime"]);
     expectGreenShape();
     expectViolation(mutate("runtime", (c) => replaceNth(c, FILE_FORM, 4, LITERAL)));
   });
 
-  it.fails("CANDIDATE-U-CIPOL-044: node-version and node-version-file together are a violation", () => {
+  it("CANDIDATE-U-CIPOL-044: node-version and node-version-file together are a violation", () => {
     expectRealShape(["runtime"]);
     expectGreenShape();
     expectViolation(
@@ -119,14 +119,14 @@ describe("Issue #1873 node-version-file Red oracles", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-CIPOL-047: version chain keeps workflow green and flags a stale pin", () => {
+  it("CANDIDATE-U-CIPOL-047: version chain keeps workflow green and flags a stale pin", () => {
     expectRealShape(["runtime"]);
     expectGreenShape();
     const pin = analyzeToolchainPin({ ...loadToolchainPinDocs(REPO_ROOT), nodeVersion: "24.99.9" });
     expect(pin.violations.map((v) => v.rule)).toContain("node-version-mismatch");
   });
 
-  it.fails("CANDIDATE-U-CIPOL-048: setup-node must come after checkout in each job", () => {
+  it("CANDIDATE-U-CIPOL-048: setup-node must come after checkout in each job", () => {
     expectRealShape(["runtime"]);
     expectGreenShape();
     for (const jobId of [
@@ -147,6 +147,57 @@ describe("Issue #1873 node-version-file Red oracles", () => {
           return stringifyYaml(wf);
         }),
       );
+    }
+  });
+});
+
+// ゼロトラストダウンロード原則 1 (PO ルール 2026-11-17): GitHub Action は commit SHA で指し、タグだけの参照は使わない。
+const USES = /(uses: *)([\w.-]+\/[\w./-]+)@\S+/g;
+const SHA_A = "a".repeat(40);
+const pinnedDocs = (sha: string): GithubWorkflowDoc[] =>
+  REAL_DOCS.map((doc) => ({ ...doc, content: doc.content.replace(USES, `$1$2@${sha}`) }));
+const ACTIONS_BY_ROLE: [Role, string[]][] = [
+  [
+    "runtime",
+    [
+      "actions/checkout",
+      "actions/setup-node",
+      "actions/upload-artifact",
+      "actions/download-artifact",
+    ],
+  ],
+  ["attestation_runtime", ["actions/checkout", "actions/attest-build-provenance"]],
+  ["pack_template", ["actions/checkout", "actions/setup-node"]],
+];
+
+describe("GitHub Action の参照は commit SHA で固定する", () => {
+  it("CANDIDATE-U-CIPOL-049: accepts any full commit SHA and the real workflows", () => {
+    expect(analyzeGithubCiPolicy(pinnedDocs(SHA_A)).violations).toEqual([]);
+    expect(analyzeGithubCiPolicy(pinnedDocs("0123456789".repeat(4))).violations).toEqual([]);
+    expect(analyzeGithubCiPolicy(REAL_DOCS).violations).toEqual([]);
+  });
+
+  it.each(
+    ACTIONS_BY_ROLE,
+  )("CANDIDATE-U-CIPOL-050: %s rejects tag, branch, short SHA and another action", (role, actions) => {
+    for (const action of actions) {
+      const from = `${action}@${SHA_A}`;
+      for (const to of [
+        `${action}@v5`,
+        `${action}@v4`,
+        `${action}@v2`,
+        `${action}@main`,
+        `${action}@${SHA_A.slice(0, 12)}`,
+        `${action}@${SHA_A}0`,
+        action,
+        `other/action@${SHA_A}`,
+      ]) {
+        const docs = pinnedDocs(SHA_A).map((doc) =>
+          doc.role === role ? { ...doc, content: replaceNth(doc.content, from, 0, to) } : doc,
+        );
+        const violations = analyzeGithubCiPolicy(docs).violations;
+        expect(violations, `${role}: ${to}`).not.toEqual([]);
+      }
     }
   });
 });
