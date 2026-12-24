@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { isHarnessSourceCheckout } from "../git/harness-source-checkout.ts";
 import { DEFAULT_POLICY_GUARD_CONFIG } from "../github/policy-guard-cli.ts";
 import type { PolicyGateDecision } from "../github/policy-guard-review.ts";
 import { resolveLogicalRootDoc } from "../shared/dual-root-docs.ts";
