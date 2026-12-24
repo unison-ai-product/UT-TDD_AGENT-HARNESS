@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { collectDoctorCheckRun } from "../../src/doctor/runner.ts";
 import { nodeDoctorDeps } from "../../src/doctor/runtime-state.ts";
+import { checkConsumerToolchain } from "../../src/doctor/toolchain.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 /** 契約: consumer-design-phase-doctor.md §4。導入先に本体の道具の固定を要求しない。 */
@@ -20,12 +21,16 @@ function consumerRepo(files: Record<string, string> = {}, dirs: readonly string[
   return root;
 }
 
+const noClaude = (): never => {
+  throw new Error("claude is not probed in this test");
+};
+
 function toolchainPin(
   root: string,
   profile: "consumer-toolchain" | "source-toolchain" = "consumer-toolchain",
 ) {
   const run = collectDoctorCheckRun(
-    { ...nodeDoctorDeps(root), probePathClaude: () => null },
+    { ...nodeDoctorDeps(root), probePathClaude: noClaude },
     { profile },
   );
   const result = run.checks[run.checkIds.indexOf("toolchain-pin")];
@@ -71,6 +76,17 @@ describe("consumer-toolchain の対象 (consumer-design-phase-doctor.md §4)", (
     const result = toolchainPin(consumerRepo({ "package.json": marked }));
     expect(result.ok).toBe(false);
     expect(result.text).toContain("node-version-mismatch");
+  });
+
+  it("CANDIDATE-U-CDPD-014: 対応範囲の外の Node は赤にする", () => {
+    const root = consumerRepo({ "package.json": PRODUCT });
+    for (const [version, ok] of [
+      ["24.22.2", false],
+      ["24.22.3", true],
+      ["24.99.0", true],
+      ["25.0.0", false],
+    ] as const)
+      expect(checkConsumerToolchain(root, version).ok, version).toBe(ok);
   });
 
   it("CANDIDATE-U-CDPD-014: source-toolchain は印が無くても固定を検査する", () => {
