@@ -359,6 +359,7 @@ export async function installConsumerRuntimeRelease(
       entryPath: input.executingModulePath,
     }),
   };
+  const { fault } = input;
   const ciPins = { version: input.tag, digest: input.expectedConsumerDigest };
   const refreshFiles = (): string[] =>
     input.setupDeps ? refreshGeneratedFiles(input.setupDeps(), ciPins) : [];
@@ -424,7 +425,7 @@ export async function installConsumerRuntimeRelease(
     ...installed,
     setup: () => {
       if (prior)
-        return updateConsumerRuntimeOnly(runtimeInput, consumerRoot, input.fault, refreshFiles);
+        return updateConsumerRuntimeOnly(runtimeInput, consumerRoot, { fault, refreshFiles });
       if (input.runtimeOnly)
         return installConsumerRuntimeOnly(runtimeInput, consumerRoot, input.fault);
       if (!input.setupDeps) throw new Error("consumer_runtime_setup_dependencies_missing");
