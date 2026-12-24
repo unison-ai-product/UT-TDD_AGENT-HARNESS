@@ -342,13 +342,13 @@ if (executable === "gh" || executable === "gh.exe") {
   const argv = process.argv.slice(1);
   const tracePath = ${JSON.stringify(ghTracePath)};
   const expectedHead = ${JSON.stringify(head)};
-  if (argv[0] === path.resolve(process.cwd(), "pr")) argv[0] = "pr";
-  if (argv[0] === path.resolve(process.cwd(), "api")) argv[0] = "api";
+  for (const name of ["pr", "api", "repo"]) if (argv[0] === path.resolve(process.cwd(), name)) argv[0] = name;
   const record = (response = "", code = 0) => { fs.appendFileSync(tracePath, JSON.stringify(argv) + "\\n"); if (response) fs.writeSync(1, response); process.exit(code); };
   const exact = (...expected) => argv.length === expected.length && expected.every((value, index) => argv[index] === value);
   if (exact("pr", "view", "418", "--json", "headRefOid", "--jq", ".headRefOid")) record(expectedHead + "\\n");
   if (exact("pr", "view", "418", "--json", "author")) record(JSON.stringify({ author: { login: "canary-operator" } }) + "\\n");
   if (exact("api", "user", "--jq", ".login")) record("canary-operator\\n");
+  if (exact("repo", "view", "--json", "defaultBranchRef,mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed")) record(JSON.stringify({ defaultBranchRef: { name: "main" }, mergeCommitAllowed: true }) + "\\n");
   if (exact("pr", "view", "418", "--json", "headRefOid,state,statusCheckRollup,isDraft,mergeable") || exact("pr", "view", "418", "--json", "labels,body,closingIssuesReferences") || exact("pr", "view", "418", "--json", "headRefName,baseRefName,body")) record(JSON.stringify(argv[4].startsWith("labels") ? { labels: [], body: "", closingIssuesReferences: [] } : argv[4].startsWith("headRefName") ? { headRefName: "feat/canary-418", baseRefName: "main", body: "" } : { headRefOid: expectedHead, state: "OPEN", isDraft: false, mergeable: "MERGEABLE", statusCheckRollup: [{ __typename: "CheckRun", conclusion: "SUCCESS" }] }) + "\\n");
   // Harness Policy Guard 段 B の事実: 変更 path 無し (対象外) と status 無し。
   if (exact("api", "--paginate", "repos/{owner}/{repo}/pulls/418/files", "--jq", ".[] | .filename, (.previous_filename // empty)")) record();

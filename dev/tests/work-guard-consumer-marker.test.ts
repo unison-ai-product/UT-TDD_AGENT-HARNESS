@@ -9,6 +9,8 @@ import { removeTestTree } from "./support/temp-tree.ts";
 const CLI = join(process.cwd(), "src", "cli.ts");
 const FOREIGN = "foreign.ts";
 const COMMITTED = "committed.ts";
+/** setup が導入先の root に書く印。hook はこれで root を決める。 */
+const IDENTITY = "ut-tdd.project.json";
 let root = "";
 
 const git = (...args: string[]) =>
@@ -47,7 +49,11 @@ describe("導入先の work-guard の one-shot marker", { timeout: 120_000 }, ()
     git("init", "-q");
     git("remote", "add", "origin", "https://github.com/example/consumer-app.git");
     writeFileSync(join(root, COMMITTED), "export const a = 1;\n");
-    git("add", COMMITTED);
+    writeFileSync(
+      join(root, IDENTITY),
+      `${JSON.stringify({ schema_version: "ut-tdd.project/v1", repository_identity: "example/consumer-app" }, null, 2)}\n`,
+    );
+    git("add", COMMITTED, IDENTITY);
     git("commit", "-q", "-m", "base");
     writeFileSync(join(root, FOREIGN), "export const b = 1;\n");
   });

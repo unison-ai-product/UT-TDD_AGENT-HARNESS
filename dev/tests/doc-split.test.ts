@@ -37,6 +37,7 @@ const analyze = (
   previousBaseline: DocSplitBaseline | null = null,
   mergeBaseMeasures: DocSplitBaseline | null = null,
   renames: readonly DocRename[] = [],
+  changedBaseMeasures: DocSplitBaseline = {},
 ) =>
   analyzeDocSplit({
     sources,
@@ -44,6 +45,7 @@ const analyze = (
     previousBaseline,
     mergeBaseMeasures,
     renames,
+    changedBaseMeasures,
     roots: ROOTS,
   });
 const reasons = (result: ReturnType<typeof analyzeDocSplit>, kind: string) =>
@@ -433,9 +435,14 @@ describe("doc split gate candidate oracles", () => {
     const previous = { [oldPath]: { lines: 500, responsibilities: 20 } };
     const carried = { [newPath]: { lines: 500, responsibilities: 20 } };
     expect(
-      analyze([source(newPath, documentText(500, 20))], carried, previous, null, [
-        { from: oldPath, to: newPath },
-      ]).findings,
+      analyze(
+        [source(newPath, documentText(500, 20))],
+        carried,
+        previous,
+        null,
+        [{ from: oldPath, to: newPath }],
+        previous,
+      ).findings,
     ).toHaveLength(0);
     expect(
       reasons(
@@ -445,6 +452,7 @@ describe("doc split gate candidate oracles", () => {
           previous,
           null,
           [{ from: oldPath, to: newPath }],
+          previous,
         ),
         "doc-split-baseline-grown",
       ),
@@ -456,6 +464,7 @@ describe("doc split gate candidate oracles", () => {
         previous,
         null,
         [{ from: oldPath, to: newPath }],
+        previous,
       ).findings,
     ).toHaveLength(0);
     for (const rename of [

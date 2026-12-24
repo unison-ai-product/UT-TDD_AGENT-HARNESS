@@ -131,14 +131,21 @@ export interface BaselineConflictOptions {
   defaultBranch?: string;
 }
 
-/** checkout に baseline file がある gate だけを返す (L6 merge-gate-consumer §5)。 */
-function applicableGates(repoRoot: string): readonly Required<BaselineGate>[] {
+/**
+ * baseline file が checkout か比較先の先端にある gate だけを返す (L6 merge-gate-consumer §5)。
+ * checkout だけで決めると、baseline を消した PR の checkout で流したときに判定が消える。
+ */
+function applicableGates(repoRoot: string, mainSha: string): readonly Required<BaselineGate>[] {
   const harness = isHarnessSourceCheckout(repoRoot);
-  return baselineGates(repoRoot).filter(({ baselinePath }) =>
-    (harness ? dualRootPlacements(baselinePath) : [baselinePath]).some((path) =>
-      existsSync(join(repoRoot, path)),
-    ),
-  );
+  return baselineGates(repoRoot).filter(({ baselinePath }) => {
+    const placements = harness ? dualRootPlacements(baselinePath) : [baselinePath];
+    return (
+      placements.some((path) => existsSync(join(repoRoot, path))) ||
+      git(repoRoot, ["ls-tree", "--name-only", "--full-tree", mainSha, "--", ...placements], {
+        step: "ls_tree",
+      }) !== ""
+    );
+  });
 }
 
 function conflictReason(conflicts: readonly BaselineConflict[]): string {
@@ -200,7 +207,7 @@ export function checkBaselineConflictWithPreview(
     );
     const mainSha = git(repoRoot, ["rev-parse", `${target}^{commit}`], { step: "rev_parse" });
     const mergeBase = git(repoRoot, ["merge-base", headSha, mainSha], { step: "merge_base" });
-    const gates = options.gates ?? applicableGates(repoRoot);
+    const gates = options.gates ?? applicableGates(repoRoot, mainSha);
     if (gates.length === 0) return { reason: null, preview: null, notApplicable: true };
     const { conflicts } = evaluateBaselineConflict(
       changedPaths(repoRoot, mergeBase, headSha),
