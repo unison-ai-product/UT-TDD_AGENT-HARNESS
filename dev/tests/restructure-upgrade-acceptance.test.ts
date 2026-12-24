@@ -6,17 +6,11 @@
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "./support/hook-bounds.ts";
+import { changeFirstGuard, type GuardSettings } from "./support/restructure-upgrade-assertions.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
@@ -255,16 +249,6 @@ describe("restructure upgrade acceptance (#2421)", () => {
     );
   const rollback = (over: Record<string, unknown>) =>
     failedIds(mod.judgeRollback({ before: baseState(), after: baseState(over) }));
-  const changeFirstGuard = (settings: any, field: string, value: unknown) => ({
-    ...settings,
-    hooks: {
-      ...settings.hooks,
-      PreToolUse: settings.hooks.PreToolUse.map((entry: any, index: number) =>
-        index === 0 ? { ...entry, hooks: [{ ...entry.hooks[0], [field]: value }] } : entry,
-      ),
-    },
-  });
-
   it("CANDIDATE-U-RSTUP-003: 版上げの判定は記録と設定の欠落を捕まえる (n1〜n6) と陽性対照", () => {
     // 陽性対照: 記録の追加、canary.14 の既定設定不変は通る。
     const records = baseState().records;
@@ -272,7 +256,7 @@ describe("restructure upgrade acceptance (#2421)", () => {
       upgrade("canary15", { records: new Map([...records, ["docs/c.md", "644 cc"]]) }),
     ).toEqual([]);
     expect(upgrade("canary14", {})).toEqual([]);
-    const priorSettings = baseState().settings;
+    const priorSettings = baseState().settings as GuardSettings;
     priorSettings.hooks.PreToolUse = [
       {
         matcher: "Agent|Task",
@@ -323,17 +307,19 @@ describe("restructure upgrade acceptance (#2421)", () => {
       }),
     ).toEqual(["003-records-kept"]);
     // n4 利用者の key の消失、n5 許可外の key の変更、n6 canary.15 起点での hook 登録の変更
-    const base = baseState().settings;
-    expect(
-      upgrade("canary14", { settings: { ...base, acceptanceSeed: undefined } }),
-    ).toEqual(["003-settings-kept"]);
-    expect(
-      upgrade("canary14", { settings: { ...base, permissions: { allow: [] } } }),
-    ).toEqual(["003-settings-kept"]);
+    const base = baseState().settings as GuardSettings;
+    expect(upgrade("canary14", { settings: { ...base, acceptanceSeed: undefined } })).toEqual([
+      "003-settings-kept",
+    ]);
+    expect(upgrade("canary14", { settings: { ...base, permissions: { allow: [] } } })).toEqual([
+      "003-settings-kept",
+    ]);
     expect(upgrade("canary15", { settings: { ...base, acceptanceSeed: "changed" } })).toEqual([
       "003-settings-kept",
     ]);
-    expect(upgrade("canary15", { settings: { ...base, unexpectedSetting: true } })).toEqual(["003-settings-kept"]);
+    expect(upgrade("canary15", { settings: { ...base, unexpectedSetting: true } })).toEqual([
+      "003-settings-kept",
+    ]);
     expect(
       upgrade("canary14", {
         settings: changeFirstGuard(base, "command", "sh"),
