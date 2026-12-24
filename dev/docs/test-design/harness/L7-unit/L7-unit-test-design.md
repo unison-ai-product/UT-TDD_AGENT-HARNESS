@@ -1623,7 +1623,8 @@ project/workspaceへの配達、旧 Stop waiter の新generationによるclaim�
 | `CANDIDATE-MEMWAKE-LIVENESS-019` | `S → other → S` のSessionStart再有効化後、Sのcurrent generation marker/authorityと数値epochがより古い同名superseded marker/handoffを共存させる。suffixが同じ別session名とepoch lexical順逆転も個別注入 | 有効なS current marker/authorityは旧superseded記録より優先。判定はsession ID完全一致と数値epoch最大handoffに限り、別session誤一致や古いclear handoff累積で再有効化を拒否しない |
 
 各oracleを実際のtest fileへ対応させる。`010`、`011`、`012`、`014`、`015`、`017`、`019`は
-`dev/tests/claude-memory-wake-liveness.test.ts`、`011`、`016`、`017`、`018`は
+`dev/tests/claude-memory-wake-liveness.test.ts`、`015`は `dev/tests/claude-memory-wake.test.ts` にも対応する。
+`011`、`016`、`017`、`018`は
 `dev/tests/claude-wake-session-start.test.ts`、`013`は `dev/tests/review-live-cli.test.ts` と
 `dev/tests/claude-status-notice.test.ts` に対応する。test-only portだけの代替、age定数の変更、global broadcast、
 別workspace推測は受け入れない。
