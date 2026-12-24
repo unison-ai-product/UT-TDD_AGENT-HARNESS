@@ -474,7 +474,7 @@ export function analyzeDescentObligations(
   // thin-coverage advisory (warn-first、ok に算入しない): L7 で satisfied だが、L7 unit-test-design 側の
   // 被覆が blanket FR レンジ展開のみ由来 (focused oracle 行が無く fr-unit-coverage.md への redirect に依存)
   // の trace key を surface し、descent-obligation 機構自身の false-confidence (coverage≠substance) を示す。
-  // scope は design⇔test-design pairing (loader は dev/tests/ を走査しない — 実 test 引用は oracle-test-trace)。
+  // scope は design⇔test-design pairing (loader は tests/ を走査しない — 実 test 引用は oracle-test-trace)。
   // oracle 正本による substance 検証は `filterSubstanceVerifiedAdvisories` で後段合成する (3 引数を保つため)。
   const advisories: ThinCoverageAdvisory[] = [];
   const advisorySeen = new Set<string>();

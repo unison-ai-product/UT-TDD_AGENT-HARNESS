@@ -1,0 +1,20 @@
+{
+  "pairs": [
+    {
+      "design": "docs/design/harness/L6-function-design/cross-review-enforcement.md",
+      "testDesign": "docs/test-design/harness/L7-unit-test-design.md"
+    },
+    {
+      "design": "docs/design/harness/L6-function-design/plan-schedule-lint.md",
+      "testDesign": "docs/test-design/harness/L7-unit-test-design.md"
+    },
+    {
+      "design": "docs/design/harness/L6-function-design/review-evidence-stale.md",
+      "testDesign": "docs/test-design/harness/L7-unit-test-design.md"
+    },
+    {
+      "design": "docs/design/harness/L6-function-design/test-before-review.md",
+      "testDesign": "docs/test-design/harness/L7-unit-test-design.md"
+    }
+  ]
+}

@@ -114,7 +114,7 @@ function removePackageScratchTree(path: string): void {
  * Build the source candidate set from the immutable HEAD tree whenever the
  * command runs inside Git.  A live filesystem walk is unsafe for source
  * publication: ignored/untracked files under an allowed prefix (for example
- * `dev/scripts/` or `src/`) would otherwise become release inputs.  Unpacked Pack
+ * `scripts/` or `src/`) would otherwise become release inputs.  Unpacked Pack
  * trees have no Git metadata, so they retain the bounded filesystem fallback;
  * deny/allow fences still apply to that clean tree.
  */

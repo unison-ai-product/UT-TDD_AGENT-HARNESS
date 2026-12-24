@@ -9,13 +9,13 @@
 ## 0. 先に結論 (8 行)
 
 1. 21 slot + 27 optional のテンプレートは、ほぼ全部が「ZIP の章立てを写し、空欄に `<記入>` を置いた骨組み」である [確認]。実用に近いのは L9 の脆弱性診断節 (OWASP 10 行)、L5-module、L13 / L14 の一部、optional 096 / 108 / 109 だけである。
-2. **`<記入>` / `<本文を記入>` / `<項目を記入>` の残存を検知するコードは `src/` に 0 件** [確認: `grep "記入>\|<記入\|本文を記入\|項目を記入" src` = 0 件]。`記入` を含むのは `src/handover/index.ts:301,342` (handover の human 欄の説明) だけで、文書検査ではない。テストの `dev/tests/release-consumer-gates.test.ts:297,458,604,773,930` と `dev/tests/consumer-g14-static.test.ts:50` は、`<記入>` 行を差し替えてから gate に流す fixture である。
+2. **`<記入>` / `<本文を記入>` / `<項目を記入>` の残存を検知するコードは `src/` に 0 件** [確認: `grep "記入>\|<記入\|本文を記入\|項目を記入" src` = 0 件]。`記入` を含むのは `src/handover/index.ts:301,342` (handover の human 欄の説明) だけで、文書検査ではない。テストの `tests/release-consumer-gates.test.ts:297,458,604,773,930` と `tests/consumer-g14-static.test.ts:50` は、`<記入>` 行を差し替えてから gate に流す fixture である。
 3. 文書の中身を見る検査は G8〜G14 (右腕の static gate) だけである。`src/gate/right-arm-static.ts` が必須見出し (`:44-:192`) と case 表の列名を見る。**残りの章 (L8〜L14 の方針・環境・不具合表など) は空欄のままでも通る** [確認: `:225-:231` が `id.startsWith("<")` の行を読み飛ばし、case 行が 0 件のときだけ `:232` で落とす]。
 4. 左腕 (G0.5〜G7) の文書検査は「ファイルがある・`status: confirmed`・pair の相互参照・孤児 0」止まりで、本文の記入は見ない。`vmodel-contract.yaml` の `required_artifacts` (G4 の `security` など) を中身まで確かめる経路は G8 以降にしか無い [確認: `requiredArtifacts` の消費は `right-arm-static.ts:1313` のみ]。
 5. 製品保護 (FR-077 / FR-078) の受け皿: L4-security は章立てが近いが、データ区分の「保持期限 / 削除方式」列、露出面台帳、委託先・保守経路、検知設計、secret ローテーションが無い。L13 / L14 は運用の項目はあるが、証跡の「実施日時 / 実施者 / 結果 / 有効期限」を持つ型が無い。profile を宣言する文書は存在しない。
 6. v4 への移行で、テンプレートの層構成が丸ごとずれる (FR-066: v3 の L8 結合 / L9 システム / L10 UX / L11 trace-uat / L12 受入 → v4 の L7 単体テスト / L8 as-built / L9 結合 / L10 システム / L11 UX / L12 受入)。`docs/templates/vmodel/` は FR-069 で廃止予定。**いま `<記入>` 検査を v3 の層名へ作り込むと、v4 切り替え時に作り直しになる**。検査は「層名に依存しない形」(doc_type_id と必須節の宣言から駆動) で作るのが最小である。
 7. v4 FR が要求するのにテンプレートが無い文書種別が 20 種ほどある (§2)。大半は「record」であって長文書ではなく、JSON schema + 生成 view で足りる。
-8. 古い残骸: `product/parts/templates/state/vmodel.json` は自分で `_superseded` と書いている旧 L1〜L4 / G3.8 の構造である [確認: `:5`]。それでも `authoring-template-inventory.ts:30` が必須配布物にしており、`pack-authoring-smoke.ts:52` が JSON.parse するだけで中身を見ない。FR-069 の「廃止層番号の残存 0」の grep に必ず引っかかる。
+8. 古い残骸: `docs/templates/state/vmodel.json` は自分で `_superseded` と書いている旧 L1〜L4 / G3.8 の構造である [確認: `:5`]。それでも `authoring-template-inventory.ts:30` が必須配布物にしており、`pack-authoring-smoke.ts:52` が JSON.parse するだけで中身を見ない。FR-069 の「廃止層番号の残存 0」の grep に必ず引っかかる。
 
 ---
 
@@ -188,10 +188,10 @@ L4 標準成果物の `report` / `notification` / `code-value` 型は、検査�
 | 手 | 内容 | 束ねるもの | 変更の場所 (想定) | 規模 | 破壊的変更 |
 |---|---|---|---|---|---|
 | **1 (最優先)** | **空欄残存の検査を 1 つ作る**。対象: `docs/design/**` と `docs/test-design/**` の `status: confirmed` の文書に `<記入>` / `<本文を記入>` / `<項目を記入>` / `PLAN-<id>` / `<slug>` / `<機能名>` が 1 件でも残れば fail-close。draft は warn のみ。HTML コメントの `最低 N 行` は、直前の表の行数と照合して下回れば warn (任意)。`DOC-L2-SCREEN` のサンプル行は同じ手でテンプレートから削る | 3.1 の A / B / D / E、3.2 の I | `src/lint/` に 1 module (`design-language.ts` と同じ走査方式)。テストは real-repo 回帰 (CLAUDE.md の claim 規律) + 合成 fixture。**doctor に組み込む手数も 1 箇所** | 小 | 無 (confirmed な既存文書に残存が無いことを先に実測する。残存があれば advisory から始める) |
-| **2** | **必須節の宣言を 1 か所にまとめ、G8〜G14 と同じ検査を L0〜L7 にも使う**。`right-arm-static.ts:44-:192` の見出し・列の定数と、`sub-doc-section-structure.ts:24-:29` の `STANDARD_DELIVERABLE_SECTIONS` を、`vmodel-contract.yaml` (または catalog) の `required_sections` に寄せる。optional は宣言なし = 検査なしのままでよい | 3.2 の F / G / H / J | `dev/docs/process/vmodel-contract.yaml` に節 / 列の宣言を足し、`contract-compiler.ts` が読む。検査は 1 本の汎用関数 | 中。ただし v3 の層名で宣言を書くと使い捨て。**v4 の層構成 (FR-066) が freeze してから**宣言を書く。それまでは手 1 だけでよい | 無 |
+| **2** | **必須節の宣言を 1 か所にまとめ、G8〜G14 と同じ検査を L0〜L7 にも使う**。`right-arm-static.ts:44-:192` の見出し・列の定数と、`sub-doc-section-structure.ts:24-:29` の `STANDARD_DELIVERABLE_SECTIONS` を、`vmodel-contract.yaml` (または catalog) の `required_sections` に寄せる。optional は宣言なし = 検査なしのままでよい | 3.2 の F / G / H / J | `docs/process/vmodel-contract.yaml` に節 / 列の宣言を足し、`contract-compiler.ts` が読む。検査は 1 本の汎用関数 | 中。ただし v3 の層名で宣言を書くと使い捨て。**v4 の層構成 (FR-066) が freeze してから**宣言を書く。それまでは手 1 だけでよい | 無 |
 | **3** | **FR-077 の 3 点 PoC** (synthesis §5-3 と同じ): 義務表 JSON 1 つ + 抑止の期限検査 + 手 1 の `<記入>` 残存検査。**profile の置き場は L0 charter の frontmatter か 1 欄**とし、新しい文書種別を増やさない。義務表は既存の `vmodel-document-scale-profiles.md` (文書規模の profile) を拡張できるか先に確認する (新規 DSL を作らない) | 3.3 の K / L、2 の #1 | L0-charter に profile の欄 (D / E / A / flag の 4 項目)、義務表 1 JSON | 中 | **有 (高影響境界)**: PII・認可・secret・本番に触れる。CLAUDE.md の規則どおり、FR 追加の前に advisor (design) 相談 + PO 承認が要る |
 | **4** | **L4-security / L13 / L14 / optional 035 / 036 の本文を製品保護の義務に合わせて直す** (テンプレートの本文変更のみ): L4-security に「データ区分の保持期限 / 削除方式の列」「露出面台帳」「脅威行 → 対策 ID の列」「secret ローテーション」「委託先 (vendor 印のとき)」を足し、SaaS / tenant / SOC2 / GDPR の固定文を profile 条件付きの注記へ変える。L13 / L14 は運用証跡の 5 欄 (実施日時 / 実施者 / 対象 / 結果 / 有効期限) を持つ表を足し、重複した 1〜4 章を片方へ寄せる。036 privacy は PII 印のとき必須とする旨を注記 | 1.1 の L4-security / L13 / L14 の問題点、2 の #2〜#8 | `docs/templates/vmodel/*.md` 6 本。ただし **FR-069 で `design/` / `test-design/` へ移す**ので、**移行 PR と同時にやるのが最小** (二度書かない) | 中 | 無 (テンプレートの欄追加)。ただし L9 の「対象設計」が ZIP 番号を指す問題は手 4 のついでに直す |
-| **5** | **旧残骸の整理を FR-069 の移行 PR に同梱**: `state/vmodel.json` を削除 (または v4 の層で再生成) して `authoring-template-inventory.ts:30` と `pack-authoring-smoke.ts:52` と `dev/tests/setup.test.ts:66` を更新、L6 の 2 本を 1 本に、review-examples の `docs/review.yaml` 参照を直す | 1.3 の残骸、FR-069 / AC-082 | 同上 | 小 | 有 (配布テンプレートの path 変更。FR-069 が canary を要求) |
+| **5** | **旧残骸の整理を FR-069 の移行 PR に同梱**: `state/vmodel.json` を削除 (または v4 の層で再生成) して `authoring-template-inventory.ts:30` と `pack-authoring-smoke.ts:52` と `tests/setup.test.ts:66` を更新、L6 の 2 本を 1 本に、review-examples の `docs/review.yaml` 参照を直す | 1.3 の残骸、FR-069 / AC-082 | 同上 | 小 | 有 (配布テンプレートの path 変更。FR-069 が canary を要求) |
 
 優先順位の理由:
 

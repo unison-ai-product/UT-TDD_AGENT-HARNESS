@@ -15,7 +15,7 @@ import {
 import { evaluateRedTeamReleaseGate, prRerunDenial, type Resolution } from "./release-gate.ts";
 import { SCENARIOS, SURFACE_PATHS, THREATS } from "./threat-scenario-registry.ts";
 
-export const BASELINE_PATH = "dev/docs/governance/redteam-baseline.json";
+export const BASELINE_PATH = "docs/governance/redteam-baseline.json";
 export const REGISTRY_PATH = "src/redteam/threat-scenario-registry.ts";
 export const RECORDS_DIR = ".ut-tdd/audit/redteam/records";
 export const RESOLUTIONS_PATH = ".ut-tdd/audit/redteam/resolutions.json";

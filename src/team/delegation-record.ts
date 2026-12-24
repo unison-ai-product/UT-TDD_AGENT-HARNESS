@@ -9,7 +9,7 @@ import { authorModelDenial } from "./author-model.ts";
 /**
  * 委譲 (`ut-tdd claude|codex --execute`) の audit record と、そこからの author model の導出 (#2522)。
  * 記録が無い・曖昧・壊れている・model 不明は、すべて拒否する (fail-close)。
- * 設計: dev/docs/design/harness/L6-function-design/author-model-delegation-record.md §3。
+ * 設計: docs/design/harness/L6-function-design/author-model-delegation-record.md §3。
  */
 export const DELEGATION_RECORD_SCHEMA = "ut-tdd.delegation-record/v1";
 export const DELEGATION_RESERVATION_SCHEMA = "ut-tdd.delegation-reservation/v1";

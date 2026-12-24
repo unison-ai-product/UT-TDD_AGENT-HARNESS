@@ -1,9 +1,9 @@
 # release-upgrade — CI での in-place 版上げ (FR-071 slice B、AC-084 の追加出口、issue #2066)
 #
-# 契約: dev/docs/design/harness/L6-function-design/release-harness-development.md §5
-# 対の test design: dev/docs/test-design/harness/L7-unit/L7-release-harness-development-test-design.md §5
+# 契約: docs/design/harness/L6-function-design/release-harness-development.md §5
+# 対の test design: docs/test-design/harness/L7-release-harness-development-test-design.md §5
 #
-# 公開済みの canary.14 (版上げの起点の下限、PO 決定 2026-12-07) の 5 asset を pin (dev/tests/fixtures/release-upgrade/canary14-pin.json) と照合して
+# 公開済みの canary.14 (版上げの起点の下限、PO 決定 2026-12-07) の 5 asset を pin (tests/fixtures/release-upgrade/canary14-pin.json) と照合して
 # 使い捨て consumer に入れ、PR head (push では main の HEAD) の source から作った現行の 5 asset で、
 # 同じ consumer root をその場で版上げする。
 #
@@ -32,7 +32,7 @@ jobs:
   # PR の変更が Pack に入らない文書 (docs/design/harness・docs/test-design・docs/plans・docs/handover・docs/archive の *.md) だけなら
   # 版上げを省く (L6 §5.3、#2321)。path filter も job の if も使わない。release-upgrade job は常に起動し、各 step を
   # 判定 job の出力で省くので、check は SUCCESS で完了する (merge gate は SKIPPED を fail-close で拒否するため、job 単位の skip は使わない)。
-  # dev/scripts/release-upgrade-scope.mjs が無い head (#2435 より古い branch) では run=true を出す。
+  # scripts/release-upgrade-scope.mjs が無い head (#2435 より古い branch) では run=true を出す。
   # pull_request 以外の event、diff を解けない、変更 0 件、allowlist 外の path があれば run=true (fail-close)。
   release-upgrade-scope:
     runs-on: ubuntu-latest
@@ -58,10 +58,10 @@ jobs:
           SCOPE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           SCOPE_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          if [ -f dev/scripts/release-upgrade-scope.mjs ]; then
-            node dev/scripts/release-upgrade-scope.mjs
+          if [ -f scripts/release-upgrade-scope.mjs ]; then
+            node scripts/release-upgrade-scope.mjs
           else
-            echo "release-upgrade-scope: run=true (dev/scripts/release-upgrade-scope.mjs が無い head のため版上げを実行)"
+            echo "release-upgrade-scope: run=true (scripts/release-upgrade-scope.mjs が無い head のため版上げを実行)"
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
 
@@ -227,7 +227,7 @@ jobs:
       - name: 起点の取得 (canary.14、新しい空の directory、pin と照合)
         if: ${{ needs.release-upgrade-scope.outputs.run == 'true' }}
         env:
-          PIN_FILE: dev/tests/fixtures/release-upgrade/canary14-pin.json
+          PIN_FILE: tests/fixtures/release-upgrade/canary14-pin.json
         run: |
           set -euo pipefail
           origin="$WORK/origin-assets"
@@ -312,7 +312,7 @@ jobs:
           echo "- package step HOME: \`$HOME\` / USERPROFILE: \`$USERPROFILE\`" | tee -a "$GITHUB_STEP_SUMMARY"
           # 合成の denylist (最低 1 語) を HOME に置く。置くのは test と同じ helper で、合成語はその中で連結して
           # 作られる。この workflow には denylist の path も語も書かない (U-PRIVSCAN-016)。
-          node dev/tests/support/release-upgrade-ci-home.ts "$HOME"
+          node tests/support/release-upgrade-ci-home.ts "$HOME"
           echo "- 合成 denylist: test の helper で HOME 配下に 1 語" >> "$GITHUB_STEP_SUMMARY"
           pack="$WORK/pack"
           # 出力は logs/ の別名に置く。Pack の祖先 directory に package.json を置くと、builder (esbuild) が読む。

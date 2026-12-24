@@ -1,8 +1,8 @@
 /**
  * 設計文書 (L6) と test-design (L7) の oracle 二重定義の検査 (Issue #1038 AC2)。
  *
- * 契約: dev/docs/design/harness/L6-function-design/oracle-layer-mirror-gate.md、
- * oracle: dev/docs/test-design/harness/L7-unit/L7-oracle-layer-mirror-gate-test-design.md
+ * 契約: docs/design/harness/L6-function-design/oracle-layer-mirror-gate.md、
+ * oracle: docs/test-design/harness/L7-oracle-layer-mirror-gate-test-design.md
  * (`CANDIDATE-U-ODUP-001`〜`008`)。判定は文字列の等価とセル数だけで行い、類似度は使わない。
  */
 import {

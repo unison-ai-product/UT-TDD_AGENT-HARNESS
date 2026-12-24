@@ -1,6 +1,6 @@
 /**
  * hook を登録どおりの timeout で起動する決定的な実行器 (FR-085 / AC-101 (b))。
- * 契約: dev/docs/design/harness/L6-function-design/human-free-acceptance.md §6、§9 (I3、I4、I8)
+ * 契約: docs/design/harness/L6-function-design/human-free-acceptance.md §6、§9 (I3、I4、I8)
  *
  * `.claude/settings.json` から対象 hook の command・`timeout` (秒)・`onFailure` を読み、host と同じ条件で
  * process を起動する。時間切れのときは process tree ごと終了させる。判定は `onFailure` から導く。

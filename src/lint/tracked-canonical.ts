@@ -55,7 +55,7 @@ export function loadTrackedCanonicalInput(repoRoot: string): TrackedCanonicalInp
   let canonicalText = "";
   try {
     canonicalText = readFileSync(
-      join(repoRoot, logicalDocPath(repoRoot, "dev/docs/governance/repository-structure.md")),
+      join(repoRoot, logicalDocPath(repoRoot, "docs/governance/repository-structure.md")),
       "utf8",
     );
   } catch {

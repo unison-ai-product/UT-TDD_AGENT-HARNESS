@@ -1,6 +1,6 @@
 /**
  * 通知の種類 noticeKind (action / status) の純粋関数 (Pack#46、issue #1062)。
- * 契約: dev/docs/design/harness/L6-function-design/notification-kind.md §1 / §3 / §4。
+ * 契約: docs/design/harness/L6-function-design/notification-kind.md §1 / §3 / §4。
  * oracle: CANDIDATE-U-NOTIFKIND-001〜015。ファイルは読まない (I/O は claude-status-notice.ts)。
  */
 

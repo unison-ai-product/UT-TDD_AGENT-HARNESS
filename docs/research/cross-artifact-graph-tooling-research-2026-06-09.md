@@ -4,7 +4,7 @@ status: confirmed
 created: 2026-06-09
 updated: 2026-06-09
 related_audit: .ut-tdd/audit/A-124-cross-artifact-graph-tooling.md
-related_requirements: dev/docs/governance/ut-tdd-agent-harness-requirements_v1.2.md#689-cross-artifact-relation-graph--visualization--tool-adapters-a-124-2026-06-09
+related_requirements: docs/governance/ut-tdd-agent-harness-requirements_v1.2.md#689-cross-artifact-relation-graph--visualization--tool-adapters-a-124-2026-06-09
 ---
 
 # Cross-Artifact Graph / Diagram Tooling Research Memo

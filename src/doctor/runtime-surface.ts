@@ -32,7 +32,7 @@ export interface RuntimeSurfaceDeps {
 }
 
 /**
- * FR-084: tracked hook (`dev/scripts/git-hooks`) が有効かの advisory。未設定でも CI (fresh checkout) を
+ * FR-084: tracked hook (`scripts/git-hooks`) が有効かの advisory。未設定でも CI (fresh checkout) を
  * 落とさないよう ok は常に true とし、設定漏れは message で知らせる。
  */
 export function checkGitHooksPath(
@@ -136,17 +136,9 @@ export function checkCodexWrapperParity(deps: RuntimeSurfaceDeps): {
     join(deps.repoRoot, ".claude", "settings.json"),
     join(deps.repoRoot, "src", "runtime", "adapter.ts"),
     join(deps.repoRoot, "src", "runtime", "adapter-policy.ts"),
-    join(deps.repoRoot, "dev/tests", "runtime-hook-entrypoints.test.ts"),
-    join(deps.repoRoot, "dev/tests", "runtime-adapter.test.ts"),
-    join(
-      deps.repoRoot,
-      "dev",
-      "docs",
-      "test-design",
-      "harness",
-      "L7-unit",
-      "L7-unit-test-design.md",
-    ),
+    join(deps.repoRoot, "tests", "runtime-hook-entrypoints.test.ts"),
+    join(deps.repoRoot, "tests", "runtime-adapter.test.ts"),
+    join(deps.repoRoot, "docs", "test-design", "harness", "L7-unit-test-design.md"),
   ];
   const reads = new Map(requiredFiles.map((path) => [path, deps.readText(path)]));
   const missing = requiredFiles.filter((path) => reads.get(path) === null);

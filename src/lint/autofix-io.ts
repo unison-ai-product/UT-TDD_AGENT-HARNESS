@@ -1,6 +1,6 @@
 /**
  * 落とす前の自動修正の I/O adapter (UTV4-FR-084 / AC-100)。
- * 契約: dev/docs/design/harness/L6-function-design/autofix-before-fail.md (§4 処理の流れ)。
+ * 契約: docs/design/harness/L6-function-design/autofix-before-fail.md (§4 処理の流れ)。
  * git は読み取りだけ (stage、commit、stash、checkout、reset をしない)。書くのは対象 file とその退避だけ。
  */
 
