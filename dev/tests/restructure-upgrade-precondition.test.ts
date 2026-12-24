@@ -203,10 +203,13 @@ describe("restructure upgrade P0 precondition (#2421)", () => {
       stagedContents: "staged but restored in worktree\n",
       restoredContents: "x",
     });
-    const work = join(tmpdir(), `rstup-dirty-work-${process.pid}-${Date.now()}`);
-    const stagedWork = join(tmpdir(), `rstup-staged-work-${process.pid}-${Date.now()}`);
+    const workParent = mkdtempSync(join(tmpdir(), "rstup-dirty-work-"));
+    const work = join(workParent, "work");
+    const stagedWorkParent = mkdtempSync(join(tmpdir(), "rstup-staged-work-"));
+    const stagedWork = join(stagedWorkParent, "work");
     const nonRepo = nonRepoSource(pin.tablePath, canonicalBytes, [movedFrom]);
-    const nonRepoWork = join(tmpdir(), `rstup-no-git-work-${process.pid}-${Date.now()}`);
+    const nonRepoWorkParent = mkdtempSync(join(tmpdir(), "rstup-no-git-work-"));
+    const nonRepoWork = join(nonRepoWorkParent, "work");
     try {
       await expect(
         mod.main(["--source-dir", source, "--work", work, "--origin", "canary14"]),
@@ -227,6 +230,9 @@ describe("restructure upgrade P0 precondition (#2421)", () => {
       removeTestTree(source);
       removeTestTree(stagedSource);
       removeTestTree(nonRepo);
+      removeTestTree(workParent);
+      removeTestTree(stagedWorkParent);
+      removeTestTree(nonRepoWorkParent);
     }
   });
 
