@@ -136,7 +136,7 @@ describe("memory clean-cut PR-1: migration removal (U-MEMCUT-012..016)", () => {
     expect(kept.orphans).toContain(`${WITHDRAWN_PREFIXES[0]}001`);
   });
 
-  it("U-MEMCUT-016: inherited modules and tests remain unchanged, and the name occurs nowhere in src/dev/tests/scripts", () => {
+  it("U-MEMCUT-016: inherited modules and tests remain unchanged, and the name occurs nowhere in src/tests/scripts", () => {
     // 継承 module / test は非空で、migration module への import edge を持たない (PR diff 0 の機械的な代替。
     // git diff そのものは review packet の実測で、test は import graph の不変条件を固定する)。
     const inherited = INHERITED.map((p) => ({

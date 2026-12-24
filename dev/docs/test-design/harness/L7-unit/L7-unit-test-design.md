@@ -28,10 +28,10 @@ The L6 pair scope also includes module contract backfill docs added after the or
 
 | L6 doc | oracle family | primary test surface |
 |---|---|---|
-| `dev/docs/design/harness/L6-function-design/context.md` | U-CONTEXT-001..005 | `dev/tests/doc-router.test.ts` or equivalent context router unit dev/tests |
+| `dev/docs/design/harness/L6-function-design/context.md` | U-CONTEXT-001..005 | `dev/tests/doc-router.test.ts` or equivalent context router unit tests |
 | `dev/docs/design/harness/L6-function-design/graph.md` | U-GRAPH-001..005 | `dev/tests/graph-loader.test.ts`, `dev/tests/relation-graph*.test.ts` |
 | `dev/docs/design/harness/L6-function-design/memory.md` | U-MEMORY-001..006 | `dev/tests/memory-*.test.ts`, `dev/tests/projection-writer.test.ts` |
-| `dev/docs/design/harness/L6-function-design/secret.md` | U-SECRET-001..005 | `dev/tests/secret.test.ts` or memory secret fail-close dev/tests |
+| `dev/docs/design/harness/L6-function-design/secret.md` | U-SECRET-001..005 | `dev/tests/secret.test.ts` or memory secret fail-close tests |
 
 # UT-TDD Agent Harness — L7 単体テスト設計 (④ / U-*)
 
@@ -453,7 +453,7 @@ U-DEPD / U-REGEXP の oracle は `dev/docs/test-design/harness/L7-unit/L7-depend
 | U-FRCOV-014 | formal declaration resolver; `dev/tests/l6-fr-coverage.test.ts` のformal-undeclared test | retired row、退役根拠の解決、coverageのformal ID、実test引用を揃え、formal対応表の宣言だけを欠落させたfixtureを拒否する。別状態のcandidate宣言や本文中のformal ID言及で補完しない。 |
 | U-FRCOV-015 | test-reference resolver; `dev/tests/l6-fr-coverage.test.ts` のmissing-test-citation test | state・退役根拠・exact candidate/formal declaration・coverage参照を有効にしたまま、IDを引用する解決可能な実test fileまたは実test caseだけを欠くfixtureを拒否する。L7のtest-design記述自体を実test citationとして扱わない。 |
 | U-FRCOV-016 | exact test-reference resolver; `dev/tests/l6-fr-coverage.test.ts` のwrong-test-id test | 実testは存在するが、test caseが別のcandidate/formal IDを引用するfixtureを拒否する。coverageとdeclarationのexact IDが一致している条件は維持し、似たprefixや同一番号の別IDを対応済みにしない。 |
-| U-FRCOV-017 | three-surface promotion agreement; `dev/tests/l6-fr-coverage.test.ts` のpartial-promotion dev/tests | 有効なcandidate-positive fixtureから、coverageだけ、declarationだけ、実test引用だけをformal IDへ切り替える1面formalの3 caseに加え、coverage+declaration、coverage+実test引用、declaration+実test引用をformal IDへ切り替える2面formalの3 caseを独立に作り、計6 caseすべてを拒否する。各caseで記載した面以外のtuple条件とretired state/退役根拠は有効なcandidate状態に保ち、三面が同時に切り替わらないpartial promotionを許さない。 |
+| U-FRCOV-017 | three-surface promotion agreement; `dev/tests/l6-fr-coverage.test.ts` のpartial-promotion tests | 有効なcandidate-positive fixtureから、coverageだけ、declarationだけ、実test引用だけをformal IDへ切り替える1面formalの3 caseに加え、coverage+declaration、coverage+実test引用、declaration+実test引用をformal IDへ切り替える2面formalの3 caseを独立に作り、計6 caseすべてを拒否する。各caseで記載した面以外のtuple条件とretired state/退役根拠は有効なcandidate状態に保ち、三面が同時に切り替わらないpartial promotionを許さない。 |
 | U-FRCOV-018 | state/source-reader/doctor-descent consistency; `dev/tests/l6-fr-coverage.test.ts` とdescent reader統合testの予定 | 独立fixtureで、未知のregistry stateだけを与えた場合、および既知retired stateでも退役根拠だけを欠く場合はdoctorが拒否し、通常FRへfallbackしない。`loadFrUnitCoverageOracles` / descent-obligation readerもdoctorと同じ有効・無効判定を返す。さらにU-FRCOV-006既存反例（`DeferredInput -> DeferredResult` だけで `{ field: type }` blockがない `explicit_l7_defer` row）にretired/candidate labelを付けてもsubstance errorを隠せず、source readerがそのFRを検証済みとして除外しない。各negative fixtureは他のtuple面をvalidに保つ。 |
 | U-FRCOV-019 | retirement evidence validation; `dev/tests/l6-fr-coverage.test.ts` のactive-state/stray-ref test予定 | `fr_state=active` のregistry rowに `retirement_ref` だけを非空値で与え、それ以外のactive coverage・oracle・L6 spec・unit-contract条件を有効にしたfixtureを拒否する。active状態を退役例外へ読み替えず、L6のactive + 空欄／未指定規則を単独で検証する。 |
 | U-FRCOV-020 | oracle declaration resolver; `dev/tests/l6-fr-coverage.test.ts` のambiguous-double-declaration test予定 | 有効なretired row、退役根拠、coverage oracle、実test pathと同一ID引用を保ち、そのexact oracle IDだけを同じ状態の対応表に二重宣言し、宣言ごとに異なる解決可能な実test pathを結び付けたfixtureを拒否する。宣言の優先順位を推測せず、L6の曖昧な二重宣言fail-closeを単独で検証する。 |

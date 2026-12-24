@@ -89,7 +89,7 @@ describe("Windows CI partition evidence inputs", () => {
     "2026-11-19T09:00:00.111Z  ↓ dev/tests/earlier.test.ts (1 test | 1 skipped)",
     `2026-11-19T09:00:01.123Z snapshot source: git commit ${source}`,
     "2026-11-19T09:00:02.456Z  \x1b[32m✓\x1b[0m dev/tests\\alpha.test.ts (1 test) 10ms",
-    "2026-11-19T09:00:03.789Z  ↓ dev/tests/skipped-file.test.ts (2 dev/tests | 2 skipped)",
+    "2026-11-19T09:00:03.789Z  ↓ dev/tests/skipped-file.test.ts (2 tests | 2 skipped)",
     "2026-11-19T09:00:04.111Z  Test Files  1 passed | 1 skipped (2)",
     "2026-11-19T09:00:05.222Z  Test Files  1 passed (1)",
   ].join("\n");

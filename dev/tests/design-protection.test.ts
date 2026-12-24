@@ -264,7 +264,7 @@ describe("design-protection contract Red", () => {
     );
   });
 
-  it("U-DPROT-008: contract+Red PR のdesign/test-design/dev/tests変更は通す", async () => {
+  it("U-DPROT-008: contract+Red PR のdesign/test-design/tests変更は通す", async () => {
     const result = await check([
       { kind: "modified", path: "docs/design/harness/x.md" },
       { kind: "modified", path: "docs/test-design/harness/y.md" },
