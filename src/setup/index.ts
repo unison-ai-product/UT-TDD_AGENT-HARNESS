@@ -28,7 +28,12 @@ import {
   type Confirm,
   type GhRunner,
 } from "./branch-protection.ts";
-import { preserveConsumerCiPins } from "./consumer-ci-pins.ts";
+import {
+  CONSUMER_CI_WORKFLOW_PATH,
+  type ConsumerCiPins,
+  preserveConsumerCiPins,
+  updateConsumerCiPins,
+} from "./consumer-ci-pins.ts";
 import { replayCanary7ClaudeGuardMigration } from "./consumer-claude-guard-migration.ts";
 import { isConsumerLocalRuntimeAdmission } from "./consumer-local-runtime-admission.ts";
 import {
@@ -303,6 +308,8 @@ export interface SetupArgs {
   enableGitHooks?: boolean;
   teams?: TeamSlugs;
   consumerRuntime?: SetupConsumerRuntimeInput;
+  /** Release から導入したときの版と digest。生成 CI に同じ版を入れさせる。 */
+  consumerCiPins?: ConsumerCiPins;
 }
 
 /** Consumer-side composition for a verified, offline Pack Release runtime. */
@@ -335,6 +342,9 @@ export async function installConsumerRuntimeRelease(
     tag: release.tag,
     generationId: generation.generation_id,
   });
+  const ciPins = { version: input.tag, digest: input.expectedConsumerDigest };
+  const refreshFiles = (): string[] =>
+    input.setupDeps ? updateConsumerCiPins(input.setupDeps(), ciPins) : [];
   const prior = hasActiveConsumerRuntime(runtimeRoot)
     ? readCommittedConsumerRuntimePrior({ consumerRoot, runtimeRoot })
     : undefined;
@@ -352,9 +362,12 @@ export async function installConsumerRuntimeRelease(
       const replay = { runtimeRoot, generationId: previous.generation_id, operationId };
       ensureReplayForSetup(recordSchemaOptions(input), replay);
       if (input.runtimeOnly) ensureConsumerRuntimeLauncher(consumerRoot);
-      if (!input.expectedPin && !input.isLinkedWorktree)
+      let written: readonly string[] = [];
+      if (!input.expectedPin && !input.isLinkedWorktree) {
         replayCanary7ClaudeGuardMigration(consumerRoot);
-      return cacheAlreadyInstalledRuntime({
+        written = refreshFiles();
+      }
+      const existingRuntime = cacheAlreadyInstalledRuntime({
         consumerRoot,
         releaseDirectory: input.releaseDirectory,
         releaseId: aggregate.plan.releaseId,
@@ -368,6 +381,7 @@ export async function installConsumerRuntimeRelease(
           entryPath: input.executingModulePath,
         }),
       });
+      return written.length > 0 ? { ...existingRuntime, written } : existingRuntime;
     }
     if (input.expectedPin || input.isLinkedWorktree)
       throw new Error("consumer_runtime_update_unsupported");
@@ -416,7 +430,8 @@ export async function installConsumerRuntimeRelease(
       entryPath: input.executingModulePath,
     }),
     setup: () => {
-      if (prior) return updateConsumerRuntimeOnly(runtimeInput, consumerRoot, input.fault);
+      if (prior)
+        return updateConsumerRuntimeOnly(runtimeInput, consumerRoot, input.fault, refreshFiles);
       if (input.runtimeOnly)
         return installConsumerRuntimeOnly(runtimeInput, consumerRoot, input.fault);
       if (!input.setupDeps) throw new Error("consumer_runtime_setup_dependencies_missing");
@@ -426,6 +441,7 @@ export async function installConsumerRuntimeRelease(
           dryRun: false,
           applyBranchProtection: false,
           consumerRuntime: runtimeInput,
+          consumerCiPins: ciPins,
         },
         input.setupDeps(),
       );
@@ -809,7 +825,11 @@ export function runSetup(args: SetupArgs, deps: SetupDeps): SetupResult {
     recordSetupState({ phase, decidedAt: deps.now(), decidedBy, signals: scale }, deps);
   }
   const plan = planSetup(phase, { teams: args.teams, dryRun: args.dryRun });
+  const newWorkflow = deps.readText(join(deps.repoRoot, CONSUMER_CI_WORKFLOW_PATH)) === null;
   const emitted = emitSetup(plan, deps.templates, deps);
+  if (!args.dryRun && args.consumerCiPins)
+    for (const path of updateConsumerCiPins(deps, args.consumerCiPins, newWorkflow))
+      if (!emitted.includes(path)) emitted.push(path);
   const ignoreWritten = !args.dryRun
     ? (() => {
         materializeSkillAssets(deps.repoRoot, embeddedSkillAssets());

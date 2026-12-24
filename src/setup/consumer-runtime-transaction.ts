@@ -28,6 +28,9 @@ import type {
 } from "./consumer-runtime-contracts.ts";
 import { consumerRuntimeInstallFailure } from "./consumer-runtime-failure.ts";
 
+export const COMMIT_UPDATED_FILES_NOTICE =
+  "上のファイルを新しい版に合わせて更新しました。確認して commit してください (commit しないと CI の差分検査で止まります)。";
+
 interface RuntimeLauncherSnapshot {
   readonly launcherPath: string;
   readonly launcher: { readonly bytes: Buffer; readonly mode: number } | null;
@@ -180,6 +183,7 @@ export function createConsumerRuntimeOnlyInstaller<TSnapshot>(ports: {
     input: SetupConsumerRuntimeInput,
     repoRoot: string,
     fault?: ConsumerRuntimeUpdateFault,
+    refreshFiles?: () => readonly string[],
   ) => Promise<SetupResult>;
 } {
   const ensureLauncher = (repoRoot: string): void => {
@@ -251,6 +255,7 @@ export function createConsumerRuntimeOnlyInstaller<TSnapshot>(ports: {
     input: SetupConsumerRuntimeInput,
     repoRoot: string,
     fault: ConsumerRuntimeUpdateFault | undefined = input.fault,
+    refreshFiles?: () => readonly string[],
   ): Promise<SetupResult> => {
     ports.assertSetupRuntimeRoot(input.identity, repoRoot);
     const launcher = captureRuntimeLauncher(repoRoot).launcher;
@@ -262,14 +267,17 @@ export function createConsumerRuntimeOnlyInstaller<TSnapshot>(ports: {
       fault?.("afterRuntimePublish");
       const guardsMigrated = migrateCanary7ClaudeGuards(repoRoot);
       const recording = migrateCanary7RecordingHooks(repoRoot, fault);
+      const migrated = [
+        ...(guardsMigrated || recording.includes(".claude/settings.json")
+          ? [consumerClaudeSettingsPath]
+          : []),
+        ...(recording.includes(".codex/hooks.json") ? [consumerCodexHooksPath] : []),
+      ];
+      const written = [...new Set([...migrated, ...(refreshFiles?.() ?? [])])];
       return {
         phase: "0-A",
-        written: [
-          ...(guardsMigrated || recording.includes(".claude/settings.json")
-            ? [consumerClaudeSettingsPath]
-            : []),
-          ...(recording.includes(".codex/hooks.json") ? [consumerCodexHooksPath] : []),
-        ],
+        written,
+        ...(written.length > 0 ? { notices: [COMMIT_UPDATED_FILES_NOTICE] } : {}),
         branchProtection: { applied: false, reason: "runtime-only" },
         consumerRuntime,
       };

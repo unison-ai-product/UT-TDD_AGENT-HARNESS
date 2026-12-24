@@ -1,5 +1,6 @@
 import { realpathSync } from "node:fs";
 import type { ConsumerRuntimeReleaseInstallResult } from "./consumer-runtime-contracts.ts";
+import { COMMIT_UPDATED_FILES_NOTICE } from "./consumer-runtime-transaction.ts";
 import { setupConsumerWorktreeRuntime } from "./index.ts";
 
 export function reportExistingRuntime(
@@ -11,6 +12,8 @@ export function reportExistingRuntime(
       ? "consumer runtime: already installed; verified runtime cache created\n"
       : "consumer runtime: already installed\n",
   );
+  for (const path of result.written ?? []) process.stdout.write(`  + ${path}\n`);
+  if (result.written?.length) process.stdout.write(`${COMMIT_UPDATED_FILES_NOTICE}\n`);
   if (result.cacheWarning) process.stderr.write(`${result.cacheWarning}\n`);
   return true;
 }
