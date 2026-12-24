@@ -281,11 +281,13 @@ export function verifyFunctionExcessFixture(fixture: Fixture): void {
         { encoding: "utf8", windowsHide: true, stdio: ["ignore", "pipe", "pipe"] },
       ),
     ) as CodeSizeBaseline;
+    // 比較元の行はどちらも、その commit の実測と等しい (functionRow)。
     const analyze = (previousBaseline: CodeSizeBaseline) =>
       analyzeCodeSize({
         sources: mergedSources,
         baseline: mergedBaseline,
         previousBaseline,
+        changedBaseRecords: previousBaseline,
         mergeBaseMeasures: null,
         renames: [],
       });
