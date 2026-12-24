@@ -4,6 +4,7 @@
  * gate 判定群を runDoctor.ok に連動させて fail-close する。handover / agent-slots は warning surface。
  */
 
+import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
 import { detectMode } from "../runtime/detect.ts";
 import {
   collectDoctorCheckRun,
@@ -177,4 +178,17 @@ export function runDoctor(
   options: DoctorOptions = {},
 ): DoctorResult {
   return runDoctorMeasured(deps, options).result;
+}
+
+/**
+ * `ut-tdd review` が使う doctor。開発元は既定 (source-full) のまま、導入先は導入先用の setup-smoke で判定する。
+ * `text` は通常出力に足す行で、導入先でだけ適用した検査と落ちた検査名を示す。
+ */
+export function runReviewDoctor(
+  repoRoot: string,
+  run: typeof runDoctor = runDoctor,
+): DoctorResult & { text: string } {
+  if (isHarnessSourceCheckout(repoRoot)) return { ...run(), text: "" };
+  const result = run(nodeDoctorDeps(repoRoot), { profile: "consumer-setup-smoke" });
+  return { ...result, text: result.messages.map((message) => `${message}\n`).join("") };
 }

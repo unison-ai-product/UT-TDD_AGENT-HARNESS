@@ -57,7 +57,7 @@ import {
   DOCTOR_RUN_PROFILES,
   type DoctorRunProfileId,
 } from "./doctor/check-registry.ts";
-import { runDoctor, runDoctorMeasured } from "./doctor/index.ts";
+import { runDoctorMeasured, runReviewDoctor } from "./doctor/index.ts";
 import { writeDoctorResultEnvelopeFile } from "./doctor/result-file.ts";
 import { acquireDoctorLock, doctorLockBlockedMessage } from "./doctor/singleton-lock.ts";
 import { appendDesignDecision, DESIGN_DECISION_LOG_PATH } from "./elicitation/record.ts";
@@ -1711,9 +1711,9 @@ const review = program
         process.exitCode = 2;
         return;
       }
-      let doctor: ReturnType<typeof runDoctor>;
+      let doctor: ReturnType<typeof runReviewDoctor>;
       try {
-        doctor = runDoctor();
+        doctor = runReviewDoctor(process.cwd());
       } finally {
         lock.release();
       }
@@ -1730,7 +1730,7 @@ const review = program
         process.stdout.write(`${JSON.stringify(stagedOutput, null, 2)}\n`);
       } else {
         process.stdout.write(
-          `review staged: ${ok ? "ok" : "failed"} staged=${summary.staged.length} doctor=${doctor.ok ? "ok" : "failed"}\n`,
+          `review staged: ${ok ? "ok" : "failed"} staged=${summary.staged.length} doctor=${doctor.ok ? "ok" : "failed"}\n${doctor.text}`,
         );
         for (const path of summary.staged) process.stdout.write(`  + ${path}\n`);
       }
@@ -1761,9 +1761,9 @@ const review = program
       process.exitCode = 2;
       return;
     }
-    let doctor: ReturnType<typeof runDoctor>;
+    let doctor: ReturnType<typeof runReviewDoctor>;
     try {
-      doctor = runDoctor();
+      doctor = runReviewDoctor(process.cwd());
     } finally {
       lock.release();
     }
@@ -1785,7 +1785,7 @@ const review = program
       process.stdout.write(`${JSON.stringify(output, null, 2)}\n`);
     } else {
       process.stdout.write(
-        `review uncommitted: ${doctor.ok ? "ok" : "failed"} changed=${changedFiles.length} recommendations=${output.verificationRecommendations.length}\n`,
+        `review uncommitted: ${doctor.ok ? "ok" : "failed"} changed=${changedFiles.length} recommendations=${output.verificationRecommendations.length}\n${doctor.text}`,
       );
       for (const rec of output.verificationRecommendations) {
         process.stdout.write(`  - ${rec.profile}: ${rec.signals.join(", ")} -> ${rec.command}\n`);

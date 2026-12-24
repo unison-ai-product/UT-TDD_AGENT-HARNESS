@@ -89,7 +89,7 @@ FR → `ut-tdd` サブコマンドの対応 (architecture.md cli module に集�
 | `ut-tdd reverse --type` | FR-14 / FR-23 | 未 | Reverse / fullback R0-R4 |
 | `ut-tdd incident open` | FR-16 | 未 | 緊急 hotfix 経路 |
 | `ut-tdd interrupt / resume` | FR-11 | 未 | 割り込み制御 |
-| `ut-tdd review --uncommitted` | FR-45 | 実装済 | doctor + verification-profile による review packet 生成 |
+| `ut-tdd review --uncommitted` | FR-45 | 実装済 | doctor + verification-profile による review packet 生成。導入先の doctor は `consumer-setup-smoke` |
 | `ut-tdd skill suggest` | FR-12 | 実装済 | harness.db の plan/layer/drive context から L 別 skill 推挙 |
 | `ut-tdd route --mode` | FR-08 | 未 | 手動 mode 切替 (S-03) |
 | `ut-tdd cutover --to` | FR-10 / FR-26 | 実装済 (dry-run / approval gate) | ロールバック計画と事前 check を出力。実適用は human-approved runbook 必須 |
