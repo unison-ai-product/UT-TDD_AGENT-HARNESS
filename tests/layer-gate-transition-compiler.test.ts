@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import YAML from "yaml";
+import { dualRootDirs } from "../src/shared/dual-root-docs.ts";
 import { loadCompiledRightArmRegistry } from "../src/vmodel-contract/adapters/yaml-contract-loader.ts";
 import {
   compileRightArmContract,
@@ -19,6 +20,8 @@ import {
   g11Of,
   type Layer,
   layer,
+  logicalDocPath,
+  movedDocPath,
   moveFields,
   pathOnlyV2,
   R2_MOVES,
@@ -29,8 +32,9 @@ import { headSnapshotRoot } from "./support/workspace-roots.ts";
 const SNAPSHOT_ROOT = headSnapshotRoot();
 
 function movedTestLayout(): boolean {
-  const oldPath = existsSync(join(SNAPSHOT_ROOT, "docs/process/vmodel-contract.yaml"));
-  const movedPath = existsSync(join(SNAPSHOT_ROOT, "dev/docs/process/vmodel-contract.yaml"));
+  const [oldContract, movedContract] = dualRootDirs("docs/process/vmodel-contract.yaml");
+  const oldPath = existsSync(join(SNAPSHOT_ROOT, oldContract));
+  const movedPath = existsSync(join(SNAPSHOT_ROOT, movedContract));
   if (oldPath === movedPath)
     throw new Error("expected exactly one live vmodel contract placement in the HEAD snapshot");
   return movedPath;
@@ -72,17 +76,20 @@ describe("layer-gate-transition compiler v2", () => {
       );
       const contract = finalV2();
       const legacy = g11Of(contract);
-      legacy.governance_artifact = "dev/docs/process/evidence/g11-uat-review-design.md";
-      layer(contract, "L13").governance_artifact =
-        "dev/docs/test-design/harness/L13-post-deploy/L13-post-deploy-verification-test-design.md";
+      legacy.governance_artifact = movedDocPath("docs/process/evidence/g11-uat-review-design.md");
+      layer(contract, "L13").governance_artifact = movedDocPath(
+        "docs/test-design/harness/L13-post-deploy/L13-post-deploy-verification-test-design.md",
+      );
       const expected = {
-        L8: "docs/test-design/harness/L7-l8-discrepancy-register-test-design.md",
-        L9: "docs/test-design/harness/L8-integration-test-design.md",
-        L10: "docs/test-design/harness/L9-system-test-design.md",
-        L11: "docs/test-design/harness/L10-ux-validation-test-design.md",
-        L12: "docs/test-design/harness/L12-acceptance-test-design.md",
-        L13: "docs/test-design/harness/L13-post-deploy-verification-test-design.md",
-        L14: "docs/test-design/harness/L14-vmodel-engine-swap-operational-test-design.md",
+        L8: logicalDocPath("docs/test-design/harness/L7-l8-discrepancy-register-test-design.md"),
+        L9: logicalDocPath("docs/test-design/harness/L8-integration-test-design.md"),
+        L10: logicalDocPath("docs/test-design/harness/L9-system-test-design.md"),
+        L11: logicalDocPath("docs/test-design/harness/L10-ux-validation-test-design.md"),
+        L12: logicalDocPath("docs/test-design/harness/L12-acceptance-test-design.md"),
+        L13: logicalDocPath("docs/test-design/harness/L13-post-deploy-verification-test-design.md"),
+        L14: logicalDocPath(
+          "docs/test-design/harness/L14-vmodel-engine-swap-operational-test-design.md",
+        ),
       };
       for (const artifact of [
         ...Object.values(expected),
@@ -103,7 +110,7 @@ describe("layer-gate-transition compiler v2", () => {
       expect(
         compiled.obligations.find((entry) => entry.layer === "L12")?.legacyObligations?.[0]
           ?.governanceArtifact,
-      ).toBe("docs/process/evidence/g11-uat-review-design.md");
+      ).toBe(logicalDocPath("docs/process/evidence/g11-uat-review-design.md"));
 
       const sourceRoot = mkdtempSync(join(tmpdir(), "ut-tdd-v2-source-paths-"));
       try {
@@ -114,7 +121,9 @@ describe("layer-gate-transition compiler v2", () => {
         const sourceCompiled = loadCompiledRightArmRegistry(sourceRoot, YAML.stringify(contract));
         expect(
           sourceCompiled.obligations.find((entry) => entry.layer === "L9")?.governanceArtifact,
-        ).toBe("dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md");
+        ).toBe(
+          movedDocPath("docs/test-design/harness/L9-integration/L9-integration-test-design.md"),
+        );
       } finally {
         rmSync(sourceRoot, { recursive: true, force: true });
       }
@@ -146,8 +155,9 @@ describe("layer-gate-transition compiler v2", () => {
       evidenceFamilies: ["DISCREPANCY"],
       approvalRole: "TL/reviewer",
       issueUrl: "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/2481",
-      governanceArtifact:
-        "dev/docs/test-design/harness/L7-unit/L7-l8-discrepancy-register-test-design.md",
+      governanceArtifact: movedDocPath(
+        "docs/test-design/harness/L7-unit/L7-l8-discrepancy-register-test-design.md",
+      ),
       caseIdPrefix: "DSR-",
       evidenceManifest: ".ut-tdd/evidence/l8-discrepancy/engine-swap.json",
     });

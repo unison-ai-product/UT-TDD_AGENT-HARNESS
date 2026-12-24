@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 import * as designProtection from "../src/github/design-protection.ts";
 import { mapMovedPath } from "../src/restructure/reference-candidates.ts";
 import type { MoveEntry } from "../src/restructure/reference-scan.ts";
-import { parseMoveTable, TARGET_PLACEMENT_ROWS } from "../src/schema/file-placement.ts";
+import { parseMoveTable } from "../src/schema/file-placement.ts";
+import { dualRootDirs } from "../src/shared/dual-root-docs.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 const SNAPSHOT_ROOT = headSnapshotRoot();
@@ -33,21 +34,38 @@ const TABLE_HEADER =
   "| moveTablePath | moveTableSha256 | handEditsPath | handEditsSha256 | codemodEntryPath | resolutionsSha256 | 用途 |";
 const TABLE_SEPARATOR = "|---|---|---|---|---|---|---|";
 const PIN_TABLE_MARKER = /^許可した pin の一覧 \(\d+ 行\):$/;
+const SCRIPT_ROOTS = dualRootDirs("scripts");
+
+function oldPath(path: string): string {
+  return dualRootDirs(path)[0];
+}
+
+function movedScript(path: string): string {
+  return `${SCRIPT_ROOTS[1]}${path.slice(SCRIPT_ROOTS[0].length)}`;
+}
 
 const PIN_ONE: RestructureMovePin = {
-  moveTablePath: "docs/governance/candidates/v4-roadmap/migration/issue2344-red-moves.json",
+  moveTablePath: oldPath(
+    "docs/governance/candidates/v4-roadmap/migration/issue2344-red-moves.json",
+  ),
   moveTableSha256: "a".repeat(64),
-  handEditsPath: "docs/governance/candidates/v4-roadmap/migration/issue2344-red-hand-edits.json",
+  handEditsPath: oldPath(
+    "docs/governance/candidates/v4-roadmap/migration/issue2344-red-hand-edits.json",
+  ),
   handEditsSha256: "b".repeat(64),
-  codemodEntryPath: "scripts/codemod-restructure.mjs",
+  codemodEntryPath: `${SCRIPT_ROOTS[0]}/codemod-restructure.mjs`,
   resolutionsSha256: "c".repeat(64),
 };
 const PIN_TWO: RestructureMovePin = {
-  moveTablePath: "docs/governance/candidates/v4-roadmap/migration/issue2344-red-moves-2.json",
+  moveTablePath: oldPath(
+    "docs/governance/candidates/v4-roadmap/migration/issue2344-red-moves-2.json",
+  ),
   moveTableSha256: "d".repeat(64),
-  handEditsPath: "docs/governance/candidates/v4-roadmap/migration/issue2344-red-hand-edits-2.json",
+  handEditsPath: oldPath(
+    "docs/governance/candidates/v4-roadmap/migration/issue2344-red-hand-edits-2.json",
+  ),
   handEditsSha256: "e".repeat(64),
-  codemodEntryPath: "scripts/codemod-restructure-2.mjs",
+  codemodEntryPath: `${SCRIPT_ROOTS[0]}/codemod-restructure-2.mjs`,
   resolutionsSha256: "f".repeat(64),
 };
 
@@ -69,24 +87,7 @@ function headSnapshotFile(path: string): string {
 }
 
 function placementCandidates(logicalPath: string): string[] {
-  const candidates = new Set([logicalPath]);
-  for (const row of TARGET_PLACEMENT_ROWS) {
-    if (!("source" in row) || !row.source) continue;
-    const directorySource = row.source.endsWith("/");
-    if (
-      logicalPath !== row.source &&
-      !(directorySource
-        ? logicalPath.startsWith(row.source)
-        : logicalPath.startsWith(`${row.source}/`))
-    )
-      continue;
-    candidates.add(
-      row.target.endsWith("/")
-        ? `${row.target}${logicalPath.slice(row.source.length)}`
-        : row.target,
-    );
-  }
-  return [...candidates];
+  return [...new Set(dualRootDirs(logicalPath))];
 }
 
 function resolveSnapshotPath(logicalPath: string, presentPaths: readonly string[]): string {
@@ -243,18 +244,18 @@ describe("issue #2344 L6 static pin table and pure parser", () => {
 
   it("CANDIDATE-U-DPROT-041(d): maps only codemodEntryPath and compares every pin field", () => {
     const mapped = expectedPin(PIN_ONE, true, [
-      { from: "scripts", to: "dev/scripts", kind: "dir" },
+      { from: SCRIPT_ROOTS[0], to: SCRIPT_ROOTS[1], kind: "dir" },
     ]);
-    expect(mapped).toEqual({ ...PIN_ONE, codemodEntryPath: "dev/scripts/codemod-restructure.mjs" });
+    expect(mapped).toEqual({ ...PIN_ONE, codemodEntryPath: movedScript(PIN_ONE.codemodEntryPath) });
     const l6 = replaceAllowedTable(l6Snapshot(), [pinRow(mapped, "fixture")]);
-    const moves: MoveEntry[] = [{ from: "scripts", to: "dev/scripts", kind: "dir" }];
+    const moves: MoveEntry[] = [{ from: SCRIPT_ROOTS[0], to: SCRIPT_ROOTS[1], kind: "dir" }];
     expect(pinMatches(l6, PIN_ONE, true, moves)).toBe(true);
     expect(pinMatches(l6, PIN_ONE, false, moves)).toBe(false);
   });
 
   it("CANDIDATE-U-DPROT-041(e): rejects a mismatch in each other pin field", () => {
     const expected = expectedPin(PIN_ONE, true, [
-      { from: "scripts", to: "dev/scripts", kind: "dir" },
+      { from: SCRIPT_ROOTS[0], to: SCRIPT_ROOTS[1], kind: "dir" },
     ]);
     const mismatches: RestructureMovePin[] = [
       { ...expected, moveTablePath: "wrong/moves.json" },
@@ -266,14 +267,16 @@ describe("issue #2344 L6 static pin table and pure parser", () => {
     for (const actual of mismatches) {
       const l6 = replaceAllowedTable(l6Snapshot(), [pinRow(actual, "fixture")]);
       expect(
-        pinMatches(l6, PIN_ONE, true, [{ from: "scripts", to: "dev/scripts", kind: "dir" }]),
+        pinMatches(l6, PIN_ONE, true, [
+          { from: SCRIPT_ROOTS[0], to: SCRIPT_ROOTS[1], kind: "dir" },
+        ]),
       ).toBe(false);
     }
   });
 
   it("CANDIDATE-U-DPROT-041(f): rejects the stale old codemod path after placement", () => {
     const l6 = replaceAllowedTable(l6Snapshot(), [pinRow(PIN_ONE, "fixture")]);
-    const moves: MoveEntry[] = [{ from: "scripts", to: "dev/scripts", kind: "dir" }];
+    const moves: MoveEntry[] = [{ from: SCRIPT_ROOTS[0], to: SCRIPT_ROOTS[1], kind: "dir" }];
     expect(pinMatches(l6, PIN_ONE, true, moves)).toBe(false);
     const wrongPath = { ...PIN_ONE, codemodEntryPath: "dev/tools/wrong-entry.mjs" };
     const wrongL6 = replaceAllowedTable(l6Snapshot(), [pinRow(wrongPath, "fixture")]);
@@ -286,8 +289,12 @@ describe("issue #2344 L6 static pin table and pure parser", () => {
     expect(() => expectedPin(PIN_ONE, true, [])).toThrow("no unique move");
     expect(() =>
       expectedPin(PIN_ONE, true, [
-        { from: "scripts", to: "dev/scripts", kind: "dir" },
-        { from: "scripts/codemod-restructure.mjs", to: "dev/tools/entry.mjs", kind: "file" },
+        { from: SCRIPT_ROOTS[0], to: SCRIPT_ROOTS[1], kind: "dir" },
+        {
+          from: `${SCRIPT_ROOTS[0]}/codemod-restructure.mjs`,
+          to: "dev/tools/entry.mjs",
+          kind: "file",
+        },
       ]),
     ).toThrow("no unique move");
   });
@@ -297,11 +304,11 @@ describe("issue #2344 L6 static pin table and pure parser", () => {
     const movedPath = placementCandidates(logicalPath).find((path) => path !== logicalPath);
     expect(movedPath).toBeDefined();
     const mapped = expectedPin(PIN_ONE, true, [
-      { from: "scripts", to: "dev/scripts", kind: "dir" },
+      { from: SCRIPT_ROOTS[0], to: SCRIPT_ROOTS[1], kind: "dir" },
     ]);
     const mappedL6 = replaceAllowedTable(l6Snapshot(), [pinRow(mapped, "fixture")]);
     const oldL6 = replaceAllowedTable(l6Snapshot(), [pinRow(PIN_ONE, "fixture")]);
-    const moves: MoveEntry[] = [{ from: "scripts", to: "dev/scripts", kind: "dir" }];
+    const moves: MoveEntry[] = [{ from: SCRIPT_ROOTS[0], to: SCRIPT_ROOTS[1], kind: "dir" }];
 
     const oldOnly = resolveSnapshotPath(logicalPath, [logicalPath]);
     const movedOnly = resolveSnapshotPath(logicalPath, [movedPath as string]);
