@@ -13,7 +13,9 @@ import {
 import { dirname, join } from "node:path";
 import {
   consumerClaudeSettingsPath,
+  consumerCodexHooksPath,
   migrateCanary7ClaudeGuards,
+  migrateCanary7RecordingHooks,
 } from "./consumer-claude-guard-migration.ts";
 import {
   type ConsumerNodeRuntimeIdentity,
@@ -258,10 +260,16 @@ export function createConsumerRuntimeOnlyInstaller<TSnapshot>(ports: {
     if (!consumerRuntime.result.ok) throw consumerRuntimeInstallFailure(consumerRuntime.result);
     try {
       fault?.("afterRuntimePublish");
-      const settingsMigrated = migrateCanary7ClaudeGuards(repoRoot);
+      const guardsMigrated = migrateCanary7ClaudeGuards(repoRoot);
+      const recording = migrateCanary7RecordingHooks(repoRoot, fault);
       return {
         phase: "0-A",
-        written: settingsMigrated ? [consumerClaudeSettingsPath] : [],
+        written: [
+          ...(guardsMigrated || recording.includes(".claude/settings.json")
+            ? [consumerClaudeSettingsPath]
+            : []),
+          ...(recording.includes(".codex/hooks.json") ? [consumerCodexHooksPath] : []),
+        ],
         branchProtection: { applied: false, reason: "runtime-only" },
         consumerRuntime,
       };
