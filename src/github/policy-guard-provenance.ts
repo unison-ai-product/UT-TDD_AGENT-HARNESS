@@ -1,6 +1,6 @@
 /**
  * Harness Policy Guard の出どころの検査 (UTV4-FR-001 / UTV4-AC-001、issue #2556)。
- * 契約: docs/design/harness/L6-function-design/harness-policy-guard.md §12。
+ * 契約: dev/docs/design/harness/L6-function-design/harness-policy-guard.md §12。
  * oracle: CANDIDATE-U-HPG-001〜004 / 028〜030。
  *
  * 新しい台帳は作らない。既存の PO 決定台帳 (V4D 行) を merge-base 側から読み、

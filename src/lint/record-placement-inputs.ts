@@ -1,6 +1,6 @@
 /**
  * 機械記録の置き場 lint の I/O adapter (issue #2476)。
- * 契約: docs/design/harness/L6-function-design/machine-record-placement.md §4。
+ * 契約: dev/docs/design/harness/L6-function-design/machine-record-placement.md §4。
  * 読めない対象は空の成功にせず、読めなかった path として返す。
  */
 import { type Dirent, readdirSync, readFileSync } from "node:fs";

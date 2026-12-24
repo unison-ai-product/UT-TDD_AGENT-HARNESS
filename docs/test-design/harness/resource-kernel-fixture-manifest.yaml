@@ -9,19 +9,19 @@
 #                  (実在したら fail-close。宣言だけで実体があるかのように読ませないための不変条件)。
 #   materialized — 実体あり。path が実在しなければ fail-close。
 #
-# 検査は tests/resource-kernel-fixture-manifest.test.ts が実 repo に対して行う。
+# 検査は dev/tests/resource-kernel-fixture-manifest.test.ts が実 repo に対して行う。
 # 実 runner 証跡は本 manifest の対象外 (PLAN-L5-25 §7.2 (B) が confirmed 昇格条件として保持する)。
 schema_version: v1
 plan_id: PLAN-L5-25-resource-kernel-physical-protocol
-contract_doc: docs/design/harness/L5-detailed-design/resource-kernel-wire-custody.md
-pair_artifact: docs/test-design/harness/L8-integration-test-design.md
-fixture_root: tests/fixtures/resource-kernel
+contract_doc: dev/docs/design/harness/L5-detailed-design/resource-kernel-wire-custody.md
+pair_artifact: dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md
+fixture_root: dev/tests/fixtures/resource-kernel
 fixtures:
   - id: fx-rgk-frame-split
     case: IT-RGK-PHYS-001
     lane: mock
     status: planned
-    path: tests/fixtures/resource-kernel/frame-split
+    path: dev/tests/fixtures/resource-kernel/frame-split
     contract_ref: "§2"
     inputs:
       - canonical request DTO 1 件を length-prefixed UTF-8 JSON frame へ encode した byte 列
@@ -31,7 +31,7 @@ fixtures:
     case: IT-RGK-PHYS-002
     lane: mock
     status: planned
-    path: tests/fixtures/resource-kernel/predecode-corpus
+    path: dev/tests/fixtures/resource-kernel/predecode-corpus
     contract_ref: "§2"
     inputs:
       - oversize / partial / invalid UTF-8 / duplicate field / unknown field / trailing byte の 6 系統 corpus
@@ -41,7 +41,7 @@ fixtures:
     case: IT-RGK-PHYS-003
     lane: mock
     status: planned
-    path: tests/fixtures/resource-kernel/response-mutate
+    path: dev/tests/fixtures/resource-kernel/response-mutate
     contract_ref: "§2"
     inputs:
       - mutating dispatch 後の正常 response 1 件
@@ -51,7 +51,7 @@ fixtures:
     case: IT-RGK-PHYS-004
     lane: mock
     status: planned
-    path: tests/fixtures/resource-kernel/idempotent-retry
+    path: dev/tests/fixtures/resource-kernel/idempotent-retry
     contract_ref: "§3"
     inputs:
       - 同一 request ID + token digest + idempotency identity の再送 request
@@ -61,7 +61,7 @@ fixtures:
     case: IT-RGK-PHYS-005
     lane: real-OS
     status: planned
-    path: tests/fixtures/resource-kernel/win-crash-before-assign
+    path: dev/tests/fixtures/resource-kernel/win-crash-before-assign
     contract_ref: "§1"
     inputs:
       - Windows Job object create 済み・assign 未実施の状態
@@ -71,7 +71,7 @@ fixtures:
     case: IT-RGK-PHYS-006
     lane: real-OS
     status: planned
-    path: tests/fixtures/resource-kernel/win-crash-after-assign
+    path: dev/tests/fixtures/resource-kernel/win-crash-after-assign
     contract_ref: "§1"
     inputs:
       - assign 成功済みの Job custody
@@ -81,7 +81,7 @@ fixtures:
     case: IT-RGK-PHYS-007
     lane: real-OS
     status: planned
-    path: tests/fixtures/resource-kernel/linux-start-in-cgroup
+    path: dev/tests/fixtures/resource-kernel/linux-start-in-cgroup
     contract_ref: "§1"
     inputs:
       - cgroup v2 target と clone3(CLONE_INTO_CGROUP) 経路
@@ -91,7 +91,7 @@ fixtures:
     case: IT-RGK-PHYS-008
     lane: real-OS
     status: planned
-    path: tests/fixtures/resource-kernel/linux-broker-crash
+    path: dev/tests/fixtures/resource-kernel/linux-broker-crash
     contract_ref: "§1"
     inputs:
       - subreaper 配下の double-fork workload
@@ -101,7 +101,7 @@ fixtures:
     case: IT-RGK-PHYS-009
     lane: mock+real-OS
     status: planned
-    path: tests/fixtures/resource-kernel/root-exit-race
+    path: dev/tests/fixtures/resource-kernel/root-exit-race
     contract_ref: "§4"
     inputs:
       - root 先行 exit のタイミング列
@@ -111,7 +111,7 @@ fixtures:
     case: IT-RGK-PHYS-010
     lane: mock
     status: planned
-    path: tests/fixtures/resource-kernel/fault-domains
+    path: dev/tests/fixtures/resource-kernel/fault-domains
     contract_ref: "§5"
     inputs:
       - pre-decode fault / post-dispatch pipe・decode・correlation fault / companion 異常終了 / journal commit 失敗の注入点集合
@@ -120,7 +120,7 @@ fixtures:
     case: IT-RGK-PHYS-011
     lane: mock+real-OS
     status: planned
-    path: tests/fixtures/resource-kernel/capability-absent
+    path: dev/tests/fixtures/resource-kernel/capability-absent
     contract_ref: "§5"
     inputs:
       - unsupported OS stub
@@ -131,7 +131,7 @@ fixtures:
     case: IT-RGK-PHYS-012
     lane: mock
     status: planned
-    path: tests/fixtures/resource-kernel/bundle-mutate
+    path: dev/tests/fixtures/resource-kernel/bundle-mutate
     contract_ref: "§6"
     inputs:
       - 正規 bundle 1 件
@@ -141,7 +141,7 @@ fixtures:
     case: IT-RGK-PHYS-013
     lane: mock
     status: planned
-    path: tests/fixtures/resource-kernel/rollback-resign
+    path: dev/tests/fixtures/resource-kernel/rollback-resign
     contract_ref: "§6"
     inputs:
       - 旧 component と旧 manifest による直接復帰入力
@@ -151,7 +151,7 @@ fixtures:
     case: IT-RGK-PHYS-014
     lane: mock+real-OS
     status: planned
-    path: tests/fixtures/resource-kernel/bun-absent
+    path: dev/tests/fixtures/resource-kernel/bun-absent
     contract_ref: "§1"
     inputs:
       - PATH から Bun を除いた環境
@@ -161,7 +161,7 @@ fixtures:
     case: IT-RGK-PHYS-015
     lane: mock
     status: planned
-    path: tests/fixtures/resource-kernel/barrier-crash
+    path: dev/tests/fixtures/resource-kernel/barrier-crash
     contract_ref: "§4"
     inputs:
       - verified companion への probe 済み状態
@@ -171,7 +171,7 @@ fixtures:
     case: IT-RGK-PHYS-016
     lane: mock
     status: planned
-    path: tests/fixtures/resource-kernel/token-mutate
+    path: dev/tests/fixtures/resource-kernel/token-mutate
     contract_ref: "§3"
     inputs:
       - 正規 AdmissionStageTokenV1 1 枚
@@ -181,7 +181,7 @@ fixtures:
     case: IT-RGK-PHYS-017
     lane: mock+real-OS
     status: planned
-    path: tests/fixtures/resource-kernel/nonce-executor
+    path: dev/tests/fixtures/resource-kernel/nonce-executor
     contract_ref: "§3"
     inputs:
       - custody nonce の予約済み / 再利用 / 別 execution 移送の 3 系統
@@ -191,7 +191,7 @@ fixtures:
     case: IT-RGK-PHYS-018
     lane: mock
     status: planned
-    path: tests/fixtures/resource-kernel/authority-cas
+    path: dev/tests/fixtures/resource-kernel/authority-cas
     contract_ref: "§3"
     inputs:
       - authority 喪失後の Rust native observation / journal / current epoch (各変異版を含む)
@@ -201,7 +201,7 @@ fixtures:
     case: IT-RGK-PHYS-019
     lane: mock
     status: planned
-    path: tests/fixtures/resource-kernel/trust-binding
+    path: dev/tests/fixtures/resource-kernel/trust-binding
     contract_ref: "§6"
     inputs:
       - bundle 内 key を signer とする manifest
@@ -212,7 +212,7 @@ fixtures:
     case: IT-RGK-PHYS-020
     lane: mock
     status: planned
-    path: tests/fixtures/resource-kernel/manifest-mutate
+    path: dev/tests/fixtures/resource-kernel/manifest-mutate
     contract_ref: "§6"
     inputs:
       - 正規 manifest 1 件
@@ -222,7 +222,7 @@ fixtures:
     case: IT-RGK-PHYS-021
     lane: mock
     status: planned
-    path: tests/fixtures/resource-kernel/activation-sequence
+    path: dev/tests/fixtures/resource-kernel/activation-sequence
     contract_ref: "§6"
     inputs:
       - accepted floor F の状態
@@ -232,7 +232,7 @@ fixtures:
     case: IT-RGK-PHYS-022
     lane: mock
     status: planned
-    path: tests/fixtures/resource-kernel/rollback-floor
+    path: dev/tests/fixtures/resource-kernel/rollback-floor
     contract_ref: "§6"
     inputs:
       - 現在 floor より厳密に大きい sequence の再署名 manifest
@@ -242,7 +242,7 @@ fixtures:
     case: IT-RGK-PHYS-023
     lane: mock
     status: planned
-    path: tests/fixtures/resource-kernel/trust-port-absent
+    path: dev/tests/fixtures/resource-kernel/trust-port-absent
     contract_ref: "§6"
     inputs:
       - TrustDecisionPort の missing / unknown version / failure の 3 系統
@@ -251,7 +251,7 @@ fixtures:
     case: IT-RGK-PHYS-024
     lane: mock
     status: planned
-    path: tests/fixtures/resource-kernel/activation-fail
+    path: dev/tests/fixtures/resource-kernel/activation-fail
     contract_ref: "§6"
     inputs:
       - activation port failure の注入点 (各公開 barrier)
@@ -260,7 +260,7 @@ fixtures:
     case: IT-RGK-PHYS-025
     lane: mock
     status: planned
-    path: tests/fixtures/resource-kernel/receipt-revert
+    path: dev/tests/fixtures/resource-kernel/receipt-revert
     contract_ref: "§6"
     inputs:
       - companion / protocol / D0-N generation receipt を各 1 要素だけ旧値へ戻した 3 版
@@ -269,7 +269,7 @@ fixtures:
     case: IT-RGK-PHYS-026
     lane: mock
     status: planned
-    path: tests/fixtures/resource-kernel/deferred-ownership
+    path: dev/tests/fixtures/resource-kernel/deferred-ownership
     contract_ref: "§6"
     inputs:
       - D0 adapter へ注入する鍵 rotation / signed clock / re-anchor / 物理 log 依存の 4 系統
@@ -278,7 +278,7 @@ fixtures:
     case: IT-RGK-PHYS-027
     lane: real-OS
     status: planned
-    path: tests/fixtures/resource-kernel/positive-chain
+    path: dev/tests/fixtures/resource-kernel/positive-chain
     contract_ref: "§3"
     inputs:
       - stage token 3 枚 (create_custody / spawn_attached / resume)
@@ -288,7 +288,7 @@ fixtures:
     case: IT-RGK-PHYS-028
     lane: mock
     status: planned
-    path: tests/fixtures/resource-kernel/dispatch-digests
+    path: dev/tests/fixtures/resource-kernel/dispatch-digests
     contract_ref: "§3"
     inputs:
       - 各 stage の中断点 (消費と pending commit / side effect / indeterminate / reconciled / result の前後)
@@ -298,7 +298,7 @@ fixtures:
     case: IT-RGK-PHYS-029
     lane: mock+real-OS
     status: planned
-    path: tests/fixtures/resource-kernel/deadline-race
+    path: dev/tests/fixtures/resource-kernel/deadline-race
     contract_ref: "§4.1"
     inputs:
       - effective deadline の直前 / 同時 / 直後に発火する spawn と resume
@@ -308,7 +308,7 @@ fixtures:
     case: IT-RGK-PHYS-030
     lane: mock
     status: planned
-    path: tests/fixtures/resource-kernel/recovery-overdue
+    path: dev/tests/fixtures/resource-kernel/recovery-overdue
     contract_ref: "§4.1"
     inputs:
       - recovery deadline を超過させる時計進行
@@ -318,7 +318,7 @@ fixtures:
     case: IT-RGK-PHYS-031
     lane: mock
     status: planned
-    path: tests/fixtures/resource-kernel/same-boot-restart
+    path: dev/tests/fixtures/resource-kernel/same-boot-restart
     contract_ref: "§4.1"
     inputs:
       - same-boot の Node/authority 再起動シナリオ
@@ -328,7 +328,7 @@ fixtures:
     case: IT-RGK-PHYS-032
     lane: mock+real-OS
     status: planned
-    path: tests/fixtures/resource-kernel/cross-boot
+    path: dev/tests/fixtures/resource-kernel/cross-boot
     contract_ref: "§4.1"
     inputs:
       - boot ID が変化する host reboot fixture
@@ -338,7 +338,7 @@ fixtures:
     case: IT-RGK-PHYS-033
     lane: mock
     status: planned
-    path: tests/fixtures/resource-kernel/boot-fence-missing
+    path: dev/tests/fixtures/resource-kernel/boot-fence-missing
     contract_ref: "§4.1"
     inputs:
       - cross-boot observation 欠損 / boot chain 不一致 / 旧 custody identity 再利用の 3 系統
@@ -347,7 +347,7 @@ fixtures:
     case: IT-RGK-PHYS-034
     lane: mock+real-OS
     status: planned
-    path: tests/fixtures/resource-kernel/release-barriers
+    path: dev/tests/fixtures/resource-kernel/release-barriers
     contract_ref: "§4"
     inputs:
       - empty fact commit から control shutdown までの各 barrier 中断点
@@ -356,7 +356,7 @@ fixtures:
     case: IT-RGK-PHYS-035
     lane: mock
     status: planned
-    path: tests/fixtures/resource-kernel/shutdown-preconditions
+    path: dev/tests/fixtures/resource-kernel/shutdown-preconditions
     contract_ref: "§3"
     inputs:
       - active custody / pending response / 未解決 pending-dispatch / indeterminate / reconciled-without-result / 未 flush terminal outbox の 6 残置状態
@@ -365,7 +365,7 @@ fixtures:
     case: IT-RGK-PHYS-036
     lane: mock
     status: planned
-    path: tests/fixtures/resource-kernel/authority-modes
+    path: dev/tests/fixtures/resource-kernel/authority-modes
     contract_ref: "§4"
     inputs:
       - deadline と cancel、host reboot、empty と release の駆動入力
@@ -375,7 +375,7 @@ fixtures:
     case: IT-RGK-PHYS-037
     lane: real-OS
     status: planned
-    path: tests/fixtures/resource-kernel/descendant-delay
+    path: dev/tests/fixtures/resource-kernel/descendant-delay
     contract_ref: "§4"
     inputs:
       - 正常 root exit
@@ -385,7 +385,7 @@ fixtures:
     case: IT-RGK-PHYS-038
     lane: mock
     status: planned
-    path: tests/fixtures/resource-kernel/lease-cross-dispatch
+    path: dev/tests/fixtures/resource-kernel/lease-cross-dispatch
     contract_ref: "§3"
     inputs:
       - 3 lease variant (execution / cleanup / boot-fenced)
@@ -395,7 +395,7 @@ fixtures:
     case: IT-RGK-PHYS-039
     lane: mock
     status: planned
-    path: tests/fixtures/resource-kernel/observation-mutate
+    path: dev/tests/fixtures/resource-kernel/observation-mutate
     contract_ref: "§3"
     inputs:
       - same-boot と cross-boot observation の全 field 変異版
@@ -405,7 +405,7 @@ fixtures:
     case: IT-RGK-PHYS-040
     lane: mock+real-OS
     status: planned
-    path: tests/fixtures/resource-kernel/recovery-lanes
+    path: dev/tests/fixtures/resource-kernel/recovery-lanes
     contract_ref: "§4.1"
     inputs:
       - same-boot と cross-boot recovery シナリオ
@@ -415,7 +415,7 @@ fixtures:
     case: IT-RGK-PHYS-041
     lane: mock
     status: planned
-    path: tests/fixtures/resource-kernel/response-inject
+    path: dev/tests/fixtures/resource-kernel/response-inject
     contract_ref: "§2"
     inputs:
       - mutating dispatch 後 response への oversize / partial / invalid UTF-8 / JSON / schema / trailing / mismatch の 7 注入
@@ -424,7 +424,7 @@ fixtures:
     case: IT-RGK-PHYS-042
     lane: mock+real-OS
     status: planned
-    path: tests/fixtures/resource-kernel/release-generation
+    path: dev/tests/fixtures/resource-kernel/release-generation
     contract_ref: "§4"
     inputs:
       - release 各 barrier の中断点

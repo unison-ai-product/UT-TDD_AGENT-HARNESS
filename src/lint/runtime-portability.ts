@@ -32,11 +32,11 @@ export interface RuntimePortabilityResult {
 }
 
 // 走査した path の論理名と照合するので、定数の path も論理名にそろえる (logical-scan.ts)。
-const SCRIPTS_DIR = logicalName("scripts/");
-const TESTS_DIR = logicalName("tests/");
-const VITEST_SNAPSHOT_RUNNER = logicalName("scripts/run-vitest-snapshot.ts");
+const SCRIPTS_DIR = logicalName("dev/scripts/");
+const TESTS_DIR = logicalName("dev/tests/");
+const VITEST_SNAPSHOT_RUNNER = logicalName("dev/scripts/run-vitest-snapshot.ts");
 const ALLOWED_SCRIPT_WRAPPERS = new Set(
-  ["scripts/ut-tdd", "scripts/ut-tdd.ps1", VITEST_SNAPSHOT_RUNNER].map(logicalName),
+  ["dev/scripts/ut-tdd", "dev/scripts/ut-tdd.ps1", VITEST_SNAPSHOT_RUNNER].map(logicalName),
 );
 const APPROVED_NODE_SCRIPTS = new Set([...ALLOWED_NODE_SCRIPTS].map(logicalName));
 function usesVitestEntrypoint(
@@ -54,11 +54,11 @@ function usesVitestEntrypoint(
 // Core scanner logic stays in src/lint/secret-scan.ts, enforced by the two narrow git-hook rules below.
 const ALLOWED_GIT_HOOK_ENTRYPOINTS = new Set(
   ["commit-msg", "pre-push", "secret-scan-diff.ts"].map((name) =>
-    logicalName(`scripts/git-hooks/${name}`),
+    logicalName(`dev/scripts/git-hooks/${name}`),
   ),
 );
-const GIT_HOOK_SCANNER_PATH = logicalName("scripts/git-hooks/secret-scan-diff.ts");
-const GIT_HOOK_DISPATCHER_PATH = logicalName("scripts/git-hooks/pre-push");
+const GIT_HOOK_SCANNER_PATH = logicalName("dev/scripts/git-hooks/secret-scan-diff.ts");
+const GIT_HOOK_DISPATCHER_PATH = logicalName("dev/scripts/git-hooks/pre-push");
 const CORE_FILE_PATTERN = /\.(?:ts|gitkeep)$/;
 const HOOK_FILE_PATTERN = /\.ts$/;
 const DISALLOWED_RUNTIME_FILE_PATTERN = /\.(?:py|sh|bash|js|mjs|cjs)$/;
@@ -113,7 +113,7 @@ const BUN_GLOBAL_PATTERN = new RegExp(
 // することをレビュー規律とする (サイト同一性の機械追跡は AST 化とセットで Issue #134 後続)。
 // また quote lookbehind の副作用で `globalThis["Bun"]` / `process.versions["bun"]` の
 // 文字列 key 形は検出対象外 (検出語彙除外との trade-off、限界の明示)。
-// 許容 debt (path 完全一致 → pin 行数) の正本は docs/governance/bun-debt-allowlist.json (shrink-only)。
+// 許容 debt (path 完全一致 → pin 行数) の正本は dev/docs/governance/bun-debt-allowlist.json (shrink-only)。
 // 収載 entry の理由 (検出語彙 fixture / 本 lint 自身 / distribution の posix probe) は #134 の帰属注記に従う。
 // 移動 (#2237) の前後どちらの配置でも読めるよう、governance の両 root から実在するほうを選ぶ (#2876)。
 export function resolveBunDebtAllowlistPath(
@@ -123,7 +123,7 @@ export function resolveBunDebtAllowlistPath(
 }
 declare const __UT_TDD_BUNDLED__: boolean;
 const bundled = typeof __UT_TDD_BUNDLED__ !== "undefined" && __UT_TDD_BUNDLED__ === true;
-// 単一 bundle (scripts/build-node.mjs) では import.meta.url が dist 配下を指すため、registry は
+// 単一 bundle (dev/scripts/build-node.mjs) では import.meta.url が dist 配下を指すため、registry は
 // builder の alias で bundle へ埋め込む (oracle-test-trace baseline と同じ方式)。
 const EMBEDDED_BUN_DEBT_ALLOWLIST = bundled
   ? (require("ut-tdd-bun-debt-allowlist") as string)
@@ -219,19 +219,19 @@ const REQUIRED_TEST_LANES = [
   },
   {
     script: "test:db",
-    includes: ["tests/db-projection-ingestion.test.ts", "tests/projection-writer.test.ts"],
+    includes: ["dev/tests/db-projection-ingestion.test.ts", "dev/tests/projection-writer.test.ts"],
     rule: "package-missing-db-test-lane",
     message: "DB projection verification must have a named Vitest lane.",
   },
   {
     script: "test:cli",
-    includes: ["tests/cli-surface.test.ts", "tests/runtime-hook-entrypoints.test.ts"],
+    includes: ["dev/tests/cli-surface.test.ts", "dev/tests/runtime-hook-entrypoints.test.ts"],
     rule: "package-missing-cli-test-lane",
     message: "CLI/runtime verification must have a named Vitest lane.",
   },
   {
     script: "test:node-fallback",
-    includes: ["tests/state-db.test.ts", "tests/runtime-portability.test.ts"],
+    includes: ["dev/tests/state-db.test.ts", "dev/tests/runtime-portability.test.ts"],
     rule: "package-missing-node-fallback-smoke",
     message: "Node fallback behavior must have a named smoke test script.",
   },
@@ -355,7 +355,7 @@ function reportGitHookEntrypoint(path: string, text: string, report: ReportViola
 
 function reportBunUsage(doc: RuntimePortabilityDoc, path: string, report: ReportViolation): void {
   // 行単位で全件数える (exit criteria のカウンタ用途、B-4)。scope は shell wrapper
-  // (scripts/ut-tdd 等の非 .ts) と tests/ を含む — tests 側 launcher の bun 再流入も
+  // (dev/scripts/ut-tdd 等の非 .ts) と dev/tests/ を含む — tests 側 launcher の bun 再流入も
   // fail-close する (freeze の fixture 例外は上の allowlist に path 完全一致で帰属)。
   const bunRules: readonly [RegExp, Map<string, number>, string, string][] = [
     [
@@ -423,7 +423,7 @@ function analyzeRuntimeDoc(doc: RuntimePortabilityDoc): RuntimePortabilityViolat
   ) {
     report(
       "script-wrapper-unapproved",
-      "Only approved Node build/CI and Pack acceptance scripts, thin ut-tdd POSIX/PowerShell wrappers, and tracked git-hooks entrypoints are allowed under scripts/.",
+      "Only approved Node build/CI and Pack acceptance scripts, thin ut-tdd POSIX/PowerShell wrappers, and tracked git-hooks entrypoints are allowed under dev/scripts/.",
     );
   }
   reportGitHookEntrypoint(path, doc.text, report);
