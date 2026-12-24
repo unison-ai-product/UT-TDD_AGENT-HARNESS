@@ -19,8 +19,8 @@ import {
   type ReviewReceiptSource,
   validCrossReviewSource,
 } from "../../src/kernel/github-closure-receipt.ts";
+import { CODEX_MODEL_SERIES_NAMES } from "../../src/shared/codex-model-series.ts";
 import { MODEL_IDS } from "../../src/team/model-policy.ts";
-import { reviewerTierAtLeastAuthor } from "../../src/team/reviewer-tier.ts";
 import { okAttestation } from "./support/review-attestation-namespaces.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
@@ -137,30 +137,45 @@ describe("blind review packet (CANDIDATE-U-BLPKT)", () => {
     );
   });
 
-  it("CANDIDATE-U-BLPKT-006: tier は author 以上だけを通し、未知の model は通さない", () => {
+  it("CANDIDATE-U-BLPKT-006: 反対の family の reviewer は、author の model の順位に依らず受理する", () => {
     const { fable, opus } = MODEL_IDS.claude;
-    const { frontier, luna } = MODEL_IDS.codex;
-    expect(reviewerTierAtLeastAuthor(fable, fable)).toBe(true);
-    expect(reviewerTierAtLeastAuthor(fable, opus)).toBe(false);
-    expect(reviewerTierAtLeastAuthor(luna, frontier)).toBe(true);
-    expect(reviewerTierAtLeastAuthor(frontier, luna)).toBe(false);
-    expect(reviewerTierAtLeastAuthor(opus, "unknown-model")).toBe(false);
-    // 継承キーは rank ではない (author 側・reviewer 側の両方)
-    expect(reviewerTierAtLeastAuthor("toString", "toString")).toBe(false);
-    expect(reviewerTierAtLeastAuthor("__proto__", "__proto__")).toBe(false);
-    expect(reviewerTierAtLeastAuthor("toString", opus)).toBe(false);
-    expect(reviewerTierAtLeastAuthor(opus, "constructor")).toBe(false);
+    for (const authorModel of [...CODEX_MODEL_SERIES_NAMES, "gpt-6.3-astra"]) {
+      for (const model of [opus, fable]) {
+        expect(
+          reviewerAdmissionDenial({
+            authorFamily: "codex",
+            provider: "claude",
+            model,
+            authorModel,
+          }),
+          `${authorModel} -> ${model}`,
+        ).toBeUndefined();
+      }
+    }
+    for (const authorModel of Object.values(MODEL_IDS.claude)) {
+      for (const model of ["sol", "astra"]) {
+        expect(
+          reviewerAdmissionDenial({
+            authorFamily: "claude",
+            provider: "codex",
+            model,
+            authorModel,
+          }),
+          `${authorModel} -> ${model}`,
+        ).toBeUndefined();
+      }
+    }
   });
 
-  it("CANDIDATE-U-BLPKT-007: authorModel 指定で下位 reviewer を拒否し、未指定は従来どおり", () => {
+  it("CANDIDATE-U-BLPKT-007: 下限を満たす反対 family の reviewer は authorModel の有無と値に依らず通る", () => {
     const base = {
       authorFamily: "codex" as const,
       provider: "claude" as const,
       model: MODEL_IDS.claude.opus,
     };
-    expect(reviewerAdmissionDenial({ ...base, authorModel: MODEL_IDS.codex.frontier })).toBe(
-      "reviewer_tier_below_author",
-    );
+    expect(
+      reviewerAdmissionDenial({ ...base, authorModel: MODEL_IDS.codex.frontier }),
+    ).toBeUndefined();
     expect(reviewerAdmissionDenial({ ...base, authorModel: MODEL_IDS.codex.luna })).toBeUndefined();
     expect(reviewerAdmissionDenial(base)).toBeUndefined();
   });
@@ -189,13 +204,12 @@ describe("blind review packet (CANDIDATE-U-BLPKT)", () => {
       }),
     ).toBeUndefined();
     expect(reviewAdmissionDenial(entry)).toContain("review_author_model_required");
-    // 未知・継承キーは tier の比較へ進まず、author model の検査 (live-review-author-model.md) が先に拒否する
     expect(reviewAdmissionDenial({ ...entry, authorModel: "toString" })).toBe(
       "review_author_model_unknown",
     );
-    expect(reviewAdmissionDenial({ ...entry, authorModel: MODEL_IDS.codex.frontier })).toBe(
-      "reviewer_tier_below_author",
-    );
+    expect(
+      reviewAdmissionDenial({ ...entry, authorModel: MODEL_IDS.codex.frontier }),
+    ).toBeUndefined();
     expect(reviewAdmissionDenial({ ...entry, authorModel: MODEL_IDS.codex.luna })).toBeUndefined();
   });
 
