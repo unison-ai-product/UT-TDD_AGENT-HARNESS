@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
+import { withoutHookCompat } from "../git/logical-root-placement.ts";
 import { toLogicalPath } from "../shared/logical-roots.ts";
 import { listScopeFiles, logicalName } from "../shared/logical-scan.ts";
 import type { RuntimePortabilityDoc } from "./runtime-portability.ts";
@@ -59,8 +60,8 @@ export function loadRuntimePortabilityDocs(
     files = walkRuntimeFiles(repoRoot);
   }
   const scanned = ["src/", ".claude/hooks/", "scripts/", "tests/"].map(logicalName);
-  const docs = files
-    .map(normalizePath)
+  const present = files.map(normalizePath).filter((path) => existsSync(join(repoRoot, path)));
+  const docs = (harness ? withoutHookCompat(present) : present)
     .map((path) => ({ path, logical: toLogicalPath(path, harness) }))
     .filter(
       ({ path, logical }) =>
@@ -69,8 +70,7 @@ export function loadRuntimePortabilityDocs(
         path === "package-lock.json" ||
         scanned.some((prefix) => logical.startsWith(prefix)),
     )
-    .filter(({ path }) => !path.startsWith("src/web/") || path.endsWith(".gitkeep"))
-    .filter(({ path }) => existsSync(join(repoRoot, path)));
+    .filter(({ path }) => !path.startsWith("src/web/") || path.endsWith(".gitkeep"));
   if (harness) assertHarnessRoots(docs);
   return docs
     .map(({ path, logical }) => ({

@@ -2,7 +2,11 @@ import { execFileSync } from "node:child_process";
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { isHarnessSourceCheckout } from "./harness-source-checkout.ts";
-import { singleLogicalRoot } from "./logical-root-placement.ts";
+import {
+  HOOK_COMPAT_PATHS,
+  hasHookCompatPair,
+  singleLogicalRoot,
+} from "./logical-root-placement.ts";
 
 export { isHarnessSourceCheckout } from "./harness-source-checkout.ts";
 
@@ -37,19 +41,28 @@ function normalize(value: string): string {
     .replace(/\/+$/, "");
 }
 
+/** 設定値を repo root からの相対の形へそろえる (絶対 path は相対にする)。 */
+function repoRelative(configured: string, repoRoot: string): string {
+  return normalize(
+    isAbsolute(configured) ? relative(resolve(repoRoot), resolve(configured)) : configured,
+  );
+}
+
 /** 設定値が repo の tracked hook directory を指すか。相対 (`scripts/git-hooks`) と、同じ場所を指す絶対 path を受理する。 */
 export function pointsAtTrackedHooks(configured: string | null, repoRoot: string): boolean {
   if (configured === null) return false;
   try {
     const expected = trackedHooksPath(repoRoot);
-    return (
-      normalize(
-        isAbsolute(configured) ? relative(resolve(repoRoot), resolve(configured)) : configured,
-      ) === expected
-    );
+    return repoRelative(configured, repoRoot) === expected;
   } catch {
     return false;
   }
+}
+
+/** 設定値が移動前の旧既定値 (`TRACKED_HOOKS_PATH`) を指すか。書き方の違いは `pointsAtTrackedHooks` と同じに扱う。 */
+export function pointsAtLegacyHooks(configured: string | null, repoRoot: string): boolean {
+  if (configured === null) return false;
+  return repoRelative(configured, repoRoot) === TRACKED_HOOKS_PATH;
 }
 
 export interface EnsureHooksPathResult {
@@ -94,6 +107,15 @@ function untrustedReason(repoRoot: string, hooksPath: string): string | null {
   return null;
 }
 
+/** 互換の入口と転送先の hook が、すべて git に追跡されているか。 */
+function hookCompatTracked(repoRoot: string): boolean {
+  const moved = trackedHooksPath(repoRoot);
+  const targets = HOOK_COMPAT_PATHS.map((path) => path.replace(TRACKED_HOOKS_PATH, moved));
+  return (
+    gitOutput(repoRoot, ["ls-files", "--error-unmatch", ...HOOK_COMPAT_PATHS, ...targets]) !== null
+  );
+}
+
 /**
  * tracked hook を有効にする。明示的な有効化 (`explicit`、setup の --enable-git-hooks) か、harness
  * 自身の checkout の印 (`isHarnessSourceCheckout`) があり、かつ信頼済みの checkout (`untrustedReason`) だけが対象で、
@@ -121,15 +143,24 @@ export function ensureTrackedHooksPath(
   const untrusted = untrustedReason(repoRoot, hooksPath);
   if (untrusted !== null) return { status: "skipped", reason: untrusted };
   const configured = read(repoRoot);
-  if (pointsAtTrackedHooks(configured, repoRoot)) return { status: "already" };
+  // 値は worktree 間で共有される。「互換の入口の組」があれば、旧既定値が移動の前後どちらの配置でも動く (Issue #2868)。
+  const viaCompat = isHarnessSourceCheckout(repoRoot) && hasHookCompatPair(repoRoot);
+  if (
+    pointsAtTrackedHooks(configured, repoRoot) ||
+    (viaCompat && pointsAtLegacyHooks(configured, repoRoot))
+  )
+    return { status: "already" };
   if (configured !== null) {
     return {
       status: "skipped",
       reason: `既存の core.hooksPath=${configured} を保持しました (上書きしません)`,
     };
   }
+  if (viaCompat && !hookCompatTracked(repoRoot))
+    return { status: "skipped", reason: "互換の入口か転送先が git に追跡されていません" };
   try {
-    execFileSync("git", ["config", "--local", "core.hooksPath", hooksPath], {
+    const value = viaCompat ? TRACKED_HOOKS_PATH : hooksPath;
+    execFileSync("git", ["config", "--local", "core.hooksPath", value], {
       cwd: repoRoot,
       stdio: ["ignore", "ignore", "ignore"],
     });

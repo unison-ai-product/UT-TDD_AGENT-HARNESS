@@ -1,3 +1,4 @@
+import { withoutHookCompat } from "../git/logical-root-placement.ts";
 import { PRODUCTION_ROW_IDS, TARGET_PLACEMENT_ROWS } from "../schema/file-placement.ts";
 import {
   AUTHORING_TEMPLATE_ARTIFACT_PATHS,
@@ -194,7 +195,9 @@ export function cleanDistributionSourceResolver(
   sourcePaths: Iterable<string>,
   inventory: readonly AuthoringTemplateInventoryEntry[] = AUTHORING_TEMPLATE_INVENTORY,
 ): (artifactPath: string) => string {
-  const normalizedSources = [...new Set([...sourcePaths].map(normalizeDistributionPath))];
+  const normalizedSources = withoutHookCompat([
+    ...new Set([...sourcePaths].map(normalizeDistributionPath)),
+  ]);
   const sources = new Set(normalizedSources);
   const sourceMapping = createPackSourceMappingResolver({ treePaths: normalizedSources });
   const resolveSource = (c1Name: string): string | null => {
@@ -294,7 +297,9 @@ export function buildCleanDistributionPlan(input: {
   const cleanRepo = input.cleanRepo ?? DEFAULT_PACK_REPO;
   const inventory = input.authoringInventory ?? AUTHORING_TEMPLATE_INVENTORY;
   const inventoryResult = validateAuthoringTemplateInventory(inventory);
-  const sourcePaths = [...new Set(input.paths.map(normalizeDistributionPath))].sort();
+  const sourcePaths = [
+    ...withoutHookCompat([...new Set(input.paths.map(normalizeDistributionPath))]),
+  ].sort();
   const normalized = [
     ...new Set(sourcePaths.map((path) => canonicalPackPathForSource(path, inventory))),
   ].sort();
