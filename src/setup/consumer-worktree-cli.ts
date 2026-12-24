@@ -20,6 +20,7 @@ export function reportExistingRuntime(
 
 interface WorktreeSetupOptions {
   readonly worktree?: string;
+  readonly update?: boolean;
   readonly solo?: boolean;
   readonly team?: boolean;
   readonly dryRun?: boolean;
@@ -46,7 +47,12 @@ export function invalidSetupMode(options: WorktreeSetupOptions): boolean {
 export async function handleConsumerWorktreeSetupOption(
   options: WorktreeSetupOptions,
 ): Promise<boolean> {
-  if (!options.worktree) return false;
+  if (!options.worktree) {
+    if (!options.update) return false;
+    process.stderr.write("worktree_entry_options_invalid: --update requires --worktree <path>.\n");
+    process.exitCode = 1;
+    return true;
+  }
   if (
     options.solo ||
     options.team ||
@@ -65,6 +71,7 @@ export async function handleConsumerWorktreeSetupOption(
     const result = await setupConsumerWorktreeRuntime({
       currentRoot: realpathSync.native(process.cwd()),
       worktreePath: options.worktree,
+      ...(options.update ? { updateWorktree: true } : {}),
       ...(options.consumerRuntimeRelease
         ? { releaseDirectory: options.consumerRuntimeRelease }
         : {}),
@@ -80,6 +87,10 @@ export async function handleConsumerWorktreeSetupOption(
     );
   } catch (error) {
     process.stderr.write(`setup --worktree invalid: ${String(error)}\n`);
+    if (String(error).includes("consumer_runtime_update_unsupported"))
+      process.stderr.write(
+        "main の版へ切り替えるには、同じコマンドに --update を付けてください。\n",
+      );
     process.exitCode = 1;
   }
   return true;
