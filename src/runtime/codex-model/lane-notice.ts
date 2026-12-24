@@ -1,6 +1,6 @@
 /**
  * Codex の GUI root lane へ、最新の ID と旧世代・基準外の effort を知らせる (Issue #2939)。
- * 契約: docs/design/harness/L6-function-design/codex-gui-lane-model-currency.md §4
+ * 契約: dev/docs/design/harness/L6-function-design/codex-gui-lane-model-currency.md §4
  *
  * 動いている lane のモデルは切り替えない。利用者の設定も書き換えない。知らせの失敗で
  * session や prompt を止めない。

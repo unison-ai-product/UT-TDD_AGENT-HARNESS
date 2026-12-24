@@ -1,6 +1,6 @@
 /**
  * Codex の起動直前に、指定 (系列名または世代付き ID) を最新世代の ID へ解決する (Issue #2939)。
- * 契約: docs/design/harness/L6-function-design/codex-model-series-resolution.md §4.1 / §4.5
+ * 契約: dev/docs/design/harness/L6-function-design/codex-model-series-resolution.md §4.1 / §4.5
  *
  * 起動 1 回につき 1 回だけ呼び、返った ID を引数・判定・記録のすべてで使う。
  */
