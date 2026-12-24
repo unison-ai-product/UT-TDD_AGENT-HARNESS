@@ -4,6 +4,7 @@
  * (docs/design/harness/L6-function-design/pack-build-inputs.md §3-§4).
  */
 
+import { withoutHookCompat } from "../git/logical-root-placement.ts";
 import { PRODUCTION_ROW_IDS, TARGET_PLACEMENT_ROWS } from "../schema/file-placement.ts";
 import type { LocalGitObjectReader } from "./release-artifact-resolver.ts";
 import { VMODEL_TEMPLATE_C1_NAMES } from "./vmodel-template-assets.ts";
@@ -84,7 +85,9 @@ export function createPackSourceMappingResolver(input: {
     | { ok: false; reasons: readonly PackBuildInputReason[] };
   hasSource(c1Name: string): boolean;
 } {
-  const tree = new Set(input.treePaths.map((path) => path.replaceAll("\\", "/")));
+  const tree = new Set(
+    withoutHookCompat(input.treePaths.map((path) => path.replaceAll("\\", "/"))),
+  );
   const rows = input.rows ?? TARGET_PLACEMENT_ROWS;
   const selected = new Set(input.selectedIds ?? PRODUCTION_ROW_IDS);
   const candidates = (c1Name: string) => sourceCandidatesForC1Name(c1Name, rows, selected);

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { posix } from "node:path";
+import { withoutHookCompat } from "../git/logical-root-placement.ts";
 import {
   authoringSourcePath,
   validateAuthoringArtifactSet,
@@ -138,7 +139,7 @@ export function materializeReleaseArtifacts(
 
   const buildPlan = dependencies.buildPlan ?? ((paths) => buildCleanDistributionPlan({ paths }));
   const artifactPath = dependencies.artifactPath ?? cleanDistributionArtifactPath;
-  const sourcePaths = input.entries.map((entry) => entry.path);
+  const sourcePaths = withoutHookCompat(input.entries.map((entry) => entry.path));
   const plan = buildPlan(sourcePaths);
   if (!plan.ok) return { ok: false, error: "invalid_distribution_plan" };
   const authoringSet = validateAuthoringArtifactSet(plan.artifactPaths);

@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
+import { withoutHookCompat } from "../git/logical-root-placement.ts";
 import { toLogicalPath } from "../shared/logical-roots.ts";
 import { listScopeFiles, logicalName } from "../shared/logical-scan.ts";
 import type { RuntimePortabilityDoc } from "./runtime-portability.ts";
@@ -47,11 +48,12 @@ export function loadRuntimePortabilityDocs(
   const harness = isHarnessSourceCheckout(repoRoot);
   let files: string[] = [];
   try {
-    files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], {
+    // -z: 引用された名前は実在確認で落ち、旧側の 3 本目を見逃す。
+    files = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], {
       cwd: repoRoot,
       encoding: "utf8",
     })
-      .split(/\r?\n/)
+      .split("\0")
       .filter(Boolean);
   } catch {
     // git 不在/失敗時は filesystem を直接走査する (検査面を package.json/tsconfig.json だけに
@@ -59,8 +61,8 @@ export function loadRuntimePortabilityDocs(
     files = walkRuntimeFiles(repoRoot);
   }
   const scanned = ["src/", ".claude/hooks/", "scripts/", "tests/"].map(logicalName);
-  const docs = files
-    .map(normalizePath)
+  const present = files.map(normalizePath).filter((path) => existsSync(join(repoRoot, path)));
+  const docs = (harness ? withoutHookCompat(present) : present)
     .map((path) => ({ path, logical: toLogicalPath(path, harness) }))
     .filter(
       ({ path, logical }) =>
@@ -69,8 +71,7 @@ export function loadRuntimePortabilityDocs(
         path === "package-lock.json" ||
         scanned.some((prefix) => logical.startsWith(prefix)),
     )
-    .filter(({ path }) => !path.startsWith("src/web/") || path.endsWith(".gitkeep"))
-    .filter(({ path }) => existsSync(join(repoRoot, path)));
+    .filter(({ path }) => !path.startsWith("src/web/") || path.endsWith(".gitkeep"));
   if (harness) assertHarnessRoots(docs);
   return docs
     .map(({ path, logical }) => ({
