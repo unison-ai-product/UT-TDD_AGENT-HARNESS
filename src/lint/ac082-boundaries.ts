@@ -45,3 +45,18 @@ export function maskTransitionalPaths(
   });
   return { text, masked };
 }
+
+const RECORD_DIRS = ["docs/handover/", "docs/migration/", "docs/research/"].flatMap((dir) => [
+  dir,
+  `dev/${dir}`,
+]);
+const RECORD_FILES = new Set([
+  "docs/improvement-backlog.md",
+  "dev/docs/improvement-backlog.md",
+  "dev/docs/governance/candidates/v4-decision-ledger.json",
+]);
+
+/** 過去の時点の記録の場所 (§2.4)。`.ut-tdd/` の audit と evidence は呼び出し側が別に数える。 */
+export function isPastRecordPath(path: string): boolean {
+  return RECORD_FILES.has(path) || RECORD_DIRS.some((dir) => path.startsWith(dir));
+}

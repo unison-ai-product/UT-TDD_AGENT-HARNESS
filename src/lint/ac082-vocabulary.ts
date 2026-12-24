@@ -1,6 +1,10 @@
 import type { OldVocabAllowedFile } from "./ac082-allowed-files.ts";
 import { OLD_VOCAB_ALLOWED_FILES, validateOldVocabAllowedFiles } from "./ac082-allowed-files.ts";
-import { isLayerNamePosition, maskTransitionalPaths } from "./ac082-boundaries.ts";
+import {
+  isLayerNamePosition,
+  isPastRecordPath,
+  maskTransitionalPaths,
+} from "./ac082-boundaries.ts";
 
 export { OLD_VOCAB_ALLOWED_FILES, type OldVocabAllowedFile } from "./ac082-allowed-files.ts";
 
@@ -409,6 +413,7 @@ export function findOldLayerVocabulary(input: {
   let srcCount = 0;
   let auditCount = 0;
   let evidenceCount = 0;
+  let pastRecordCount = 0;
   const files = [...input.files].sort((a, b) => byteCompare(a.path, b.path));
   for (const file of files) {
     const path = resolveAuditPath(file.path, input.pathAliases ?? []);
@@ -418,16 +423,21 @@ export function findOldLayerVocabulary(input: {
     const src = path.startsWith("src/");
     const audit = inPath(file.path, ".ut-tdd/audit") || inPath(path, "dev/.ut-tdd/audit");
     const evidence = inPath(file.path, ".ut-tdd/evidence") || inPath(path, "dev/.ut-tdd/evidence");
+    const record = audit || evidence || isPastRecordPath(path);
     const state = inPath(path, ".ut-tdd/state");
-    if (!src && !audit && !evidence && !state && !inScope(path, transitional)) continue;
+    if (!src && !record && !state && !inScope(path, transitional)) continue;
     const allowedFile = allowedByPath.has(path) && !transitional.some((p) => inPath(path, p));
     const groups = findTextHits({ path, text: file.text }, v, transitional);
     for (const group of groups) {
       const { hits, transitionalPath } = group;
-      if (audit) auditCount += hits.length + transitionalPath;
-      else if (evidence) evidenceCount += hits.length + transitionalPath;
-      else allowed.transitional_path += transitionalPath;
-      if (audit || evidence) continue;
+      if (record) {
+        const count = hits.length + transitionalPath;
+        if (audit) auditCount += count;
+        else if (evidence) evidenceCount += count;
+        else pastRecordCount += count;
+        continue;
+      }
+      allowed.transitional_path += transitionalPath;
       if (group.citesV31) allowed.v31 += hits.length;
       else if (allowedFile) {
         allowed.allowed_file += hits.length;
@@ -447,6 +457,6 @@ export function findOldLayerVocabulary(input: {
     srcCount,
     auditCount,
     evidenceCount,
-    recordCount: auditCount + evidenceCount,
+    recordCount: auditCount + evidenceCount + pastRecordCount,
   };
 }

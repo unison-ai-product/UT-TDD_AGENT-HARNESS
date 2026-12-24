@@ -123,7 +123,7 @@ describe("issue #2419 AC-082 old vocabulary boundary (OVB r4/r5)", () => {
     expect(nested.allowed.transitional_path).toBe(0);
   });
 
-  it.fails("U-TPREG-023: 過去の記録の場所は recordCount だけに数える", async () => {
+  it("U-TPREG-023: 過去の記録の場所は recordCount だけに数える", async () => {
     const at = (paths: readonly string[]) => paths.map((path) => ({ path, text: PAIRED_L8 }));
     const records = await check(
       at([
