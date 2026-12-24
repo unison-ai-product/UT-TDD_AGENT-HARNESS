@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { evaluateStaticGate } from "../gate/static.ts";
 import {
   type HMoveDoctorInputRequest,
+  isHMoveCommitCheckedOut,
   verifyHMoveContractInput,
 } from "../restructure/hmove-contract-input.ts";
 import { nodeDoctorDeps, runDoctor } from "./index.ts";
@@ -26,6 +27,8 @@ export function runHMoveDoctor(
     sourceBytes: readFileSync(resolve(repoRoot, request.contractPath)),
   });
   if (!verified.ok) throw new Error(`h_move_input_rejected: ${verified.code}`);
+  if (!isHMoveCommitCheckedOut(repoRoot, request.hMoveCommit))
+    throw new Error("h_move_input_rejected: h_move_commit_not_checked_out");
   const { hMoveCheck, hMoveContext } = verified;
   for (const gate of ["G8", "G9", "G10"]) {
     const result = evaluateStaticGate({ gate, repoRoot, hMoveCheck, hMoveContext });

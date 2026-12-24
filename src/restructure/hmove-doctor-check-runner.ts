@@ -48,18 +48,18 @@ export type HMoveDoctorCheckResult =
     };
 
 const NON_ERROR_LINE = /^doctor: [a-z][a-z0-9-]* (?:-|—) (?:warning|advisory)\b/;
-const VIOLATION_LINE = / (?:-|—) violation\b/;
+const ERROR_LINE = /(?:^| )(?:-|—) (?:violation|error)\b/;
 
 /**
- * error ではない報告の行。doctor が ok:true と判定し、warning / advisory と明示した行を持ち、violation の行を
- * 持たない check の行だけを外す。印の無い check、ok:false の check、check に属さない行は外さない。
+ * error ではない報告の行。doctor が ok:true と判定し、warning / advisory と明示した行を持ち、violation / error の
+ * 行を持たない check の行だけを外す。印の無い check、ok:false の check、check に属さない行は外さない。
  */
 function nonErrorLines(lines: readonly string[], checks: readonly DoctorCheckLines[]): Set<number> {
   const result = new Set<number>();
   for (const { ok, start, end } of checks) {
     const own = lines.slice(start, end);
     if (!ok || !own.some((line) => NON_ERROR_LINE.test(line))) continue;
-    if (own.some((line) => VIOLATION_LINE.test(line))) continue;
+    if (own.some((line) => ERROR_LINE.test(line))) continue;
     for (let index = start; index < end; index += 1) result.add(index);
   }
   return result;
@@ -86,7 +86,7 @@ function parseLine(line: string): DoctorLineFinding[] | null {
 }
 
 function parseMessages(lines: readonly string[], checks: readonly DoctorCheckLines[] = []) {
-  const findings: DoctorLineFinding[] = [];
+  const byLine: DoctorLineFinding[][] = lines.map(() => []);
   if (lines.length === 0) {
     return { ok: false as const, code: "empty_doctor_output", detail: "no doctor messages" };
   }
@@ -95,9 +95,24 @@ function parseMessages(lines: readonly string[], checks: readonly DoctorCheckLin
     if (nonErrors.has(index)) continue;
     const parsed = parseLine(line);
     if (!parsed) return { ok: false as const, code: "unparseable_doctor_output", detail: line };
-    findings.push(...parsed);
+    byLine[index] = parsed;
   }
-  return { ok: true as const, findings, nonErrors: lines.filter((_, i) => nonErrors.has(i)) };
+  // 期待した違反が別の check にあっても隠れないように、失敗した check ごとに診断を求める。
+  const silent = checks.find(
+    ({ ok, start, end }) => !ok && byLine.slice(start, end).every((own) => own.length === 0),
+  );
+  if (silent) {
+    return {
+      ok: false as const,
+      code: "unparseable_doctor_output",
+      detail: `failed doctor check contains no findings: ${silent.id}`,
+    };
+  }
+  return {
+    ok: true as const,
+    findings: byLine.flat(),
+    nonErrors: lines.filter((_, i) => nonErrors.has(i)),
+  };
 }
 
 async function runHead(port: IsolatedDoctorPort, request: IsolatedDoctorRunInput) {

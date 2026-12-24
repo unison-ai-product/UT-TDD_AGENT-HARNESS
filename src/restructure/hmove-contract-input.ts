@@ -157,6 +157,12 @@ function treeOid(repoRoot: string, commit: string): string | null {
   }
 }
 
+/** checkout の HEAD が要求した H_move commit そのものか。tree が同じ別の commit は false。 */
+export function isHMoveCommitCheckedOut(repoRoot: string, hMoveCommit: string): boolean {
+  const head = git(repoRoot, ["rev-parse", "--verify", "HEAD^{commit}"]);
+  return head.toString("ascii").trim() === hMoveCommit;
+}
+
 function blob(repoRoot: string, commit: string, path: string): Buffer | null {
   try {
     return git(repoRoot, ["show", `${commit}:${path}`]);
