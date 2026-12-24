@@ -1,15 +1,16 @@
-import { createHash } from "node:crypto";
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  unlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync } from "node:fs";
 import { basename, join } from "node:path";
 import { withClaudeWakeActivationLock } from "./claude-wake-activation-lock.ts";
+import {
+  atomicWrite,
+  authorityPath,
+  capabilityPath,
+  parseRecord,
+  removeIfPresent,
+  safeName,
+  sha256,
+  stableJson,
+} from "./claude-wake-generation-files.ts";
 import {
   canReactivateClaudeWakeSessionFromFiles,
   inspectClaudeWakeGenerationFiles,
@@ -87,17 +88,6 @@ type Result<T> =
 
 const exactKeys = (value: Record<string, unknown>, keys: readonly string[]): boolean =>
   Object.keys(value).sort().join("\0") === [...keys].sort().join("\0");
-
-const parseRecord = (bytes: string): Record<string, unknown> | undefined => {
-  try {
-    const value: unknown = JSON.parse(bytes);
-    return value !== null && typeof value === "object" && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : undefined;
-  } catch {
-    return undefined;
-  }
-};
 
 export function parseClaudeWakeGeneration(bytes: string): ClaudeWakeGeneration | undefined {
   const value = parseRecord(bytes);
@@ -189,11 +179,6 @@ function parseAuthority(bytes: string): ClaudeWakeAuthority | undefined {
   return value as unknown as ClaudeWakeAuthority;
 }
 
-const sha256 = (bytes: string): string =>
-  `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
-
-const stableJson = (value: unknown): string => `${JSON.stringify(value)}\n`;
-
 export function resolveRequiredClaudeWakeCapability(): RequiredClaudeWakeCapability {
   const policy = {
     wireSchema: CLAUDE_WAKE_GENERATION_SCHEMA,
@@ -208,19 +193,6 @@ export function resolveRequiredClaudeWakeCapability(): RequiredClaudeWakeCapabil
     requiredPolicyDigest: sha256(JSON.stringify(policy)),
     minimumCompatibleRevision: policy.minimumCompatibleRevision,
   };
-}
-
-const safeName = (value: string): string => value.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 120);
-const authorityPath = (root: string, workspaceId: string): string =>
-  join(root, "authorities", `${workspaceId}.authority.json`);
-const capabilityPath = (root: string, sessionId: string): string =>
-  join(root, "capabilities", `${safeName(sessionId)}.capability.json`);
-
-function atomicWrite(path: string, bytes: string): void {
-  mkdirSync(join(path, ".."), { recursive: true });
-  const temporary = `${path}.${process.pid}.tmp`;
-  writeFileSync(temporary, bytes, { encoding: "utf8", mode: 0o600 });
-  renameSync(temporary, path);
 }
 
 type ActivationStep =
@@ -239,10 +211,6 @@ interface ActivationJournal {
   readonly authorityEpoch: number;
   readonly previousMarkerName: string | null;
   readonly previousAuthorityBytes: string | null;
-}
-
-function removeIfPresent(path: string): void {
-  if (existsSync(path)) unlinkSync(path);
 }
 
 function reconcileActivationJournals(root: string): Result<Record<never, never>> {

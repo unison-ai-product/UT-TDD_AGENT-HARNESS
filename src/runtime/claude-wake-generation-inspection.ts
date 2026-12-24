@@ -127,61 +127,74 @@ function isAllowedWakeRestartSource(
   return value.source === "startup" || value.source === "resume" || value.source === "compact";
 }
 
-/** A current own authority wins; otherwise only the latest numeric non-self handoff may reactivate. */
-export function canReactivateClaudeWakeSessionFromFiles(input: {
+interface ReactivationCandidate {
+  readonly epoch: number;
+  readonly record?: Record<string, unknown>;
+}
+
+function readRestartHandoff(
+  path: string,
+  parseRecord: ReactivationDependencies["parseRecord"],
+): Record<string, unknown> | undefined {
+  try {
+    return parseRecord(readFileSync(path, "utf8"));
+  } catch {
+    // A superseded generation without its handoff cannot authorize reactivation.
+    return undefined;
+  }
+}
+
+/** Reads one superseded marker name; other sessions and self handoffs are not candidates. */
+function reactivationCandidate(
+  name: string,
+  input: ReactivationInput,
+): ReactivationCandidate | undefined {
+  const { root, workspaceId, dependencies } = input;
+  const sessionId = dependencies.safeName(input.sessionId);
+  const match = /^(\d+)-(.+\.generation)$/.exec(name);
+  if (match?.[2] !== `${sessionId}.generation`) return undefined;
+  const epoch = Number(match[1]);
+  if (!Number.isSafeInteger(epoch) || epoch <= 0) return undefined;
+  const record = readRestartHandoff(
+    join(root, "handoffs", `${match[1]}-${sessionId}.restart.json`),
+    dependencies.parseRecord,
+  );
+  const valid =
+    record !== undefined &&
+    isWakeRestartHandoff({
+      value: record,
+      sessionId,
+      workspaceId,
+      epoch,
+      handoffSchema: dependencies.handoffSchema,
+    });
+  if (!valid) return { epoch };
+  return record.replacementSessionId === sessionId ? undefined : { epoch, record };
+}
+
+interface ReactivationInput {
   readonly root: string;
   readonly sessionId: string;
   readonly workspaceId: string;
   readonly dependencies: ReactivationDependencies;
-}): boolean {
-  const { root, sessionId, workspaceId, dependencies } = input;
-  const ownSessionId = dependencies.safeName(sessionId);
-  try {
-    const current = dependencies.inspect(root, workspaceId);
-    if (current.ok && current.authority.sessionId === ownSessionId) return true;
-  } catch {
-    return false;
-  }
-  const supersededRoot = join(root, "superseded");
-  if (!existsSync(supersededRoot)) return true;
+}
 
-  const handoffRoot = join(root, "handoffs");
-  const candidates: { epoch: number; record?: Record<string, unknown> }[] = [];
+export function canReactivateClaudeWakeSessionFromFiles(input: ReactivationInput): boolean {
+  const { root, sessionId, workspaceId, dependencies } = input;
+  const supersededRoot = join(root, "superseded");
   let supersededNames: string[];
   try {
+    const current = dependencies.inspect(root, workspaceId);
+    if (current.ok && current.authority.sessionId === dependencies.safeName(sessionId)) return true;
+    if (!existsSync(supersededRoot)) return true;
     supersededNames = readdirSync(supersededRoot);
   } catch {
     return false;
   }
-  for (const name of supersededNames) {
-    const match = /^(\d+)-(.+\.generation)$/.exec(name);
-    if (match?.[2] !== `${ownSessionId}.generation`) continue;
-    const epoch = Number(match[1]);
-    if (!Number.isSafeInteger(epoch) || epoch <= 0) continue;
-    const path = join(handoffRoot, `${match[1]}-${ownSessionId}.restart.json`);
-    let record: Record<string, unknown> | undefined;
-    try {
-      record = dependencies.parseRecord(readFileSync(path, "utf8"));
-    } catch {
-      // A superseded generation without its handoff cannot authorize reactivation.
-    }
-    if (
-      !record ||
-      !isWakeRestartHandoff({
-        value: record,
-        sessionId: ownSessionId,
-        workspaceId,
-        epoch,
-        handoffSchema: dependencies.handoffSchema,
-      })
-    ) {
-      candidates.push({ epoch });
-      continue;
-    }
-    if (record.replacementSessionId !== ownSessionId) candidates.push({ epoch, record });
-  }
-  candidates.sort((left, right) => right.epoch - left.epoch);
-  const latest = candidates[0];
+  const latest = supersededNames
+    .map((name) => reactivationCandidate(name, input))
+    .filter((candidate) => candidate !== undefined)
+    .sort((left, right) => right.epoch - left.epoch)[0];
   return latest?.record
     ? isAllowedWakeRestartSource(latest.record, dependencies.internalStopSource)
     : latest === undefined;
