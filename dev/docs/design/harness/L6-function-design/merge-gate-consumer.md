@@ -27,7 +27,7 @@ consumer の実運用で、`ut-tdd pr merge` を使えず自作の merge script 
 
 ## §2 CI 状態の enum (D-A)
 
-`evaluateChecksGreen(rollup) => boolean` を `evaluateCiState(rollup, requiredChecks?) => CiState` に置き換える。`CiState = "green" | "failed" | "pending" | "not_run" | "skipped"`。`PrObservation.checksGreen` は `ciState: CiState` になり、`merge_ready` の条件は `ciState === "green"` である。
+`evaluateChecksGreen(rollup) => boolean` を `evaluateCiState(rollup, requiredChecks?) => CiState` に置き換える。`CiState = "green" | "failed" | "pending" | "not_run" | "skipped"`。`PrObservation.checksGreen` は残し、値を `ciState === "green"` とする (`merge_ready` の条件は変わらない)。内訳の `ciState` は `MergeGateFacts` に足し、deny の理由だけに使う。review dispatch・rollback gate など `checksGreen` の利用側は変えない。
 
 | 状態 | 条件 (対象エントリは check-run-selection §4 post-2 で最新 run だけが残った後のもの) | deny reason |
 |---|---|---|
@@ -38,6 +38,8 @@ consumer の実運用で、`ut-tdd pr merge` を使えず自作の merge script 
 | `green` | 対象の全件が `SUCCESS` | (なし) |
 
 判定は `conclusion` だけで行い、`status` は読まない。現行の `evaluateChecksGreen` も `status` を見ず、`conclusion` が `SUCCESS` なら `status` が `IN_PROGRESS` でも欠落でも green にするため、green になる入力の集合を現行と同一に保つ (GitHub は完了前の run の `conclusion` を空で返すので、未完了は pending 行で捕まる)。
+
+上の表の `conclusion` は `CheckRun` のものである。`StatusContext` は `state` で判定し、`SUCCESS` は green、`PENDING` / `EXPECTED` と空・欠落は `pending`、他は `failed` とする。`__typename` がどちらでもないエントリは `failed` とする (check-run-selection §4 post-1 と同じ結論)。
 
 優先順は `failed` > `pending` > `skipped` > `green`。複数に当たるときは最も強い 1 つを返す。`green` 以外はすべて deny で、reason は上表の 1 つを `state:<dispatch state>` に並べて出す。skipped を pass として扱わない。
 
@@ -52,6 +54,7 @@ consumer が任意で置く設定ファイルは `ut-tdd.merge-gate.json` (repo 
 - ファイルが無い: §2 を全エントリに適用する。green / deny の結論は現行と同一で、本体 repo (このファイルを持たない) は変わらない。
 - ファイルがある: `requiredChecks` の名前ごとに、check 名 (`name`、StatusContext は `context`。`workflowName` は見ない) が一致するエントリが rollup にあるかを確かめる。1 つでも一致するエントリが無い名前があれば `not_run` で deny する (他の名前が green でも同じ。一部の欠落を無視しない)。全名前にエントリがあるときは、一致したエントリだけを §2 の対象にする。どの名前にも一致しないエントリと名前の無いエントリは無視する。最新 run が `SKIPPED` なら `skipped` (deny)。同名の重複には check-run-selection §4 の規則をそのまま使う。
 - ファイルがあるが、JSON として読めない・`requiredChecks` が空配列または空でない string の配列でない・他の key がある、のいずれか: `merge_gate_config_invalid` で deny する (fail-close。設定を無視して緩めない)。
+- 導入先で条件により飛ばす job、必須でない check の失敗・`SKIPPED`・`NEUTRAL` は、この一覧に載せないことで合流を止めなくなる。check が 1 件も走らない PR と、必須に挙げた check の `SKIPPED` は、CI の結果が無いので `ci_not_run` / `ci_skipped` で deny のままにする。
 - 読む場所は、既定ブランチの remote の先端である。PR のブランチからも、実行する checkout の作業ツリーからも、fetch 前の古い `origin/<既定ブランチ>` からも読まない。PR が自分で required を緩められないようにし、手元の checkout が古いことにも左右されないようにするためである。`git show` は remote の先端を取りに行かないので、読む前に必ず fetch する。手順は次の順とする。
   1. 既定ブランチ名を §5 と同じく `gh repo view --json defaultBranchRef` で取り、`git check-ref-format --branch` で検査する。
   2. `git fetch origin +refs/heads/<既定ブランチ>:refs/remotes/origin/<既定ブランチ>` を実行する (§5 の fetch と同じ refspec。同じ実行内で 1 回に兼ねてよい)。
@@ -73,8 +76,8 @@ consumer が任意で置く設定ファイルは `ut-tdd.merge-gate.json` (repo 
 
 ## §5 baseline conflict の既定ブランチと適用外 (D-D)
 
-- 既定ブランチは `gh repo view --json defaultBranchRef` の `defaultBranchRef.name` から取る (remote は `origin` 固定)。`+refs/heads/<name>:refs/remotes/origin/<name>` を fetch し、merge-base と差分の比較先も `origin/<name>` にする。`gh` の失敗、名前が取れない、`git check-ref-format --branch` に通らない名前は `baseline_conflict_unknown` で deny する (従来の fail-close)。
-- gate のうち `baselinePath` のファイルが checkout に存在するものだけを判定する。1 つも無いときは判定を行わず、結果に `baseline: "not_applicable"` を出す。pass (競合なしの確認) とは区別し、「競合なし」と書かない。
+- 既定ブランチは `gh repo view --json defaultBranchRef` の `defaultBranchRef.name` から取る (remote は `origin` 固定)。名前は §3 の手順 1 で 1 回だけ取り、ここでもその値を使う。`+refs/heads/<name>:refs/remotes/origin/<name>` を fetch し、merge-base と差分の比較先も `origin/<name>` にする。`gh` の失敗、名前が取れない、`git check-ref-format --branch` に通らない名前は、§3 の `merge_gate_config_invalid` で先に deny する。ここでの fetch・merge-base・diff の失敗は、従来どおり `baseline_conflict_unknown` で deny する。
+- gate のうち `baselinePath` のファイルが checkout に存在するものだけを判定する。1 つも無いときは、fetch と merge-base の確認だけを行い、競合の判定は行わず、結果に `baseline: "not_applicable"` を出す。pass (競合なしの確認) とは区別し、「競合なし」と書かない。
 - 本体 repo は doc-split と code-size の baseline を両方持ち、既定ブランチは `main` なので、対象 gate・比較先・fetch refspec は現行と同一になり挙動は変わらない (check-run-selection §6 の規則はそのまま)。
 
 ## §6 FR-032 merge admission の残差 (D-E)

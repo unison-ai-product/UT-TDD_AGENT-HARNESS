@@ -12,7 +12,7 @@ issue: 1104
 related_issue: 1423
 ---
 
-> **L6 contract marker**: `evaluateChecksGreen(rollup: unknown[]) => boolean` は unit-test 粒度の contract とする。DbC pre/post/invariant は同じ head の古い check run の扱いを U-RVMG-035..046 に対応づける。
+> **L6 contract marker**: `evaluateCiState(rollup, requiredChecks?) => CiState` は unit-test 粒度の contract とする。DbC pre/post/invariant は同じ head の古い check run の扱いを U-RVMG-035..046 に対応づける。
 
 # merge gate の check run 選択規則 - 機能設計 (Issue #1104)
 
@@ -28,7 +28,7 @@ related_issue: 1423
 
 | 関数 | contract |
 |---|---|
-| `evaluateChecksGreen(rollup: unknown[]) => boolean` | rollup を §4 の規則で判定する。`checksGreen` の唯一の導出点とする。 |
+| `evaluateCiState(rollup, requiredChecks?) => CiState` | rollup を §4 の規則で判定する。`checksGreen` は `green` のときだけ true で、これを唯一の導出点とする (以下の true / false は `checksGreen` の値)。状態の内訳と必須 check の一覧は `merge-gate-consumer.md` §2・§3 が定める。 |
 
 ## §4 判定規則 (DbC)
 
