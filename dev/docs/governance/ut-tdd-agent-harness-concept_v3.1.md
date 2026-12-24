@@ -889,7 +889,7 @@ session 断絶・認識ずれからの再開を文書化するための kind。`
 
 ## 6.3 hotfix ブランチ + ワークフロー
 
-P0/P1 障害の即時修正用ブランチ。Branch Protection で hotfix postmortem doc の存在 + recovery PLAN 紐付けを必須化する。
+P0/P1 障害の即時修正用ブランチ。収束後に postmortem を残す。その有無を PR の拒否条件にはしない。
 
 ## 6.4 session 終了前 fail-close (概念)
 
