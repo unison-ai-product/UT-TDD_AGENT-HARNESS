@@ -2,8 +2,8 @@
  * setup — ut-tdd setup solo/team。参加規模を検出 → solo(0-A)/team(0-B) を提案 →
  * 人間確認 → 確定 phase を記録 → phase 別の GitHub 設定を出し分け生成。
  *
- * 設計 (①): docs/design/harness/L6-function-design/setup-solo-team.md (PLAN-L6-05 add-design)。
- * テスト設計 (③): docs/test-design/harness/L7-unit-test-design.md §1.7 U-SETUP-001〜007。
+ * 設計 (①): dev/docs/design/harness/L6-function-design/setup-solo-team.md (PLAN-L6-05 add-design)。
+ * テスト設計 (③): dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md §1.7 U-SETUP-001〜007。
  * PLAN: PLAN-L7-03-setup-solo-team (add-impl)。
  *
  * セキュリティ不変条件 (CLAUDE.md エスカレーション境界):

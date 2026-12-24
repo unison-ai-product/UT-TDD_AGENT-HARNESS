@@ -15,5 +15,5 @@
     "noEmit": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["src", "tests", ".claude/hooks", "scripts/git-hooks"]
+  "include": ["src", "dev/tests", ".claude/hooks", "dev/scripts/git-hooks"]
 }

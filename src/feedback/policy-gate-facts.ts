@@ -1,6 +1,6 @@
 /**
  * Harness Policy Guard 段 B の merge gate が読む事実 (issue #2556)。
- * 契約: docs/design/harness/L6-function-design/harness-policy-guard.md §7。
+ * 契約: dev/docs/design/harness/L6-function-design/harness-policy-guard.md §7。
  * 判定は `evaluatePolicyGate` (純粋関数)。ここは custody 記録と GitHub の status / 変更 path を集めるだけ。
  */
 

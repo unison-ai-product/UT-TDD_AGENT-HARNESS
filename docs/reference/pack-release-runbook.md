@@ -1,8 +1,8 @@
 # Pack 公開手順書 (運用者向け)
 
 新しい PC・新しい担当でも、同じ Pack を作って公開し、受入まで進めるための手順書です。
-設計の契約は `docs/design/harness/L6-function-design/pack-build-inputs.md` (ビルド入力) と
-`docs/design/harness/L6-function-design/privacy-scan.md` (denylist)、`pack-exec-mode.md` (実行 bit) にあります。
+設計の契約は `dev/docs/design/harness/L6-function-design/pack-build-inputs.md` (ビルド入力) と
+`dev/docs/design/harness/L6-function-design/privacy-scan.md` (denylist)、`pack-exec-mode.md` (実行 bit) にあります。
 
 **自動化の状態**: 各手順に印を付けています。
 
@@ -81,7 +81,7 @@ node src/cli.ts distribution sync-pack --repo-dir <Pack の checkout> --tag <v0.
    commit message の末尾に、固定した source の SHA を `Source-Commit: <40 桁の SHA>` の trailer として書きます。
 2. **C2** は、C1 の上に `release/` だけを変える commit です (`release/manifest.yaml`、release の control manifest)。
    `package` は、C2 が `release/` の外を変えていると `consumer_runtime_release_diff_outside_release` で止まります。
-   C2 は、#1885 のサブコマンドで作ります (契約は `docs/design/harness/L6-function-design/pack-c2-manifest.md`)。Pack の checkout を cwd にして、次の 1 行を実行し、`release/manifest.yaml` だけを commit します。
+   C2 は、#1885 のサブコマンドで作ります (契約は `dev/docs/design/harness/L6-function-design/pack-c2-manifest.md`)。Pack の checkout を cwd にして、次の 1 行を実行し、`release/manifest.yaml` だけを commit します。
    ```bash
    node <source の clone の絶対 path>/src/cli.ts distribution c2-manifest --c1 <C1 の SHA> --tag <v0.2.0-canary.N> --previous <Pack main の SHA> --json
    ```

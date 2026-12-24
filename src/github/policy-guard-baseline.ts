@@ -1,6 +1,6 @@
 /**
  * Harness Policy Guard 段 A: baseline の引き上げ検出 (HP-002、issue #2556)。
- * 契約: docs/design/harness/L6-function-design/harness-policy-guard.md §5 の 2。
+ * 契約: dev/docs/design/harness/L6-function-design/harness-policy-guard.md §5 の 2。
  * oracle: CANDIDATE-U-HPG-005 / 006 / 007。
  * 純粋関数。数値の上限、許容 entry (配列要素・新しい key) が増える変更を fail-close にし、減らす変更は通す。
  * 比較は merge-base の内容と head の内容の集合差で行い、行数や件数の増減だけでは判定しない
