@@ -1,0 +1,145 @@
+import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Command } from "commander";
+import { resolveRepositoryRoot } from "../feedback/repository-root.ts";
+import { homeOf } from "../feedback/review-context-namespace.ts";
+import {
+  prepareReviewSubmission,
+  type ReviewSubmission,
+  SUBMITTED_REVIEW_ROLE,
+  submitReviewVerdict,
+} from "../feedback/review-submit.ts";
+import { reviewOutputContract } from "../feedback/review-verdict-contract.ts";
+import { reviewIdentityDigest } from "../feedback/review-verdict-custody.ts";
+import { extractPolicyJudgement } from "../github/policy-guard-review.ts";
+import { resolveReviewerSession } from "../runtime/reviewer-session.ts";
+import type { LiveReviewCommandDeps } from "./review-live.ts";
+import {
+  createGhReviewPolicyPorts,
+  finalizeReviewPolicy,
+  type ReviewPolicyContext,
+  reviewPolicyForCli,
+} from "./review-policy.ts";
+
+// `ut-tdd review submit`: 開いている GUI セッションが、自分の審査の判定を 1 回で custody へ入れる (#907)。
+// 契約: docs/design/harness/L6-function-design/gui-review-submit.md §3.1
+
+interface SubmitOptions {
+  readonly pr: string;
+  readonly head: string;
+  readonly verdictFile?: string;
+  readonly json?: boolean;
+}
+
+type SubmitDeps = Pick<
+  LiveReviewCommandDeps,
+  "repoRoot" | "validateReviewSubject" | "publishReceipt"
+>;
+
+export function reviewSubmitCommand(pr: number, head: string): string {
+  return `ut-tdd review submit --pr ${pr} --head ${head}`;
+}
+
+/** 受け取った依頼の出力契約と、提出に使う command。何も書かない。 */
+function submissionGuide(
+  submission: ReviewSubmission,
+  policy: ReviewPolicyContext | undefined,
+): string {
+  const { request, reviewer } = submission;
+  const digest = reviewIdentityDigest(request);
+  const draft = join(tmpdir(), `ut-tdd-review-${digest.slice(0, 16)}.txt`);
+  return [
+    `review request: pr=${request.pr} head=${request.exactHead} memory=${request.memoryId}`,
+    `reviewer: ${reviewer.provider} ${reviewer.model} (session ${reviewer.sessionId})`,
+    ...(policy ? [policy.section] : []),
+    reviewOutputContract(draft, undefined, SUBMITTED_REVIEW_ROLE),
+    `next: ${reviewSubmitCommand(request.pr, request.exactHead)} --verdict-file "${draft}"`,
+  ].join("\n\n");
+}
+
+function submit(input: {
+  readonly deps: SubmitDeps;
+  readonly repoRoot: string;
+  readonly submission: ReviewSubmission;
+  readonly policy: ReviewPolicyContext | undefined;
+  readonly verdictText: string;
+}) {
+  const { policy, verdictText } = input;
+  if (policy) {
+    const judgement = extractPolicyJudgement(verdictText, policy.config, policy.policyIds);
+    if (!judgement.ok) throw new Error(judgement.reasons[0] ?? "policy_judgement_absent");
+  }
+  const result = submitReviewVerdict({
+    submission: input.submission,
+    verdictText,
+    now: () => new Date().toISOString(),
+  });
+  if (!result.ok) throw new Error(result.reason);
+  if (policy) {
+    finalizeReviewPolicy({
+      context: policy,
+      verdictFile: result.verdictFile,
+      ports: createGhReviewPolicyPorts(),
+    });
+  }
+  try {
+    input.deps.publishReceipt(input.repoRoot, result);
+  } catch {
+    // receipt は確定済み。写しの失敗で判定を取り消さない。
+    process.stderr.write("review submit: warning derived_verdict_publish_failed\n");
+  }
+  return result;
+}
+
+function runSubmit(opts: SubmitOptions, json: boolean, deps: SubmitDeps): void {
+  const repoRoot = resolveRepositoryRoot(deps.repoRoot());
+  const pr = Number(opts.pr);
+  const head = opts.head.toLowerCase();
+  const prepared = prepareReviewSubmission({
+    repoRoot,
+    pr,
+    head,
+    env: process.env,
+    validateSubject: () => deps.validateReviewSubject(repoRoot, pr, head),
+    resolveReviewer: () =>
+      resolveReviewerSession({ env: process.env, homeDir: homeOf(process.env) }),
+  });
+  if (!prepared.ok) throw new Error(prepared.reason);
+  const { submission } = prepared;
+  const policy = reviewPolicyForCli(submission.root, submission.request, SUBMITTED_REVIEW_ROLE);
+  if (opts.verdictFile === undefined) {
+    process.stdout.write(`${submissionGuide(submission, policy)}\n`);
+    return;
+  }
+  const verdictText = readFileSync(opts.verdictFile, "utf8");
+  const result = submit({ deps, repoRoot, submission, policy, verdictText });
+  const { receipt } = result;
+  process.stdout.write(
+    json
+      ? `${JSON.stringify(result, null, 2)}\n`
+      : `review submit: recorded ${receipt.verdict} pr=${receipt.pr} head=${receipt.head} reviewer=${receipt.reviewerFamily} receipt=${result.digest}\n`,
+  );
+}
+
+export function registerReviewSubmit(review: Command, deps: SubmitDeps): void {
+  review
+    .command("submit")
+    .description("record the verdict of the current Claude or Codex session for a review request")
+    .requiredOption("--pr <number>", "pull request number")
+    .requiredOption("--head <sha>", "exact reviewed HEAD")
+    .option("--verdict-file <path>", "verdict text; omit it to print the output contract")
+    .option("--json", "JSON output")
+    .action((opts: SubmitOptions, command: Command) => {
+      try {
+        const json = Boolean(command.optsWithGlobals<{ json?: boolean }>().json);
+        runSubmit(opts, json, deps);
+        process.exitCode = 0;
+      } catch (error) {
+        process.stderr.write(
+          `review submit: ${error instanceof Error ? error.message : String(error)}\n`,
+        );
+        process.exitCode = 1;
+      }
+    });
+}

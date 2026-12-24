@@ -196,8 +196,7 @@ describe("GUI review submit (Issue #907)", () => {
     expect(gate(root).ok).toBe(false);
     openSession("claude");
     const result = await submit(root, PASS);
-    expect(result.stderr).toBe("");
-    expect(result.code).toBe(0);
+    expect(result.code, result.stderr).toBe(0);
     expect(loadReviewInputs(root).receipts).toMatchObject([
       { pr: PR, head: HEAD, reviewerFamily: "claude", verdict: "PASS" },
     ]);

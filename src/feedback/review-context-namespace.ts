@@ -83,7 +83,7 @@ export interface ReviewContextNamespaces {
   reviewerNamespaceResolved: boolean;
 }
 
-function homeOf(env: Readonly<Record<string, string | undefined>>): string {
+export function homeOf(env: Readonly<Record<string, string | undefined>>): string {
   return (process.platform === "win32" ? env.USERPROFILE || env.HOME : env.HOME) ?? "";
 }
 
