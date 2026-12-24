@@ -57,20 +57,17 @@ export function resolvePrivateMemoryStore(input: {
 
 /**
  * author と reviewer の namespace (保存先) が共有かを判定する。reason に値は含めない。
- * 判定順: 解決不能・空、author との一致、業務用 memory の流用。
+ * 保存先が無い側は読まれる memory も無く、共有は起きないので拒否しない (新しい worktree・新規導入先)。
+ * 判定順: author との一致、業務用 memory の流用。
  */
 export function reviewMemoryNamespaceDenial(input: {
   readonly workMemoryId: string;
   readonly authorContextNamespace?: string;
   readonly reviewerContextNamespace?: string;
-  readonly authorResolved?: boolean;
-  readonly reviewerResolved?: boolean;
 }): string | undefined {
   const author = input.authorContextNamespace?.trim();
   const reviewer = input.reviewerContextNamespace?.trim();
-  if (!input.authorResolved || !input.reviewerResolved || !author || !reviewer) {
-    return "review_memory_namespace_unresolvable";
-  }
+  if (!reviewer) return undefined;
   if (reviewer === author) return "review_memory_namespace_shared";
   if (reviewer === input.workMemoryId.trim()) return "review_memory_namespace_shared";
   return undefined;
@@ -79,8 +76,6 @@ export function reviewMemoryNamespaceDenial(input: {
 export interface ReviewContextNamespaces {
   authorContextNamespace?: string;
   reviewerContextNamespace?: string;
-  authorNamespaceResolved: boolean;
-  reviewerNamespaceResolved: boolean;
 }
 
 export function homeOf(env: Readonly<Record<string, string | undefined>>): string {
@@ -111,13 +106,11 @@ export function resolveReviewContextNamespaces(input: {
   return {
     ...(author.ok ? { authorContextNamespace: author.store } : {}),
     ...(reviewer.ok ? { reviewerContextNamespace: reviewer.store } : {}),
-    authorNamespaceResolved: author.ok,
-    reviewerNamespaceResolved: reviewer.ok,
   };
 }
 
 /**
- * strict custody の reviewer の拒否。族の拒否が先で、保存先の共有・解決不能はその次 (L6 §4.3)。
+ * strict custody の reviewer の拒否。族の拒否が先で、保存先の共有はその次 (L6 §4.3)。
  * reason に値は含めない。
  */
 export function strictReviewerDenial(
@@ -130,7 +123,5 @@ export function strictReviewerDenial(
     workMemoryId: request.memoryId,
     authorContextNamespace: attestation.authorContextNamespace,
     reviewerContextNamespace: attestation.reviewerContextNamespace,
-    authorResolved: attestation.authorNamespaceResolved,
-    reviewerResolved: attestation.reviewerNamespaceResolved,
   });
 }

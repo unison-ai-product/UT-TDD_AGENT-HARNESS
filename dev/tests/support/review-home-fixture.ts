@@ -5,7 +5,7 @@ import { onTestFinished } from "vitest";
 import { resolveRepositoryRoot } from "../../../src/feedback/repository-root.ts";
 import { claudeProjectSlug } from "../../../src/state-db/token-tracker.ts";
 
-// strict review は author / reviewer の private memory の保存先が解決でき、かつ別であることを要求する
+// strict review は author / reviewer の private memory の保存先が共有でないことを要求する
 // (#2480 AC-063 c)。実 home に依存させないため、一時 home に両 family の保存先を作って HOME を差し替え、
 // test の終了時に戻す。repoRoot をそのまま返すので、既存の引数の位置で包んで使える。
 export function withReviewHome(repoRoot: string): string {
@@ -45,7 +45,7 @@ export function useFakeProviderBins(): void {
 }
 
 // 隔離した canary の home 一式を作り、home を返す。strict review は private memory の保存先 (claude / codex)
-// が実在することを要求する (#2480 AC-063 c) ので、consumer (`<root>/consumer`) の保存先も作る。
+// の共有を拒否する (#2480 AC-063 c) ので、consumer (`<root>/consumer`) の保存先も別々に作る。
 export function prepareIsolatedHomes(root: string): string {
   const home = join(root, "home");
   const slug = claudeProjectSlug(join(realpathSync.native(root), "consumer"));
