@@ -50,7 +50,7 @@ setup が作るもの:
 - `.ut-tdd/bin/ut-tdd.mjs` — 以後の入口になる launcher
 - `.claude/settings.json` / `.codex/hooks.json` — Claude / Codex の hook の配線
 - `AGENTS.md` / `CLAUDE.md` — Codex / Claude 向けの規約 (managed block の中だけをハーネスが管理します)
-- `.github/`、`.gitignore`、`.editorconfig`、`.gitattributes`、`commitlint.config.cjs`、`ut-tdd.project.json` — CI とテンプレート、設定 (既にあるファイルは上書きしません)
+- `.github/`、`.gitignore`、`.editorconfig`、`.gitattributes`、`commitlint.config.cjs`、`ut-tdd.project.json` — CI とテンプレート、設定 (既にあるファイルは上書きしません。既存の `.claude/settings.json` / `.codex/hooks.json` に harness の hook が 1 つも無いときは、あなたの設定を残したまま harness の hook だけを追記します)
 
 作られたファイルは、確認してから commit してください。
 
@@ -220,7 +220,7 @@ node .ut-tdd/bin/ut-tdd.mjs doctor --setup-smoke
 | `wrapper-launcher-contract` | launcher の起動方法が契約と違います (shell 経由になっている等)。手で直さず、人に聞きます |
 | `claude-hooks-json`、`codex-hooks-json` | hook 設定の JSON が読めません。ファイルの先頭と末尾を見て、壊れた箇所を人に示します。Windows では `>>` で書いた UTF-16 のファイルでないかも見ます (§1) |
 | `claude-hook:<コマンド>`、`codex-hook:<コマンド>` | その hook が設定に無い、または形が違います。`.claude/settings.json` / `.codex/hooks.json` が setup の出力のままか、`git diff` で確かめます |
-| `portable-hook-paths` | hook が `.ut-tdd/bin/ut-tdd.mjs` 以外の場所を指しています (絶対パス、環境変数など)。手で直さず、人に聞きます |
+| `portable-hook-paths` | harness を呼ぶ hook が `.ut-tdd/bin/ut-tdd.mjs` 以外の場所を指しています (絶対パス、環境変数など)。手で直さず、人に聞きます |
 
 **手順 2: エラーコードを表で引く**
 
