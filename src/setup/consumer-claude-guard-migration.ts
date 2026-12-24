@@ -56,7 +56,8 @@ const stockGuards = [
 ] as const;
 
 // Guard timeouts that published Packs wrote (L6 guard-timeout-upgrade-migration): canary.7 to canary.10
-// wrote the old default 5 (#1057); canary.11 wrote 60 with the previous bootstrap and the latest message.
+// wrote the old default 5 (#1057); canary.11 wrote 60 with the previous bootstrap, under the latest
+// message in a new setup and under the canary.7 message when it migrated a canary.7 entry (#2317).
 // Only an entry whose whole stock shape still carries one of these published combinations is treated
 // as Pack-generated. A user-set value, or a combination no Pack wrote, never matches.
 const legacyTimeoutSeconds = 5;
@@ -66,7 +67,6 @@ const canary11TimeoutSeconds = 60;
 const guardMigrations = stockGuards.flatMap(([id, matcher, legacyMessages, bootstrapMessages]) => {
   const current = guardBootstrapHookArgs(id);
   const previous = previousGuardBootstrapHookArgs(id);
-  const latestMessage = bootstrapMessages[bootstrapMessages.length - 1] ?? "";
   const priorHook = (statusMessage: string, timeout: number, shape: Record<string, unknown>) => ({
     matcher,
     hooks: [{ type: "command", command: "node", statusMessage, timeout, ...shape }],
@@ -91,15 +91,16 @@ const guardMigrations = stockGuards.flatMap(([id, matcher, legacyMessages, boots
     }),
     next: next(message),
   }));
-  // canary.8 to canary.10 (previous bootstrap, 5) and the current bootstrap at the old default
-  // (accepted since #2101), under either agent-guard message; then canary.11 (previous bootstrap,
-  // 60) under the latest message only.
-  const bootstrap = [
-    ...bootstrapMessages.flatMap((message) =>
-      [current, previous].map((args) => ({ message, args, timeout: oldDefaultTimeoutSeconds })),
-    ),
-    { message: latestMessage, args: previous, timeout: canary11TimeoutSeconds },
-  ].map(({ message, args, timeout }) => ({
+  // canary.8 to canary.10 (previous bootstrap, 5), the current bootstrap at the old default
+  // (accepted since #2101), and canary.11 (previous bootstrap, 60), each under either agent-guard
+  // message.
+  const bootstrap = bootstrapMessages
+    .flatMap((message) => [
+      { message, args: current, timeout: oldDefaultTimeoutSeconds },
+      { message, args: previous, timeout: oldDefaultTimeoutSeconds },
+      { message, args: previous, timeout: canary11TimeoutSeconds },
+    ])
+    .map(({ message, args, timeout }) => ({
     prior: priorHook(message, timeout, { args, onFailure: "block" }),
     next: next(message),
   }));
