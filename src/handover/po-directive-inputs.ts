@@ -265,13 +265,21 @@ function isMark(value: unknown): value is DirectiveMark {
   if (value.kind === "evidence")
     return (
       isText(value.main) &&
+      /^[0-9a-f]{40}$/.test(value.main) &&
       isText(value.result) &&
       value.result.trim() !== "" &&
       isBooleanOrNull(value.onMain) &&
       isBooleanOrNull(value.containsMerged)
     );
-  if (value.kind === "stop")
-    return isText(value.reason) && isText(value.resume) && Array.isArray(value.missing);
+  if (value.kind === "stop") {
+    // missing は、値の空いた項目の名前だけを並べたもの (parseDirectiveMarks の形)。
+    const empty = ["reason", "resume"].filter((key) => value[key] === "");
+    return (
+      isText(value.reason) &&
+      isText(value.resume) &&
+      JSON.stringify(value.missing) === JSON.stringify(empty)
+    );
+  }
   return (
     (value.kind === "superseded" && isText(value.by)) ||
     (value.kind === "malformed" && isText(value.line))
@@ -282,7 +290,7 @@ function isPr(value: unknown): value is DirectivePr {
   return (
     isRecord(value) &&
     Number.isInteger(value.number) &&
-    isText(value.state) &&
+    (value.state === "OPEN" || value.state === "CLOSED" || value.state === "MERGED") &&
     typeof value.isDraft === "boolean" &&
     isText(value.createdAt) &&
     [value.mergedAt, value.mergeCommit, value.lastCommitAt].every(isTextOrNull)
