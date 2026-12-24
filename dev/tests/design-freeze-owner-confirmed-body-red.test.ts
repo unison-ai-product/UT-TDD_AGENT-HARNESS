@@ -132,7 +132,10 @@ describe("design freeze owner gate: confirmed 文書の本文保護 (issue #2784
         const run = designProtectionJson(root, base, head);
         expect(run.status).toBe(1);
         expect(freezeFindings(run.json)).toEqual([
-          { path: "dev/docs/design/harness/L3-functional/b.md", code: "dfrz.confirmed_body_changed" },
+          {
+            path: "dev/docs/design/harness/L3-functional/b.md",
+            code: "dfrz.confirmed_body_changed",
+          },
         ]);
       },
     );

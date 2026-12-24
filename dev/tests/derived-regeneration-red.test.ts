@@ -284,7 +284,10 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 1/3", () => {
     expect(
       await subjects({
         scripts: [
-          { path: "dev/scripts/x.mjs", text: "import { gen } from '../../src/derive/generators.ts'" },
+          {
+            path: "dev/scripts/x.mjs",
+            text: "import { gen } from '../../src/derive/generators.ts'",
+          },
         ],
       }),
     ).toEqual(["dev/scripts/x.mjs"]);

@@ -70,7 +70,10 @@ export function scanActualModules(srcDir: string): string[] {
 /** 設計列挙 (architecture §3.1) と実在 (`src/`) を読み込む。 */
 export function loadModuleDocs(repoRoot: string): ModuleDocs {
   const architectureText = readFileSync(
-    join(repoRoot, logicalDocPath(repoRoot, "dev/docs/design/harness/L4-basic-design/architecture.md")),
+    join(
+      repoRoot,
+      logicalDocPath(repoRoot, "dev/docs/design/harness/L4-basic-design/architecture.md"),
+    ),
     "utf8",
   );
   return {

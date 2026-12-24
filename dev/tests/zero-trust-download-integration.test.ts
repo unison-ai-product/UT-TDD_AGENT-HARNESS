@@ -17,7 +17,11 @@ import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it, onTestFinished } from "vitest";
 import { buildFullDoctorCheckDefinitions } from "../../src/doctor/check-registry.ts";
 import { nodeDoctorDeps } from "../../src/doctor/runtime-state.ts";
-import { analyzeLintWiring, DEFERRED_LINTS, loadLintWiringInput } from "../../src/lint/lint-wiring.ts";
+import {
+  analyzeLintWiring,
+  DEFERRED_LINTS,
+  loadLintWiringInput,
+} from "../../src/lint/lint-wiring.ts";
 import { parseZeroTrustBaseline, ZERO_TRUST_SEVERITY } from "../../src/lint/zero-trust-download.ts";
 import {
   checkZeroTrustDownload,
