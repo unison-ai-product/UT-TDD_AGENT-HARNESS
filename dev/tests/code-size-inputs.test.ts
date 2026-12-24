@@ -206,6 +206,25 @@ describe("code size gate filesystem and git adapter candidate oracles", () => {
     }
   });
 
+  it("U-CODESIZE-015(h): passes a shrink without a baseline update and rejects regrowth after it lands", () => {
+    const path = "src/big.ts";
+    const root = initRepo({ [path]: lines(900), [BASELINE]: baselineEntry(path, 900, null) });
+    try {
+      writeRepoFile(root, path, lines(700));
+      const landed = commit(root, "shrink without touching the baseline");
+      expect(checkCodeSize(root).ok).toBe(true);
+      git(root, "update-ref", "refs/remotes/origin/main", landed);
+      expect(checkCodeSize(root).ok).toBe(true);
+
+      writeRepoFile(root, path, lines(701));
+      const regrown = checkCodeSize(root);
+      expect(regrown.ok).toBe(false);
+      expect(hasMessage(regrown, "exceeds-baseline lines=701/700")).toBe(true);
+    } finally {
+      removeRepo(root);
+    }
+  });
+
   it("U-CODESIZE-015(g): fails closed when git rename input is unreadable", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-code-size-no-git-"));
     try {

@@ -24,6 +24,7 @@ import {
   type DocSplitFinding,
   type DocSplitSource,
   docSplitFinding,
+  type Measured,
   measureDoc,
   parseDocSplitBaseline,
 } from "./doc-split.ts";
@@ -102,6 +103,33 @@ export function loadMergeBaseMeasures(
     measures[path] = { lines, responsibilities };
   }
   return { kind: "found", measures };
+}
+
+/**
+ * 比較元の baseline にある文書のうち、merge-base から変わったものの merge-base での実測 (無かった文書は null)。
+ * 載らない文書は変わっていない。読めなければ null (fail-close)。
+ */
+export function loadChangedBaseMeasures(
+  repoRoot: string,
+  previous: DocSplitBaseline,
+): Record<string, Measured | null> | null {
+  const commit = mergeBaseCommit(repoRoot);
+  if (commit === null) return null;
+  const output = boundedGit(
+    repoRoot,
+    ["diff", "--no-renames", "--name-only", "-z", commit],
+    "diff",
+  );
+  if (output === null) return null;
+  const changed = new Set(output.split("\0"));
+  const roots = rootsAtCommit(repoRoot, commit);
+  const measures: Record<string, Measured | null> = {};
+  for (const path of Object.keys(previous).filter((key) => changed.has(key))) {
+    const file = fileAtCommit(repoRoot, commit, path);
+    if (file === null) return null;
+    measures[path] = file === "absent" ? null : measureDoc(file, roots);
+  }
+  return measures;
 }
 
 /** `diff --name-status -z` の出力を、R の組と D・A の path に分ける。C は数えない。 */
@@ -207,6 +235,9 @@ export function checkDocSplit(repoRoot: string): {
     if (measured.kind === "found") mergeBaseMeasures = measured.measures;
     else adapterFindings.push(baseUnreadable("merge-base-measures"));
   }
+  const changedBaseMeasures =
+    previous.kind === "found" ? loadChangedBaseMeasures(repoRoot, previous.baseline) : {};
+  if (changedBaseMeasures === null) adapterFindings.push(baseUnreadable("changed-base-measures"));
   const renamed = loadRenamedDocs(repoRoot);
   if (renamed.kind === "unreadable") adapterFindings.push(baseUnreadable("renames"));
 
@@ -215,6 +246,7 @@ export function checkDocSplit(repoRoot: string): {
     baseline,
     previousBaseline: previous.kind === "found" ? previous.baseline : null,
     mergeBaseMeasures,
+    changedBaseMeasures: changedBaseMeasures ?? {},
     renames: renamed.kind === "found" ? renamed.renames : [],
     roots: resolveVModelRoots(repoRoot),
     previousRoots: previousDocSplitRoots(repoRoot),

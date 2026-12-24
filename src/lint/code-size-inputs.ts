@@ -15,6 +15,7 @@ import {
   CODE_SIZE_BASELINE_PATH,
   type CodeRename,
   type CodeSizeBaseline,
+  type CodeSizeBaselineRow,
   type CodeSizeFinding,
   type CodeSizeSource,
   classifyCodeFile,
@@ -147,6 +148,34 @@ export function loadCodeSizeMergeBaseMeasures(
     if (record.lines !== null || record.functionExcess !== null) measures[path] = record;
   }
   return { kind: "found", measures };
+}
+
+/**
+ * 比較元の baseline にある path のうち、merge-base から変わったものの merge-base での記録形。
+ * 載らない path は変わっていない。読めなければ null (fail-close)。
+ */
+export function loadChangedBaseRecords(
+  repoRoot: string,
+  previous: CodeSizeBaseline,
+): CodeSizeBaseline | null {
+  const commit = mergeBaseCommit(repoRoot);
+  if (commit === null) return null;
+  const output = boundedGit(
+    repoRoot,
+    ["diff", "--no-renames", "--name-only", "-z", commit],
+    "diff",
+  );
+  if (output === null) return null;
+  const harness = isHarnessSourceCheckout(repoRoot);
+  const changed = new Set(output.split("\0").map((path) => toLogicalPath(path, harness)));
+  const records: Record<string, CodeSizeBaselineRow> = {};
+  for (const path of Object.keys(previous).filter((key) => changed.has(key))) {
+    const file = codeFileAtCommit({ repoRoot, commit, harness }, path);
+    if (file === null) return null;
+    records[path] =
+      file === "absent" ? { lines: null, functionExcess: null } : recordForm(measureCodeFile(file));
+  }
+  return records;
 }
 
 export function loadRenamedCodeFiles(
@@ -301,8 +330,10 @@ export function checkCodeSize(repoRoot: string): {
   const previous = loadPreviousCodeSizeBaseline(repoRoot);
   let previousBaseline: CodeSizeBaseline | null = null;
   let mergeBaseMeasures: CodeSizeBaseline | null = null;
+  let changedBaseRecords: CodeSizeBaseline | null = {};
   if (previous.kind === "found") {
     previousBaseline = previous.baseline;
+    changedBaseRecords = loadChangedBaseRecords(repoRoot, previousBaseline);
   } else if (previous.kind === "unreadable") {
     messages.push(`${CODE_SIZE_BASELINE_PATH}:code-size-baseline-base-unreadable:merge-base`);
     adapterFindings.push({
@@ -314,6 +345,17 @@ export function checkCodeSize(repoRoot: string): {
   } else {
     const measured = loadCodeSizeMergeBaseMeasures(repoRoot, Object.keys(current?.baseline ?? {}));
     mergeBaseMeasures = measured.kind === "found" ? measured.measures : null;
+  }
+  if (changedBaseRecords === null) {
+    messages.push(
+      `${CODE_SIZE_BASELINE_PATH}:code-size-baseline-base-unreadable:changed-base-records`,
+    );
+    adapterFindings.push({
+      path: CODE_SIZE_BASELINE_PATH,
+      kind: "code-size-baseline-base-unreadable",
+      reason: "changed-base-records",
+    });
+    ok = false;
   }
   const renamed = loadRenamedCodeFiles(repoRoot);
   if (renamed.kind === "unreadable") {
@@ -330,6 +372,7 @@ export function checkCodeSize(repoRoot: string): {
     baseline: current?.baseline ?? {},
     previousBaseline,
     mergeBaseMeasures,
+    changedBaseRecords: changedBaseRecords ?? {},
     renames: renamed.kind === "found" ? renamed.renames : [],
   };
   const result = analyzeCodeSize(input);

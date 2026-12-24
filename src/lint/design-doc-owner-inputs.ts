@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
-import { dualRootDirs, listDualRootDocPaths } from "../shared/dual-root-docs.ts";
+import { dualRootDirs, listDualRootDocPaths, placedDocId } from "../shared/dual-root-docs.ts";
 import { logicalDocPath, logicalName } from "../shared/logical-scan.ts";
 import { pathAtCommit } from "../shared/path-at-commit.ts";
 import { boundedGit, mergeBaseCommit, showAtCommit } from "./bounded-git.ts";
-import { checkDesignDocOwners, type DesignDocOwnerDoc } from "./design-doc-owner.ts";
+import { checkDesignDocOwners, countOwners, type DesignDocOwnerDoc } from "./design-doc-owner.ts";
 
 export const DESIGN_DOC_OWNER_BASELINE_PATH = "dev/docs/governance/design-doc-owner-baseline.json";
 const ROOTS = ["docs/design", "docs/test-design"] as const;
@@ -43,6 +43,26 @@ function baselinePathAt(repoRoot: string, commit: string): string {
 export interface DesignDocOwnerBase {
   previous: string[] | null;
   baseTreeDocs: string[];
+  /** 一覧にある文書のうち、merge-base で既に owner があったもの (変わった文書だけを読む)。 */
+  ownedAtBase?: string[];
+}
+
+/** merge-base から変わった一覧の文書のうち、merge-base で owner があったもの。読めなければ throw。 */
+function loadOwnedAtBase(repoRoot: string, commit: string, listed: readonly string[]): string[] {
+  const roots = ROOTS.flatMap((root) => dualRootDirs(root));
+  const output = boundedGit(
+    repoRoot,
+    ["diff", "--no-renames", "--name-only", "-z", commit, "--", ...roots],
+    "diff_owner",
+  );
+  if (output === null) throw new Error("changed design docs unreadable");
+  const ids = new Set(listed.map(placedDocId));
+  return output.split("\0").filter((path) => {
+    if (path === "" || !ids.has(placedDocId(path))) return false;
+    const text = showAtCommit(repoRoot, commit, path);
+    if (text === null) throw new Error("base design doc unreadable");
+    return text !== "absent" && countOwners(text).count > 0;
+  });
 }
 
 /** 比較元の一覧 (導入 PR は null) と merge-base の tree の設計文書。読めなければ throw (fail-close)。 */
@@ -58,7 +78,8 @@ export function loadDesignDocOwnerBase(repoRoot: string): DesignDocOwnerBase {
   );
   if (tree === null) throw new Error("merge-base tree unreadable");
   const baseTreeDocs = tree.split("\n").filter((p) => p.endsWith(".md"));
-  return { previous: text === "absent" ? null : parseBaseline(text), baseTreeDocs };
+  const previous = text === "absent" ? null : parseBaseline(text);
+  return { previous, baseTreeDocs, ownedAtBase: loadOwnedAtBase(repoRoot, commit, previous ?? []) };
 }
 
 export function checkDesignDocOwnerRepo(
@@ -87,6 +108,7 @@ export function checkDesignDocOwnerRepo(
         grandfathered,
         previousGrandfathered: base.previous,
         baseTreeDocs: base.baseTreeDocs,
+        ownedAtBase: base.ownedAtBase,
       },
     });
     if (r.ok) return { messages: ["design-doc-owner - ok: owner は 1 名 (猶予を除く)"], ok: true };

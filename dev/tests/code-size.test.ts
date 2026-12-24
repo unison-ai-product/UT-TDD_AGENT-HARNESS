@@ -11,7 +11,6 @@ import {
   parseCodeSizeBaseline,
   shrinkCodeSizeBaseline,
 } from "../../src/lint/code-size.ts";
-import { codeSizeMessages } from "../../src/lint/code-size-messages.ts";
 import { logicalTest } from "./support/placed-repo-path.ts";
 
 const source = (path: string, text: string): CodeSizeSource => ({ path, text });
@@ -144,18 +143,6 @@ describe("code size gate candidate oracles", () => {
     expect(parseCodeSizeBaseline(JSON.stringify(first.baseline))).toEqual(first.baseline);
   });
 
-  it("CANDIDATE-U-CODESIZE-023: adds sync guidance to stale baseline messages", () => {
-    const input = {
-      sources: [codeFile("src/a.ts", 850)],
-      baseline: { "src/a.ts": row(900) },
-      previousBaseline: { "src/a.ts": row(900) },
-      mergeBaseMeasures: null,
-      renames: [],
-    };
-    const result = analyzeCodeSize(input);
-    expect(codeSizeMessages(input, result)[0]).toMatch(/run: ut-tdd code-size sync$/);
-  });
-
   it("U-CODESIZE-001: counts nonblank lines after newline normalization", () => {
     const cases = [
       ["", 0],
@@ -235,19 +222,32 @@ describe("code size gate candidate oracles", () => {
     expect(analyze([source(logicalTest("x.test.ts"), callback)]).findings).toHaveLength(0);
   });
 
-  it("U-CODESIZE-006: lets baseline rows cap growth and requires shrink updates", () => {
+  it("U-CODESIZE-006: lets baseline rows cap growth and lowers the cap without an update", () => {
     const baseline = { "src/big.ts": row(1300) };
     const run = (file: CodeSizeSource) => analyze([file], baseline, baseline);
     expect.soft(run(codeFile("src/big.ts", 1300)).findings).toHaveLength(0);
     expect(reasons(run(codeFile("src/big.ts", 1301)), "code-size-required")).toContain(
       "exceeds-baseline",
     );
-    expect(reasons(run(codeFile("src/big.ts", 1299)), "code-size-stale-baseline")).toContain(
-      "shrunk",
-    );
-    expect(reasons(run(codeFile("src/big.ts", 300)), "code-size-stale-baseline")).toContain(
-      "within-limit",
-    );
+    for (const lineCount of [1299, 300]) {
+      const shrunk = run(codeFile("src/big.ts", lineCount));
+      expect(shrunk.findings).toHaveLength(0);
+      expect(shrunk.summary.stale).toBe(1);
+    }
+    // 比較元で既に縮んでいたファイルは、行が古いままでも元の値へは戻せない。
+    const regrow = (lineCount: number, base: number | null) =>
+      analyzeCodeSize({
+        sources: [codeFile("src/big.ts", lineCount)],
+        baseline,
+        previousBaseline: baseline,
+        mergeBaseMeasures: null,
+        changedBaseRecords: { "src/big.ts": row(base) },
+        renames: [],
+      });
+    expect(regrow(900, 900).findings).toHaveLength(0);
+    for (const result of [regrow(901, 900), regrow(501, null)]) {
+      expect(reasons(result, "code-size-required")).toContain("exceeds-baseline");
+    }
     expect(reasons(run(codeFile("src/big.ts", 1300, 1)), "code-size-required")).toContain(
       "exceeds-baseline",
     );
@@ -264,17 +264,14 @@ describe("code size gate candidate oracles", () => {
     expect(reasons(run(codeFile("src/mid.ts", 300, 31)), "code-size-required")).toContain(
       "exceeds-baseline",
     );
-    expect(reasons(run(codeFile("src/mid.ts", 300, 29)), "code-size-stale-baseline")).toContain(
-      "shrunk",
-    );
-    expect(reasons(run(codeFile("src/mid.ts", 300)), "code-size-stale-baseline")).toContain(
-      "within-limit",
-    );
+    for (const excess of [29, 0]) {
+      expect(run(codeFile("src/mid.ts", 300, excess)).findings).toHaveLength(0);
+    }
   });
 
-  it("U-CODESIZE-008: rejects a baseline row whose file is gone and keeps evaluating", () => {
+  it("U-CODESIZE-008: ignores a baseline row whose file is gone and keeps evaluating", () => {
     const result = analyze([codeFile("src/other.ts", 501)], { "src/gone.ts": row(900) });
-    expect(reasons(result, "code-size-stale-baseline")).toContain("missing-file");
+    expect(result.findings.map((item) => item.path)).toEqual(["src/other.ts"]);
     expect(reasons(result, "code-size-required")).toContain("new-file-over-limit");
     expect(result.ok).toBe(false);
   });
@@ -323,6 +320,16 @@ describe("code size gate candidate oracles", () => {
         ),
       )
       .toHaveLength(0);
+    // (h) 比較元で既に消えていた超過量 (古い行の余り) は、移動の元手にできない
+    expect(
+      grown(
+        analyze(
+          [a(300), b(30)],
+          { "src/a.ts": row(null, 30), "src/b.ts": row(null, 30) },
+          { "src/a.ts": row(null, 30) },
+        ),
+      ).length,
+    ).toBeGreaterThan(0);
     // (g) shrunk
     expect
       .soft(
@@ -357,7 +364,7 @@ describe("code size gate candidate oracles", () => {
       null,
       rename("src/sub/big.ts"),
     );
-    expect(reasons(kept, "code-size-stale-baseline")).toContain("missing-file");
+    expect(kept.findings).toHaveLength(0);
     for (const [from, to] of [
       ["src/big.ts", logicalTest("big.ts")],
       ["src/big.ts", "dev/scripts/big.ts"],

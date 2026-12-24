@@ -6,6 +6,7 @@
  */
 
 import { isHarnessDesignRoot, isVModelDocPath, type VModelRoots } from "../shared/design-root.ts";
+import { ratchetDocSplitBaseline } from "./doc-split-ratchet.ts";
 import { fmValue } from "./shared.ts";
 
 export type DocClass = "l6-topic" | "l7-topic" | "layer-doc";
@@ -29,6 +30,8 @@ export interface DocSplitInput {
   baseline: DocSplitBaseline;
   previousBaseline: DocSplitBaseline | null;
   mergeBaseMeasures: DocSplitBaseline | null;
+  /** merge-base から変わった文書の、merge-base での実測 (無かった文書は null)。載らない文書は変わっていない (§5)。 */
+  changedBaseMeasures?: Readonly<Record<string, Measured | null>>;
   renames: readonly DocRename[];
   /** 走査した root。`resolveVModelRoots(repoRoot)` の結果を渡す (consumer-doc-split.md §2)。 */
   roots: VModelRoots;
@@ -67,7 +70,7 @@ export interface DocSplitResult {
   summary: DocSplitSummary;
 }
 
-type Measured = { lines: number; responsibilities: number | null };
+export type Measured = { lines: number; responsibilities: number | null };
 
 /** §4.2 の閾値 (PO 確定 2026-10-14)。値の変更は設計の改訂として扱う。 */
 export const DOC_SPLIT_LIMITS: Readonly<Record<DocClass, Measured>> = {
@@ -148,7 +151,7 @@ export function measureDoc(source: DocSplitSource, roots: VModelRoots): DocMeasu
   };
 }
 
-const exceeds = (value: Measured, limit: Measured): boolean =>
+export const exceeds = (value: Measured, limit: Measured): boolean =>
   value.lines > limit.lines ||
   (value.responsibilities !== null &&
     limit.responsibilities !== null &&
@@ -159,11 +162,11 @@ const loosens = (recorded: Measured, bound: Measured): boolean =>
   exceeds(recorded, bound) ||
   (bound.responsibilities !== null && recorded.responsibilities === null);
 
-const isSmaller = (value: Measured, limit: Measured): boolean =>
-  value.lines < limit.lines ||
-  (value.responsibilities !== null &&
-    limit.responsibilities !== null &&
-    value.responsibilities < limit.responsibilities);
+/** 行が今の実測と違うか。数を summary の `stale` に出すだけで、違反にはしない。 */
+const differs = (recorded: Measured, measured: Measured | undefined): boolean =>
+  measured === undefined ||
+  measured.lines !== recorded.lines ||
+  measured.responsibilities !== recorded.responsibilities;
 
 function kebab(name: string): string {
   const slug = name
@@ -270,16 +273,6 @@ function documentFindings(
       if (exceeds(measure, limit)) findings.push(required("new-doc-over-limit", limit));
     } else if (exceeds(measure, recorded)) {
       findings.push(required("exceeds-baseline", recorded));
-    } else if (!exceeds(measure, limit)) {
-      findings.push(docSplitFinding(measure.path, "doc-split-stale-baseline", "within-limit"));
-    } else if (isSmaller(measure, recorded)) {
-      findings.push(docSplitFinding(measure.path, "doc-split-stale-baseline", "shrunk"));
-    }
-  }
-  const present = new Set(measures.map((measure) => measure.path));
-  for (const path of Object.keys(baseline)) {
-    if (!present.has(path)) {
-      findings.push(docSplitFinding(path, "doc-split-stale-baseline", "missing-file"));
     }
   }
   return findings;
@@ -367,9 +360,10 @@ export function analyzeDocSplit(input: DocSplitInput): DocSplitResult {
     measures.length === 0
       ? [docSplitFinding(`${roots.designRoot}/`, "doc-split-input-unreadable", "no-sources")]
       : [];
+  const measured = new Map<string, Measured>(measures.map((measure) => [measure.path, measure]));
   const findings = [
     ...unreadable,
-    ...documentFindings(measures, input.baseline, { roots, splitOf }),
+    ...documentFindings(measures, ratchetDocSplitBaseline(input, measured), { roots, splitOf }),
     ...classChangeFindings(input.renames, {
       previous: input.previousRoots ?? roots,
       current: roots,
@@ -383,7 +377,9 @@ export function analyzeDocSplit(input: DocSplitInput): DocSplitResult {
     summary: {
       checked: measures.length,
       over: count("doc-split-required"),
-      stale: count("doc-split-stale-baseline"),
+      stale: Object.entries(input.baseline).filter(([path, row]) =>
+        differs(row, measured.get(path)),
+      ).length,
       baseline: Object.keys(input.baseline).length,
     },
   };

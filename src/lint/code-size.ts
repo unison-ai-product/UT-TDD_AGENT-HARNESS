@@ -5,6 +5,7 @@
  */
 
 import ts from "typescript";
+import { type RatchetResult, ratchetCodeSizeBaseline } from "./code-size-ratchet.ts";
 
 export type CodeClass = "src" | "tests";
 
@@ -27,6 +28,8 @@ export interface CodeSizeInput {
   baseline: CodeSizeBaseline;
   previousBaseline: CodeSizeBaseline | null;
   mergeBaseMeasures: CodeSizeBaseline | null;
+  /** merge-base から変わった path の、merge-base での記録形。縮んだ行の上限を下げるのに使う (§5)。 */
+  changedBaseRecords?: CodeSizeBaseline;
   renames: readonly CodeRename[];
 }
 
@@ -68,6 +71,8 @@ export interface CodeSizeResult {
   ok: boolean;
   findings: CodeSizeFinding[];
   summary: CodeSizeSummary;
+  /** 判定に使った上限の行 (縮んだ分を反映した値)。 */
+  effectiveBaseline: CodeSizeBaseline;
 }
 
 export interface ShrinkChange {
@@ -89,7 +94,6 @@ export const CODE_SIZE_BASELINE_PATH = "docs/governance/code-size-baseline.json"
 
 const FUNCTION_LIMIT = CODE_SIZE_LIMITS.src.functionLines;
 const REQUIRED = "code-size-required";
-const STALE = "code-size-stale-baseline";
 const CLASS_CHANGED = "code-size-class-changed";
 const BASELINE_GROWN = "code-size-baseline-grown";
 const INITIAL_GROWN = "code-size-initial-baseline-grown";
@@ -393,6 +397,12 @@ function allowedValues(
   };
 }
 
+/** 行が今の記録形と同じか。違う行の数は summary の `stale` に出すだけで、違反にはしない。 */
+const sameRow = (row: CodeSizeBaselineRow, record: CodeSizeBaselineRow | undefined): boolean =>
+  record !== undefined &&
+  row.lines === record.lines &&
+  (row.functionExcess || null) === record.functionExcess;
+
 function checkMeasure(measure: CodeMeasure, row: CodeSizeBaselineRow | undefined) {
   const allowed = allowedValues(measure.codeClass, row);
   const excess = measure.functionExcess ?? 0;
@@ -403,15 +413,7 @@ function checkMeasure(measure: CodeMeasure, row: CodeSizeBaselineRow | undefined
   } else if (measure.lines > CODE_SIZE_LIMITS[measure.codeClass].lines || excess > 0) {
     return [finding(measure.path, REQUIRED, "new-file-over-limit")];
   }
-  if (!row) return [];
-  const recorded = recordForm(measure);
-  const same =
-    (row.lines ?? null) === recorded.lines &&
-    (row.functionExcess || null) === recorded.functionExcess;
-  if (same) return [];
-  const reason =
-    recorded.lines === null && recorded.functionExcess === null ? "within-limit" : "shrunk";
-  return [finding(measure.path, STALE, reason)];
+  return [];
 }
 
 function previousRowOf(
@@ -425,7 +427,11 @@ function previousRowOf(
 }
 
 /** §5 縮小のみ: 比較元 (merge-base) と比べて、行は path ごと、関数超過量は合計で増えていないか。 */
-function growthAgainstPrevious(input: CodeSizeInput, previous: CodeSizeBaseline) {
+function growthAgainstPrevious(
+  input: CodeSizeInput,
+  previous: CodeSizeBaseline,
+  excess: RatchetResult["excess"],
+) {
   const findings: CodeSizeFinding[] = [];
   for (const [path, row] of Object.entries(input.baseline)) {
     if (row.lines === null) continue;
@@ -434,9 +440,7 @@ function growthAgainstPrevious(input: CodeSizeInput, previous: CodeSizeBaseline)
       findings.push(finding(path, BASELINE_GROWN, "lines"));
     }
   }
-  const total = (baseline: CodeSizeBaseline) =>
-    Object.values(baseline).reduce((sum, row) => sum + (row.functionExcess ?? 0), 0);
-  if (total(input.baseline) > total(previous)) {
+  if (excess !== null && excess.current > excess.previous) {
     findings.push(finding(CODE_SIZE_BASELINE_PATH, BASELINE_GROWN, "functionExcess-total"));
   }
   return findings;
@@ -472,12 +476,10 @@ export function analyzeCodeSize(input: CodeSizeInput): CodeSizeResult {
   const measures = targets.map((source) => measureCodeFile(source));
   const findings: CodeSizeFinding[] = [];
   if (measures.length === 0) findings.push(finding("src,tests", INPUT_UNREADABLE, "no-source"));
+  const records = new Map(measures.map((measure) => [measure.path, recordForm(measure)]));
+  const ratchet = ratchetCodeSizeBaseline(input, records);
   for (const measure of measures) {
-    findings.push(...checkMeasure(measure, input.baseline[measure.path]));
-  }
-  const measuredPaths = new Set(measures.map((measure) => measure.path));
-  for (const path of Object.keys(input.baseline)) {
-    if (!measuredPaths.has(path)) findings.push(finding(path, STALE, "missing-file"));
+    findings.push(...checkMeasure(measure, ratchet.baseline[measure.path]));
   }
   for (const rename of input.renames) {
     const from = classifyCodeFile(rename.from);
@@ -487,7 +489,7 @@ export function analyzeCodeSize(input: CodeSizeInput): CodeSizeResult {
     }
   }
   if (input.previousBaseline !== null) {
-    findings.push(...growthAgainstPrevious(input, input.previousBaseline));
+    findings.push(...growthAgainstPrevious(input, input.previousBaseline, ratchet.excess));
   } else {
     findings.push(...initialBaselineFindings(input));
   }
@@ -499,9 +501,12 @@ export function analyzeCodeSize(input: CodeSizeInput): CodeSizeResult {
     summary: {
       checked: measures.length,
       over: count(REQUIRED),
-      stale: count(STALE),
+      stale: Object.entries(input.baseline).filter(
+        ([path, row]) => !sameRow(row, records.get(path)),
+      ).length,
       baseline: Object.keys(input.baseline).length,
     },
+    effectiveBaseline: ratchet.baseline,
   };
 }
 

@@ -274,6 +274,28 @@ describe("doc split gate filesystem and git adapter candidate oracles", () => {
     }
   });
 
+  it("U-DOCSPLIT-014(j): passes a shrink without a baseline update and rejects regrowth after it lands", () => {
+    const path = `${L6}big.md`;
+    const root = initRepo({
+      [path]: docText(500, 20),
+      [BASELINE]: baselineEntry(path, 500, 20),
+    });
+    try {
+      writeRepoFile(root, path, docText(450, 18));
+      const landed = commit(root, "shrink without touching the baseline");
+      expect(checkDocSplit(root).ok).toBe(true);
+      git(root, "update-ref", "refs/remotes/origin/main", landed);
+      expect(checkDocSplit(root).ok).toBe(true);
+
+      writeRepoFile(root, path, docText(451, 18));
+      const regrown = checkDocSplit(root);
+      expect(regrown.ok).toBe(false);
+      expect(hasMessage(regrown, "exceeds-baseline lines=451/450")).toBe(true);
+    } finally {
+      removeRepo(root);
+    }
+  });
+
   it("U-DOCSPLIT-015(b): reports unreadable sources and fails closed instead of treating them as empty", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-doc-split-unreadable-"));
     rmSync(root, { recursive: true, force: true });
@@ -315,7 +337,7 @@ describe("doc split gate filesystem and git adapter candidate oracles", () => {
     }
   });
 
-  it("U-DOCSPLIT-024(a): reports a missing-file finding when the baseline is not transferred", () => {
+  it("U-DOCSPLIT-024(a): rejects an over-limit document when the baseline is not transferred", () => {
     const oldPath = `${L6}big.md`;
     const newPath = `${L6}sub/big.md`;
     const root = initRepo({
@@ -329,7 +351,7 @@ describe("doc split gate filesystem and git adapter candidate oracles", () => {
 
       const result = checkDocSplit(root);
       expect(result.ok).toBe(false);
-      expect(hasMessage(result, "missing-file")).toBe(true);
+      expect(hasMessage(result, "new-doc-over-limit")).toBe(true);
     } finally {
       removeRepo(root);
     }

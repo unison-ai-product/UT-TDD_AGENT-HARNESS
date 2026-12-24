@@ -9,7 +9,6 @@ import {
 
 const FUNCTION_LIMIT = CODE_SIZE_LIMITS.src.functionLines;
 const REQUIRED = "code-size-required";
-const STALE = "code-size-stale-baseline";
 
 const topicOf = (name: string): string =>
   name
@@ -56,13 +55,11 @@ export function codeSizeMessages(
   for (const item of result.findings) {
     const source = sources.get(item.path);
     if (item.kind !== REQUIRED || !source) {
-      messages.push(
-        `${layout.shown(item.path)}:${item.kind}:${item.reason}${item.kind === STALE ? " run: ut-tdd code-size sync" : ""}`,
-      );
+      messages.push(`${layout.shown(item.path)}:${item.kind}:${item.reason}`);
       continue;
     }
     const measure = measureCodeFile(source);
-    const row = input.baseline[item.path];
+    const row = result.effectiveBaseline[item.path];
     const lines = row?.lines ?? CODE_SIZE_LIMITS[measure.codeClass].lines;
     const functionExcess = measure.codeClass === "src" ? (row?.functionExcess ?? 0) : 0;
     const excess = measure.functionExcess ?? 0;
