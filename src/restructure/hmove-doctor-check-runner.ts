@@ -65,35 +65,37 @@ function nonErrorLines(lines: readonly string[], checks: readonly DoctorCheckLin
   return result;
 }
 
+interface DoctorLineFinding {
+  check: string;
+  message: string;
+}
+
+/** doctor の 1 行を読む。違反の無い行は空、読めない行は null。 */
+function parseLine(line: string): DoctorLineFinding[] | null {
+  const checkMessage = line.startsWith("doctor: ") ? line.slice("doctor: ".length) : line;
+  if (/^mode=/.test(checkMessage)) return [];
+  const okLine = /^[a-z][a-z0-9-]* (?:-|—) OK(?: \(.+\))?$/.test(checkMessage);
+  if (okLine || /^doctor: [a-z][a-z0-9-]* — OK(?:\s|$)/.test(line)) return [];
+  const checkLine = /^([a-z][a-z0-9-]*) (?:-|—) violation(?::\s*|\s+)(.+)$/.exec(checkMessage);
+  if (checkLine) {
+    const items = checkLine[2].split("; ");
+    if (items.some((message) => message.trim().length === 0)) return null;
+    return items.map((message) => ({ check: checkLine[1], message }));
+  }
+  return line.startsWith("doctor:") ? [{ check: "doctor-leading", message: line }] : null;
+}
+
 function parseMessages(lines: readonly string[], checks: readonly DoctorCheckLines[] = []) {
-  const findings: Array<{ check: string; message: string }> = [];
+  const findings: DoctorLineFinding[] = [];
   if (lines.length === 0) {
     return { ok: false as const, code: "empty_doctor_output", detail: "no doctor messages" };
   }
   const nonErrors = nonErrorLines(lines, checks);
   for (const [index, line] of lines.entries()) {
     if (nonErrors.has(index)) continue;
-    const checkMessage = line.startsWith("doctor: ") ? line.slice("doctor: ".length) : line;
-    if (/^mode=/.test(checkMessage)) continue;
-    const okLine = /^[a-z][a-z0-9-]* (?:-|—) OK(?: \(.+\))?$/.test(checkMessage);
-    if (okLine || /^doctor: [a-z][a-z0-9-]* — OK(?:\s|$)/.test(line)) continue;
-    const checkLine = /^([a-z][a-z0-9-]*) (?:-|—) violation(?::\s*|\s+)(.+)$/.exec(checkMessage);
-    if (checkLine) {
-      const items = checkLine[2].split("; ");
-      if (items.some((message) => message.trim().length === 0)) {
-        return { ok: false as const, code: "unparseable_doctor_output", detail: line };
-      }
-      for (const message of items) {
-        findings.push({ check: checkLine[1], message });
-      }
-      continue;
-    }
-    const runtimeOk = /^doctor: [a-z][a-z0-9-]* — OK(?:\s|$)/.test(line);
-    if (runtimeOk || line.startsWith("doctor:")) {
-      findings.push({ check: "doctor-leading", message: line });
-      continue;
-    }
-    return { ok: false as const, code: "unparseable_doctor_output", detail: line };
+    const parsed = parseLine(line);
+    if (!parsed) return { ok: false as const, code: "unparseable_doctor_output", detail: line };
+    findings.push(...parsed);
   }
   return { ok: true as const, findings, nonErrors: lines.filter((_, i) => nonErrors.has(i)) };
 }

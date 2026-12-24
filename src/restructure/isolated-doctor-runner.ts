@@ -59,6 +59,20 @@ function commandOutput(result: ProcessResult, label: string): string {
   return result.stdout;
 }
 
+// 1 件に改行があると、2 行目以降が検査を通らずに隠れるので読まない。
+function isMessageList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((m) => typeof m === "string" && !/[\r\n]/.test(m));
+}
+
+/** timing 1 件を、行の範囲の終わり end から数えて読む。形か件数が合わなければ null。 */
+function parseTiming(timing: unknown, end: number): DoctorCheckLines | null {
+  const { id, ok, message_count: count } = (timing ?? {}) as Record<string, unknown>;
+  if (typeof id !== "string" || typeof ok !== "boolean") return null;
+  if (typeof count !== "number" || !Number.isInteger(count) || count < 0 || count > end)
+    return null;
+  return { id, ok, start: end - count, end };
+}
+
 /** `doctor --json --timing` の出力を読む。check ごとの ok と行数が messages と合わなければ null。 */
 function parseDoctorJson(
   stdout: string,
@@ -71,19 +85,15 @@ function parseDoctorJson(
   }
   const messages = parsed?.messages;
   const timings = parsed?.timings;
-  if (!Array.isArray(messages)) return null;
-  // 1 件に改行があると、2 行目以降が検査を通らずに隠れるので読まない。
-  if (!messages.every((m) => typeof m === "string" && !/[\r\n]/.test(m))) return null;
-  if (!Array.isArray(timings)) return null;
+  if (!isMessageList(messages) || !Array.isArray(timings)) return null;
   if (new Set(timings.map((timing) => timing?.id)).size !== timings.length) return null;
   const checks: DoctorCheckLines[] = [];
   let end = messages.length;
   for (const timing of [...timings].reverse()) {
-    const { id, ok, message_count: count } = (timing ?? {}) as Record<string, unknown>;
-    if (typeof id !== "string" || typeof ok !== "boolean") return null;
-    if (!Number.isInteger(count) || (count as number) < 0 || (count as number) > end) return null;
-    checks.unshift({ id, ok, start: end - (count as number), end });
-    end -= count as number;
+    const check = parseTiming(timing, end);
+    if (!check) return null;
+    checks.unshift(check);
+    end = check.start;
   }
   return { messages, checks };
 }
