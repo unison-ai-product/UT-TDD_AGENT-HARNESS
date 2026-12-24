@@ -62,10 +62,14 @@ describe("pr merge の policy 文書の置き場 (#2868)", () => {
     expect(mergeWith([NEW_POLICY])).toEqual({ ok: false, reason: JUDGED, merges: 0 });
   });
 
-  it("旧配置にだけあるときの判定は変わらない (本体・導入先)", () => {
-    const expected = { ok: false, reason: JUDGED, merges: 0 };
-    expect(mergeWith([OLD_POLICY])).toEqual(expected);
+  it("旧配置にだけあるときの判定は変わらない (本体)", () => {
+    expect(mergeWith([OLD_POLICY])).toEqual({ ok: false, reason: JUDGED, merges: 0 });
+  });
+
+  it("導入先は policy guard の対象外で、文書の有無や置き場に関係なく合流できる (#2556)", () => {
+    const expected = { ok: true, reason: "merge_ready", merges: 1 };
     expect(mergeWith([OLD_POLICY], "consumer")).toEqual(expected);
+    expect(mergeWith([], "consumer")).toEqual(expected);
   });
 
   it("どちらにも無いとき・両方にあるときは、入力失敗として拒否する", () => {
