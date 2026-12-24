@@ -2,10 +2,12 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import {
   type HooksPathReader,
+  pointsAtLegacyHooks,
   pointsAtTrackedHooks,
   readCoreHooksPath,
   trackedHooksPath,
 } from "../git/hooks-path.ts";
+import { hasHookCompatPair } from "../git/logical-root-placement.ts";
 import {
   analyzeCodexHookAdapter,
   codexHookAdapterMessages,
@@ -45,9 +47,19 @@ export function checkGitHooksPath(
   if (pointsAtTrackedHooks(configured, repoRoot)) {
     return { messages: [`git-hooks-path - OK (core.hooksPath=${configured})`], ok: true };
   }
+  // 移動前の値のままでも、旧 path の入口がそろっていれば hook は動く (Issue #2868)。
+  const viaCompat = pointsAtLegacyHooks(configured, repoRoot) && hasHookCompatPair(repoRoot);
+  // setup は既存の値を上書きしないので、値があるときは git config を案内する。
+  const enable =
+    configured === null
+      ? "ut-tdd setup --enable-git-hooks (harness source の checkout では ut-tdd setup だけでも設定されます)"
+      : `git config --local core.hooksPath ${path} (ut-tdd setup は既存の値を上書きしません)`;
+  const state = viaCompat
+    ? `は旧 path です。互換の入口で hook は動きますが、${path} への移行を勧めます。移行の手順`
+    : `は ${path} を指していません (tracked の commit-msg と pre-push autofix が動きません)。有効化の手順`;
   return {
     messages: [
-      `git-hooks-path - advisory: core.hooksPath=${configured ?? "(未設定)"} は ${path} を指していません (tracked の commit-msg と pre-push autofix が動きません)。有効化の手順: ut-tdd setup --enable-git-hooks (harness source の checkout では ut-tdd setup だけでも設定されます)`,
+      `git-hooks-path - advisory: core.hooksPath=${configured ?? "(未設定)"} ${state}: ${enable}`,
     ],
     ok: true,
   };
