@@ -83,6 +83,15 @@ describe("CANDIDATE-U-LOGPATH-052 互換の入口の組だけを旧 root に数�
     });
   });
 
+  it.each([...compat, ...moved])("%s が未追跡なら setup は設定しない", (untracked) => {
+    withHarness([...compat, ...moved], (root) => {
+      const tracked = [...compat, ...moved].filter((path) => path !== untracked);
+      spawnSync("git", ["add", ...tracked], { cwd: root });
+      expect(ensureTrackedHooksPath(root).status).toBe("skipped");
+      expect(readCoreHooksPath(root)).toBeNull();
+    });
+  });
+
   it.each([
     ["(b) 旧側に 3 本目がある", [...compat, other], moved, true],
     ["(c) 旧側が 1 本だけ", compat.slice(0, 1), moved, true],
