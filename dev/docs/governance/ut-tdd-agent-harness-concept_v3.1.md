@@ -14,6 +14,8 @@
   - CI: `ubuntu-latest` を基準にしつつ、Windows smoke を追加する
 - **対象リポジトリ言語**: 言語非依存 (`ut-tdd` の test adapter / repository-local test command で吸収)
 
+> **層名と層番号の注記**: 本書の層名と層番号は v3.1 のもの。v4 は層の registry (`vmodel-layer-registry.yaml`) を見る。
+
 ## 本書の位置付け
 
 本書は **構想書 (concept document)** として、**WHY / WHAT / どう繋がるか** のみを定義する。**HOW** は別ファイル `ut-tdd-agent-harness-requirements_v1.2.md` (要件定義書) で定義し、さらに各 enum・スクリプト・workflow YAML の **詳細実装** は L5 詳細設計 PLAN で詰める。
