@@ -79,7 +79,7 @@ function l6Snapshot(): string {
 
 function l6MovedLayout(): boolean {
   const path = snapshotPath(SNAPSHOT_ROOT, L6_PATH);
-  return path !== L6_PATH;
+  return path !== dualRootDirs(L6_PATH)[0];
 }
 
 function headSnapshotFile(path: string): string {
@@ -300,7 +300,7 @@ describe("issue #2344 L6 static pin table and pure parser", () => {
   });
 
   it("CANDIDATE-U-DPROT-041(h): layout resolution requires exactly one old or moved document", () => {
-    const logicalPath = L6_PATH;
+    const logicalPath = dualRootDirs(L6_PATH)[0];
     const movedPath = placementCandidates(logicalPath).find((path) => path !== logicalPath);
     expect(movedPath).toBeDefined();
     const mapped = expectedPin(PIN_ONE, true, [

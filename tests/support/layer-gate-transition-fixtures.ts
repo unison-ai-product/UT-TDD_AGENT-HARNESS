@@ -12,10 +12,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import YAML from "yaml";
 import { dualRootDirs } from "../../src/shared/dual-root-docs.ts";
+import { logicalName } from "../../src/shared/logical-scan.ts";
 import { headSnapshotRoot } from "./workspace-roots.ts";
 
 export const movedDocPath = (path: string): string => dualRootDirs(path)[1];
-export const logicalDocPath = (path: string): string => dualRootDirs(path)[0];
+export const logicalDocPath = (path: string): string => logicalName(path);
 
 // production-r2 表で test-design 5件が移る先 (L6 §2 step 3 の測定値)。G11/G13 evidence 2件は据置。
 export const R2_MOVES: Record<string, string> = {
