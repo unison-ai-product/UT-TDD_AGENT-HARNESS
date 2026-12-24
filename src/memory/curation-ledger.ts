@@ -8,7 +8,7 @@
  * the `ut-tdd memory add` registration receipt of the re-registered canonical entry, and the ledger
  * as a whole carries the non-author reviewer record bound to the exact head that was judged.
  *
- * The document that ships is Markdown (`docs/governance/memory-curation-ledger-2026-09.md`) whose
+ * The document that ships is Markdown (`dev/docs/governance/memory-curation-ledger-2026-09.md`) whose
  * machine section is a fenced ```json block; this module owns both directions.
  */
 import { parseCodexModelId } from "../shared/codex-model-series.ts";
@@ -25,7 +25,7 @@ import {
 // 過去の世代で記録した ledger も検証可能に保つ (#2939)。
 const CLAUDE_BLIND_REVIEWER = /^(?:opus|claude-opus-\d+(?:-\d+)?)$/;
 
-export const CURATION_LEDGER_PATH = "docs/governance/memory-curation-ledger-2026-09.md";
+export const CURATION_LEDGER_PATH = "dev/docs/governance/memory-curation-ledger-2026-09.md";
 export const CURATION_LEDGER_SCHEMA = "ut-tdd.memory-curation-ledger/v1";
 export const CURATION_CRITERIA = [
   "reusable",
@@ -412,7 +412,7 @@ export function renderCurationLedgerDocument(ledger: CurationLedger): string {
     "5. no_secret_pii — secret / PII / 個人環境を含まない",
     "6. deduplicated — 同義語を統合済みで、他の entry と矛盾しない",
     "",
-    "機械照合は `tests/memory-curation-ledger.test.ts` (U-MEMCUT-024〜028) が `MANIFEST.json` と canonical root に対して行う。",
+    "機械照合は `dev/tests/memory-curation-ledger.test.ts` (U-MEMCUT-024〜028) が `MANIFEST.json` と canonical root に対して行う。",
     "",
     "## 台帳本体 (機械照合用 JSON)",
     "",
