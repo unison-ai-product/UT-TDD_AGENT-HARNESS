@@ -91,13 +91,19 @@ function sameDirectory(a: string, b: string): boolean {
   }
 }
 
+/** path がすべて、その名前の file として index にあるか。pathspec は配下の file にも一致するので、返った path と照合する。 */
+function trackedInIndex(repoRoot: string, paths: readonly string[]): boolean {
+  const listed = new Set(gitOutput(repoRoot, ["ls-files", "-z", "--", ...paths])?.split("\0"));
+  return paths.every((path) => listed.has(path));
+}
+
 /** 信頼済みの harness checkout か (tracked の hook directory を持ち、git の toplevel が root と一致する)。 */
 function untrustedReason(repoRoot: string, hooksPath: string): string | null {
   const hooksDir = join(repoRoot, hooksPath);
   if (!existsSync(hooksDir) || !statSync(hooksDir).isDirectory()) {
     return `${hooksPath} がディレクトリではありません`;
   }
-  if (gitOutput(repoRoot, ["ls-files", "--error-unmatch", `${hooksPath}/pre-push`]) === null) {
+  if (!trackedInIndex(repoRoot, [`${hooksPath}/pre-push`])) {
     return `${hooksPath} が git に追跡されていません`;
   }
   const toplevel = gitOutput(repoRoot, ["rev-parse", "--show-toplevel"]);
@@ -111,9 +117,7 @@ function untrustedReason(repoRoot: string, hooksPath: string): string | null {
 function hookCompatTracked(repoRoot: string): boolean {
   const moved = trackedHooksPath(repoRoot);
   const targets = HOOK_COMPAT_PATHS.map((path) => path.replace(TRACKED_HOOKS_PATH, moved));
-  return (
-    gitOutput(repoRoot, ["ls-files", "--error-unmatch", ...HOOK_COMPAT_PATHS, ...targets]) !== null
-  );
+  return trackedInIndex(repoRoot, [...HOOK_COMPAT_PATHS, ...targets]);
 }
 
 /**
