@@ -380,7 +380,7 @@ const commonSteps = (setupNodeName: string) =>
     step("checkout", { uses: pinnedAction("actions/checkout"), with: { "fetch-depth": 0 } }),
     step(setupNodeName, {
       uses: pinnedAction("actions/setup-node"),
-      with: { "node-version": "24.22.3", cache: "npm" },
+      with: { "node-version-file": ".node-version", cache: "npm" },
     }),
     run("install deps (frozen)", "npm ci --no-audit --no-fund"),
   ] as const;

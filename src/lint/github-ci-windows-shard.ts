@@ -243,7 +243,7 @@ export function harnessAggregateSteps(requiredCommand: string): readonly object[
     {
       name: "setup node (aggregate admission runtime)",
       uses: pinnedAction("actions/setup-node"),
-      with: { "node-version": "24.22.3" },
+      with: { "node-version-file": ".node-version" },
     },
     {
       name: "download Node generation evidence",
