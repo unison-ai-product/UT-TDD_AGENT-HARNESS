@@ -5,11 +5,13 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe, expect, heavyIt, it } from "./support/hook-bounds.ts";
 import { consumerBefore, freshInstalls } from "./support/restructure-upgrade-assertions.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
@@ -139,6 +141,31 @@ function nonRepoSource(tablePath: string, tableBytes: Buffer, existing: string[]
     const target = join(root, ...path.split("/"));
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, bytes);
+  }
+  return root;
+}
+
+const PLACEMENT = "dev/docs/design/harness/L4-basic-design/repository-placement.md";
+
+/** 現行行の 1 か所だけを変えた L4 と script の複製 (検証側)。src は snapshot のものを読む。 */
+function verifierWith(rowDigest: string, from: string, to: string): string {
+  const snapshot = headSnapshotRoot();
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "rstup-verifier-")));
+  const script = "dev/scripts/at-restructure-upgrade-083.mjs";
+  const lines = readFileSync(join(snapshot, PLACEMENT), "utf8").split("\n");
+  const row = lines.findIndex((line) => line.startsWith("|") && line.includes(rowDigest));
+  if (!lines[row]?.includes(from)) throw new Error("current row does not hold the value to change");
+  lines[row] = lines[row].replace(from, to);
+  const copies = {
+    [PLACEMENT]: lines.join("\n"),
+    [script]: readFileSync(join(snapshot, script), "utf8").replaceAll(
+      '"../../src/',
+      `"${pathToFileURL(join(snapshot, "src")).href}/`,
+    ),
+  };
+  for (const [rel, text] of Object.entries(copies)) {
+    mkdirSync(dirname(join(root, rel)), { recursive: true });
+    writeFileSync(join(root, rel), text);
   }
   return root;
 }
@@ -469,6 +496,54 @@ describe("restructure upgrade P0 precondition (#2421)", () => {
         expect(mod.checkRestructurePrecondition(oldAtCanonicalPath).ok).toBe(false);
       } finally {
         for (const root of [oldOnly, oldAtCanonicalPath]) removeTestTree(root);
+      }
+    },
+  );
+
+  heavyIt(
+    "CANDIDATE-U-RSTUP-001 (d) / 011: 現行行の base_commit だけ、digest だけが違えば exit 4 で導入を始めない",
+    "git",
+    () => {
+      const pin = mod.readFrozenMoveTablePin(headSnapshotRoot());
+      if (!pin) throw new Error("verification-side frozen move table row missing");
+      const table = readFileSync(join(headSnapshotRoot(), ...pin.tablePath.split("/")));
+      const source = fixtureSource(pin.tablePath, table, []);
+      const workParent = mkdtempSync(join(tmpdir(), "rstup-verifier-work-"));
+      const work = join(workParent, "work");
+      const roots = [source, workParent];
+      const check = (from: string, to: string) => {
+        const verifier = verifierWith(pin.digest, from, to);
+        roots.push(verifier);
+        const run = spawnSync(
+          "node",
+          [
+            join(verifier, "dev/scripts/at-restructure-upgrade-083.mjs"),
+            "--source-dir",
+            source,
+            "--work",
+            work,
+          ],
+          { encoding: "utf8", windowsHide: true },
+        );
+        const last = run.stdout.trim().split("\n").pop();
+        const origins: Array<{ error: string }> = last ? JSON.parse(last).origins : [];
+        return [run.status, origins.map(({ error }) => error)];
+      };
+      const twice = (reason: string) => [reason, reason];
+      try {
+        // 陽性対照: 行を変えない複製は P0 を通り、source に pin が無い入力の誤り (exit 2) まで進む。
+        expect(check(pin.baseCommit, pin.baseCommit)).toEqual([2, []]);
+        expect(check(pin.baseCommit, "0".repeat(40))).toEqual([
+          4,
+          twice("frozen source table base_commit or moves is invalid"),
+        ]);
+        expect(check(pin.digest, "0".repeat(64))).toEqual([
+          4,
+          twice("source table Git blob does not match the verification-side frozen digest"),
+        ]);
+        expect(existsSync(work)).toBe(false);
+      } finally {
+        for (const root of roots) removeTestTree(root);
       }
     },
   );
