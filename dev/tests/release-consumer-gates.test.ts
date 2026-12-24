@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { checkG9SystemWorkflow, checkG10UxWorkflow } from "../../src/doctor/workflow-quality.ts";
 import {
   analyzeLayerPairGate,
@@ -27,14 +27,10 @@ import * as placement from "./support/placed-repo-path.ts";
 import { rightArmGate, rightArmObligation } from "./support/right-arm-gate.ts";
 import { finalV2Contract, v1Contract } from "./support/right-lung-v2-fixture.ts";
 
-const L8_DOC_NAME = "L8-integration-test-design.md"; // v3.1 の配置の file 名
-const L9_DOC_NAME = "L9-system-test-design.md"; // v3.1 の配置の file 名
-const L10_DOC_NAME = "L10-ux-validation-test-design.md"; // v3.1 の配置の file 名
-/** 導入先は切替の後も旧番号の file 名で文書を持つ。 */
+const L8_DOC_NAME = "L8-integration-test-design.md"; // 導入先が持つ v3.1 の配置の file 名
 const CONSUMER_L8_DOC = `docs/test-design/${L8_DOC_NAME}`;
-const CONSUMER_L9_DOC = `docs/test-design/${L9_DOC_NAME}`;
-const CONSUMER_L10_DOC = `docs/test-design/${L10_DOC_NAME}`;
-
+const CONSUMER_L9_DOC = "docs/test-design/L9-system-test-design.md"; // 導入先が持つ v3.1 の配置の file 名
+const CONSUMER_L10_DOC = "docs/test-design/L10-ux-validation-test-design.md"; // 導入先が持つ v3.1 の配置の file 名
 const CONSUMER_TEMPLATE_SLOTS = [
   [
     "docs/templates/vmodel/L1-requirements.md",
@@ -1155,10 +1151,10 @@ describe("PR-G0 release-consumer gates", () => {
         path: placement.c1HarnessDesign("L2-screen/wireframe.md"),
         layer: "L2",
         status: "confirmed",
-        pairArtifact: placement.c1HarnessTestDesign(L10_DOC_NAME),
+        pairArtifact: placement.c1HarnessTestDesign(basename(CONSUMER_L10_DOC)),
       },
       {
-        path: placement.c1HarnessTestDesign(L10_DOC_NAME),
+        path: placement.c1HarnessTestDesign(basename(CONSUMER_L10_DOC)),
         layer: "L10",
         status: "confirmed",
         pairArtifact: placement.c1HarnessDesign("L2-screen/"),
@@ -1268,8 +1264,7 @@ describe("PR-G0 release-consumer gates", () => {
       consumer,
       "## §2 Consumer gate ledger\n| Gate | Layer | Status | Evidence |\n| --- | --- | --- | --- |\n| G1 | L1 | consumer override | fixture |\n",
     );
-    // Doctor's aggregate can fail for this deliberately minimal fixture.
-    // Only the named production check proves consumer precedence here.
+    // Doctor's aggregate can fail for this minimal fixture; only the named check proves precedence.
     expect(bundledGateMessage()).toContain("G1=consumer override");
   });
 
