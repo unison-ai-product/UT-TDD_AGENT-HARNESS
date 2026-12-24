@@ -145,6 +145,7 @@ entry は再配送しない。新しい ledger、hook、利用者操作は追加
 | active marker 未登録だがlocal project/workspace identityは解決可能 | implicit action/review wake は同一workspace laneへ保持。別workspaceへは送らない |
 | project/workspace identity を解決不能 | publish しない。canonical review request は writer 成功分を保持 |
 | 後続 SessionStart が登録済み、lane action は未claim | 新 Stop waiter が既存 claim CAS で一度だけ受領 |
+| 登録が同時に始まる (SessionStart どうし、SessionStart と Stop) | runtime root ごとに 1 つずつ行う。どちらも成功し、generation marker は 1 件だけ残り、後の登録が前の登録を置き換える。最長 2 秒待っても順番が来なければ、何も変えず `activation_busy` で失敗する。登録の途中で process が死んだときは、次の登録が引き継ぐ |
 | action に既存 claim / terminal がある | 再配送しない |
 | 未claim action が明示session targetで旧sessionに束縛 | 別sessionへretargetしない。監査logへmismatchを書き、当該entryのbytes/claimを変えずに次のinbox entryへ進む。callerへtyped mismatchは返さず、1件の不一致で後続の自宛entryを止めない |
 | foreign workspace/project、複数候補、壊れた marker/authority | `resolveLiveClaudeWorkspace` / `resolveLiveClaudeTarget` のtyped failure、`targetWorkspaceId` 候補filter、または `validateProviderBinding` のproject/provider/session typed mismatchでdeny。別workspaceへ配送しない |
