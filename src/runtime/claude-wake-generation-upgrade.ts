@@ -9,6 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, join } from "node:path";
+import { withClaudeWakeActivationLock } from "./claude-wake-activation-lock.ts";
 import {
   canReactivateClaudeWakeSessionFromFiles,
   inspectClaudeWakeGenerationFiles,
@@ -76,6 +77,7 @@ export type ClaudeWakeGenerationFailure =
   | "authority_record_invalid"
   | "authority_identity_mismatch"
   | "activation_recovery_failed"
+  | "activation_busy"
   | "claim_authority_revoked"
   | "claim_lease_token_mismatch";
 
@@ -372,7 +374,7 @@ export function canReactivateClaudeWakeSession(
   });
 }
 
-export function activateClaudeWakeGeneration(input: {
+interface ActivationInput {
   readonly root: string;
   readonly sessionId: string;
   readonly source?: string;
@@ -382,11 +384,26 @@ export function activateClaudeWakeGeneration(input: {
   readonly runtimeSourceRevision: string;
   readonly leaseToken: string;
   readonly beforeStep?: (step: ActivationStep) => void;
-}): Result<{ readonly authority: ClaudeWakeAuthority }> {
+}
+
+type ActivationResult = Result<{ readonly authority: ClaudeWakeAuthority }>;
+
+export function activateClaudeWakeGeneration(input: ActivationInput): ActivationResult {
   if (!WORKSPACE_ID.test(input.workspaceId) || !SHA40.test(input.runtimeSourceRevision)) {
     return { ok: false, reason: "generation_marker_invalid" };
   }
   mkdirSync(input.root, { recursive: true });
+  return withClaudeWakeActivationLock<ActivationResult>(
+    input.root,
+    () => replaceGeneration(input),
+    {
+      ok: false,
+      reason: "activation_busy",
+    },
+  );
+}
+
+function replaceGeneration(input: ActivationInput): ActivationResult {
   const recovery = reconcileActivationJournals(input.root);
   if (!recovery.ok) return recovery;
   const markerNames = readdirSync(input.root).filter((name) => name.endsWith(".generation"));

@@ -66,7 +66,7 @@ const markers = (root: string): string[] =>
   readdirSync(root).filter((name) => name.endsWith(".generation"));
 
 describe("Claude HARNESS memory wake concurrent activation", () => {
-  it.fails.each([
+  it.each([
     { step: "journal_planned", previous: false },
     { step: "previous_superseded", previous: true },
   ])("CANDIDATE-MEMWAKE-LIVENESS-020: registration during $step leaves one marker", async ({
