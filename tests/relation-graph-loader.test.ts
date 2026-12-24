@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadRelationGraphSourceSet } from "../src/graph/loader.ts";
 import {
@@ -8,9 +8,12 @@ import {
   collectRelationGraphProjection,
   exportRelationDiagram,
 } from "../src/lint/relation-graph.ts";
+import { logicalName } from "../src/shared/logical-scan.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 // Exercise source/test and design/test-design relationships through the repository loader.
+const FR_L1_DOC = logicalName("docs/design/harness/L1-requirements/functional-requirements.md");
+
 function buildRepo(root: string): void {
   mkdirSync(join(root, "docs", "adr"), { recursive: true });
   mkdirSync(join(root, "docs", "design", "harness"), { recursive: true });
@@ -20,9 +23,8 @@ function buildRepo(root: string): void {
   mkdirSync(join(root, "docs", "test-design", "harness"), { recursive: true });
   mkdirSync(join(root, ".claude", "agents"), { recursive: true });
   mkdirSync(join(root, ".codex"), { recursive: true });
-  mkdirSync(join(root, ".ut-tdd", "evidence", "g8-integration"), { recursive: true });
-  mkdirSync(join(root, ".ut-tdd", "evidence", "g9-system"), { recursive: true });
-  mkdirSync(join(root, ".ut-tdd", "evidence", "g10-ux"), { recursive: true });
+  for (const gate of ["g8-integration", "g9-system", "g10-ux"])
+    mkdirSync(join(root, ".ut-tdd", "evidence", gate), { recursive: true });
   mkdirSync(join(root, ".ut-tdd", "audit"), { recursive: true });
   mkdirSync(join(root, ".ut-tdd", "review"), { recursive: true });
   mkdirSync(join(root, ".ut-tdd", "memory"), { recursive: true });
@@ -249,27 +251,27 @@ describe("loadRelationGraphSourceSet", () => {
 
       // source→test covered-by (import 解析)
       const src = sourceSet.sourceFiles?.find((s) => s.path === "src/widget/core.ts");
-      expect(src?.tests).toContain("tests/core.test.ts");
+      expect(src?.tests).toContain(logicalName("tests/core.test.ts"));
 
       // design→test-design pairs
       const design = sourceSet.designDocs?.find((d) => d.path.endsWith("widget-design.md"));
       expect(design?.pairs).toBe("docs/test-design/harness/widget-test-design.md");
 
       const designDoc = (path: string) => sourceSet.designDocs?.find((d) => d.path === path);
-      const processMode = designDoc("docs/process/modes/refactor.md");
+      const processMode = designDoc(logicalName("docs/process/modes/refactor.md"));
       expect(processMode).toMatchObject({
-        id: "docs/process/modes/refactor.md",
-        path: "docs/process/modes/refactor.md",
+        id: logicalName("docs/process/modes/refactor.md"),
+        path: logicalName("docs/process/modes/refactor.md"),
       });
       const agentDoc = designDoc(".claude/agents/refactor-scout.md");
       expect(agentDoc).toMatchObject({
         id: ".claude/agents/refactor-scout.md",
         path: ".claude/agents/refactor-scout.md",
       });
-      const skillMapDoc = designDoc("skills/SKILL_MAP.md");
+      const skillMapDoc = designDoc(logicalName("skills/SKILL_MAP.md"));
       expect(skillMapDoc).toMatchObject({
-        id: "skills/SKILL_MAP.md",
-        path: "skills/SKILL_MAP.md",
+        id: logicalName("skills/SKILL_MAP.md"),
+        path: logicalName("skills/SKILL_MAP.md"),
       });
       const adrDoc = designDoc("docs/adr/ADR-001-test-decision.md");
       expect(adrDoc).toMatchObject({
@@ -311,26 +313,24 @@ describe("loadRelationGraphSourceSet", () => {
         id: "docs/reference/ai-agent-harness-directory-reference.md",
         path: "docs/reference/ai-agent-harness-directory-reference.md",
       });
-      const governanceDoc = designDoc("docs/governance/repository-structure.md");
+      const governanceDoc = designDoc(logicalName("docs/governance/repository-structure.md"));
       expect(governanceDoc).toMatchObject({
-        id: "docs/governance/repository-structure.md",
-        path: "docs/governance/repository-structure.md",
+        id: logicalName("docs/governance/repository-structure.md"),
+        path: logicalName("docs/governance/repository-structure.md"),
       });
-      const governanceReadmeDoc = designDoc("docs/governance/README.md");
+      const governanceReadmeDoc = designDoc(logicalName("docs/governance/README.md"));
       expect(governanceReadmeDoc).toMatchObject({
-        id: "docs/governance/README.md",
-        path: "docs/governance/README.md",
+        id: logicalName("docs/governance/README.md"),
+        path: logicalName("docs/governance/README.md"),
       });
-      const governanceGateDoc = designDoc("docs/governance/gate-design.md");
+      const governanceGateDoc = designDoc(logicalName("docs/governance/gate-design.md"));
       expect(governanceGateDoc).toMatchObject({
-        id: "docs/governance/gate-design.md",
-        path: "docs/governance/gate-design.md",
+        id: logicalName("docs/governance/gate-design.md"),
+        path: logicalName("docs/governance/gate-design.md"),
       });
-      const governanceConceptDoc = designDoc("docs/governance/ai-dev-team-concept_v1.1.md");
-      expect(governanceConceptDoc).toMatchObject({
-        id: "docs/governance/ai-dev-team-concept_v1.1.md",
-        path: "docs/governance/ai-dev-team-concept_v1.1.md",
-      });
+      const conceptPath = logicalName("docs/governance/ai-dev-team-concept_v1.1.md");
+      const governanceConceptDoc = designDoc(conceptPath);
+      expect(governanceConceptDoc).toMatchObject({ id: conceptPath, path: conceptPath });
       const readmeDoc = designDoc("README.md");
       expect(readmeDoc).toMatchObject({
         id: "README.md",
@@ -344,15 +344,17 @@ describe("loadRelationGraphSourceSet", () => {
         projection,
       });
       expect(impact.changedNodes.map((n) => n.id)).toContain("source:src/widget/core.ts");
-      expect(impact.impacted.map((n) => n.id)).toContain("test:tests/core.test.ts");
+      expect(impact.impacted.map((n) => n.id)).toContain(
+        `test:${logicalName("tests/core.test.ts")}`,
+      );
 
       const processImpact = analyzeRelationImpact({
-        changedPaths: ["docs/process/modes/refactor.md"],
+        changedPaths: [logicalName("docs/process/modes/refactor.md")],
         projection,
       });
       expect(processImpact.ok).toBe(true);
       expect(processImpact.changedNodes.map((n) => n.id)).toContain(
-        "design:docs/process/modes/refactor.md",
+        `design:${logicalName("docs/process/modes/refactor.md")}`,
       );
       expect(processImpact.findings.map((f) => f.code)).not.toContain("missing-projection");
 
@@ -447,32 +449,32 @@ describe("loadRelationGraphSourceSet", () => {
       expect(referenceImpact.findings.map((f) => f.code)).not.toContain("missing-projection");
 
       const governanceImpact = analyzeRelationImpact({
-        changedPaths: ["docs/governance/repository-structure.md"],
+        changedPaths: [logicalName("docs/governance/repository-structure.md")],
         projection,
       });
       expect(governanceImpact.ok).toBe(true);
       expect(governanceImpact.changedNodes.map((n) => n.id)).toContain(
-        "design:docs/governance/repository-structure.md",
+        `design:${logicalName("docs/governance/repository-structure.md")}`,
       );
       expect(governanceImpact.findings.map((f) => f.code)).not.toContain("missing-projection");
       const governanceReadmeImpact = analyzeRelationImpact({
-        changedPaths: ["docs/governance/README.md"],
+        changedPaths: [logicalName("docs/governance/README.md")],
         projection,
       });
       expect(governanceReadmeImpact.ok).toBe(true);
       expect(governanceReadmeImpact.changedNodes.map((n) => n.id)).toContain(
-        "design:docs/governance/README.md",
+        `design:${logicalName("docs/governance/README.md")}`,
       );
       expect(governanceReadmeImpact.findings.map((f) => f.code)).not.toContain(
         "missing-projection",
       );
       const governanceGateImpact = analyzeRelationImpact({
-        changedPaths: ["docs/governance/gate-design.md"],
+        changedPaths: [logicalName("docs/governance/gate-design.md")],
         projection,
       });
       expect(governanceGateImpact.ok).toBe(true);
       expect(governanceGateImpact.changedNodes.map((n) => n.id)).toContain(
-        "design:docs/governance/gate-design.md",
+        `design:${logicalName("docs/governance/gate-design.md")}`,
       );
       expect(governanceGateImpact.findings.map((f) => f.code)).not.toContain("missing-projection");
 
@@ -525,10 +527,9 @@ describe("loadRelationGraphSourceSet", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-graph-loader-req-"));
     try {
       buildRepo(root);
-      const l1 = join(root, "docs", "design", "harness", "L1-requirements");
-      const l3 = join(root, "docs", "design", "harness", "L3-functional");
-      mkdirSync(l1, { recursive: true });
-      mkdirSync(l3, { recursive: true });
+      const l1 = join(root, dirname(FR_L1_DOC));
+      const l3 = join(l1, "..", "L3-functional");
+      for (const dir of [l1, l3]) mkdirSync(dir, { recursive: true });
       writeFileSync(
         join(l1, "functional-requirements.md"),
         ["## §1 機能一覧", "| **FR-L1-99** | Widget |", "### §1.1"].join("\n"),
@@ -541,7 +542,7 @@ describe("loadRelationGraphSourceSet", () => {
       expect(sourceSet.requirements).toEqual([
         {
           id: "FR-L1-99",
-          path: "docs/design/harness/L1-requirements/functional-requirements.md",
+          path: FR_L1_DOC,
         },
       ]);
       const projection = collectRelationGraphProjection(sourceSet);

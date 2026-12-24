@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { parseDocument, parse as parseYaml } from "yaml";
 import { z } from "zod";
+import { readOptionalDoc } from "../shared/logical-scan.ts";
 import { analyzeGithubCiPolicy, type GithubWorkflowDoc } from "./github-ci-policy.ts";
 import {
   admitNodeGenerationAggregate,
@@ -351,11 +352,6 @@ function trackedFiles(repoRoot: string, prefixes: readonly string[]): string[] {
   }
 }
 
-function readOptional(repoRoot: string, path: string): string | null {
-  const absolute = resolve(repoRoot, path);
-  return existsSync(absolute) ? readFileSync(absolute, "utf8") : null;
-}
-
 const PACK_TEMPLATE_ROOT = "docs/templates/github";
 
 function loadWorkflowDocuments(repoRoot: string): GithubWorkflowDoc[] {
@@ -386,9 +382,9 @@ export function loadNodeBanDocuments(repoRoot: string = process.cwd()): NodeBanD
       .map((path) => [path, readFileSync(resolve(repoRoot, path), "utf8")]),
   );
   const instructions: RuleAdapterDocs = {
-    agents: readOptional(repoRoot, "AGENTS.md") ?? "",
-    claudeProject: readOptional(repoRoot, "CLAUDE.md") ?? "",
-    claudeRuntime: readOptional(repoRoot, ".claude/CLAUDE.md") ?? "",
+    agents: readOptionalDoc(repoRoot, "AGENTS.md") ?? "",
+    claudeProject: readOptionalDoc(repoRoot, "CLAUDE.md") ?? "",
+    claudeRuntime: readOptionalDoc(repoRoot, ".claude/CLAUDE.md") ?? "",
     instructionSurfaces,
   };
   return {
@@ -396,12 +392,12 @@ export function loadNodeBanDocuments(repoRoot: string = process.cwd()): NodeBanD
     workflows: loadWorkflowDocuments(repoRoot),
     instructions,
     toolchain: {
-      packageJson: readOptional(repoRoot, "package.json"),
-      bunLock: readOptional(repoRoot, "bun.lock"),
-      packageLock: readOptional(repoRoot, "package-lock.json"),
-      nodeVersion: readOptional(repoRoot, ".node-version"),
+      packageJson: readOptionalDoc(repoRoot, "package.json"),
+      bunLock: readOptionalDoc(repoRoot, "bun.lock"),
+      packageLock: readOptionalDoc(repoRoot, "package-lock.json"),
+      nodeVersion: readOptionalDoc(repoRoot, ".node-version"),
     },
-    debtBaseline: readOptional(repoRoot, "docs/governance/bun-migration-debt.yaml"),
+    debtBaseline: readOptionalDoc(repoRoot, "docs/governance/bun-migration-debt.yaml"),
   };
 }
 

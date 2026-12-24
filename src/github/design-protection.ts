@@ -11,6 +11,7 @@ export {
 } from "./design-protection-restructure-inputs.ts";
 export { restructureProtectedRegion } from "./design-protection-restructure-move.ts";
 
+import { LEGACY_SCRIPT_ROOT } from "../git/logical-root-placement.ts";
 import { dualRootDirs } from "../shared/dual-root-docs.ts";
 import {
   checkDesignFreezeOwnerGate,
@@ -33,19 +34,27 @@ export type {
   RestructureMovePin,
   RestructureResult,
 } from "./design-protection-restructure-move.ts";
-export const RESTRUCTURE_MOVE_PIN: RestructureMovePin | null = null;
-export const IMPLEMENTATION_PATH_PREFIXES = ["src/", "scripts/"] as const;
+export const RESTRUCTURE_MOVE_PIN: RestructureMovePin | null = {
+  moveTablePath:
+    "docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r4.json",
+  moveTableSha256: "854f77316ec1b3ba799c02f25bf2324feac1854189b5e964f6e64ddcd672b26c",
+  handEditsPath:
+    "docs/governance/candidates/v4-roadmap/migration/issue2868-move-hand-edits-production-r4.json",
+  handEditsSha256: "007dcc623eb0d604f4b393bf2ac1654c978b6c50648cf54f72917261b60d6666",
+  codemodEntryPath: "scripts/codemod-restructure-internal.mjs",
+  resolutionsSha256: "144d54712dec24435534a4b8073efcdfe65db2c76f7bbb7477470143433fa0c8",
+};
+export const IMPLEMENTATION_PATH_PREFIXES = ["src/", `${LEGACY_SCRIPT_ROOT}/`] as const;
 export const PROTECTED_PATH_PREFIXES = ["docs/design/", "docs/test-design/"] as const;
 const STANDARD_PROTECTED_PATH_PREFIXES = PROTECTED_PATH_PREFIXES.flatMap((prefix) =>
   dualRootDirs(prefix.replace(/\/$/, "")).map((root) => `${root.replace(/\/$/, "")}/`),
 );
 
-// scripts は再編で dev/scripts へ移る。本体の印は同じ PR で変えられるので、印で狭めず常に両方を見る
-// (logical-path-roots.md §5.3)。定数は repository-structure の表と一致させたままにする。
+// 再編移動前後の implementation script areas は常に両方見る。公開 contract の旧 root prefix は維持する。
 const STANDARD_IMPLEMENTATION_PATH_PREFIXES = [
   ...new Set([
     ...IMPLEMENTATION_PATH_PREFIXES,
-    ...dualRootDirs("scripts").map((root) => `${root}/`),
+    ...dualRootDirs(LEGACY_SCRIPT_ROOT).map((root) => `${root}/`),
   ]),
 ];
 
@@ -211,7 +220,7 @@ export function checkDesignProtection(input: {
     git: input.git,
     baseRef: input.baseRef,
     headRef: input.headRef,
-    // 再編移動の検証は、移動後の判定 path を移動表から導く。既定の dev/scripts を混ぜず、定数のまま渡す。
+    // 再編移動の検証は、移動後の判定 path を移動表から導く。implementation script areas の判定はここで加えない。
     paths: input.paths ?? {
       implementation: IMPLEMENTATION_PATH_PREFIXES,
       protected: STANDARD_PROTECTED_PATH_PREFIXES,

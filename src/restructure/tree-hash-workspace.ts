@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { singleLogicalRoot } from "../git/logical-root-placement.ts";
 import {
   PinnedNodeDependencyError,
   writePinnedNodeDependencyBootstrap,
@@ -157,7 +158,11 @@ export function runPinnedCodemod(
   table: LoadedTreeHashTable,
   run: CleanRun,
 ): CodemodExecution | Outcome {
-  const script = join(run.checkoutPath, "scripts", "codemod-restructure.mjs");
+  const script = join(
+    run.checkoutPath,
+    singleLogicalRoot(run.checkoutPath, "scripts"),
+    "codemod-restructure.mjs",
+  );
   const args = [
     script,
     "--base-commit",

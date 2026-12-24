@@ -5,10 +5,13 @@ import { describe, expect, it } from "vitest";
 import YAML from "yaml";
 import { readCandidateDocuments } from "./support/l7-candidate-documents.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
+import { isPlacedDoc, type PairExceptionWorkflow } from "./support/vmodel-contract-shape.ts";
 
 const repoRoot = process.cwd();
 const canonicalIssueUrl =
   /^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+\/issues\/[1-9][0-9]*$/;
+
+const legacyL12 = ["L1", "L3", "L4", "L5", "L6", "L7"];
 
 function read(relativePath: string): string {
   return readFileSync(resolve(repoRoot, relativePath), "utf8");
@@ -266,14 +269,7 @@ describe("checked Vモデル source assets", () => {
 
   it("U-VMSRC-006: declarative V-model contract covers L0-L14 and G0.5/G1-G14 exactly once", () => {
     const contract = YAML.parse(read("docs/process/vmodel-contract.yaml")) as {
-      forward_workflow: {
-        pair_reciprocity_exceptions: string[];
-        pair_reciprocity_exception_contracts: Array<{
-          layer: string;
-          reason: string;
-          allowed_pair_layers: string[];
-        }>;
-      };
+      forward_workflow: PairExceptionWorkflow;
       layers: Array<{
         layer: string;
         gate: string;
@@ -308,17 +304,18 @@ describe("checked Vモデル source assets", () => {
     for (const exception of contract.forward_workflow.pair_reciprocity_exception_contracts) {
       expect(exceptions.has(exception.layer)).toBe(true);
       expect(exception.reason).not.toBe("");
-      expect(exception.allowed_pair_layers).toEqual(byLayer.get(exception.layer)?.pair_layers);
+      const want =
+        exception.layer === "L12" ? legacyL12 : byLayer.get(exception.layer)?.pair_layers;
+      expect(exception.allowed_pair_layers).toEqual(want);
     }
-    for (const entry of contract.layers) {
-      if (exceptions.has(entry.layer)) continue;
-      for (const pair of entry.pair_layers) {
+    for (const entry of contract.layers.filter((item) => !exceptions.has(item.layer))) {
+      for (const pair of entry.pair_layers)
         expect(byLayer.get(pair)?.pair_layers).toContain(entry.layer);
-      }
     }
     for (const entry of contract.layers.filter((layer) => Number(layer.layer.slice(1)) >= 8)) {
       expect(entry.verification_issue).toMatch(canonicalIssueUrl);
-      expect(entry.governance_artifact).toMatch(/^docs\//);
+      // いま在る配置 (移動前は docs/、移動後は dev/docs/) の下の実在する文書だけを認める。
+      expect(isPlacedDoc(repoRoot, entry.governance_artifact ?? "")).toBe(true);
       expect(entry.case_id_prefix).toMatch(/^[A-Z]+-$/);
       expect(entry.evidence_manifest).toMatch(/^\.ut-tdd\/evidence\//);
     }

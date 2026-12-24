@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyzeRuntimePortability } from "../src/lint/runtime-portability.ts";
+import { analyzeHarnessDocs } from "./support/runtime-portability-docs.ts";
 
 const VALID_SCRIPTS: Record<string, string> = {
   build: "node scripts/build-node.mjs",
@@ -30,7 +30,7 @@ const TSCONFIG = {
 };
 
 const locate = (docs: { path: string; text: string }[]): string[] =>
-  analyzeRuntimePortability(docs).violations.map(
+  analyzeHarnessDocs(docs).violations.map(
     (violation) => `${violation.path}:${violation.line}:${violation.rule}`,
   );
 
@@ -46,7 +46,7 @@ describe("runtime-portability findings", () => {
     ["test:node-fallback", "package-missing-node-fallback-smoke"],
   ])("requires the runner and every named file in %s", (lane, rule) => {
     const command = VALID_SCRIPTS[lane] ?? "";
-    const files = command.match(/tests\/\S+/g) ?? [];
+    const files = command.match(/(?:dev\/)?tests\/\S+/g) ?? [];
     expect(files).toHaveLength(2);
     const broken = [
       command.replace("vitest run", "echo"),

@@ -217,4 +217,55 @@ describe("走査の root を定数で持つ検査", () => {
       expect(() => checkAcceptanceHumanStep(root)).toThrow("logical_root_");
     }
   });
+
+  it("runtime-portability の package.json の照合は論理名と移動後の表記の両方で成り立つ", () => {
+    for (const prefix of ["", DEV]) {
+      const script = (...names: string[]): string =>
+        ["node", ...names.map((name) => `${prefix}${name}`)].join(" ");
+      const runner = at("scripts", "run-vitest-snapshot.ts");
+      const lane = (...names: string[]): string =>
+        `${script(runner)} ${names.map((name) => `${prefix}${at("tests", name)}`).join(" ")}`;
+      const scripts = {
+        build: script(at("scripts", "build-node.mjs")),
+        test: script(runner),
+        "test:fast": `${script(runner)} --exclude ${prefix}${at("tests", "projection-writer.test.ts")} --exclude ${prefix}${at("tests", "cli-surface.test.ts")}`,
+        "test:db": lane("db-projection-ingestion.test.ts", "projection-writer.test.ts"),
+        "test:cli": lane("cli-surface.test.ts", "runtime-hook-entrypoints.test.ts"),
+        "test:node-fallback": lane("state-db.test.ts", "runtime-portability.test.ts"),
+      };
+      const { violations } = analyzeRuntimePortability([
+        { path: "package.json", text: JSON.stringify({ scripts }) },
+      ]);
+      const rules = violations.map((violation) => violation.rule);
+      expect(
+        rules.filter((rule) => /compiled-build|vitest|lane|fallback/.test(rule)),
+        prefix,
+      ).toEqual([]);
+    }
+  });
+
+  it("runtime-portability は runner の path の終端まで照合する", () => {
+    const rules = (test: string): string[] =>
+      analyzeRuntimePortability([
+        { path: "package.json", text: JSON.stringify({ scripts: { test } }) },
+      ]).violations.map((violation) => violation.rule);
+    for (const prefix of ["", DEV]) {
+      const runner = `${prefix}${at("scripts", "run-vitest-snapshot.ts")}`;
+      const lanes = at("tests", "state-db.test.ts");
+      for (const test of [
+        `node ${runner}`,
+        `node ${runner} ${lanes}`,
+        `node "${runner}" && echo`,
+      ]) {
+        expect(rules(test), test).not.toContain("package-missing-vitest-full-suite");
+      }
+      for (const test of [
+        `node ${runner}DISABLED ${lanes}`,
+        `node ${runner}.bak`,
+        `node my${runner} ${lanes}`,
+      ]) {
+        expect(rules(test), test).toContain("package-missing-vitest-full-suite");
+      }
+    }
+  });
 });

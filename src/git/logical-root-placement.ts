@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { TARGET_PLACEMENT_ROWS } from "../schema/file-placement-table.ts";
 import { isHarnessSourceCheckout } from "./harness-source-checkout.ts";
 
-export type LogicalRoot = "tests" | "scripts" | "skills";
+export const LEGACY_SCRIPT_ROOT = "scripts" as const;
+export type LogicalRoot = "tests" | typeof LEGACY_SCRIPT_ROOT | "skills";
 
 /** Placement lookup kept below shared and git callers; the table remains the single source. */
 export function movedLogicalRoot(root: LogicalRoot): string {

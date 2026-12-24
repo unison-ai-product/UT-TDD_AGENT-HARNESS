@@ -20,7 +20,7 @@ export type HMoveAdaptResult =
       subject: string;
     };
 
-const NAMING_CHECK = "test-design-naming";
+export const NAMING_CHECK = "test-design-naming";
 /** 配布後 compiler の責務 (#2848)。検査 4 に混入した場合は kind=compiler として区別する。 */
 export const HMOVE_COMPILER_CHECKS: ReadonlySet<string> = new Set(["layer-gate-transition"]);
 const LAYER_UNCOVERED = /^tdn\.layer_uncovered:(L\d+)$/;

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { BOOKKEEPING_PATHS as BOOKKEEPING } from "../../src/github/design-protection-restructure-inputs.ts";
 import {
   fixtureMoveDesign,
   fixturePinSource,
@@ -24,11 +25,6 @@ const MIGRATION = "docs/governance/candidates/v4-roadmap/migration";
 const MOVE_TABLE = `${MIGRATION}/issue9999-move-table-fixture.json`;
 const HAND_EDITS = `${MIGRATION}/issue9999-move-hand-edits-fixture.json`;
 const ENTRY = "scripts/fixture-codemod.mjs";
-const BOOKKEEPING = [
-  "docs/design/harness/L4-basic-design/repository-placement.md",
-  "docs/design/harness/L6-function-design/design-protection-restructure-move.md",
-  "src/github/design-protection.ts",
-] as const;
 const HARNESS = "docs/test-design/harness";
 
 /** 移動元と移動先。a と b は層番号が変わり、c は変わらない。 */

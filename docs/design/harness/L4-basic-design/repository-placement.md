@@ -1,6 +1,6 @@
 ---
 layer: L4
-owner: PM
+owner: PM (codex)
 sub_doc: architecture
 status: confirmed
 pair_artifact: docs/test-design/harness/L9-repository-placement-test-design.md
@@ -20,7 +20,7 @@ plan: pending (PLAN-L4-35 は issue 596 の ledger 取り込み後に plan draft
 
 あわせて、この repo 自身を consumer として運用する「内部デプロイ」を定める。
 
-現行のツリーの正本は `docs/governance/repository-structure.md` である。本書は**目標の構造と移行の契約**を定める。§8 の切り替えが完了した時点で、`repository-structure.md` を本書に従って書き換える。それまでは、2 つの文書は「現状 (repository-structure)」と「目標 (本書)」として役割を分け、同じ事項を二重に定めない。
+現行のツリーの正本は `docs/governance/repository-structure.md` である。本書は**目標の構造と移行の契約**を定める。§8 の切り替えが完了した時点で、`docs/governance/repository-structure.md` を本書に従って書き換える。それまでは、2 つの文書は「現状 (`docs/governance/repository-structure.md`)」と「目標 (本書)」として役割を分け、同じ事項を二重に定めない。
 
 ## §1 前提と判断の出所
 
@@ -39,10 +39,10 @@ plan: pending (PLAN-L4-35 は issue 596 の ledger 取り込み後に plan draft
 | 1 | 配布する部品が `docs/` の中にある | Pack の `docs/templates/` に 101 本 (adapter 35、vmodel 49、github 11 ほか)。同じく配布する部品の skill は root の `skills/` にあり、基準が割れている |
 | 2 | リリース工場 (Pack を作って公開する側のコード) と consumer の実行コードが、import で絡み合ったまま配られている | `src/setup/` の 22 本のうち、名前が `pack-publication-*` / `release-*` の 9 本は Pack の生成・公開に使う。しかし、consumer 側の `consumer-local-runtime-admission.ts` と `consumer-runtime-release.ts` から import を辿ると、9 本のうち 6 本 (`pack-publication-assets` / `pack-publication-staging` / `release-aggregate-admission` / `release-artifact-resolver` / `release-channel-adapter` / `release-materializer`) に到達する (`setup/index.ts` を経由しない経路だけで数えた値)。名前では、工場と consumer を分けられない |
 | 3 | 使われていないコードが出荷されている | `src/document-disposition/`、`src/execution/`。`src/` からの import は 0 件で、テストからしか参照されていない |
-| 4 | 右腕の設計が `docs/process/` に紛れている | L11 / L13 の設計 (`docs/process/evidence/g11-uat-review-design.md`、`g13-post-deploy-verification-design.md`) が、`docs/design/` ではなく process の下にある。この 2 件は gate の証跡の設計であり、test-design ではない。`test-design-naming` の旧配置 (`docs/test-design/harness/*.md`) では従来の対象層を維持する。切り替え後の `dev/docs/test-design/harness/L11-ux/` では L11 UX のテスト設計だけを対象に加え、ファイル名の層と `executed_at_layer` の一致を検査する。G11 / G13 の証跡設計は `docs/process/evidence/` に残し、`docs/process/` の他の file と一緒に `dev/docs/process/` へ動かす (#2454、#2323) |
-| 5 | source repo 自身の説明やルールが Pack に入っている | `docs/governance/repository-structure.md` は source repo の構造を説明したもので、Pack の構造とは一致しない。`coding-rules.md` などの、自分の開発ルールも同梱されている |
+| 4 | 右腕の設計が工程文書ディレクトリ `docs/process/` に紛れている | L11 / L13 の設計 (`docs/process/evidence/g11-uat-review-design.md`、`g13-post-deploy-verification-design.md`) が、`docs/design/` ではなく工程文書ディレクトリの下にある。この 2 件は gate の証跡の設計であり、test-design ではない。`test-design-naming` の旧配置 (`docs/test-design/harness/*.md`) では従来の対象層を維持する。切り替え後の `dev/docs/test-design/harness/L11-ux/` では L11 UX のテスト設計だけを対象に加え、ファイル名の層と `executed_at_layer` の一致を検査する。G11 / G13 の証跡設計は証跡文書として扱い、他の工程文書と一緒に dev 配下の工程文書置き場へ移す (#2454、#2323) |
+| 5 | source repo 自身の説明やルールが Pack に入っている | `docs/governance/repository-structure.md` は source repo の構造を説明したもので、Pack の構造とは一致しない。`docs/governance/coding-rules.md` などの、自分の開発ルールも同梱されている |
 | 6 | 製品が何なのかが二重になっている | consumer が実際に使うのは release asset (`ut-tdd.mjs` と consumer runtime)。一方、Pack repo はテスト (`tests/` 配下 348 ファイル、うち `.test.ts` は 330 本) と CI を含む完全な source になっている |
-| 7 | 正本の記述が現実と食い違っている | `repository-structure.md` と ADR-005 は「consumer がこの repo を git dependency (tag-pin) として pull する」と書いている。実際の配布は release asset (canary.2 以降) |
+| 7 | 正本の記述が現実と食い違っている | `docs/governance/repository-structure.md` と ADR-005 は「consumer がこの repo を git dependency (tag-pin) として pull する」と書いている。実際の配布は release asset (canary.2 以降) |
 | 8 | 同じ種類のテンプレートの置き場が 2 か所ある | `docs/templates/design/L6-function-spec-template.md` (78 行) と `docs/templates/vmodel/L6-function-spec.md` (56 行) |
 | 9 | builtin と disk の二重管理 | `BUILTIN_GITHUB_TEMPLATES` と disk のテンプレートで、45 ペアのうち 7 ペアが不一致 (#872)。consumer には builtin 側が届く |
 | 10 | root に役割不明の物が散らばっている | `.pytest_cache/`、`tmp/`、`memory/.update_check`、`tmp_status*.json`、`x.command_id`、ZIP 2 本など (2026-10-07 に、確認できたものから 1 件ずつ削除済み。§8 の 0) |
@@ -62,7 +62,7 @@ plan: pending (PLAN-L4-35 は issue 596 の ledger 取り込み後に plan draft
 UT-TDD-agent-harness/
 │
 ├── product/                         ■ 配る物 (Pack = この中身そのまま)
-│   ├── README.md  LICENSE  NOTICE  CHANGELOG.md     製品としての説明・ライセンス
+│   ├── README (製品説明)  LICENSE  NOTICE  CHANGELOG (変更履歴)
 │   ├── package.json  package-lock.json  .node-version  tsconfig.json   製品の npm manifest・lock・Node の版 (Pack 単体で build を再現する入力。ADR-001)
 │   ├── kernel/                      Assurance Kernel = 信頼の根 (TS)
 │   │   ├── gate-verdict/            gate の判定
@@ -93,11 +93,11 @@ UT-TDD-agent-harness/
 │           └── codex/               config.toml・hooks.json・AGENTS.md の雛形
 │
 ├── dev/                             ■ 自分の開発用 (配らない)
-│   ├── README.md                    この repo の開発の入口
-│   ├── tsconfig.json  vitest.config.ts
+│   ├── README (source repo の開発入口)
+│   ├── TypeScript / Vitest の source repo 専用設定
 │   ├── docs/
 │   │   ├── governance/              この repo の開発ルール・concept・requirements・ADR
-│   │   ├── design/harness/          この repo 自身の設計 (L1-requirements/ … L6-function-design/)
+│   │   ├── design/harness/          この repo 自身の設計 (L1 から L6 の設計)
 │   │   ├── test-design/harness/     この repo 自身のテスト設計 (v4 の右腕: L7-unit/ L8-as-built/
 │   │   │                            L9-integration/ L10-system/ L11-ux/ L12-acceptance/ L13-post-deploy/ L14-operational/)
 │   │   └── archive/plans/           旧 PLAN 1,004 本 (凍結・読み取り専用、#533)
@@ -121,7 +121,7 @@ root の規則:
 1. ■ `product/` (配る) と `dev/` (配らない) の 2 つだけを、内容物の置き場とする。
 2. ▲ 生成物は手で編集しない。内部デプロイ (§7) で作り直される。
 3. ● ツールが root を強制する物は、最小限にする。
-4. それ以外は root に置かせない (§5 の guard が止める)。ただし `SECURITY.md` は、この repo 固有の脆弱性報告方針として手で管理する明示的な例外である。GitHub は `.github/SECURITY.md` も受理するため、root 配置が GitHub に必須という意味ではない。この repo では `repository-structure.md` に記録された現行の root 配置を維持し、Pack には含めない。`.vscode/` は個人の設定なので追跡をやめ、ignore する。
+4. それ以外は root に置かせない (§5 の guard が止める)。ただし `SECURITY.md` は、この repo 固有の脆弱性報告方針として手で管理する明示的な例外である。GitHub は `.github/SECURITY.md` も受理するため、root 配置が GitHub に必須という意味ではない。この repo では `docs/governance/repository-structure.md` に記録された root 配置を維持し、Pack には含めない。`.vscode/` は個人の設定なので追跡をやめ、ignore する。
 5. review receipt の正本は origin の `refs/ut-tdd/receipts/` (commit 内の記録別 JSON、Issue #530・V4D-102) で、`dev/records/` には置かない。
 
 ### §3.2 規律を守らせる場所
@@ -163,7 +163,7 @@ consumer の都合 (フレームワークが `src/` を要求する場合など)
 
    Pack 単体の checkout から build を再現できるように、製品の npm manifest・lock・Node の版 (`package.json` / `package-lock.json` / `.node-version`) は `product/` の中に置く (§3.1)。そのため追加 path に数えず、`product/` の中身として Pack に入る。再現確認の CI は、Pack 単体の checkout で固定した Node / npm と lock から compiled ESM を作り、公開した asset と digest を突き合わせる (ADR-001)。
 
-   `tests/`・`docs/governance`・`docs/process`・`scripts/`・`vitest.config.ts` は入らない (dev 側)。3,178 本から 998 本を filter で選ぶ方式 (allowlist / denylist) をやめ、構造で決まるようにする。dev 専用 path の漏出検査は、「`dev/` が入っていないこと」の 1 行になる。テストと受入は、出荷前に source 側で済ませる。
+   `tests/`・`docs/governance`・工程文書ディレクトリ・`scripts/`・source repo 専用の Vitest 設定 は入らない (dev 側)。3,178 本から 998 本を filter で選ぶ方式 (allowlist / denylist) をやめ、構造で決まるようにする。dev 専用 path の漏出検査は、「`dev/` が入っていないこと」の 1 行になる。テストと受入は、出荷前に source 側で済ませる。
 2. **Release asset** = `product/` をビルドしたもの (現行の 5 本)。builtin のテンプレートは、`product/parts/templates/` から build 時に生成する (#872 のズレが構造的に起きなくなる)。管理知能 (Python) の配布物は、管理知能を作ると決めた時 (v4 の 1.0.0 では作らない。ADR-001 決定 4 の運用上の注記) に asset の一覧の契約へ追加する。
 3. **consumer の project** = asset をインストールした結果 (§3.3 の形)。この repo の root の生成物 (▲) も、consumer と同じ手順で作られる。
 
@@ -173,15 +173,15 @@ source の `product/` → Pack repo → asset → consumer とこの repo の ro
 
 - 本体を `src/` ではなく `product/engine/` とし、信頼の根を `product/kernel/` に分ける。「source」という名前では、本体のコードか開発用のコードかを区別できず、信頼の根もディレクトリの段階で隔離されていないと守れないためである。kernel と engine が互いに知ってよいのは `contracts/` だけとし、これを path で lint する。管理知能 (`product/intelligence/`、Python) と、境界の契約のうち管理知能との契約 (`contracts/kernel-intelligence/`) は、管理知能を作らないので置かない (UTV4-FR-070、2026-11-16 の訂正。2026-11-18 に図と本文を要件へ同期した、#1791)。
 - engine は「帯 = ディレクトリ」とし、依存の向きの lint を path だけで判定できるようにする (R3 の実測: 逆向きの依存 0)。
-- 設計の文書は、層のディレクトリに置く。右腕の層名は、PO が採択した v4 の構成 (#822) に合わせる。`docs/process/evidence/` にある gate の証跡設計 (g11・g13 の 2 件) は test-design ではないため、L11 UX / L13 のテスト設計とは扱わず、層の dir へは移さない。`docs/process/` の他の file と一緒に `dev/docs/process/` へ動かす (矛盾 4、O-09)。test-design-naming は §4.1 の配置段階に応じた対象を検査し、旧配置で従来の対象層を保ち、目標配置では `L11-ux/` の test-design のみ L11 対象へ加える (Issue #2323)。
+- 設計の文書は、層のディレクトリに置く。右腕の層名は、PO が採択した v4 の構成 (#822) に合わせる。`docs/process/evidence/` にある gate の証跡設計 (g11・g13 の 2 件) は test-design ではないため、L11 UX / L13 のテスト設計とは扱わず、層のディレクトリへは移さない。他の工程文書と一緒に dev 配下の工程文書置き場へ移す (矛盾 4、O-09)。test-design-naming は §4.1 の配置段階に応じた対象を検査し、旧配置で従来の対象層を保ち、目標配置では `L11-ux/` の test-design のみ L11 対象へ加える (Issue #2323)。
 - テンプレートは `product/parts/templates/` に一本化し、`docs/templates/vmodel/` は廃止する (矛盾 1 / 8)。
 - 使われていないコードは消す (矛盾 3)。
-- 製品は release asset と定める。Pack repo は、release asset を再現する source として位置付ける。ADR-005 と `repository-structure.md` の「git dependency で pull する」は、§8 の切り替えで訂正する (矛盾 6 / 7)。
+- 製品は release asset と定める。Pack repo は、release asset を再現する source として位置付ける。ADR-005 と現行の repository structure 文書の「git dependency で pull する」は、§8 の切り替えで訂正する (矛盾 6 / 7)。
 
 ## §4 置き場所の registry (正本)
 
 - 正本は `src/schema/file-placement.ts` とする。zod の schema と、ルールの表を持つ。repo の慣習に合わせて TypeScript で書き、生の JSON にはしない。
-- **既存の catalog が置き場所をすでに定めている領域は、その catalog を import して参照する。** 例: `docs/governance/vmodel-document-catalog.md` の文書種、`src/schema/route-filing.ts`。registry が自前で定義するのは、新しいルールだけにする。これは 4 つ目の正本を作って drift させないためである。
+- **既存の catalog が置き場所をすでに定めている領域は、その catalog を import して参照する。** 例: `docs/governance/vmodel-document-catalog.md` の v-model 文書種 catalog、`src/schema/route-filing.ts`。registry が自前で定義するのは、新しいルールだけにする。これは 4 つ目の正本を作って drift させないためである。
 - ルールの種類は次の 3 つ。
   - **path ルール**: 区分 (system / parts / dev / tool-root) と、その中の置き場所
   - **文書ルール**: frontmatter の `layer` / `sub_doc` / `doc_type_id` から、置き場所の層を決める
@@ -191,7 +191,7 @@ source の `product/` → Pack repo → asset → consumer とこの repo の ro
 
 ### §4.1 移動表 (move table)
 
-> **凍結 (2026-12-07、Issue #2234)。** 2026-12-04 の草案 (PR #2244) を、本改訂で凍結する (PO 決定 C'、Issue #2196)。凍結は、本改訂が非著者 family の review を通って `main` に merge された時点で成立する。凍結の対象は、形式 (`schema_version: 1`)、直列化、検証の規則 1〜7、表に書かないもの、層番号の扱い、切り替えの commit の列、表に無い path、凍結の規則、期待 tree とリハーサルの成功の定義である。本節を変えるときは、対のテスト設計と組で改訂し、非著者 family の review を通す (下の「形式の変更」)。④-1 で使う本番の表は、まだ凍結していない (下の「凍結した表の一覧」)。
+> **凍結 (2026-12-07、Issue #2234)。** 2026-12-04 の草案 (PR #2244) を、本改訂で凍結する (PO 決定 C'、Issue #2196)。凍結は、本改訂が非著者 family の review を通って `main` に merge された時点で成立する。凍結の対象は、形式 (`schema_version: 1`)、直列化、検証の規則 1〜7、表に書かないもの、層番号の扱い、切り替えの commit の列、表に無い path、凍結の規則、期待 tree とリハーサルの成功の定義である。本節を変えるときは、対のテスト設計と組で改訂し、非著者 family の review を通す (下の「形式の変更」)。④-1 で使う本番の表は、下の「凍結した表の一覧」の現行の行 (r4) とする。
 
 移動表は、§8 段階 3 の構造の切り替えで「どの path をどこへ動かすか」を列挙した表である。codemod はこの表を読み、`git mv` と参照の書き換えを行う。本節は、v4 roadmap の工程 ④ の計画候補 (`docs/governance/candidates/v4-roadmap/workstreams/06_RESTRUCTURE_AND_REVERSE_REFACTOR.md`、以下 06) の §7 の手順 1 (RP の改訂) のうち、移動表の部分を先に定める (Issue #2196、canary.15 の出口「再編のリハーサル」)。
 
@@ -271,8 +271,8 @@ Green の要件は次のとおりとする。
 2. path は POSIX 区切りの repo 相対 path で、先頭の `/`、末尾の `/`、`.` と `..` の要素、空の要素を含まない。
 3. `kind: file` の `from` は、`base_commit` で追跡されている通常の file (blob。symlink と gitlink を除く) である。`kind: dir` の `from` は `base_commit` の tree であり、移動の対象はその下で追跡されている file だけとする (追跡されない file と ignore 対象は動かさない)。
 4. `to` を `base_commit` の tree と、また表の move 同士で正規形で比べ、次の 4 つを満たす。
-   - `to` と正規形が同じ path (blob でも tree でも) が `base_commit` に無い。例: 既存の `README.md` があるとき、`to: README.MD` は不可。
-   - `to` の祖先のどれとも正規形が同じ blob が `base_commit` に無い。例: 既存の `README.md` があるとき、`to: README.MD/child.json` は不可。
+   - `to` と正規形が同じ path (blob でも tree でも) が `base_commit` に無い。例: 既存の `Example.txt` があるとき、`to: EXAMPLE.TXT` は不可。
+   - `to` の祖先のどれとも正規形が同じ blob が `base_commit` に無い。例: 既存の `Example.txt` があるとき、`to: EXAMPLE.TXT/child.json` は不可。
    - `to` の祖先と正規形が同じ tree が `base_commit` にあるなら、その祖先は既存の tree とバイト列でも一致する (大文字小文字だけ違う兄弟の dir を作らない)。例: 既存の `docs/` があるとき、`to: Docs/x.json` は不可。
    - 表の**すべての** move の `to` と、その祖先 (move が暗黙に新しく作る dir を含む) を 1 つの集合に集める。その集合の中で正規形が同じ 2 つの path は、バイト列でも一致する。上の 3 つは `base_commit` の既存 tree だけを見るので、新しく作る共有の祖先同士の衝突を排除できないためである。例: 1 件目の `to` が `product/Parts/templates/prompts`、2 件目の `to` が `product/parts/templates/state/vmodel.json` のとき、`product/Parts` と `product/parts` は正規形が同じでバイト列が違うので不可 (Linux では別の tree、Windows では同じ dir になり、期待 tree が OS で一致しない)。
 5. 移動の間で path が重ならない。ある move の `from` または `to` が、別の move の `from` または `to` と、正規形で同じか、その祖先または子孫であってはならない。
@@ -297,10 +297,12 @@ Green の要件は次のとおりとする。
 | 版 (表の file) | digest (git blob の sha256) | `base_commit` | 用途 | 凍結 |
 |---|---|---|---|---|
 | `docs/governance/candidates/v4-roadmap/migration/issue2196-move-table-rehearsal-canary15.json` | `5326d96660f1bd51c36f330e5ea7e2d68ee38525c2932c4033fa17b6261be0ca` | `0394be4a254cbdc4ce10d9463a26455aac07b34a` | 工程 ④ の凍結の入口条件である再編のリハーサル (README の版2.14) の入力 | 2026-12-07 (merge は PR #2244、`5d0df3841a6163d904aa4b8af219dc6695d26264`。一覧への記載は Issue #2234) |
-| `docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production.json` | `44820481b00f2cc16aeb3ca978b1c2123e0deac03664a2584b7ceaa45af2fc74` | `95e88314e9cb43cc5a4c6c8020008a455ac74439` | ④-1 の切り替えで使う本番の移動表 (Issue #2234 の受入条件 3。生成は Issue #2412、L6 target-placement-registry §7 の凍結の順序 4〜5) | 本 PR が非著者 family の review を通って `main` に merge された時点で成立する |
-| `docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r2.json` | `c7ff1d68e1ec3df7b22808b01cb31b9887dfbd47eeb427950c48e61be18f86af` | `0329f8153bb06b2f3463038fb5bc7a695ed49fed` | ④-1 の本番移動表候補。#2655 merge後の registry 59 production rows から生成 (323 moves: 302 files、21 dirs)。従来の282 movesの表は保持 | レビュー前の候補。本PRが非著者 family review を通って `main` に merge された時点で凍結成立 |
+| `docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production.json` | `44820481b00f2cc16aeb3ca978b1c2123e0deac03664a2584b7ceaa45af2fc74` | `95e88314e9cb43cc5a4c6c8020008a455ac74439` | ④-1 の切り替えで使う本番の移動表 (Issue #2234 の受入条件 3。生成は Issue #2412、L6 target-placement-registry §7 の凍結の順序 4〜5) | superseded (r3 に置き換えた。切り替えには使わない) |
+| `docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r2.json` | `c7ff1d68e1ec3df7b22808b01cb31b9887dfbd47eeb427950c48e61be18f86af` | `0329f8153bb06b2f3463038fb5bc7a695ed49fed` | ④-1 の本番移動表候補。#2655 merge後の registry 59 production rows から生成 (323 moves: 302 files、21 dirs)。従来の282 movesの表は保持 | superseded (r3 に置き換えた。切り替えには使わない) |
+| `docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r3.json` | `023c681df926e51042b76ca1b43e750190d2dffbe4a66eb154c0e6aeede15344` | `d775f7daab76860c0397bfe12bc0cbd5a92a418a` | ④-1 の切り替えで使う本番の移動表 (Issue #2868、移動 PR #2975) | superseded (r4 に置き換えた。切り替えには使わない) |
+| `docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r4.json` | `854f77316ec1b3ba799c02f25bf2324feac1854189b5e964f6e64ddcd672b26c` | `dc5691c26d03dc080c5f2bdda033c38447e6fb6a` | ④-1 の切り替えで使う本番の移動表 (Issue #2868、r4、移動 PR #2975) | 本PRが非著者 family の review を通って main に merge された時点で凍結が成立する |
 
-- ④-1 の切り替えで使う本番の表は、まだ凍結していない。registry (`src/schema/file-placement.ts`、Issue #2234 の受入条件 2) の実装と、影響範囲を測る再現 script (Issue #2235) の計測の後に、registry から生成し、review を経て上の一覧に行を足して凍結する。
+- ④-1 の切り替えで使う本番の表は、上の一覧の現行の行 (r4) である。registry から生成し、この行を足す文書 PR の merge で凍結が成立する。
 
 **形式の変更**
 
@@ -320,7 +322,7 @@ Green の要件は次のとおりとする。
 
 - 書き換えから除く領域。少なくとも `docs/archive/`、`.ut-tdd/audit/`、`docs/governance/candidates/v4-roadmap/migration/` の証跡 JSON (過去の時点の記録であり、書き換えると記録が変わる)。
 - repo の中の置き場ではなく、consumer や Pack に届く path を表す文字列を書き換えない規則。例: `src/setup/authoring-template-inventory.ts` の `artifactPrefix` は、`sourcePrefix` と同じ `docs/templates/...` という値だが、consumer の導入先の path を表す。
-- `join(repoRoot, "docs", "templates", "prompts")` のように、path を区切りごとの文字列に分けて組み立てる参照の扱い (`src/lint/asset-drift.ts` など)。
+- `join(repoRoot, "examples", "alpha", "beta")` のように、path を区切りごとの文字列に分けて組み立てる参照の扱い (`src/lint/asset-drift.ts` など)。
 
 ### §4.2 段階 1 の path ルール (現状の構造) — 草案
 
@@ -448,7 +450,7 @@ Green の要件は次のとおりとする。
 | 0 | root の役割不明の物を、確認できたものから 1 件ずつ削除 (2026-10-07 実施済み: `tmp_status*.json`、`x.command_id`、`tmp/`、`.pytest_cache/`)。残り (`memory/.update_check` の発生源、ZIP、`prt1-zip-templates.json`) は、既存の PO 条件を確認してから処理する | なし |
 | 1 | registry (§4) と、報告だけの patrol (§6)。ルールは**現状の構造**で書き、§2 の矛盾は既知の移行対象として報告する | なし |
 | 2 | 書き込み時の guard (§5) | なし |
-| 3 | 構造の切り替え (§3): `product/` (core / parts) と `dev/` の新設、テンプレートの移動、`vmodel/` の廃止、リリース工場の `dev/release/` への移動 (先に consumer 側からの import を切り離し、到達しなくなったものだけを動かす)、右腕の設計の層ディレクトリへの移動 (gate の証跡の設計 2 件は対象外で、`dev/docs/process/` へ動かす)、使われていないコードの削除、Pack inventory の構造化。v4 の層の切り替え (#822) と**同じ切り替え**で行う (触るファイルがほぼ同じなので、2 回動かさない) | あり。canary で配布し、受入で「Pack = `product/` の中身 + registry が列挙した追加 path」と、consumer に届くテンプレートの一致を確認する |
+| 3 | 構造の切り替え (§3): `product/` (core / parts) と `dev/` の新設、テンプレートの移動、`vmodel/` の廃止、リリース工場の `dev/release/` への移動 (先に consumer 側からの import を切り離し、到達しなくなったものだけを動かす)、右腕の設計の層ディレクトリへの移動 (gate の証跡の設計 2 件は対象外で、dev 配下の工程文書置き場へ移す)、使われていないコードの削除、Pack inventory の構造化。v4 の層の切り替え (#822) と**同じ切り替え**で行う (触るファイルがほぼ同じなので、2 回動かさない) | あり。canary で配布し、受入で「Pack = `product/` の中身 + registry が列挙した追加 path」と、consumer に届くテンプレートの一致を確認する |
 | 4 | 内部デプロイ (§7) | なし (この repo の運用だけ) |
 
 registry のルールは、段階 3 で目標の構造へ切り替える。段階 1〜2 の間は、現状の構造を正として、新しい散らかりだけを止める。
@@ -482,7 +484,7 @@ advisor: `claude-fable-5` (design、2026-10-07)。前提は repo で実測した
    - digest は git blob 基準とし、直列化を 1 通りに決める。registry から生成する表の digest を再現できるようにするためである。
    - Issue #2234 の「凍結は #2235 の後」は、④-1 の本番の表の凍結を指すと読む。形式とリハーサルの表は、#2235 を待たずに凍結する。
 8. **(草案、2026-12-07、Issue #2339) 段階 1 の registry は path ルールだけを、現状のディレクトリの粗い prefix の表で持つ (§4.2)。** (advisor: `claude-fable-5-2`、design、2026-12-07。前提は `origin/main` の `89adbb874` で実測した)
-   - 凍結済みの文書のどれも、`classify(path)` の中身を定めていない。L6 `placement-guard.md` §1 は registry の中身を定めないと明記している。§4 の「既存 catalog の import」は、`vmodel-document-catalog.md` に置き場所の列が無く、`src/schema/route-filing.ts` に path が無いので、import しても path ルールは得られない。
+   - 凍結済みの文書のどれも、`classify(path)` の中身を定めていない。L6 `placement-guard.md` §1 は registry の中身を定めないと明記している。§4 の「既存 catalog の import」は、v-model 文書種 catalog に置き場所の列が無く、`src/schema/route-filing.ts` に path が無いので、import しても path ルールは得られない。
    - 範囲は §8 段階 1 の「ルールは現状の構造で書く」に限る。文書ルールと component ルールは未実装とし、該当する path は path ルールで判定する。
    - 粒度を粗くするのは、段階 1 の目的が新しい散らかりを止めること (§8 末尾) であり、既存の誤配置は patrol と段階 3 の切り替えが扱うためである。誤った deny を 0 件に近づける。
    - AC-083 (a) の合否を Claude の hook の入口に限るのは、Codex の hook の能力の実測 (§5) と pre-commit の有効化 (#2327) が別の Issue で未完であり、それを待つと 2026-12-09 の tripwire (#2196) に間に合わないためである。非対称は §4.2 に明記した。
