@@ -92,8 +92,22 @@ describe("CANDIDATE-U-LOGPATH-052 互換の入口の組だけを旧 root に数�
     });
   });
 
+  it.each([...compat, ...moved])("%s の配下だけが追跡されていても setup は設定しない", (path) => {
+    withHarness([...compat, ...moved], (root) => {
+      rmSync(join(root, path));
+      mkdirSync(join(root, path));
+      writeFileSync(join(root, path, "nested.txt"), "nested\n");
+      spawnSync("git", ["add", ...compat, ...moved], { cwd: root });
+      rmSync(join(root, path), { recursive: true });
+      writeFileSync(join(root, path), "#!/usr/bin/env bash\n");
+      expect(ensureTrackedHooksPath(root).status).toBe("skipped");
+      expect(readCoreHooksPath(root)).toBeNull();
+    });
+  });
+
   it.each([
     ["(b) 旧側に 3 本目がある", [...compat, other], moved, true],
+    ["(b) 旧側の 3 本目が ASCII でない名前", [...compat, `${OLD}/git-hooks/追加.sh`], moved, true],
     ["(c) 旧側が 1 本だけ", compat.slice(0, 1), moved, true],
     ["(d) 転送先が 1 本欠ける", compat, moved.slice(0, 1), true],
     ["(d) 転送先の hook が無い", compat, [`${NEW}/other`], false],

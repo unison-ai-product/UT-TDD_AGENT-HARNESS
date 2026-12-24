@@ -48,11 +48,12 @@ export function loadRuntimePortabilityDocs(
   const harness = isHarnessSourceCheckout(repoRoot);
   let files: string[] = [];
   try {
-    files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], {
+    // -z: 引用された名前は実在確認で落ち、旧側の 3 本目を見逃す。
+    files = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], {
       cwd: repoRoot,
       encoding: "utf8",
     })
-      .split(/\r?\n/)
+      .split("\0")
       .filter(Boolean);
   } catch {
     // git 不在/失敗時は filesystem を直接走査する (検査面を package.json/tsconfig.json だけに
