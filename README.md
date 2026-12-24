@@ -77,7 +77,7 @@ setup の再実行は**非破壊**です。あなたが所有するファイル�
 
 > [!WARNING]
 > 最新の canary 版には、次の既知の制約があります。版ごとの変更点と解消状況は、各版の release notes を見てください。
-> - release asset から入れた環境では、`ut-tdd status` の更新通知が動きません。`update: check skipped (harness package.json unreadable)` と表示されます ([#867](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/867))。
+> - release asset から入れた環境では、`ut-tdd status` の更新通知が動きません。`update: check skipped (no canonical remote (package.json repository missing and harness root has no .git))` と表示されます ([#867](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/867))。
 > - その場での版上げは main root で行います。linked worktree は旧版のまま残るので、`setup --worktree <path> --update` で切り替えます。専用の rollback command と、切り替え後の自動の rollback はありません ([#481](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/481))。手で戻す手順は [セットアップガイド §3](docs/reference/setup-guide.md#戻し方) にあります。
 > - hybrid (Claude と Codex の併用) では、相手ランタイムの返事が、対話中のセッションに自動では届きません (Pack の Issue #13)。送る側は、返事を書いたあとに `ut-tdd memory add --notify-claude ...` で知らせてください (導入先の `AGENTS.md` にも同じ案内が入ります)。受け取る側が自分で気づく仕組みは、まだありません ([#1970](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1970))。
 > - 記録用 hook の所要時間が長い環境があります (Pack の Issue #12)。hook の上限は 60 秒です。ただし、hook の中身の軽量化は途中です ([#1057](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1057))。負荷の高い環境では、まだ上限を超えて cancel されることがあります。
