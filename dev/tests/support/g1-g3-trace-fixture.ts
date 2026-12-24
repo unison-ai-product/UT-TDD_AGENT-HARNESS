@@ -24,17 +24,24 @@ const frontmatter = (layer: string, pairArtifact: string): string =>
 const g1Docs: Array<[string, string]> = [
   [
     "dev/docs/design/harness/L1-requirements/business-requirements.md",
-    frontmatter("L1", "dev/docs/test-design/harness/L14-operational/L14-operational-test-design.md") +
-      "| **BR-01** | fixture |\n",
+    frontmatter(
+      "L1",
+      "dev/docs/test-design/harness/L14-operational/L14-operational-test-design.md",
+    ) + "| **BR-01** | fixture |\n",
   ],
   [
     "dev/docs/design/harness/L1-requirements/functional-requirements.md",
-    frontmatter("L1", "dev/docs/test-design/harness/L14-operational/L14-operational-test-design.md") +
-      "| **FR-L1-01** | P0 |\n",
+    frontmatter(
+      "L1",
+      "dev/docs/test-design/harness/L14-operational/L14-operational-test-design.md",
+    ) + "| **FR-L1-01** | P0 |\n",
   ],
   [
     "dev/docs/design/harness/L1-requirements/screen-requirements.md",
-    frontmatter("L1", "dev/docs/test-design/harness/L14-operational/L14-operational-test-design.md") +
+    frontmatter(
+      "L1",
+      "dev/docs/test-design/harness/L14-operational/L14-operational-test-design.md",
+    ) +
       [
         "## §1 screens",
         "| PM-01 | fixture |",
@@ -59,8 +66,10 @@ const nfrRows = l1NfrIds
 const g3Docs: Array<[string, string]> = [
   [
     "dev/docs/design/harness/L1-requirements/functional-requirements.md",
-    frontmatter("L1", "dev/docs/test-design/harness/L14-operational/L14-operational-test-design.md") +
-      "| **FR-L1-01** | fixture |\n",
+    frontmatter(
+      "L1",
+      "dev/docs/test-design/harness/L14-operational/L14-operational-test-design.md",
+    ) + "| **FR-L1-01** | fixture |\n",
   ],
   [
     "dev/docs/design/harness/L3-functional/functional-requirements.md",
@@ -74,7 +83,9 @@ const g3Docs: Array<[string, string]> = [
   ],
   [
     "dev/docs/design/harness/L3-functional/nfr-grade.md",
-    frontmatter("L3", "dev/docs/test-design/harness/L12-acceptance/L12-acceptance-test-design.md") + nfrRows + "\n",
+    frontmatter("L3", "dev/docs/test-design/harness/L12-acceptance/L12-acceptance-test-design.md") +
+      nfrRows +
+      "\n",
   ],
   [
     "dev/docs/test-design/harness/L12-acceptance/L12-acceptance-test-design.md",
@@ -92,7 +103,10 @@ export function createTraceGateFixture(gate: "G1" | "G3", missingPath?: string):
       mkdirSync(dirname(target), { recursive: true });
       writeFileSync(target, content, "utf8");
     }
-    const l14 = join(root, "dev/docs/test-design/harness/L14-operational/L14-operational-test-design.md");
+    const l14 = join(
+      root,
+      "dev/docs/test-design/harness/L14-operational/L14-operational-test-design.md",
+    );
     mkdirSync(dirname(l14), { recursive: true });
     writeFileSync(
       l14,

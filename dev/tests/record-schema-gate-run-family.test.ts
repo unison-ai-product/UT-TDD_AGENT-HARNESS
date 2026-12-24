@@ -63,7 +63,10 @@ function upgrade(dir: string, next: SchemaRegistry = RECORD_SCHEMA_REGISTRY) {
 describe("gate-run-evidence family", () => {
   it("CANDIDATE-U-RSUPG-019: tracked registry equals the code constant and is valid", () => {
     const tracked = JSON.parse(
-      readFileSync(join(headSnapshotRoot(), "dev/docs/governance/record-schema-registry.json"), "utf8"),
+      readFileSync(
+        join(headSnapshotRoot(), "dev/docs/governance/record-schema-registry.json"),
+        "utf8",
+      ),
     ) as SchemaRegistry;
     expect(tracked).toEqual(RECORD_SCHEMA_REGISTRY);
     expect(tracked.families).toEqual([

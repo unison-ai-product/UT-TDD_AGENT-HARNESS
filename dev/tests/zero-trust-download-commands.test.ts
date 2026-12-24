@@ -21,7 +21,9 @@ describe("zero-trust-download 対象と取り出し (L6 §2, §3)", () => {
   it.fails("CANDIDATE-U-ZTDL-001 classifyScanTarget は実行される面だけを種別へ分ける", () => {
     expect(classifyScanTarget(".github/workflows/ci.yml")).toBe("workflow");
     expect(classifyScanTarget(".github/workflows/a/b.yaml")).toBe("workflow");
-    expect(classifyScanTarget("product/parts/templates/github/common/harness-check.yml")).toBe("workflow");
+    expect(classifyScanTarget("product/parts/templates/github/common/harness-check.yml")).toBe(
+      "workflow",
+    );
     expect(classifyScanTarget("dev/scripts/run.sh")).toBe("shell");
     expect(classifyScanTarget("dev/scripts/x.ps1")).toBe("powershell");
     expect(classifyScanTarget("dev/scripts/x.cmd")).toBe("batch");
