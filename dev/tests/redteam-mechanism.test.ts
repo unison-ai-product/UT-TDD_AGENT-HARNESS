@@ -105,7 +105,9 @@ describe("CANDIDATE-U-REDTEAM-004 回帰 test の欠落と変更", () => {
   it("missing / removed", () => {
     const miss = lint({ testPaths: new Set([...paths()].filter((p) => !p.includes("S1"))) });
     expect(rules(miss)).toEqual(["regression_test_missing:S1"]);
-    const moved = S.map((s) => (s.id === "S1" ? { ...s, regressionTest: "dev/tests/new.test.ts" } : s));
+    const moved = S.map((s) =>
+      s.id === "S1" ? { ...s, regressionTest: "dev/tests/new.test.ts" } : s,
+    );
     const removed = lint({ scenarios: moved, testPaths: paths(moved) });
     expect(removed.findings).toEqual([
       { rule: "regression_test_removed", subject: "S1", detail: "dev/tests/x-S1.test.ts" },

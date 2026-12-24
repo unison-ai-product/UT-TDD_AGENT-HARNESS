@@ -102,7 +102,10 @@ export function loadG8IntegrationWorkflowInput(
     l8TestDesign: readFileSync(
       resolve(
         repoRoot,
-        logicalDocPath(repoRoot, "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md"),
+        logicalDocPath(
+          repoRoot,
+          "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md",
+        ),
       ),
       "utf8",
     ),
@@ -406,7 +409,9 @@ export function g8IntegrationWorkflowMessages(result: G8IntegrationWorkflowResul
 
 export function canLoadG8IntegrationWorkflowInput(repoRoot: string): boolean {
   return (
-    logicalDocFile(repoRoot, "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md") !== null &&
-    logicalDocFile(repoRoot, "dev/docs/process/gates.md") !== null
+    logicalDocFile(
+      repoRoot,
+      "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md",
+    ) !== null && logicalDocFile(repoRoot, "dev/docs/process/gates.md") !== null
   );
 }

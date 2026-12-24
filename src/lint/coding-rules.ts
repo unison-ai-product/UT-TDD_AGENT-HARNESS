@@ -260,7 +260,10 @@ function collectTsDocs(
 }
 
 export function loadCodingRuleDocs(repoRoot: string = process.cwd()): CodingRulesDoc[] {
-  return [...collectTsDocs(repoRoot, "src", "source"), ...collectTsDocs(repoRoot, "dev/tests", "test")];
+  return [
+    ...collectTsDocs(repoRoot, "src", "source"),
+    ...collectTsDocs(repoRoot, "dev/tests", "test"),
+  ];
 }
 
 function loadDualRootMarkdown(
