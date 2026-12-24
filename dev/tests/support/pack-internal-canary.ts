@@ -5,7 +5,6 @@ import {
   copyFileSync,
   cpSync,
   existsSync,
-  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -14,7 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parse as parseYaml, stringify } from "yaml";
 import {
@@ -36,10 +35,10 @@ import {
 import { materializeReleaseArtifacts } from "../../../src/setup/release-materializer.ts";
 import { cleanArtifactForTag } from "./artifact-package-version.ts";
 import { copyPackFiles } from "./pack-build-input-fixture.ts";
+import { removeCanaryFixtureTree } from "./pack-canary-fixture-removal.ts";
 import { readCanaryProducerResult } from "./pack-canary-producer-result.ts";
 import { writeSyntheticPrivacyDenylist } from "./privacy-denylist-home.ts";
 import { prepareIsolatedHomes } from "./review-home-fixture.ts";
-import { removeTestTree } from "./temp-tree.ts";
 
 export const CANARY_FIXTURE_TAG = "v0.0.0-canary.0";
 export const CANARY_ASSET_NAMES = Object.values(
@@ -207,58 +206,6 @@ function runNpmCi(cwd: string): void {
   });
   if (result.error || result.status !== 0)
     throw new Error(`npm ci failed: ${result.error?.message ?? result.stderr ?? result.stdout}`);
-}
-
-function assertFixtureTree(root: string): void {
-  const visit = (path: string): void => {
-    for (const entry of readdirSync(path, { withFileTypes: true })) {
-      const child = join(path, entry.name);
-      // Do not follow a symlink/junction while checking our owned tree. `rmSync` unlinks it as
-      // an entry; it never recursively traverses the target.
-      if (lstatSync(child).isSymbolicLink()) continue;
-      if (entry.isDirectory()) visit(child);
-    }
-  };
-  visit(root);
-}
-
-function makeFixtureDirectoriesWritable(root: string): void {
-  if (process.platform === "win32") return;
-  const visit = (path: string): void => {
-    const info = lstatSync(path);
-    if (info.isSymbolicLink() || !info.isDirectory()) return;
-    chmodSync(path, info.mode | 0o700);
-    for (const entry of readdirSync(path, { withFileTypes: true }))
-      if (entry.isDirectory()) visit(join(path, entry.name));
-  };
-  visit(root);
-}
-
-export function removeCanaryFixtureTree(root: string): void {
-  const target = resolve(root);
-  const relativeRoot = relative(resolve(tmpdir()), target);
-  if (
-    !relativeRoot ||
-    relativeRoot === ".." ||
-    relativeRoot.startsWith(`..${sep}`) ||
-    dirname(relativeRoot) !== "." ||
-    !basename(relativeRoot).startsWith("ut-tdd-packcanary-pr1-")
-  )
-    throw new Error("canary fixture cleanup target is outside its owned temporary root");
-  assertFixtureTree(target);
-  makeFixtureDirectoriesWritable(target);
-  removeTestTree(target);
-}
-
-export function removeCanaryFixtureChild(root: string, child: string): void {
-  const base = resolve(root);
-  const target = resolve(child);
-  if (dirname(target) !== base) throw new Error("canary cleanup child escapes its test root");
-  if (existsSync(target)) {
-    assertFixtureTree(target);
-    makeFixtureDirectoriesWritable(target);
-    removeTestTree(target);
-  }
 }
 
 export function canarySkillsBaselineErrors(paths: readonly string[]): string[] {
@@ -563,4 +510,8 @@ export function countAbsolutePathReferences(
   return findings;
 }
 
+export {
+  removeCanaryFixtureChild,
+  removeCanaryFixtureTree,
+} from "./pack-canary-fixture-removal.ts";
 export { writeAccessTrace } from "./write-access-trace.ts";
