@@ -1,6 +1,6 @@
 /**
  * Pre-distribution scans for `distribution sync-pack` / `package`: the existing secret scan and the
- * Pack privacy scan (issue #1391, docs/design/harness/L6-function-design/privacy-scan.md §5 / §11).
+ * Pack privacy scan (issue #1391, dev/docs/design/harness/L6-function-design/privacy-scan.md §5 / §11).
  * The denylist is mandatory here; its contents never reach the output, which carries only the §8
  * finding values. `distribution.ts` only calls into this module; the wiring and the masking live
  * here (the secret scan was moved here unchanged, PO exception on #1454).

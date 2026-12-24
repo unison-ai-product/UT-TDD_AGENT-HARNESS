@@ -1,6 +1,6 @@
 /**
  * Codex の UserPromptSubmit の入口 (Issue #2939)。
- * 契約: docs/design/harness/L6-function-design/codex-gui-lane-model-currency.md §4.1
+ * 契約: dev/docs/design/harness/L6-function-design/codex-gui-lane-model-currency.md §4.1
  *
  * 入力のたびに動くので、CLI 全体は読み込まない。対象の thread と分かってから、知らせの処理を
  * 読み込む。どの失敗でも終了コード 0 で終わり、入力を止めない。

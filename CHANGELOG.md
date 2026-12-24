@@ -21,7 +21,7 @@ are marked `signatureCreated=false` in each manifest.
 ### Removed
 
 - `ut-tdd team run` and team definitions (`.ut-tdd/teams/*.yaml`) are retired (#762, #1119).
-  The Pack no longer ships `docs/templates/team/example-review-team.yaml`, and `skills/agent-teams.md`
+  The Pack no longer ships `docs/templates/team/example-review-team.yaml`, and `product/parts/skills/agent-teams.md`
   is removed. Use `ut-tdd codex|claude --role <role>` for delegation; `ut-tdd team suggest`
   (deterministic launch advice) is unchanged.
 
@@ -80,7 +80,7 @@ are marked `signatureCreated=false` in each manifest.
 
 - Distribution boundary cleanup: excludes source-only docs (adr / design /
   test-design / plans), runtime state, DB files, and legacy skill sources;
-  skill content lives under root `skills/`.
+  skill content lives under root `product/parts/skills/`.
 
 ## v0.1.1 - 2026-07-01
 

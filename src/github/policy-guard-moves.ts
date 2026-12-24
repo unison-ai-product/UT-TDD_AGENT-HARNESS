@@ -1,6 +1,6 @@
 /**
  * Harness Policy Guard: 再編の移動での baseline の同一性 (HP-002、#2868)。
- * 契約: docs/design/harness/L6-function-design/harness-policy-guard.md §5「再編の移動」・§8。
+ * 契約: dev/docs/design/harness/L6-function-design/harness-policy-guard.md §5「再編の移動」・§8。
  * oracle: CANDIDATE-U-HPG-042〜047 / 051 / 052。
  *
  * 移動の証拠は merge-base に固定した移動表だけで、PR の head からは path の有無だけを読む。
