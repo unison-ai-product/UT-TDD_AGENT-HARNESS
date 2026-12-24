@@ -81,6 +81,27 @@ function evaluateDecision(input: {
   return evaluateMergeGate({ ...loadReviewInputs(repoRoot), pr, facts, now, policy });
 }
 
+/** 導入先の設定と PR の事実を読む。どちらも読めなければ拒否の理由を返す。 */
+function readGateFacts(
+  ports: GhPrMergePorts,
+  pr: number,
+  repoRoot: string,
+):
+  | { ok: true; config: MergeGateConfig | undefined; facts: MergeGateFacts }
+  | { ok: false; reason: string } {
+  let config: MergeGateConfig | undefined;
+  try {
+    config = ports.readGateConfig?.(repoRoot);
+  } catch (error) {
+    return { ok: false, reason: `merge_gate_config_invalid:${errorMessage(error)}` };
+  }
+  try {
+    return { ok: true, config, facts: ports.getPullRequest(pr, config?.requiredChecks) };
+  } catch (error) {
+    return { ok: false, reason: `gh_fetch_failed:${errorMessage(error)}` };
+  }
+}
+
 /** admission の印と evidence tier を導き、どちらかで deny するなら理由を返す (Issue #2473)。 */
 function admissionAndTier(
   ports: GhPrMergePorts,
@@ -129,18 +150,9 @@ export function runPrMerge(input: {
   }
 
   emitMergeProgress("facts", `pr=#${input.pr}`);
-  let config: MergeGateConfig | undefined;
-  try {
-    config = input.ports.readGateConfig?.(repoRoot);
-  } catch (error) {
-    return deny(`merge_gate_config_invalid:${errorMessage(error)}`);
-  }
-  let facts: MergeGateFacts;
-  try {
-    facts = input.ports.getPullRequest(input.pr, config?.requiredChecks);
-  } catch (error) {
-    return deny(`gh_fetch_failed:${errorMessage(error)}`);
-  }
+  const gateFacts = readGateFacts(input.ports, input.pr, repoRoot);
+  if (!gateFacts.ok) return deny(gateFacts.reason);
+  const { config, facts } = gateFacts;
 
   const holdReason = holdDenyReason(input.ports.readHoldFacts, input.pr);
   if (holdReason !== null) return deny(holdReason, { headSha: facts.headSha });
