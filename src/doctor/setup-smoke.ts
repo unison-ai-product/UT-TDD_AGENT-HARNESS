@@ -18,7 +18,7 @@ interface SetupSmokeCheck {
   message: string;
 }
 
-const SETUP_SMOKE_REQUIRED_FILES = [
+export const SETUP_SMOKE_REQUIRED_FILES = [
   ".ut-tdd/bin/ut-tdd.mjs",
   "AGENTS.md",
   "CLAUDE.md",

@@ -45,6 +45,7 @@ import {
   installConsumerNodeRuntimeOnFilesystem,
   renderConsumerNodeWrapper,
 } from "./consumer-node-runtime.ts";
+import { omitRemovedFiles } from "./consumer-removed-files.ts";
 import type {
   ConsumerRuntimeReleaseInstallInput,
   ConsumerRuntimeReleaseInstallResult,
@@ -858,8 +859,9 @@ export function runSetup(args: SetupArgs, deps: SetupDeps): SetupResult {
   if (!args.dryRun) {
     recordSetupState({ phase, decidedAt: deps.now(), decidedBy, signals: scale }, deps);
   }
-  const plan = planSetup(phase, { teams: args.teams, dryRun: args.dryRun });
   const newWorkflow = deps.readText(join(deps.repoRoot, CONSUMER_CI_WORKFLOW_PATH)) === null;
+  const planned = planSetup(phase, { teams: args.teams, dryRun: args.dryRun });
+  const { plan, notices: removedNotices } = omitRemovedFiles(planned, deps, projectIdentity);
   const emitted = emitSetup(plan, deps.templates, deps);
   if (!args.dryRun && args.consumerCiPins)
     for (const path of updateConsumerCiPins(deps, args.consumerCiPins, newWorkflow))
@@ -872,6 +874,7 @@ export function runSetup(args: SetupArgs, deps: SetupDeps): SetupResult {
     ? { applied: false, reason: "dry-run" }
     : applyBranchProtection(plan, deps, { apply: args.applyBranchProtection });
   const notices = [
+    ...removedNotices,
     "commitlint の依存は consumer 側で選択して導入してください: npm install --save-dev @commitlint/cli @commitlint/config-conventional",
   ];
   if (deps.readText(join(deps.repoRoot, "commitlint.config.js")) !== null) {
