@@ -545,7 +545,8 @@ function buildPostAssets(sourceDir, work, log) {
   return { release, fresh, sourceSha, c1, expectedEsm, packageKeys: Object.keys(pkg) };
 }
 
-const NOT_RECORDS = [".git", ".ut-tdd/runtime", ".ut-tdd/bin", ".claude/settings.json"];
+// launcher (.ut-tdd/bin) も記録に含める: 版上げは書き換えない (consumer-runtime-update.md section 3.3)。
+const NOT_RECORDS = [".git", ".ut-tdd/runtime", ".claude/settings.json"];
 
 function captureFiles(consumer) {
   const texts = {};
