@@ -5,7 +5,7 @@ executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: dev/docs/design/harness/L6-function-design/blind-review-packet.md
 status: confirmed
-updated: 2026-12-23
+updated: 2026-12-24
 issue: 2480
 owner: PM
 ---
@@ -19,7 +19,7 @@ owner: PM
 ## 2. fixture
 
 - 純粋関数の test であり、実 repo・実ネットワーク・実 provider CLI は使わない。
-- 抽出の入力は文字列のログ、packet の入力は object literal、tier の入力は `MODEL_IDS` の model 文字列を使う。
+- 抽出の入力は文字列のログ、packet の入力は object literal、model の入力は `MODEL_IDS` と `CODEX_MODEL_SERIES` の名前を使う。
 - 配線 (008) は `validCrossReviewSource` に最小の `ReviewReceiptSource` を組んで渡す。
 
 ## 3. oracle
@@ -31,16 +31,16 @@ owner: PM
 | `CANDIDATE-U-BLPKT-003` | ATTACK 行の計数 | 入力: 行頭 `ATTACK: a`、`ATTACK:` (空)、字下げ `    ATTACK: b`、`ATTACK: c` を含むログ。期待: `attackTrials` は 2。反例: 字下げや空の行を数える実装。レベル: unit。 |
 | `CANDIDATE-U-BLPKT-004` | 反証 0 件の PASS を降格 | 入力: `VERDICT: PASS` で `ATTACK:` 行が無い抽出結果。期待: `applyAttackDemotion` が `PASS-WEAK` を返し、入力 object は変わらない。反例: PASS のまま返す実装、入力を書き換える実装。レベル: unit。 |
 | `CANDIDATE-U-BLPKT-005` | 降格しない場合 | 入力: (a) `ATTACK:` 1 件の PASS、(b) PASS-WEAK、(c) FLAG (`attackTrials` 0)。期待: いずれも verdict は不変。反例: FLAG や PASS-WEAK を別の値へ変える実装。レベル: unit。 |
-| `CANDIDATE-U-BLPKT-006` | tier の比較 | 入力: `reviewerTierAtLeastAuthor(authorModel, reviewerModel)` に (author, reviewer) の順で (fable, fable)、(fable, opus)、(luna, sol)、(sol, luna)、(opus, 未知の model)、(`toString`, `toString`)、(`__proto__`, `__proto__`)、(`toString`, opus)、(opus, `constructor`) を渡す。期待: 順に true、false、true、false、false、false、false、false、false。rank は fable/sol=4、opus=3、luna=2。反例: 未知を通す実装、継承キーを rank として扱う実装 (own property でなければ未知)、族をまたぐ比較を除外する実装、引数の順を逆に読む実装。レベル: unit。 |
-| `CANDIDATE-U-BLPKT-007` | 入口の検査 | 入力 (author は codex、検査順は族分離、model の下限、tier): (a) `reviewerAdmissionDenial` で reviewer が claude sonnet、authorModel が sol。(b) reviewer が opus、authorModel が sol。(c) reviewer が fable、authorModel が sol。(d) reviewer が opus、authorModel が luna。(e) authorModel なし。(f) `reviewAdmissionDenial` の lane が `blind-review` で authorModel なし、または未知 (`toString`)。期待: (a) `reviewer_model_below_floor` (tier の比較より先)、(b) `reviewer_tier_below_author`、(c) と (d) は undefined (成功例)、(e) は従来の結果、(f) は `review_author_model_required` と `reviewer_tier_below_author`。反例: blind-review で authorModel の不在を通す実装 (本番の呼び出し元が渡さず検査が働かない)、未指定でも拒否する実装 (blind-review 以外)。レベル: unit。 |
+| `CANDIDATE-U-BLPKT-006` | 順位を比べない | 入力: author が codex で authorModel が astra、sol、terra、luna と世代付きの `gpt-6.3-astra`、author が claude で authorModel が fable、opus、sonnet、haiku。reviewer は反対の family の下限を満たす model すべて (claude は opus と fable、codex は sol と astra)。期待: すべての組で `reviewerAdmissionDenial` が undefined。反例: author の model の順位で拒否する実装。レベル: unit。 |
+| `CANDIDATE-U-BLPKT-007` | 入口の検査 | 入力 (author は codex、検査順は族分離、model の下限、author model の検査): (a) reviewer が claude sonnet、authorModel が sol。(b) reviewer が opus、authorModel が sol、luna。(c) authorModel なし。(d) `reviewAdmissionDenial` の lane が `blind-review` で authorModel なし、または未知 (`toString`)。期待: (a) `reviewer_model_below_floor`、(b) と (c) は undefined、(d) は `review_author_model_required` と `review_author_model_unknown`。反例: 下限の検査を順位の比較と一緒に外す実装。レベル: unit。 |
 | `CANDIDATE-U-BLPKT-008` | attackTrials の配線 | 入力: 有効な `ReviewReceiptSource` の `attackTrials` に、(a) 降格した PASS-WEAK の抽出結果 (0)、(b) 反証 1 件の PASS の抽出結果 (1) をそれぞれ渡す。期待: (a) は `validCrossReviewSource` が false、(b) は true。反例: 降格しても true になる実装、閾値を変える実装。配線の判断は L6 §4.4。レベル: unit。 |
 | `CANDIDATE-U-BLPKT-009` | 既存規則の不変 | 入力: `VERDICT: FLAG` の後に `ATTACK:` 行があり `FINDING:` が無いログ、`VERDICT: PASS` の後に `FINDING:` があるログ。期待: `flag_without_findings` と `findings_on_pass` のまま。反例: `ATTACK:` 行で FLAG が成立する実装。レベル: unit。 |
 | `CANDIDATE-U-BLPKT-010` | live の author model の出どころ | 入力: authorModel を持つ persisted request と envelope で `consumeLiveReview` を実行する。期待: `runReview` の args に `--review-author-model=<request の authorModel>` が入り、固定値 (luna) は入らない。authorModel の無い request では `review_author_model_required` で止まり `runReview` は呼ばれない。反例: 固定値・仮定値を渡す実装。レベル: unit。 |
-| `CANDIDATE-U-BLPKT-011` | reviewer の選定 | 入力: `selectReviewerModel` に (codex, sol)、(codex, luna)、(claude, fable)、(claude, opus)、(claude, 未知) を渡し、consume の args を観測する。期待: 順に fable、opus、sol、sol、undefined。consume は選定結果を `--model` で渡す。反例: lane の既定 (opus) をそのまま使う実装。レベル: unit。 |
-| `CANDIDATE-U-BLPKT-012` | Sol 著への opus | 入力: authorModel が sol で reviewer の model を opus に明示した `reviewerAdmissionDenial`。期待: `reviewer_tier_below_author`。反例: authorModel を見ない実装。レベル: unit。 |
+| `CANDIDATE-U-BLPKT-011` | reviewer の選定 | 入力: author が codex で authorModel が astra、sol、terra、luna の request と、author が claude で authorModel が fable、opus、sonnet、haiku の request を `consumeLiveReview` に渡し、`runReview` の provider と args を観測する。期待: codex 著はすべて provider が claude で `--model=opus`、claude 著はすべて provider が codex で `--model=sol`。反例: author の model で選定を変える実装、選べずに止まる実装。レベル: unit。 |
+| `CANDIDATE-U-BLPKT-012` | 委譲 CLI の入口 | 入力: 実際の委譲 CLI (provider は claude、role は `blind-reviewer`、author は codex) に、(a) authorModel が astra で reviewer が opus、(b) authorModel が sol で reviewer が opus、(c) author model の不在、(d) 未知の author model、(e) author が claude (同じ family)。期待: (a) と (b) は拒否されず provider を 1 回起動する。(c)〜(e) は `review_author_model_required`、`review_author_model_unknown`、`same_family_reviewer_denied` で止まり、起動も request の作成もしない。反例: 順位で拒否する実装、family の分離まで外す実装。レベル: integration。 |
 | `CANDIDATE-U-BLPKT-013` | family の不一致 | 入力: authorFamily が codex で authorModel が claude の model。期待: `review_author_model_family_mismatch` で拒否する。反例: family を検査しない実装。レベル: unit。 |
-| `CANDIDATE-U-BLPKT-014` | 複数 model の最上位 | 入力: `highestRankModel` に (luna, sol)、(sol, luna)、(opus, fable)、(fable, opus)、(luna, 未知)、(未知, sol)。期待: sol、sol、fable、fable、undefined、undefined。最大の rank が先頭にあるケース ((sol, luna)、(fable, opus)) と末尾にあるケースの両方を持つ。反例: 先頭や最後を返す実装、未知を無視する実装、未知を拒否して末尾を返す実装。レベル: unit。 |
-| `CANDIDATE-U-BLPKT-015` | 利用上限で降格しない | 入力: `runReview` が最初の呼び出しで失敗を返す consume。期待: `runReview` は 1 回だけ呼ばれ、model は選定結果 (fable) のまま、失敗がそのまま返る。opus での再実行は無い。反例: 失敗時に別の model で再試行する実装。レベル: unit。 |
+| `CANDIDATE-U-BLPKT-014` | 同じ family は拒否のまま | 入力: author と reviewer がどちらも codex、どちらも claude で、reviewer は下限を満たす model すべて、authorModel はその family の全 model。期待: すべて `same_family_reviewer_denied`。反例: 順位の比較と一緒に family の検査を弱める実装。レベル: unit。 |
+| `CANDIDATE-U-BLPKT-015` | 利用上限で降格しない | 入力: `runReview` が最初の呼び出しで失敗を返す consume。期待: `runReview` は 1 回だけ呼ばれ、model は選定結果 (opus) のまま、失敗がそのまま返る。別の model での再実行は無い。反例: 失敗時に別の model で再試行する実装。レベル: unit。 |
 | `CANDIDATE-U-BLPKT-016` | 実経路での降格 | 入力: `projectReviewVerdict` に blind 系 role (`blind-reviewer`) の attestation と、`VERDICT: PASS` のみで `ATTACK:` 行が無い verdict file を渡す。同じ入力で ATTACK 行が 1 件ある場合も実行する。期待: 前者の receipt の verdict は `PASS-WEAK`、後者は `PASS`。receipt の鍵集合は変わらない。反例: 抽出値をそのまま記録する実装、`attackTrials` を receipt に足す実装。レベル: unit。 |
 | `CANDIDATE-U-BLPKT-017` | blind 以外では降格しない | 入力: role が `blind` で始まらない (`reviewer`) の attestation と、ATTACK 行が無い `VERDICT: PASS` の verdict file。期待: receipt の verdict は `PASS` のまま。blind 系 role でも FLAG は降格で変わらない。反例: 全 role に降格を適用する実装。レベル: unit。 |
 | `CANDIDATE-U-BLPKT-018` | blind role の出力契約 | 入力: `reviewOutputContract` に role `blind-reviewer` と `reviewer` を渡す。期待: blind の契約は行頭 `ATTACK:` の行で実際に試した反証を書く指示と、試みなかった PASS が PASS-WEAK になる旨と、字下げした `ATTACK:` の例を含む。`reviewer` の契約と role を渡さない契約は、どちらも通常の契約本文を固定した test fixture (`dev/tests/fixtures/review-output-contract-non-blind.txt`、同じ verdict file path を埋め込んだもの) と byte 単位で一致し、`ATTACK` を含まない。通常の契約本文は、`U-REFACTORGATE-055` が求める共通の指示 (`REFACTOR:` の指示と 5 種の値、`dev/docs/governance/coding-rules.md` への参照) を含む。比較先を変更後の同じ関数の出力にせず、fixture を関数の出力から自動で作り直さない (両方を同時に変える変更を検出するため)。反例: 全 role に `ATTACK:` の指示を足す実装、例を行頭に置く実装、非 blind の契約も一緒に書き換える実装。レベル: unit。 |
@@ -52,5 +52,5 @@ owner: PM
 | 既存 | 関係 |
 |---|---|
 | `dev/tests/review-verdict-contract.test.ts` | `extractVerdict` の既存 case は不変。`attackTrials` の追加で退行しないことを確認する |
-| `dev/tests/agent-guard-delegation-boundary.test.ts` の `U-AGBOUND-036` | model の下限の検査。本書は author との比較を足し、下限の検査は変えない |
+| `dev/tests/agent-guard-delegation-boundary.test.ts` の `U-AGBOUND-036` | model の下限の検査。本書は下限の検査を変えない |
 | `dev/tests/review-request-admission.test.ts` | `reviewerAdmissionDenial` の既存 case。`authorModel` 無しの挙動が不変であることを確認する |
