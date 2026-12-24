@@ -79,7 +79,7 @@ const BEFORE: Record<string, string> = {
   [ROUTING_LEFTOVER]: ROUTING_TEST_DESIGN,
 };
 
-/** 移動後の配置。L10-ux と test-design の経過措置は旧 root に残る。 */
+/** 移動後の配置。visual-design.md と test-design の経過措置は旧 root に残る。 */
 const AFTER: Record<string, string> = {
   "package.json": "{}\n",
   "docs/adr/ADR-001-x.md": "# 決定\n",

@@ -248,7 +248,7 @@ describe("U-DDDTDD DDD/TDD strictness lint", () => {
     expect(result.baselineDebt).toBe(1);
   });
 
-  it("detects L8 integration cases without Given/When/Then", () => {
+  it("detects L9 integration cases without Given/When/Then", () => {
     const result = analyzeDddTddRules(
       baseInputs({
         l8Text: "| IT-ID | Given | When | Then |\n| IT-DDD-01 | Given fixture | | Then result |",

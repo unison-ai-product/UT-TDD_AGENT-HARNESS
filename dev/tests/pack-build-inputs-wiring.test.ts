@@ -321,7 +321,7 @@ describe("U-PKBIN sync-pack / package wiring", () => {
       const missing = seedBuildInputMappings.find(({ c1Name }) =>
         c1Name.endsWith("L11-trace-uat.md"),
       );
-      if (!missing) throw new Error("fixture has no moved L11 trace template mapping");
+      if (!missing) throw new Error("fixture has no moved trace template mapping");
       // seed は Pack の名前で置くので、移動の書き換えに掛からない形で C1 名を作る (#2868)。
       const l12C1Name = missing.c1Name.replace("L11-trace-uat.md", "L12-acceptance-test-design.md");
       const movedL11 = "product/parts/templates/test-design/L12-trace-uat.md";
