@@ -248,7 +248,13 @@ describe("review live CLI composition", () => {
     expect(requests).toHaveLength(1);
     const [requestName] = requests;
     if (!requestName) throw new Error("review_request_missing_after_publish");
-    const expectedRequestPath = join(root, ".ut-tdd", "review", "requests", requestName);
+    const expectedRequestPath = join(
+      realpathSync.native(root),
+      ".ut-tdd",
+      "review",
+      "requests",
+      requestName,
+    );
     const inbox = wakeInboxRoot(root);
     const entries = readdirSync(inbox).filter((name) => name.endsWith(".json"));
     expect(entries).toHaveLength(1);
