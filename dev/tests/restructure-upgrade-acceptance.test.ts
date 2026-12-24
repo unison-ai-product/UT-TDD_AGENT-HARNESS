@@ -23,16 +23,19 @@ import { headSnapshotRoot } from "./support/workspace-roots.ts";
 const moduleName = "../scripts/at-restructure-upgrade-083.mjs";
 const mod = await import(moduleName);
 const TABLE_DIR = "docs/governance/candidates/v4-roadmap/migration";
+const FROZEN_TABLE = "issue2234-move-table-production-r3.json";
+const { guardBootstrapHookArgs, hookTimeoutSeconds, previousGuardBootstrapHookArgs } = await import(
+  "../../src/lint/project-hook.ts"
+);
 
-function fixtureSource(tableMoves: Array<{ from: string }> | null, existing: string[]): string {
+function fixtureSource(
+  tableBytes: Buffer | null,
+  existing: string[],
+  tableName = FROZEN_TABLE,
+): string {
   const root = mkdtempSync(join(tmpdir(), "rstup-src-"));
   mkdirSync(join(root, TABLE_DIR), { recursive: true });
-  if (tableMoves) {
-    writeFileSync(
-      join(root, TABLE_DIR, "issue2196-move-table-production-test.json"),
-      JSON.stringify({ schema_version: 1, base_commit: "x", moves: tableMoves }),
-    );
-  }
+  if (tableBytes) writeFileSync(join(root, TABLE_DIR, tableName), tableBytes);
   for (const rel of existing) {
     mkdirSync(join(root, rel, ".."), { recursive: true });
     writeFileSync(join(root, rel), "x");
@@ -60,20 +63,30 @@ function runUpgradeScript(source: string, work: string, origin?: string) {
 }
 
 describe("restructure upgrade acceptance (#2421)", () => {
-  it("CANDIDATE-U-RSTUP-001: P0 は表が無い、または移動元が残る source を通さない", () => {
+  it("CANDIDATE-U-RSTUP-001/011: P0 は凍結 r3 digest と一致する正本だけを通す", () => {
+    const canonicalBytes = readFileSync(join(headSnapshotRoot(), TABLE_DIR, FROZEN_TABLE));
+    const canonical = JSON.parse(canonicalBytes.toString("utf8"));
+    const movedFrom = canonical.moves.find((move: { kind: string }) => move.kind === "file").from;
     const none = fixtureSource(null, []);
-    const remaining = fixtureSource([{ from: "docs/templates/old.md" }], ["docs/templates/old.md"]);
-    const done = fixtureSource([{ from: "docs/templates/old.md" }], []);
+    const remaining = fixtureSource(canonicalBytes, [movedFrom]);
+    const done = fixtureSource(canonicalBytes, []);
+    const r2Bytes = readFileSync(
+      join(headSnapshotRoot(), TABLE_DIR, "issue2234-move-table-production-r2.json"),
+    );
+    const oldOnly = fixtureSource(r2Bytes, [], "issue2234-move-table-production-r2.json");
+    const oldAtCanonicalPath = fixtureSource(r2Bytes, [], FROZEN_TABLE);
     try {
       expect(mod.checkRestructurePrecondition(none)).toMatchObject({ present: false, ok: false });
       expect(mod.checkRestructurePrecondition(remaining)).toMatchObject({
         present: true,
         ok: false,
-        remainingFrom: ["docs/templates/old.md"],
+        remainingFrom: [movedFrom],
       });
       expect(mod.checkRestructurePrecondition(done)).toMatchObject({ present: true, ok: true });
+      expect(mod.checkRestructurePrecondition(oldOnly).ok).toBe(false);
+      expect(mod.checkRestructurePrecondition(oldAtCanonicalPath).ok).toBe(false);
     } finally {
-      for (const r of [none, remaining, done]) removeTestTree(r);
+      for (const r of [none, remaining, done, oldOnly, oldAtCanonicalPath]) removeTestTree(r);
     }
   });
 
@@ -229,7 +242,36 @@ describe("restructure upgrade acceptance (#2421)", () => {
     settings: {
       acceptanceSeed: "kept",
       permissions: { allow: ["a"] },
-      hooks: { PreToolUse: [{ matcher: "Edit", hooks: [{ command: "old" }] }] },
+      hooks: {
+        PreToolUse: [
+          {
+            matcher: "Agent|Task",
+            hooks: [
+              {
+                type: "command",
+                command: "node",
+                args: [...guardBootstrapHookArgs("agent-guard")],
+                timeout: hookTimeoutSeconds("agent-guard"),
+                onFailure: "block",
+                statusMessage: "agent-guard: generic subagent type and model check",
+              },
+            ],
+          },
+          {
+            matcher: "Edit|Write|MultiEdit",
+            hooks: [
+              {
+                type: "command",
+                command: "node",
+                args: [...guardBootstrapHookArgs("work-guard")],
+                timeout: hookTimeoutSeconds("work-guard"),
+                onFailure: "block",
+                statusMessage: "work-guard: foreign edit protection",
+              },
+            ],
+          },
+        ],
+      },
     },
     settingsText: '{"acceptanceSeed":"kept"}',
     esm: "sha256:origin",
@@ -259,17 +301,42 @@ describe("restructure upgrade acceptance (#2421)", () => {
     failedIds(mod.judgeRollback({ before: baseState(), after: baseState(over) }));
 
   it("CANDIDATE-U-RSTUP-003: 版上げの判定は記録と設定の欠落を捕まえる (n1〜n6) と陽性対照", () => {
-    // 陽性対照: 記録の追加、canary.14 起点での guard 登録の移行は通る。
+    // 陽性対照: 記録の追加、canary.14 の既定設定不変は通る。
     const records = baseState().records;
     expect(
       upgrade("canary15", { records: new Map([...records, ["docs/c.md", "644 cc"]]) }),
     ).toEqual([]);
-    const guardMigrated = {
-      acceptanceSeed: "kept",
-      permissions: { allow: ["a"] },
-      hooks: { PreToolUse: [{ matcher: "Edit", hooks: [{ command: "new" }] }] },
-    };
-    expect(upgrade("canary14", { settings: guardMigrated })).toEqual([]);
+    expect(upgrade("canary14", {})).toEqual([]);
+    const priorSettings = baseState().settings;
+    priorSettings.hooks.PreToolUse = [
+      {
+        matcher: "Agent|Task",
+        hooks: [
+          {
+            type: "command",
+            command: "node",
+            args: [...previousGuardBootstrapHookArgs("agent-guard")],
+            timeout: 60,
+            onFailure: "block",
+            statusMessage: "agent-guard: generic subagent type and model check",
+          },
+        ],
+      },
+      {
+        matcher: "Edit|Write|MultiEdit",
+        hooks: [
+          {
+            type: "command",
+            command: "node",
+            args: [...previousGuardBootstrapHookArgs("work-guard")],
+            timeout: 60,
+            onFailure: "block",
+            statusMessage: "work-guard: foreign edit protection",
+          },
+        ],
+      },
+    ];
+    expect(upgrade("canary14", {}, { before: baseState({ settings: priorSettings }) })).toEqual([]);
     // n1 削除、n2 1 byte 違い、n3 mode 違い
     expect(upgrade("canary15", { records: new Map([["docs/a.md", "644 aa"]]) })).toEqual([
       "003-records-kept",
@@ -296,9 +363,42 @@ describe("restructure upgrade acceptance (#2421)", () => {
       upgrade("canary14", { settings: { ...guardMigrated, acceptanceSeed: undefined } }),
     ).toEqual(["003-settings-kept"]);
     expect(
-      upgrade("canary14", { settings: { ...guardMigrated, permissions: { allow: [] } } }),
+      upgrade("canary14", { settings: { ...base, permissions: { allow: [] } } }),
     ).toEqual(["003-settings-kept"]);
-    expect(upgrade("canary15", { settings: guardMigrated })).toEqual(["003-settings-kept"]);
+    expect(upgrade("canary15", { settings: { ...base, acceptanceSeed: "changed" } })).toEqual([
+      "003-settings-kept",
+    ]);
+    expect(upgrade("canary15", { settings: { ...base, unexpectedSetting: true } })).toEqual([
+      "003-settings-kept",
+    ]);
+    expect(
+      upgrade("canary14", {
+        settings: {
+          ...base,
+          hooks: {
+            PreToolUse: base.hooks.PreToolUse.map((entry, index) =>
+              index === 0
+                ? { ...entry, hooks: [{ ...entry.hooks[0], command: "sh" }] }
+                : entry,
+            ),
+          },
+        },
+      }),
+    ).toEqual(["003-settings-kept"]);
+    expect(
+      upgrade("canary14", {
+        settings: {
+          ...base,
+          hooks: {
+            PreToolUse: base.hooks.PreToolUse.map((entry, index) =>
+              index === 0
+                ? { ...entry, hooks: [{ ...entry.hooks[0], args: ["node", "evil"] }] }
+                : entry,
+            ),
+          },
+        },
+      }),
+    ).toEqual(["003-settings-kept"]);
     expect(base.acceptanceSeed).toBe("kept");
   });
 
@@ -331,6 +431,10 @@ describe("restructure upgrade acceptance (#2421)", () => {
     expect(rollback({ esm: "sha256:post" })).toEqual(["005-active-is-origin"]);
     expect(rollback({ settingsText: '{"acceptanceSeed":"kept" }' })).toEqual(["005-settings-cmp"]);
     expect(rollback({ records: new Map([["docs/a.md", "644 aa"]]) })).toEqual(["005-records-kept"]);
+    const originalRecords = baseState().records;
+    expect(
+      rollback({ records: new Map([...originalRecords, ["docs/extra.md", "644 cc"]]) }),
+    ).toEqual(["005-records-kept"]);
     expect(
       rollback({
         records: new Map([
