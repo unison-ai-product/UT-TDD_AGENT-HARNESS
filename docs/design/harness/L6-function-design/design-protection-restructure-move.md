@@ -139,7 +139,7 @@ interface RestructureMovePin {
 
 - 形式の不正 (`restructure-hand-edits-invalid`): JSON として読めない、`schema_version` が 1 でない、`move_table_sha256` が pin と違う、`files` の要素に `path` か `reason` が無いか空、`path` が本体 §2 の path の検査に外れる、`path` の bytes の昇順でない、重複する、`path` が head 側の保護の範囲 `R_head` (§5) に入る、`path` が gate の module である。
 - 一覧の `path` は head 側 (`TH`) の名前空間の path とする。移動で消える path (移動元) は一覧に書けない。手編集の比較は (mode, oid) で行い、mode だけの変更も手編集である。
-  - 例外 (hook の互換の入口、Issue #2868): `scripts/git-hooks/commit-msg` と `scripts/git-hooks/pre-push` の 2 path は、移動元だが一覧に書ける。この例外を使う切り替えは、次の順で進める。(1) この設計と先行実装を `main` に入れる内容で固め、その commit を新しい `T0` にする。(2) 移動表と、2 path を載せた手編集の一覧を、その `T0` で作り直して凍結する。(3) pin の行と定数を base 側で更新する。(4) 切り替えの PR を、更新後の base から作り直す。旧い `T0` の表・一覧・pin のまま 2 path を足すと、`restructure-outside-mismatch` と `restructure-base-advanced` で止まる。撤去の条件は `repository-placement.md` §4.1 の例外と同じで、撤去するときはこの例外も消す。
+  - 例外 (hook の互換の入口、Issue #2868): `scripts/git-hooks/commit-msg` と `scripts/git-hooks/pre-push` の 2 path は、移動元だが一覧に書ける。この例外を使う切り替えは、次の順で進める。(1) この設計と先行実装を `main` に入れる内容で固め、その commit を新しい `T0` にする。(2) その `T0` で、移動表、codemod の解決表、2 path を載せた手編集の一覧を作り直す。解決表は旧い移動表の digest と `T0` の blob・offset に結び付いているので、流用せず、新しい移動表の digest と新しい `T0` の blob・offset で作り直し、未解決の出現が 0 件であることを確かめる。(3) 3 つを base 側で凍結し、pin の行と定数の 3 つの digest (`moveTableSha256`・`handEditsSha256`・`resolutionsSha256`) を更新する。(4) 切り替えの PR を、更新後の base から作り直す。旧い `T0` の表・一覧・pin のまま 2 path を足すと、`restructure-outside-mismatch` と `restructure-base-advanced` で止まる。解決表だけが旧いときは、codemod が未解決の出現で止まるか、`restructure-digest-mismatch` になる。撤去の条件は `repository-placement.md` §4.1 の例外と同じで、撤去するときはこの例外も消す。
 - 一覧の file に書く内容 (差分そのもの) は固定しない。固定するのは「どの file を手で直すか」だけである。内容は PR の review で見る。
 
 ## 5. 保護の範囲と tree の一致
