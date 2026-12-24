@@ -14,7 +14,13 @@ import {
   type VModelRoots,
 } from "../shared/design-root.ts";
 import { placedDocId, resolveUniqueDualRootDoc } from "../shared/dual-root-docs.ts";
-import { boundedGit, fileAtCommit, mergeBaseCommit, showAtCommit } from "./bounded-git.ts";
+import {
+  boundedGit,
+  exactFileAtCommit,
+  fileAtCommit,
+  mergeBaseCommit,
+  showAtCommit,
+} from "./bounded-git.ts";
 import {
   analyzeDocSplit,
   classifyDoc,
@@ -125,7 +131,8 @@ export function loadChangedBaseMeasures(
   const roots = rootsAtCommit(repoRoot, commit);
   const measures: Record<string, Measured | null> = {};
   for (const path of Object.keys(previous).filter((key) => changed.has(key))) {
-    const file = fileAtCommit(repoRoot, commit, path);
+    // path は比較元の baseline の行なので、比較元の名前そのもので読む (同じ文書 ID の別 path と混ぜない)。
+    const file = exactFileAtCommit(repoRoot, commit, path);
     if (file === null) return null;
     measures[path] = file === "absent" ? null : measureDoc(file, roots);
   }
