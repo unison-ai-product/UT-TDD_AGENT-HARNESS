@@ -50,7 +50,7 @@ describe("CANDIDATE-U-LOGPATH-052 互換の入口の組だけを旧 root に数�
   const legacyMessage = (root: string) =>
     checkGitHooksPath(root, () => `${OLD}/git-hooks`).messages[0];
 
-  it("組がそろえば移動先の root に決まり、移動先の hook が走査に残り、doctor は移行を勧める", () => {
+  it("組がそろえば移動先の root に決まり、移動先の hook が走査に残り、doctor は旧設定のまま使えると示す", () => {
     withHarness([...compat, ...moved], (root) => {
       expect(logicalRootDirs(root, OLD)).toEqual([NEW]);
       expect(singleLogicalRoot(root, OLD)).toBe(NEW);
@@ -60,7 +60,8 @@ describe("CANDIDATE-U-LOGPATH-052 互換の入口の組だけを旧 root に数�
       const message = legacyMessage(root);
       expect(message).toContain("動きます");
       expect(message).not.toContain("動きません");
-      expect(message).toContain(`git config --local core.hooksPath ${NEW}/git-hooks`);
+      // 設定は worktree 間で共有される。変えると、移動前の配置の worktree の hook が止まる。
+      expect(message).not.toContain("git config");
     });
   });
 
@@ -116,6 +117,16 @@ describe("CANDIDATE-U-LOGPATH-054 入口の 2 本は配布しない", () => {
       const entry = result.entries.find((candidate) => candidate.path === name);
       expect(Buffer.from(entry?.content ?? []).toString()).toBe(moved[index]);
       expect(cleanDistributionSourceResolver([...compat, ...moved])(name)).toBe(moved[index]);
+    }
+  });
+
+  it("移動前の配置では、旧側の正規の hook を配る", () => {
+    const result = materialize(compat);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    for (const name of compat) {
+      const entry = result.entries.find((candidate) => candidate.path === name);
+      expect(Buffer.from(entry?.content ?? []).toString()).toBe(name);
     }
   });
 
