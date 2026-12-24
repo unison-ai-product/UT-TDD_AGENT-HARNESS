@@ -212,4 +212,4 @@ export function readPullRequestChanges(pr: number, runGh: ExecFileSync): PlanCha
 
 ## 12. oracle 対応
 
-`U-REFACTORGATE-048`〜`078` を `dev/docs/test-design/harness/L7-unit/L7-merge-gate-refactor-stage-test-design.md` に置く (`001`〜`047` は案 A とともに撤回し、番号は再利用しない)。実テストは `dev/tests/review-verdict-contract.test.ts` (抽出と出力契約)、`dev/tests/review-attestation.test.ts` (receipt への写し)、`dev/tests/review-dispatch.test.ts` (receipt の検証と entry への写し)、`dev/tests/refactor-judgement-gate.test.ts` (gate と adapter)、`dev/tests/review-merge-gate.test.ts` (`runPrMerge` への組み込み) に置く。
+`U-REFACTORGATE-048`〜`080` を `dev/docs/test-design/harness/L7-unit/L7-merge-gate-refactor-stage-test-design.md` に置く (`001`〜`047` は案 A とともに撤回し、番号は再利用しない)。`048`〜`078` の実テストは `dev/tests/review-verdict-contract.test.ts` (抽出と出力契約)、`dev/tests/review-attestation.test.ts` (receipt への写し)、`dev/tests/review-dispatch.test.ts` (receipt の検証と entry への写し)、`dev/tests/refactor-judgement-gate.test.ts` (gate と adapter)、`dev/tests/review-merge-gate.test.ts` (`runPrMerge` への組み込み) に置く。`079`〜`080` は導入先で source-only gate を適用しない契約であり、実テストを `dev/tests/refactor-judgement-consumer-scope.test.ts` に置く。
