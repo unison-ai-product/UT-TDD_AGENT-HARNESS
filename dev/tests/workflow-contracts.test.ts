@@ -221,6 +221,34 @@ describe("L7 workflow contract implementations", () => {
     });
     expect(approvedRoute.exit_code).toBe(0);
     expect(approvedRoute.approval.status).toBe("approved");
+    // 承認を残すのは停止・暴走系だけ。開発中の退行・設計差し替えは承認なしで進む。
+    for (const signal of ["agent_runaway", "runaway"]) {
+      expect(evaluateRouteCommand({ signal }).approval.status, signal).toBe("policy_missing");
+      expect(routeFiling({ signal }).target.requires_human_approval, signal).toBe(true);
+    }
+    for (const [signal, mode] of [
+      ["regression_dev", "recovery"],
+      ["context_exhaustion", "recovery"],
+      ["redesign", "redesign"],
+      ["design_correction", "redesign"],
+    ] as const) {
+      const freeRoute = evaluateRouteCommand({ signal });
+      expect(freeRoute.mode, signal).toBe(mode);
+      expect(freeRoute.exit_code, signal).toBe(0);
+      expect(freeRoute.approval.status, signal).toBe("not_required");
+      expect(routeFiling({ signal }).target.requires_human_approval, signal).toBe(false);
+      // 高影響境界の語があれば、mode によらず承認を求める。
+      const boundary = evaluateRouteCommand({ signal: `${signal} payment` });
+      expect(boundary.exit_code, signal).toBe(1);
+      expect(boundary.approval.required, signal).toBe(true);
+    }
+    // finding type への読み替えで、元の signal が求める承認を外さない。
+    for (const signal of ["production_incident regression", "forced_stop regression"]) {
+      const masked = evaluateRouteCommand({ signal });
+      expect(masked.finding_route?.finding_type, signal).toBe("regression");
+      expect(masked.exit_code, signal).toBe(1);
+      expect(masked.approval.required, signal).toBe(true);
+    }
     const driftRoute = evaluateRouteCommand({ signal: "drift", drift_type: "schema" });
     expect(driftRoute.mode).toBe("reverse");
     expect(driftRoute.recommended_command?.args).toMatchObject({ drift_type: "schema" });
@@ -240,9 +268,9 @@ describe("L7 workflow contract implementations", () => {
         finding_type: findingType,
       });
       expect(findingRoute.mode).toBe("recovery");
-      expect(findingRoute.exit_code).toBe(1);
-      expect(findingRoute.approval.required).toBe(true);
-      expect(findingRoute.recommended_command?.safety.requires_human_approval).toBe(true);
+      expect(findingRoute.exit_code).toBe(0);
+      expect(findingRoute.approval.required).toBe(false);
+      expect(findingRoute.recommended_command?.safety.requires_human_approval).toBe(false);
       expect(findingRoute.recommended_command?.args).toMatchObject({
         route_signal: "regression_dev",
         finding_type: findingType,
@@ -258,19 +286,10 @@ describe("L7 workflow contract implementations", () => {
       expect(findingRoute.finding_route?.required_recovery_fields).toContain("root_cause");
       expect(findingRoute.finding_route?.required_recovery_fields).toContain("l14_route");
     }
-    const approvedFindingRoute = evaluateRouteCommand({
-      signal: "A-144 VER-1 premise-gap",
-      approval_policy: {
-        rules: [{ mode: "recovery", required_approvers: ["tl", "po"] }],
-        approvals: [
-          { mode: "recovery", approver: "tl", approved_at: "2026-07-01T00:00:00.000Z" },
-          { mode: "recovery", approver: "po", approved_at: "2026-07-01T00:00:00.000Z" },
-        ],
-      },
-    });
-    expect(approvedFindingRoute.exit_code).toBe(0);
-    expect(approvedFindingRoute.finding_route?.finding_type).toBe("premise-gap");
-    expect(approvedFindingRoute.recommended_command?.safety.auto_apply).toBe(false);
+    const inferredFindingRoute = evaluateRouteCommand({ signal: "A-144 VER-1 premise-gap" });
+    expect(inferredFindingRoute.exit_code).toBe(0);
+    expect(inferredFindingRoute.finding_route?.finding_type).toBe("premise-gap");
+    expect(inferredFindingRoute.recommended_command?.safety.auto_apply).toBe(false);
     const featureGapRoute = evaluateRouteCommand({ signal: "feature-gap adapter portability" });
     expect(featureGapRoute.mode).toBe("add-feature");
     expect(featureGapRoute.exit_code).toBe(0);
