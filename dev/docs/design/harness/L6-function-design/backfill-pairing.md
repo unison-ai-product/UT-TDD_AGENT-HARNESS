@@ -81,27 +81,7 @@ export interface BackfillDocs {
 
 ### §2.2 KIND_BACKFILL マトリクス
 
-```ts
-/**
- * kind → back-fill 要否マトリクス (駆動モデル整理の正本)。
- * - required: bottom-up build。対応 Reverse 合流が無いと孤児 (add-impl = Add-feature)。
- * - conditional: 契約/挙動を変えたときのみ Reverse 要 (人間判断、warn にとどめる)。
- * - none: 上流で①設計凍結済 / back-fill そのもの (reverse/recovery) / 探索 (poc)。
- */
-export const KIND_BACKFILL: Record<string, BackfillReq> = {
-  "add-impl":    "required",
-  refactor:      "conditional",
-  retrofit:      "conditional",
-  troubleshoot:  "conditional",
-  impl:          "none",
-  design:        "none",
-  "add-design":  "none",
-  charter:       "none",
-  poc:           "none",
-  reverse:       "none",
-  recovery:      "none",
-};
-```
+kind の key と分類値の正本は [`src/lint/backfill-pairing.ts`](../../../../../src/lint/backfill-pairing.ts) の `KIND_BACKFILL` 定義とする。この文書および対応する L7 テスト設計では key 一覧や件数を複製せず、分類の意味と期待動作を定義する。`required` は対応 Reverse が無いと孤児、`conditional` は未リンクでも `conditionalPending` の注意にとどまり `ok` を落とさず、`none` は back-fill 対象外とする。
 
 ### §2.3 関数 signature / DbC
 
@@ -134,7 +114,7 @@ generates pair: `dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md` **
 |------|----------|------|
 | U-BACKFILL-001 | `parseRequires` / `parseGlossaryTerms` | YAML list 抽出 / 無し → `[]` / 太字 term 抽出 / section なし → `[]` |
 | U-BACKFILL-002 | `parsePlan` | frontmatter + requires + glossaryTerms の構造化 |
-| U-BACKFILL-003 | `KIND_BACKFILL` | `add-impl=required` / `refactor=conditional` / `impl・design・reverse・recovery=none` 全種確認 |
+| U-BACKFILL-003 | `KIND_BACKFILL` | key set は §2.2 のソース定義を参照。分類値の期待と代表 key の検出範囲は対応 L7 §1.11 に定義 |
 | U-BACKFILL-004 | `analyzeBackfill` | Reverse 有 → 孤児なし ok=true / Reverse 無 → orphan + ok=false / conditional → warn のみ ok=true / glossary gap → ok=false / archived 除外 |
 | U-BACKFILL-005 | `backfillMessages` | 孤児なし → OK 文言 / 孤児あり → warn 文言 |
 | U-BACKFILL-006 | `loadBackfillDocs` + `analyzeBackfill` | 実 repo 完全性回帰ガード (orphan 0 / glossary gap 0) |
