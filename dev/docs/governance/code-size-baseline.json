@@ -38,7 +38,7 @@
   "src/setup/release-promotion-rollback-gate.ts": { "lines": 763, "functionExcess": null },
   "src/setup/templates.ts": { "lines": 520, "functionExcess": null },
   "src/state-db/feedback-projections.ts": { "lines": 768, "functionExcess": 52 },
-  "src/state-db/projection-writer.ts": { "lines": 1806, "functionExcess": null },
+  "src/state-db/projection-writer.ts": { "lines": 1801, "functionExcess": null },
   "src/state-db/spec-ir-projections.ts": { "lines": 1955, "functionExcess": 94 },
   "src/state-db/stop-refresh-coordinator.ts": { "lines": 602, "functionExcess": null },
   "src/state-db/token-tracker.ts": { "lines": 638, "functionExcess": null },

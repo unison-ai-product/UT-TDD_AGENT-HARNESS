@@ -146,7 +146,7 @@ G3/G4/G5 で運用した audit を正式 spec 化。各ゲートは以下 4 軸 
 | `ref-resolves` | `related_*`/`parent`/`requires` の path 実在 | frontmatter dependencies | (新規、IMP-003 = path fs 実在検証の backlog ID) |
 | `trace-bidir` | 設計文書とテスト設計の相互参照 (双方向 edge) | pair_artifact と trace | g3-trace (一般化) / vmodel lint |
 | `upstream-coverage` | 下流参照 ⊆ 上流レジストリ (孤児 0) | layer 順 + ID 抽出 | **g3-trace** / **entity-coverage** |
-| `count-matches` | header 件数宣言 vs 実数 | 宣言件数 + table 行数 | **fr-registry-audit** / **doc-consistency** (一般化、IMP-001) |
+| `count-matches` | header 件数宣言 vs 実数 | 宣言件数 + table 行数 | なし (fr-registry-audit / doc-consistency の件数照合は #3088 で撤去) |
 | `id-format` | ID が layer 別 regex 適合 | layer + ID pattern | (ID 検査の課題 IMP-004) |
 | `dup-id` | 同一 ID 二重定義検出 | ID レジストリ | IMP-002 |
 | `glossary-delta` | 用語が L0 §10 へ back-merge | sub-doc §用語更新 | G.9 (IMP-012) |
