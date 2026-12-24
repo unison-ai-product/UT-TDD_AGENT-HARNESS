@@ -56,7 +56,7 @@ export function lrgOk(): LrgInput {
       retired_layers: [
         {
           v31_layer: "L11",
-          name: "総合レビュー",
+          name: "総合レビュー", // v3.1 の層名 (retired_layers)
           split_into: SPLIT.map((layer) => ({ layer, review_gate: `G${layer.slice(1)}` })),
         },
       ],

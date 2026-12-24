@@ -8,7 +8,9 @@ issue: 676
 
 `Vモデル設計ドキュメント_checked.zip` (repo root、gitignore 対象、PO 承認済み公開移植: issue #676) の `templates/NN_*.yaml` 57 本 (01〜53、96、102、108、109) を、本書で「slot source」か「optional」のどちらか一方だけに分類する (CANDIDATE-U-RCDEV-021)。分類の根拠は `dev/docs/governance/vmodel-document-disposition-catalog.md` の `target` 列であり、L2 (直接 source 無し) と L6 (既存テンプレートを正とする例外) は例外扱いとし、構成元は各テンプレート冒頭に記載する。
 
-## 1. slot source (required 21 slot、`docs/templates/vmodel/` 直下)
+## 1. slot source (required 21 slot、`product/parts/templates/design/` と `test-design/`)
+
+「テンプレート file」の列は、本 repo の実 file 名である。bundle と Pack が使う名前 (`docs/templates/vmodel/<file>`) は変わらず、`src/setup/vmodel-template-writer.ts` が配置の行 (TPR-060〜074) で対応を引く。
 
 | slot (`doc_type_id`) | テンプレート file | zip source (ZIP-DOC-NNN) |
 | --- | --- | --- |
@@ -26,10 +28,10 @@ issue: 676
 | `DOC-L5-MODULE` | `L5-module-decomposition.md` | ZIP-DOC-005、ZIP-DOC-031 |
 | `DOC-L6-FUNCTION-SPEC` | `L6-function-spec.md` | ZIP-DOC-024 |
 | `DOC-L7-UNIT-TEST-DESIGN` | `L7-unit-test-design.md` | ZIP-DOC-006 |
-| `DOC-L8-INTEGRATION-TEST-DESIGN` | `L8-integration-test-design.md` | ZIP-DOC-007 |
-| `DOC-L9-SYSTEM-TEST-DESIGN` | `L9-system-test-design.md` | ZIP-DOC-008、ZIP-DOC-102 |
-| `DOC-L10-UX-VALIDATION` | `L10-ux-validation.md` | ZIP-DOC-051 |
-| `DOC-L11-TRACE-UAT` | `L11-trace-uat.md` | ZIP-DOC-028 |
+| `DOC-L8-INTEGRATION-TEST-DESIGN` | `L9-integration-test-design.md` | ZIP-DOC-007 |
+| `DOC-L9-SYSTEM-TEST-DESIGN` | `L10-system-test-design.md` | ZIP-DOC-008、ZIP-DOC-102 |
+| `DOC-L10-UX-VALIDATION` | `L11-ux-validation.md` | ZIP-DOC-051 |
+| `DOC-L11-TRACE-UAT` | `L12-trace-uat.md` | ZIP-DOC-028 |
 | `DOC-L12-ACCEPTANCE` | `L12-acceptance-test-design.md` | ZIP-DOC-009 |
 | `DOC-L13-PRODUCTION-OBSERVATION` | `L13-production-observation.md` | ZIP-DOC-011、ZIP-DOC-021 |
 | `DOC-L14-OPERATIONAL-TEST` | `L14-operational-test-design.md` | ZIP-DOC-011、ZIP-DOC-034 |
