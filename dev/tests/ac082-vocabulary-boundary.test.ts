@@ -48,6 +48,17 @@ describe("issue #2419 AC-082 old vocabulary boundary (OVB r4/r5/r6)", () => {
     expect(result.violations[0]?.column).toBe(row.indexOf(SYSTEM_TEST) + 1);
   });
 
+  it("U-TPREG-017: 閉じ括弧は区切りに入らず、v4 の名前と番号の列挙を違反にしない", async () => {
+    const result = await check(
+      lines("dev/docs/y.md", [
+        "結合テスト(L9)・システムテスト(L10)・UX 検証(L11)・受入(L12)",
+        "結合テスト (L9) システムテスト (L10)",
+        "システムテスト（L10） UX 検証（L11）",
+      ]),
+    );
+    expect(brief(result)).toEqual([]);
+  });
+
   it("CANDIDATE-U-TPREG-021: L7 の組の語は層の名前の位置だけで当てる", async () => {
     const hit = await check(
       lines("dev/docs/l7.md", [
