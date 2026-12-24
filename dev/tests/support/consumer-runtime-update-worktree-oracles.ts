@@ -206,7 +206,7 @@ export function registerConsumerRuntimeUpdateWorktreeOracles(input: {
     });
   });
 
-  it("U-CWTRT-019: --update switches a worktree to main's pin and rolls back on failure", async () => {
+  it("CANDIDATE-U-CWTRT-019: --update switches a worktree to main's pin and rolls back on failure", async () => {
     const fixture = input.getFixture();
     let worktreeRoot = "";
     let oldBundle = "";

@@ -60,7 +60,7 @@ describe("consumer runtime recovery (B11 / B12)", () => {
     }
   }
 
-  it("U-RTRECOV-003: an update interrupted before the pointer switch completes on rerun", async () => {
+  it("CANDIDATE-U-RTRECOV-003: an update interrupted before the pointer switch completes on rerun", async () => {
     await harness.run({
       beforeUpdate: async ({ consumerRoot, nextFixture, priorPointer }) => {
         // 同じ Release を別の consumer へ入れて、operation の directory 名を得る。
@@ -97,7 +97,7 @@ describe("consumer runtime recovery (B11 / B12)", () => {
   it.each([
     ["live", () => ({ pid: process.pid, host: hostname() })],
     ["unknown", () => undefined],
-  ])("U-RTRECOV-004: a lock with a %s holder stops the update without touching the tree", async (_name, owner) => {
+  ])("CANDIDATE-U-RTRECOV-004: a lock with a %s holder stops the update without touching the tree", async (_name, owner) => {
     let before: string[] = [];
     await harness.run({
       beforeUpdate: ({ consumerRoot }) => {
@@ -112,7 +112,7 @@ describe("consumer runtime recovery (B11 / B12)", () => {
     });
   });
 
-  it("U-RTRECOV-005: a moved consumer is rebuilt from the same Release and keeps the old bundle", async () => {
+  it("CANDIDATE-U-RTRECOV-005: a moved consumer is rebuilt from the same Release and keeps the old bundle", async () => {
     await withInstalled(async ({ root, consumerRoot }) => {
       const moved = join(root, "moved");
       renameSync(consumerRoot, moved);
@@ -137,7 +137,7 @@ describe("consumer runtime recovery (B11 / B12)", () => {
     });
   });
 
-  it("U-RTRECOV-006: rebuilding a copy does not write to the original", async () => {
+  it("CANDIDATE-U-RTRECOV-006: rebuilding a copy does not write to the original", async () => {
     await withInstalled(async ({ root, consumerRoot }) => {
       const copied = join(root, "copied");
       cpSync(consumerRoot, copied, { recursive: true });
@@ -149,7 +149,7 @@ describe("consumer runtime recovery (B11 / B12)", () => {
     });
   });
 
-  it("U-RTRECOV-007: refuses to rebuild when product or generation cannot be confirmed", async () => {
+  it("CANDIDATE-U-RTRECOV-007: refuses to rebuild when product or generation cannot be confirmed", async () => {
     for (const breakManifest of [
       () => "{",
       (text: string) => text.replaceAll('"product_id":"ut-tdd"', '"product_id":"other"'),
@@ -172,7 +172,7 @@ describe("consumer runtime recovery (B11 / B12)", () => {
     }
   });
 
-  it("U-RTRECOV-008: the record schema check still uses the replaced generation", async () => {
+  it("CANDIDATE-U-RTRECOV-008: the record schema check still uses the replaced generation", async () => {
     await withInstalled(async ({ root, consumerRoot }) => {
       const directory = join(runtimeOf(consumerRoot), "record-schema");
       const [snapshot = ""] = readdirSync(directory);
