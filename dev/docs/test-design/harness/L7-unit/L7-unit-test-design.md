@@ -161,7 +161,7 @@ L6 機能設計の各**関数 signature + DbC + edge** が L7 単体テスト (U
 | U-BACKFILL-004a | `analyzeBackfill` | 2026-06-23 以後の required add-impl は Reverse の `parent` が対象 PLAN を指す形なら単独で pairing として許可する。Reverse の `requires` が対象 PLAN を指す形では、対象 PLAN の `requires` も Reverse PLAN を指す必要がある。Reverse `requires` の片方向だけなら `reverseLinkMissing` / `ok=false`。 |
 | U-BACKFILL-004b | `analyzeBackfill` | conditional は `updated >= 2026-06-22` かつ legacy allowlist 外なら、未リンク時に `backprop_decision: not_required` と trim 後 10 文字以上の理由が必要。欠落 / 不正判断は `conditionalDecisionMissing` / `ok=false`。有効な判断は pass。pre-enforcement と legacy allowlist は `conditionalPending` の note に残り `ok=true`。 |
 | U-BACKFILL-004c | `parseConditionalBackfillAuditPlanIds` / `analyzeBackfill` | legacy conditional ID と supplied audit set の差分 (allowlist の記録欠落 / 未許可 ID の混入) を `legacyAuditGaps` に記録し `ok=false`。 |
-| U-BACKFILL-005 | `backfillMessages` | 孤児なし (空 plans) → `"OK"` を含む文言 1 件 / reverseOrphan あり → `"Reverse 無き impl"` を含む warn 文言 |
+| U-BACKFILL-005 | `backfillMessages` | 孤児なし (空 plans) → `"OK"` を含む文言 1 件 / reverseOrphan あり → `"without Reverse backfill"` を含む warn 文言 |
 
 > **歴史的退役**: `U-BACKFILL-006` の正式 oracle 宣言は #1358 A4 PR-1 で退役した。実 `docs/plans/` コーパスを入力にする実装 guard と test body は後続 PR（退役 2/2）で物理削除する。合成入力で振る舞いを検証する `U-BACKFILL-001..005` と `U-BACKFILL-004a..004c` は維持する。
 

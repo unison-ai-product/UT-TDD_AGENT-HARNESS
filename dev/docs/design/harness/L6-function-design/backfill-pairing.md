@@ -126,7 +126,7 @@ generates pair: `dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md` **
 | U-BACKFILL-003 | `KIND_BACKFILL` | key set は §2.2 のソース定義を参照。分類値の期待と代表 key の検出範囲は対応 L7 §1.11 に定義 |
 | U-BACKFILL-004 | `analyzeBackfill` | Reverse 有 → 孤児なし ok=true / Reverse 無 → orphan + ok=false / pre-enforcement conditional → note のみ ok=true / glossary gap → ok=false / archived 除外 |
 | U-BACKFILL-004a〜004c | `analyzeBackfill` / `parseConditionalBackfillAuditPlanIds` | required pairing は Reverse `parent` を単独許可し、Reverse `requires` には impl `requires` の逆リンクを要求 / conditional no-backprop decision enforcement / legacy conditional audit sync を対応 L7 §1.11 で検証 |
-| U-BACKFILL-005 | `backfillMessages` | 孤児なし (空 plans) → OK 文言 / reverseOrphan あり → `Reverse 無き impl` を含む warn 文言 |
+| U-BACKFILL-005 | `backfillMessages` | 孤児なし (空 plans) → OK 文言 / reverseOrphan あり → `without Reverse backfill` を含む warn 文言 |
 
 > **歴史的退役**: `U-BACKFILL-006` の正式 oracle 宣言は #1358 A4 PR-1 で退役した。L7 §1.11 の 001..005 と 004a..004c が現行 oracle であり、実 repo の PLAN corpus を固定する oracle として 006 を復活させない。
 
