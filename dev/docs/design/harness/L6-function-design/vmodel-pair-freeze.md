@@ -26,9 +26,9 @@ issue: 1360
 | 関数 | signature | pre | post |
 |---|---|---|---|
 | `loadPairDocs` | `(root?: string) => PairDoc[]` | root 省略時カレント repo | `docs/design/harness/**` + `docs/test-design/harness/**` の全 `.md` の frontmatter (path/layer/pair_artifact) を読む。read-only |
-| `analyzePairFreeze` | `(docs: PairDoc[]) => PairFreezeResult` | docs は loadPairDocs 出力 | `{ok, orphans[], pairs}`、純関数 (I/O なし)、orphan 0 で ok=true |
+| `analyzePairFreeze` | `(docs: PairDoc[], targets?: PairDoc[]) => PairFreezeResult` | docs は loadPairDocs 出力。targets は docs のうち検査する文書 (省略時は全件) | `{ok, orphans[], pairs}`、純関数 (I/O なし)、orphan 0 で ok=true |
 | `pairFreezeMessages` | `(r: PairFreezeResult) => string[]` | — | 人間可読の文言 (孤児なし→"OK"、孤児あり→reason 別文言) |
-| `lintVmodel` | `(path?: string) => LintResult` | 同 function-spec §1.3 | 本実装: loadPairDocs→analyzePairFreeze→pairFreezeMessages。孤児で ok=false |
+| `lintVmodel` | `(path?: string) => LintResult` | 同 function-spec §1.3 | 本実装: loadPairDocs→analyzePairFreeze→pairFreezeMessages。孤児で ok=false。path 省略時は全文書を検査する。path 指定時は、その file / directory の下の文書と、それらを pair に指す設計文書だけを検査し、対象を出力の先頭行に示す。path が存在しなければ Error にする (exit 1) |
 
 ### 型
 
