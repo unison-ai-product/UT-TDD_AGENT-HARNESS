@@ -52,6 +52,8 @@ function withApprovalMarkers(source: Buffer): Buffer {
 export interface HMoveStaticRouteFixture {
   hMoveCheck: HMoveContractCheckInput;
   hMoveContext: HMoveEvidenceContext;
+  codemodCommit: string;
+  hMoveCommit: string;
   repo: GitRepo;
   cleanup: () => void;
 }
@@ -140,6 +142,8 @@ export function createHMoveStaticRouteFixture(options: {
   return {
     hMoveCheck: verified.hMoveCheck,
     hMoveContext: verified.hMoveContext,
+    codemodCommit,
+    hMoveCommit,
     repo,
     cleanup: () => repo.cleanup(),
   };
