@@ -12,8 +12,9 @@ import {
 import { reviewerAdmissionDenial } from "../../src/feedback/review-admission-check.ts";
 import { issueReviewRequest } from "../../src/feedback/review-attestation.ts";
 import type { ClaudeReviewInboxEntry } from "../../src/runtime/claude-memory-wake.ts";
+import { CODEX_MODEL_SERIES_NAMES } from "../../src/shared/codex-model-series.ts";
 import { MODEL_IDS } from "../../src/team/model-policy.ts";
-import { highestRankModel, selectReviewerModel } from "../../src/team/reviewer-tier.ts";
+import { useFakeProviderBins, withReviewHome } from "./support/review-home-fixture.ts";
 
 // 契約: dev/docs/design/harness/L6-function-design/blind-review-packet.md §4.3.1 (Issue #2480)
 // oracle: dev/docs/test-design/harness/L7-unit/L7-blind-review-packet-test-design.md
@@ -35,23 +36,28 @@ vi.mock("../../src/runtime/detect.ts", async (importOriginal) => {
 
 const { fable, opus } = MODEL_IDS.claude;
 const { frontier: sol, luna } = MODEL_IDS.codex;
-const request = (authorModel: string): LiveReviewCanonicalRequest => ({
+type Family = "codex" | "claude";
+const request = (authorModel: string, authorFamily: Family): LiveReviewCanonicalRequest => ({
   memoryId: "memory:blpkt-live",
   pr: 302,
   exactHead: "c".repeat(40),
   reviewRevision: "review-blpkt-1",
-  authorFamily: "codex",
+  authorFamily,
   authorModel,
   requestedAt: "2026-12-10T00:00:00.000Z",
 });
 
-function consumeWith(authorModel: string, runReview: ReturnType<typeof vi.fn>) {
+function consumeWith(
+  authorModel: string,
+  runReview: ReturnType<typeof vi.fn>,
+  authorFamily: Family = "codex",
+) {
   const root = mkdtempSync(join(tmpdir(), "blpkt-live-"));
   try {
     const memoryPath = join(root, ".ut-tdd", "memory", "feedback-blpkt.md");
     mkdirSync(join(root, ".ut-tdd", "memory"), { recursive: true });
     writeFileSync(memoryPath, "task", "utf8");
-    const req = request(authorModel);
+    const req = request(authorModel, authorFamily);
     const issued = issueReviewRequest({ repoRoot: root, request: req });
     if (!issued.ok) throw new Error(issued.reason);
     const envelope: ClaudeReviewInboxEntry = {
@@ -88,7 +94,10 @@ function consumeWith(authorModel: string, runReview: ReturnType<typeof vi.fn>) {
 }
 
 // 実際の委譲 CLI (provider=claude, runtime=codex) へ blind-reviewer の入口を通し、拒否・spawn・request 作成を観測する。
-function delegate(extra: string[]): {
+function delegate(
+  extra: string[],
+  authorFamily: Family = "codex",
+): {
   stderr: string;
   exitCode?: number;
   spawns: number;
@@ -96,6 +105,8 @@ function delegate(extra: string[]): {
 } {
   const root = mkdtempSync(join(tmpdir(), "blpkt-cli-"));
   execFileSync("git", ["init", "-q"], { cwd: root, windowsHide: true });
+  withReviewHome(root);
+  useFakeProviderBins();
   const program = new Command();
   program.exitOverride();
   program.configureOutput({ writeErr: () => {}, writeOut: () => {} });
@@ -140,7 +151,7 @@ function delegate(extra: string[]): {
       "--review-revision",
       "r1",
       "--review-author-family",
-      "codex",
+      authorFamily,
       ...extra,
     ]);
   } catch (error) {
@@ -166,23 +177,25 @@ describe("live review reviewer selection (CANDIDATE-U-BLPKT-010..015)", () => {
     expect(args).not.toContain(`--review-author-model=${luna}`);
   });
 
-  it("CANDIDATE-U-BLPKT-011: author 以上で最小の reviewer model を選び --model で渡す", () => {
-    expect(selectReviewerModel("codex", sol)).toBe(fable);
-    expect(selectReviewerModel("codex", luna)).toBe(opus);
-    expect(selectReviewerModel("claude", fable)).toBe(sol);
-    expect(selectReviewerModel("claude", opus)).toBe(sol);
-    expect(selectReviewerModel("claude", "unknown-model")).toBeUndefined();
-    expect(selectReviewerModel("codex", "toString")).toBeUndefined();
-    const runReview = vi.fn(() => ({ ok: false as const, reason: "stop" }));
-    consumeWith(sol, runReview);
-    const args = (runReview.mock.calls[0] as unknown as [{ args: string[] }])[0].args;
-    expect(args).toContain(`--model=${fable}`);
-  });
-
-  it("CANDIDATE-U-BLPKT-012: Sol 著に opus を明示した入口は reviewer_tier_below_author で拒否する", () => {
-    const base = { authorFamily: "codex" as const, provider: "claude" as const, authorModel: sol };
-    expect(reviewerAdmissionDenial({ ...base, model: opus })).toBe("reviewer_tier_below_author");
-    expect(reviewerAdmissionDenial({ ...base, model: fable })).toBeUndefined();
+  it("CANDIDATE-U-BLPKT-011: author の model に依らず、反対 family の review の model を --model で渡す", () => {
+    const authors: Array<[Family, readonly string[], string, string]> = [
+      ["codex", [...CODEX_MODEL_SERIES_NAMES, "gpt-6.3-astra"], "claude", opus],
+      ["claude", Object.values(MODEL_IDS.claude), "codex", sol],
+    ];
+    for (const [family, models, provider, reviewerModel] of authors) {
+      for (const authorModel of models) {
+        const runReview = vi.fn(() => ({ ok: false as const, reason: "stop" }));
+        expect(consumeWith(authorModel, runReview, family), authorModel).toEqual({
+          ok: false,
+          reason: "stop",
+        });
+        const call = (
+          runReview.mock.calls[0] as unknown as [{ provider: string; args: string[] }]
+        )[0];
+        expect(call.provider, authorModel).toBe(provider);
+        expect(call.args, authorModel).toContain(`--model=${reviewerModel}`);
+      }
+    }
   });
 
   it("CANDIDATE-U-BLPKT-013: authorModel が authorFamily の model でない入口は拒否する", () => {
@@ -195,14 +208,21 @@ describe("live review reviewer selection (CANDIDATE-U-BLPKT-010..015)", () => {
     );
   });
 
-  it("CANDIDATE-U-BLPKT-014: 複数 model の最上位の rank を返し、未知を含めば undefined", () => {
-    expect(highestRankModel([luna, sol])).toBe(sol);
-    expect(highestRankModel([sol, luna])).toBe(sol);
-    expect(highestRankModel([opus, fable])).toBe(fable);
-    expect(highestRankModel([fable, opus])).toBe(fable);
-    expect(highestRankModel(["unknown-model", sol])).toBeUndefined();
-    expect(highestRankModel([luna, "unknown-model"])).toBeUndefined();
-    expect(highestRankModel([])).toBeUndefined();
+  it("CANDIDATE-U-BLPKT-014: 同じ family の reviewer は、どの model の組でも拒否する", () => {
+    const families: Array<[Family, readonly string[], readonly string[]]> = [
+      ["codex", CODEX_MODEL_SERIES_NAMES, [sol, "astra"]],
+      ["claude", Object.values(MODEL_IDS.claude), [opus, fable]],
+    ];
+    for (const [family, authors, reviewers] of families) {
+      for (const authorModel of authors) {
+        for (const model of reviewers) {
+          expect(
+            reviewerAdmissionDenial({ authorFamily: family, provider: family, model, authorModel }),
+            `${authorModel} -> ${model}`,
+          ).toBe("same_family_reviewer_denied");
+        }
+      }
+    }
   });
 
   it("CANDIDATE-U-BLPKT-015: 選定した model が失敗しても別の model で再実行せず失敗を返す", () => {
@@ -211,18 +231,30 @@ describe("live review reviewer selection (CANDIDATE-U-BLPKT-010..015)", () => {
     expect(consumeWith(sol, runReview)).toEqual(failure);
     expect(runReview).toHaveBeenCalledTimes(1);
     const args = (runReview.mock.calls[0] as unknown as [{ args: string[] }])[0].args;
-    expect(args).toContain(`--model=${fable}`);
-    expect(args).not.toContain(`--model=${opus}`);
+    expect(args).toContain(`--model=${opus}`);
   });
 
-  it("CANDIDATE-U-BLPKT-012: 委譲 CLI の入口は authorModel 不在・未知・下位 reviewer を拒否し、spawn も request 作成もしない", () => {
-    const cases: Array<[string[], string]> = [
-      [["--model", fable], "review_author_model_required"],
-      [["--review-author-model", "toString", "--model", fable], "review_author_model_unknown"],
-      [["--review-author-model", sol, "--model", opus], "reviewer_tier_below_author"],
+  it("CANDIDATE-U-BLPKT-012: 委譲 CLI は Astra 著・Sol 著の review を opus で起動する", () => {
+    for (const authorModel of ["astra", "gpt-6.3-astra", sol]) {
+      const result = delegate(["--review-author-model", authorModel, "--model", opus]);
+      expect(result.stderr, authorModel).not.toContain("reviewer_tier_below_author");
+      expect(result.spawns, authorModel).toBe(1);
+      expect(result.made, authorModel).toBe(true);
+    }
+  });
+
+  it("CANDIDATE-U-BLPKT-012: 委譲 CLI は authorModel 不在・未知・同じ family を拒否し、spawn も request 作成もしない", () => {
+    const cases: Array<[string[], string, Family]> = [
+      [["--model", fable], "review_author_model_required", "codex"],
+      [
+        ["--review-author-model", "toString", "--model", fable],
+        "review_author_model_unknown",
+        "codex",
+      ],
+      [["--review-author-model", opus, "--model", fable], "same_family_reviewer_denied", "claude"],
     ];
-    for (const [extra, reason] of cases) {
-      const result = delegate(extra);
+    for (const [extra, reason, authorFamily] of cases) {
+      const result = delegate(extra, authorFamily);
       expect(result.exitCode).toBe(1);
       expect(result.stderr).toContain(reason);
       expect(result.spawns).toBe(0);

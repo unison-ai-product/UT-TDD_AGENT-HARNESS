@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { reviewerAdmissionDenial } from "../../src/feedback/review-admission-check.ts";
 import { buildAdapterPlan } from "../../src/runtime/adapter.ts";
 import { resolveCodexLaunchModel } from "../../src/runtime/codex-model/launch.ts";
 import { CODEX_SERIES_ALIASES } from "../../src/schema/index.ts";
@@ -13,7 +14,6 @@ import {
   isReviewFloorModel,
   MODEL_IDS,
 } from "../../src/team/model-policy.ts";
-import { reviewerTierAtLeastAuthor, selectReviewerModel } from "../../src/team/reviewer-tier.ts";
 import {
   bundledOutput,
   DAY_MS,
@@ -51,10 +51,9 @@ describe("U-CXSER: CLI の起動経路の解決 (#2939)", () => {
     );
   });
 
-  it("CANDIDATE-U-CXSER-017: terra の著者記録は有効で、reviewer は Opus になる", () => {
+  it("CANDIDATE-U-CXSER-017: terra の著者記録は有効で、codex の reviewer の下限は満たさない", () => {
     for (const model of ["terra", "gpt-6.1-terra"]) {
       expect(authorModelDenial("codex", model), model).toBeUndefined();
-      expect(selectReviewerModel("codex", model), model).toBe("opus");
       expect(isReviewFloorModel("codex", model), model).toBe(false);
     }
   });
@@ -106,15 +105,23 @@ describe("U-CXSER: CLI の起動経路の解決 (#2939)", () => {
     for (const model of ["gpt-5.6-sol", "gpt-6.1-sol", "gpt-6.2-sol"]) {
       expect(isReviewFloorModel("codex", model), model).toBe(true);
       expect(authorModelDenial("codex", model), model).toBeUndefined();
-      expect(reviewerTierAtLeastAuthor("opus", model), model).toBe(true);
     }
     expect(isReviewFloorModel("codex", "gpt-6-luna")).toBe(false);
     expect(authorModelDenial("codex", "gpt-reserve")).toBe("review_author_model_unknown");
   });
 
-  it("CANDIDATE-U-CXSER-017: astra の成果物を下位の reviewer に回さない", () => {
-    expect(selectReviewerModel("codex", "gpt-6.2-astra")).toBeUndefined();
-    expect(selectReviewerModel("claude", "fable")).toBe("sol");
+  it("CANDIDATE-U-CXSER-017: どの系列の成果物も Claude が審査でき、同じ family は拒否する", () => {
+    for (const authorModel of [...CODEX_MODEL_SERIES_NAMES, "gpt-6.3-astra"]) {
+      const author = { authorFamily: "codex" as const, authorModel };
+      expect(
+        reviewerAdmissionDenial({ ...author, provider: "claude", model: "opus" }),
+        authorModel,
+      ).toBeUndefined();
+      expect(
+        reviewerAdmissionDenial({ ...author, provider: "codex", model: "gpt-6.3-astra" }),
+        authorModel,
+      ).toBe("same_family_reviewer_denied");
+    }
   });
 
   it("CANDIDATE-U-CXSER-018: 既定はすべて middle、次は high、その次は上位モデルの middle", () => {
