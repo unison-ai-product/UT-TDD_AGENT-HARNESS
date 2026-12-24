@@ -260,7 +260,7 @@ Green の要件は次のとおりとする。
 **表に無い path** (Issue #2234 の受入条件 4)
 
 - 表に無い path は動かさない。切り替えの後に旧 governed root (`src/`・`docs/`・`tests/`・`scripts/`) に残った file は、新しく作られた file ではないので、§4 の「未知の種類」(新しい file の書き込みを止める規則) には当たらない。§6 の patrol が `misplaced` として報告する (報告だけ)。
-- **例外 (hook の互換の入口、Issue #2868)**: `scripts/git-hooks/commit-msg` と `scripts/git-hooks/pre-push` の 2 path だけは、切り替えの後の旧 root に残してよい。置き場の検査はこの 2 path の完全一致だけを許し、`scripts/` の下のほかの file は今までどおり扱う。目標の構造の行と移動表には足さない。撤去の条件は、使用中の checkout の `core.hooksPath` が `dev/scripts/git-hooks` へ移り、移動前の配置の worktree が無くなった時点とする (所有は #2868)。撤去では 2 本と、この例外を同じ PR で消す。
+- **例外 (hook の互換の入口、Issue #2868)**: `logical-path-roots.md` §4 が定める互換の入口の 2 path (旧 root に残す commit-msg と pre-push) だけは、切り替えの後の旧 root に残してよい。置き場の検査はこの 2 path の完全一致だけを許し、旧 root のほかの file は今までどおり扱う。目標の構造の行と移動表には足さない。撤去の条件は、使用中の checkout の `core.hooksPath` が移動先の hook の directory へ移り、移動前の配置の worktree が無くなった時点とする (所有は #2868)。撤去では 2 本と、この例外を同じ PR で消す。この文書は移動の記帳の path で、codemod の解決表では字面を固定できないので、2 path の字面はここに書かない。
 - 切り替えと同じ commit の列で、registry の旧 governed root のルールを外す (§8 の「registry のルールは、段階 3 で目標の構造へ切り替える」)。外さないと、切り替えの前に作られた PR が旧 root へ新しい file を足しても、conflict なしで merge できてしまう。ルールを外せば、旧 root への新しい file は §4 の未知の種類として止まる。
 - patrol が報告した `misplaced` は、④ の受入 (UTV4-AC-083 の「旧 path が残らない」) の前に、0 件にするか、残す理由と担当を書いた Issue にする。報告を放置すると恒久化するためである。
 
