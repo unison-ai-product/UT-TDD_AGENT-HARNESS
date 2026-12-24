@@ -2,10 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import type { Command } from "commander";
-import type {
-  LiveReviewDispatchResult,
-  LiveReviewWakeRoutingFailure,
-} from "../feedback/live-review-projection.ts";
+import type { LiveReviewDispatchResult } from "../feedback/live-review-projection.ts";
 import {
   type CanonicalReviewWake,
   consumeLiveReview,
@@ -24,9 +21,9 @@ import {
 } from "../memory/service.ts";
 import {
   buildClaudeProviderReviewInboxEntry,
+  claudeWorkspaceId,
   decodeClaudeInboxEntry,
   publishClaudeInboxEntry,
-  resolveLiveClaudeTarget,
 } from "../runtime/claude-memory-wake.ts";
 import { detectMode } from "../runtime/detect.ts";
 import { requireProjectMemoryRoot } from "../runtime/project-memory-root.ts";
@@ -50,12 +47,6 @@ export interface LiveReviewCommandDeps {
     repoRoot: string,
     projection: Extract<ReviewVerdictProjectionResult, { ok: true }>,
   ) => void;
-  readonly resolveWakeTarget: (
-    repoRoot: string,
-    provider: "codex" | "claude",
-  ) =>
-    | { readonly ok: true; readonly workspaceId: string; readonly sessionId: string }
-    | { readonly ok: false; readonly reason: LiveReviewWakeRoutingFailure };
   /** Optional provider-native wake surface. Absent Codex surfaces fail closed. */
   readonly publishCodexReviewWake?: (repoRoot: string, wake: CanonicalReviewWake) => void;
 }
@@ -288,16 +279,14 @@ function publishClaudeReviewWake(input: {
   readonly operationId: string;
   readonly wake: CanonicalReviewWake;
 }): void {
-  const target = input.deps.resolveWakeTarget(input.repoRoot, "claude");
-  if (!target.ok) throw new LiveReviewWakeError(target.reason);
   const project = requireProjectMemoryRoot(input.repoRoot);
   const notification = buildClaudeProviderReviewInboxEntry({
     memory: input.memory,
     projectId: project.projectId,
     operationId: input.operationId,
-    workspaceId: target.workspaceId,
+    workspaceId: claudeWorkspaceId(input.repoRoot),
     producer: { provider: "codex", sessionId: resolveRuntimeSessionId() },
-    target: { scope: "session", provider: "claude", sessionId: target.sessionId },
+    target: { scope: "lane", provider: "claude" },
     requestDigest: input.wake.requestDigest,
     requestPath: input.wake.requestPath,
     pr: input.wake.request.pr,
@@ -345,7 +334,6 @@ export function registerLiveReviewCommands(
     runReview: ({ repoRoot, provider, args }) =>
       executeLiveReviewDelegation({ repoRoot, provider, args }),
     publishReceipt: publishLiveReviewReceipt,
-    resolveWakeTarget: (repoRoot) => resolveLiveClaudeTarget(repoRoot),
     ...overrides,
   };
   review
