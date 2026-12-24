@@ -150,3 +150,54 @@ describe("Issue #1873 node-version-file Red oracles", () => {
     }
   });
 });
+
+// ゼロトラストダウンロード原則 1 (PO ルール 2026-11-17): GitHub Action は commit SHA で指し、タグだけの参照は使わない。
+const USES = /(uses: *)([\w.-]+\/[\w./-]+)@\S+/g;
+const SHA_A = "a".repeat(40);
+const pinnedDocs = (sha: string): GithubWorkflowDoc[] =>
+  REAL_DOCS.map((doc) => ({ ...doc, content: doc.content.replace(USES, `$1$2@${sha}`) }));
+const ACTIONS_BY_ROLE: [Role, string[]][] = [
+  [
+    "runtime",
+    [
+      "actions/checkout",
+      "actions/setup-node",
+      "actions/upload-artifact",
+      "actions/download-artifact",
+    ],
+  ],
+  ["attestation_runtime", ["actions/checkout", "actions/attest-build-provenance"]],
+  ["pack_template", ["actions/checkout", "actions/setup-node"]],
+];
+
+describe("GitHub Action の参照は commit SHA で固定する", () => {
+  it("CANDIDATE-U-CIPOL-049: accepts any full commit SHA and the real workflows", () => {
+    expect(analyzeGithubCiPolicy(pinnedDocs(SHA_A)).violations).toEqual([]);
+    expect(analyzeGithubCiPolicy(pinnedDocs("0123456789".repeat(4))).violations).toEqual([]);
+    expect(analyzeGithubCiPolicy(REAL_DOCS).violations).toEqual([]);
+  });
+
+  it.each(
+    ACTIONS_BY_ROLE,
+  )("CANDIDATE-U-CIPOL-050: %s rejects tag, branch, short SHA and another action", (role, actions) => {
+    for (const action of actions) {
+      const from = `${action}@${SHA_A}`;
+      for (const to of [
+        `${action}@v5`,
+        `${action}@v4`,
+        `${action}@v2`,
+        `${action}@main`,
+        `${action}@${SHA_A.slice(0, 12)}`,
+        `${action}@${SHA_A}0`,
+        action,
+        `other/action@${SHA_A}`,
+      ]) {
+        const docs = pinnedDocs(SHA_A).map((doc) =>
+          doc.role === role ? { ...doc, content: replaceNth(doc.content, from, 0, to) } : doc,
+        );
+        const violations = analyzeGithubCiPolicy(docs).violations;
+        expect(violations, `${role}: ${to}`).not.toEqual([]);
+      }
+    }
+  });
+});
