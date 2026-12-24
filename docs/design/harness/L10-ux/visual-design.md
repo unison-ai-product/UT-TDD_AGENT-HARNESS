@@ -24,7 +24,7 @@ updated: 2026-06-24
 
 L10 = **UX 磨き** (document-system-map §1 L10 行「FE デザイン確定 / UX 検証」、WCAG 2.2 / ISO 9241-110)。
 src/web 実装 (L7、PLAN-L7-141) が成立した **後**に、実装済 UI を磨き、a11y/visual を実レンダリングで検証する
-工程。L2 の右腕ペアの検証正本は [L10 UX 検証テスト設計](../../test-design/harness/L10-ux-validation-test-design.md)
+工程。L2 の右腕ペアの検証正本は [L10 UX 検証テスト設計](../../../test-design/harness/L10-ux-validation-test-design.md)
 (旧「mock 自体が pair を担い独立 doc を作らない」self-pair 規約は PO 裁定なき作り込みとして PLAN-RECOVERY-09 で撤去)。
 
 ## なぜ今は placeholder か
@@ -43,6 +43,6 @@ src/web 実装 (L7、PLAN-L7-141) が成立した **後**に、実装済 UI を�
 ## §6 G10-WORKFLOW (移設)
 
 G10-WORKFLOW の検証戦略・UXV テストケース定義は右腕層の正本
-[L10 UX 検証テスト設計](../../test-design/harness/L10-ux-validation-test-design.md) へ移設した
+[L10 UX 検証テスト設計](../../../test-design/harness/L10-ux-validation-test-design.md) へ移設した
 (PLAN-RECOVERY-09。設計 doc に検証定義を同居させない — 両肺分離)。`g10-ux-workflow` doctor check の
 parse 対象も同 doc である。

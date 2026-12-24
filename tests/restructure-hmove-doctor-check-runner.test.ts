@@ -1,11 +1,14 @@
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildDoctorResult } from "../src/doctor/result.ts";
 import { checkHMoveDoctorNaming } from "../src/restructure/hmove-doctor-check-runner.ts";
-import type { IsolatedDoctorPort } from "../src/restructure/isolated-doctor-port.ts";
+import type {
+  DoctorCheckLines,
+  IsolatedDoctorPort,
+} from "../src/restructure/isolated-doctor-port.ts";
 import { createIsolatedDoctorPort } from "../src/restructure/isolated-doctor-port.ts";
 import {
   createIsolatedDoctorRunner,
@@ -21,6 +24,16 @@ const move = {
   to: "dev/docs/test-design/harness/L10-system",
   kind: "dir" as const,
 };
+const hMoveInputFor = (t0Commit: string, hMoveCommit: string) => ({
+  t0Commit,
+  codemodCommit: "d".repeat(40),
+  moveTablePath: "docs/move-table.json",
+  moveTableDigest: `sha256:${"0".repeat(64)}`,
+  hMoveCommit,
+  hMoveTreeDigest: "b".repeat(40),
+  contractPath: "dev/docs/process/vmodel-contract.yaml",
+});
+const hMoveInput = hMoveInputFor("a".repeat(40), "c".repeat(40));
 const layers = { target: new Set(["L10"]), targetCoverage: new Set(["L10"]) };
 const formatDoctor = (checkMessages: string[]) =>
   buildDoctorResult({
@@ -72,6 +85,7 @@ describe("H_move doctor check runner wiring", () => {
       baseCommit: "a".repeat(40),
       headCommit: "c".repeat(40),
       phase: "H_move",
+      hMoveInput,
       t0Files: [file],
       moves: [move],
       layers,
@@ -86,6 +100,7 @@ describe("H_move doctor check runner wiring", () => {
       baseCommit: "a".repeat(40),
       headCommit: "c".repeat(40),
       phase: "H_move",
+      hMoveInput,
       t0Files: [file],
       moves: [move],
       layers,
@@ -97,6 +112,7 @@ describe("H_move doctor check runner wiring", () => {
       baseCommit: "a".repeat(40),
       headCommit: "c".repeat(40),
       phase: "H_move",
+      hMoveInput,
       t0Files: [file],
       moves: [move],
       layers,
@@ -113,6 +129,7 @@ describe("H_move doctor check runner wiring", () => {
         baseCommit: "a".repeat(40),
         headCommit: "c".repeat(40),
         phase: "H_move",
+        hMoveInput,
         t0Files: [file],
         moves: [move],
         layers,
@@ -125,6 +142,7 @@ describe("H_move doctor check runner wiring", () => {
       baseCommit: "a".repeat(40),
       headCommit: "c".repeat(40),
       phase: "H_move",
+      hMoveInput,
       t0Files: [file],
       moves: [move],
       layers,
@@ -136,6 +154,7 @@ describe("H_move doctor check runner wiring", () => {
       baseCommit: "a".repeat(40),
       headCommit: "c".repeat(40),
       phase: "H_move",
+      hMoveInput,
       t0Files: [file],
       moves: [move],
       layers,
@@ -152,6 +171,7 @@ describe("H_move doctor check runner wiring", () => {
       baseCommit: "a".repeat(40),
       headCommit: "c".repeat(40),
       phase: "H_move",
+      hMoveInput,
       t0Files: [file],
       moves: [move],
       layers,
@@ -206,6 +226,7 @@ describe("H_move doctor check runner wiring", () => {
       encoding: "utf8",
     }).trim();
     let doctorInvocation = 0;
+    const entries: string[] = [];
     const fakeProcess: IsolatedDoctorProcess = ({ command, args, cwd }) => {
       if (command === "git" && args[0] === "rev-parse") {
         return {
@@ -219,13 +240,17 @@ describe("H_move doctor check runner wiring", () => {
         return { status: 0, stdout: "", stderr: "", signal: null };
       }
       doctorInvocation += 1;
+      entries.push(basename(args[0]));
       const checkMessages =
         doctorInvocation === 1
           ? ["test-design-naming - OK (checked=1, 右腕層命名標準 準拠)"]
           : [
               "test-design-naming - violation: L10-system-test-design.md: layer mismatch; tdn.layer_uncovered:L10",
             ];
-      const stdout = `${formatDoctor(checkMessages).join("\n")}\n`;
+      const stdout = JSON.stringify({
+        messages: formatDoctor(checkMessages),
+        timings: [{ id: "test-design-naming", ok: doctorInvocation === 1, message_count: 1 }],
+      });
       return { status: doctorInvocation === 1 ? 0 : 1, stdout, stderr: "", signal: null };
     };
     try {
@@ -236,14 +261,127 @@ describe("H_move doctor check runner wiring", () => {
         baseCommit,
         headCommit,
         phase: "H_move",
+        hMoveInput: hMoveInputFor(baseCommit, headCommit),
         t0Files: [file],
         moves: [move],
         layers,
       });
       expect(result.ok).toBe(true);
+      expect(entries).toEqual(["cli.ts", "hmove-doctor-command.ts"]);
       expect(doctorInvocation).toBe(2);
     } finally {
       rmSync(repoRoot, { recursive: true, force: true });
     }
   }, 120_000);
+
+  const common = {
+    repoRoot: "C:/repo",
+    baseCommit: "a".repeat(40),
+    headCommit: "c".repeat(40),
+    t0Files: [file],
+    moves: [move],
+    layers,
+  };
+
+  // D の行に、head だけにある 1 check 分の行を足して検査 4 を通す。
+  async function withHeadCheck(lines: string[], ok: boolean, checks?: DoctorCheckLines[]) {
+    const start = namingAndUncovered.length;
+    const messages = [...namingAndUncovered, ...lines.map((line) => `doctor: ${line}`)];
+    const port = fakePort(baselineOk, messages, 1);
+    return await checkHMoveDoctorNaming({
+      ...common,
+      phase: "H_move",
+      hMoveInput,
+      port: {
+        async run(request) {
+          const result = await port.run(request);
+          if (!result.ok || request.commit === common.baseCommit) return result;
+          const own = checks ?? [{ id: "x", ok, start, end: messages.length }];
+          return { ok: true, run: { ...result.run, checks: own } };
+        },
+      },
+    });
+  }
+  const placement = [
+    "file-placement - warning: misplaced:dev/docs/a.md",
+    "file-placement - misplaced=1",
+  ];
+
+  it.each([
+    ["warning with its count line", placement],
+    ["advisory", ["git-hooks-path - advisory: core.hooksPath=(未設定)"]],
+  ])("records but does not count a passing check that reports %s", async (_label, lines) => {
+    expect(await withHeadCheck(lines, true)).toMatchObject({
+      ok: true,
+      nonErrors: { base: [], head: lines.map((line) => `doctor: ${line}`) },
+    });
+  });
+
+  it.each([
+    ["the check itself failed", placement, false, undefined],
+    ["a violation is mixed in", [...placement, "file-placement - violation: x"], true, undefined],
+    ["a passing check has no known marker", ["file-placement - misplaced=1"], true, undefined],
+    ["an error is mixed in", [...placement, "file-placement - error: x"], true, undefined],
+    ["the word is not the marker of the line", ["a - result: warning: x"], true, undefined],
+    ["the output has no per-check result", placement, true, []],
+  ])("still counts the lines when %s", async (_label, lines, ok, checks) => {
+    expect(await withHeadCheck(lines, ok, checks)).toMatchObject({
+      ok: false,
+      code: "non_naming_finding",
+      nonErrors: { base: [], head: [] },
+    });
+  });
+
+  it.each([
+    ["only an OK line", ["file-placement - OK (checked=1)"]],
+    ["no line", []],
+  ])("rejects a failed check with %s next to the expected D", async (_label, lines) => {
+    // 同じ行でも check が ok:true なら通るので、拒否の理由は check の失敗だけになる。
+    expect(await withHeadCheck(lines, true)).toMatchObject({ ok: true });
+    expect(await withHeadCheck(lines, false)).toEqual({
+      ok: false,
+      code: "unparseable_doctor_output",
+      detail: "failed doctor check contains no findings: x",
+    });
+  });
+
+  it.each([
+    ["H_move", undefined, "h_move_input_missing"],
+    ["H_move", hMoveInputFor("e".repeat(40), "c".repeat(40)), "h_move_input_commit_mismatch"],
+    ["H_move", hMoveInputFor("a".repeat(40), "e".repeat(40)), "h_move_input_commit_mismatch"],
+    ["H_partial", hMoveInput, "h_move_input_not_allowed"],
+    ["H_final", hMoveInput, "h_move_input_not_allowed"],
+  ] as const)("rejects a wrong hMoveInput in %s before running doctor (%#)", async (phase, given, code) => {
+    let runs = 0;
+    const result = await checkHMoveDoctorNaming({
+      ...common,
+      phase,
+      hMoveInput: given,
+      port: {
+        async run() {
+          runs += 1;
+          return { ok: false, code: "runner_failed" };
+        },
+      },
+    });
+    expect(result).toEqual({ ok: false, code });
+    expect(runs).toBe(0);
+  });
+
+  it("passes hMoveInput only to the H_move doctor", async () => {
+    const seen: unknown[] = [];
+    const port = fakePort(baselineOk, namingAndUncovered);
+    await checkHMoveDoctorNaming({
+      ...common,
+      phase: "H_move",
+      hMoveInput,
+      port: {
+        run(request) {
+          seen.push(request.hMoveInput);
+          return port.run(request);
+        },
+      },
+    });
+    expect(seen).toEqual([undefined, hMoveInput]);
+  });
 });

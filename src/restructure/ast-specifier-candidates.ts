@@ -18,7 +18,7 @@ interface SpecifierLiteral {
 const VI_LIFECYCLE_METHODS = new Set(["mock", "doMock", "unmock", "doUnmock"]);
 
 /** Relative module specifier literal of an import/export/import()/require()/vi lifecycle node. */
-function relativeSpecifierLiteral(
+export function relativeSpecifierLiteral(
   ts: typeof TypeScript,
   node: TypeScript.Node,
 ): SpecifierLiteral | undefined {

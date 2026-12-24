@@ -18,6 +18,8 @@ const MOVED_TARGETS = TARGET_PLACEMENT_ROWS.map((row) => row.target).filter((tar
 function classificationPaths(path: string): readonly string[] {
   const p = normalizePath(path);
   const moved = MOVED_TARGETS.some((target) => p.startsWith(target));
+  // 移動表に無い dev/ の下は移動した path ではない。dualRootDirs は先頭の dev/ を外すので渡さない。
+  if (!moved && p.startsWith("dev/")) return [p];
   return dualRootDirs(moved ? p.slice("dev/".length) : p);
 }
 

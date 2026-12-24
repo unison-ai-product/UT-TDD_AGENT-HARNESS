@@ -10,6 +10,28 @@ import type { PrObservation } from "./review-dispatch.ts";
 export interface MergeGateFacts extends PrObservation {
   /** 評価対象として取得した HEAD。adapter 内の二重観測がずれたら fail-close する。 */
   evaluatedHeadSha: string;
+  /** L6 merge-gate-consumer §4: draft と競合は review の判定と独立に deny する。 */
+  isDraft: boolean;
+  mergeable: Mergeability;
+}
+
+const MERGEABILITIES = ["MERGEABLE", "CONFLICTING", "UNKNOWN"] as const;
+type Mergeability = (typeof MERGEABILITIES)[number];
+
+function isMergeability(value: unknown): value is Mergeability {
+  return (MERGEABILITIES as readonly unknown[]).includes(value);
+}
+
+/** 読めない値は通さない。`UNKNOWN` は GitHub の計算待ちで、再実行すれば通りうる。 */
+export function draftConflictDenyReasons(facts: MergeGateFacts): string[] {
+  if (typeof facts.isDraft !== "boolean" || !isMergeability(facts.mergeable)) {
+    return ["gh PR facts invalid"];
+  }
+  return [
+    ...(facts.isDraft ? ["draft"] : []),
+    ...(facts.mergeable === "CONFLICTING" ? ["conflicting"] : []),
+    ...(facts.mergeable === "UNKNOWN" ? ["mergeable_unknown"] : []),
+  ];
 }
 
 export interface GhPrMergePorts {
@@ -39,6 +61,8 @@ interface GhPrView {
   headRefOid?: unknown;
   state?: unknown;
   statusCheckRollup?: unknown;
+  isDraft?: unknown;
+  mergeable?: unknown;
 }
 
 type ExecFileSync = typeof execFileSync;
@@ -143,14 +167,16 @@ function evaluateChecksGreen(rollup: unknown[]): boolean {
 function readGhView(pr: number, runGh: ExecFileSync): Omit<MergeGateFacts, "evaluatedHeadSha"> {
   const raw = runGh(
     "gh",
-    ["pr", "view", String(pr), "--json", "headRefOid,state,statusCheckRollup"],
+    ["pr", "view", String(pr), "--json", "headRefOid,state,statusCheckRollup,isDraft,mergeable"],
     { encoding: "utf8", timeout: GH_COMMAND_TIMEOUT_MS, env: ghCommandEnv(process.env) },
   );
   const parsed = JSON.parse(raw) as GhPrView;
   if (
     typeof parsed.headRefOid !== "string" ||
     !["OPEN", "MERGED", "CLOSED"].includes(parsed.state as string) ||
-    !Array.isArray(parsed.statusCheckRollup)
+    !Array.isArray(parsed.statusCheckRollup) ||
+    typeof parsed.isDraft !== "boolean" ||
+    !isMergeability(parsed.mergeable)
   ) {
     throw new Error("gh PR facts invalid");
   }
@@ -159,6 +185,8 @@ function readGhView(pr: number, runGh: ExecFileSync): Omit<MergeGateFacts, "eval
     headSha: parsed.headRefOid,
     state: parsed.state as MergeGateFacts["state"],
     checksGreen: evaluateChecksGreen(parsed.statusCheckRollup),
+    isDraft: parsed.isDraft,
+    mergeable: parsed.mergeable,
   };
 }
 
@@ -169,6 +197,8 @@ function readGhFacts(pr: number, runGh: ExecFileSync): MergeGateFacts {
     ...observed,
     state: evaluated.state,
     checksGreen: evaluated.checksGreen,
+    isDraft: evaluated.isDraft,
+    mergeable: evaluated.mergeable,
     evaluatedHeadSha: evaluated.headSha,
   };
 }

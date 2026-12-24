@@ -4,7 +4,7 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 status: confirmed
-updated: 2026-12-17
+updated: 2026-12-23
 ---
 
 # 設計書保護 diff gate テスト設計 (issue #898)
@@ -23,6 +23,7 @@ updated: 2026-12-17
 | 2026-12-09 | CANDIDATE-U-DPROT-066 を改訂: 凍結の PR と pin の行の契約 PR を 1 本の文書 PR にまとめてよい (状態 (b) は省略してよい中間、(a) から (c) の直接の遷移は有効)。(a) からの定数の変更が失敗する fixture を足す。(c) から (d) の定数だけの変更が唯一の有効化である点と他の行は変えない | Issue #2344。対の L6 `design-protection-restructure-move.md` の「有効にする順序」(5) の改訂 (review と CI の周回を 1 つ減らす) に合わせる。fail-close の性質は変えない |
 | 2026-12-10 | CANDIDATE-U-DPROT-061 に `src/github/design-protection-restructure-expected-tree.ts` を追加し、期待 tree を作る gate module も手編集を拒み `TH` が `TE` と完全一致する scope に含める | #1078 comment 7573111811 の docs-only scope を L6 の gate-module 一覧と対にする |
 | 2026-12-17 | U-DPROT-027/030 の root existence oracle を旧・新 root の混在に対応させる | #2237 dual-root 移行で実在する全 prefix の保護を検証し、旧・新いずれか片側だけの状態も許す。L6 §3.1 と対にする。root別件数は固定しない |
+| 2026-12-23 | CANDIDATE-U-DPROT-041 に、移動後の配置での照合の正例 (d) と負例 (e)〜(h) を追加 | Issue #2868。別文書 §4「移動後の配置での照合」の追加と対にする。実装の変更は別 PR で行う |
 
 ## 1. 位置付け
 
@@ -115,7 +116,7 @@ temp の実 git repository で共通 commit O に既存の設計 x.md と実装 
 
 ## 6. 再編移動 PR の oracle (Issue #2344)
 
-対になる設計文書は `docs/design/harness/L6-function-design/design-protection-restructure-move.md` (以下「別文書」) である。本節は別文書の §2 発火、§3 base への固定、§4 pin と手編集の一覧、§5 保護の範囲と tree の一致、§6 範囲の外の差分、§7 main の先行、§8 理由 code と出力、§9 DbC を検証する oracle を定義する。ID は `U-DPROT-033〜040・CANDIDATE-U-DPROT-041・U-DPROT-042〜050`・`CANDIDATE-U-DPROT-054・CANDIDATE-U-DPROT-055〜060`・`CANDIDATE-U-DPROT-062〜066` の正式 oracle と `CANDIDATE-U-DPROT-061` で構成し、Red の登録と昇格は §4 と別文書の順序 (本体 L6 §10.2・§10.3) に従う。
+対になる設計文書は `docs/design/harness/L6-function-design/design-protection-restructure-move.md` (以下「別文書」) である。本節は別文書の §2 発火、§3 base への固定、§4 pin と手編集の一覧、§5 保護の範囲と tree の一致、§6 範囲の外の差分、§7 main の先行、§8 理由 code と出力、§9 DbC を検証する oracle を定義する。ID は `U-DPROT-033〜040・CANDIDATE-U-DPROT-041・U-DPROT-042〜050`・`CANDIDATE-U-DPROT-054・CANDIDATE-U-DPROT-055〜060`・`CANDIDATE-U-DPROT-062〜066` の正式 oracle と `CANDIDATE-U-DPROT-061`・`CANDIDATE-U-DPROT-077〜085` で構成し、Red の登録と昇格は §4 と別文書の順序 (本体 L6 §10.2・§10.3) に従う。
 
 ### 6.1 fixture
 
@@ -137,7 +138,7 @@ temp の実 git repository で共通 commit O に既存の設計 x.md と実装 
 | `U-DPROT-038` | 034 から 1 点だけ変える: (a) codemod が書き換える `src/a.ts` を H で書き換えずに残す (適用漏れ)、(b) 一覧に載せた `tests/t.test.ts` を H で TE と同じにする (手編集なし)、(c) 一覧の `files` を path の降順にする、(d) 一覧に同じ path を 2 回載せる | (a) `restructure-outside-mismatch` (`src/a.ts`)。(b) `restructure-hand-edit-unused`。(c)(d) `restructure-hand-edits-invalid` | PR が変えた path だけを検査し適用漏れを見逃す / 一覧を実際の手編集の集合と照合しない / 一覧の形式を検査しない |
 | `U-DPROT-039` | 034 の H で、(a) gate の module `src/github/design-protection.ts` の pin の値を手で変える、(b) 同じ file を手編集の一覧に載せて変える、(c) `package-lock.json` を変える、(d) pin の `codemodEntryPath` の script を手編集の一覧に載せて変える | (a)(c) `restructure-gate-modified`。(b)(d) `restructure-hand-edits-invalid` | gate の module を一覧で手編集できる / 依存の変更を通す |
 | `U-DPROT-040` | pin の `moveTableSha256` を、(a) B の移動表の blob の sha256 と 1 文字違う値にする、(b) 正しい値のまま、B の移動表の末尾に改行を 1 つ足す、(c) 正しい値で、Windows の checkout で working tree の移動表が CRLF になっている。手編集の一覧の sha256 だけを違えた (d) と、codemod の報告の解決表の sha256 が pin の `resolutionsSha256` と違う (e) (B の解決表の `replace` で保護対象に任意の文字列を入れた版) も渡す | (a)(b)(d)(e) `ok=false`、理由 `restructure-digest-mismatch` 1 件 (detail に移動表・一覧・解決表のどれか)、内容の理由を返さない。(a)(b)(d) は codemod の port の呼び出し 0 回。(c) は blob から求めるので一致し、`ok=true` | digest の不一致でも codemod を起動して内容で判定する / digest を working tree の file から求める ((c) が BLOCK) / 一覧の digest を照合しない / 解決表を pin で固定しない ((e) が PASS) |
-| `CANDIDATE-U-DPROT-041` | 実 repo の別文書の「許可した pin の一覧」を `allowedRestructurePins` で読み、`RESTRUCTURE_MOVE_PIN` と照合する。加えて (a) 一覧を 2 行にした文書、(b) 表の見出しを変えた文書、(c) 1 行の一覧と、その行と 1 field だけ違う定数 | 実 repo の照合の期待は 066 に従う (凍結の前は一覧 0 行・定数 `null` で一致し、凍結の後の状態は 066 の (b)〜(d) が定める)。(a)(b) は失敗 (読めない表を 0 行として通さない、2 行以上は一回限りに反する)。(c) は不一致で失敗し、違う field を示す | 定数か一覧の片方だけを変えても通る / 表が読めないとき 0 行を返す / 複数の pin を許す |
+| `CANDIDATE-U-DPROT-041` | 実 repo の別文書の「許可した pin の一覧」を `allowedRestructurePins` で読み、`RESTRUCTURE_MOVE_PIN` と照合する。加えて (a) 一覧を 2 行にした文書、(b) 表の見出しを変えた文書、(c) 1 行の一覧と、その行と 1 field だけ違う定数。移動後の配置 (別文書が移動先だけにある) の fixture は、dir の move の子孫を入口とする移動表で作り、行の `codemodEntryPath` を移動先の名前、定数を移動前の名前にする。(d) そのままの版、(e) 行の `codemodEntryPath` 以外の 5 field を 1 つずつ変えた版、(f) 行の `codemodEntryPath` を移動前の名前のままにした版と、移動先でも移動前でもない名前にした版、(g) 移動表が無い版、digest が定数と違う版、入口に対応する move が無い版、入口の移動先が 2 つになる版、(h) (d) と同じ行と定数で、別文書が移動前の path だけにある版、両方にある版、どちらにも無い版 | 実 repo の照合の期待は 066 に従う (凍結の前は一覧 0 行・定数 `null` で一致し、凍結の後の状態は 066 の (b)〜(d) が定める)。(a)(b) は失敗 (読めない表を 0 行として通さない、2 行以上は一回限りに反する)。(c) は不一致で失敗し、違う field を示す。(d) は一致。(e)〜(h) はどれも失敗する | 定数か一覧の片方だけを変えても通る / 表が読めないとき 0 行を返す / 複数の pin を許す / 移動後の配置で `codemodEntryPath` を比べない、または旧名も許す ((f) が通る) / ほかの field を比べない ((e) が通る) / 移動表を使わず固定の文字列で移動先を組み立てる、対応が無いか曖昧でも元の値で比べる ((g) が通る) / 配置を行の値から推測する、または配置を見ずに常に写す ((h) が通る) |
 | `U-DPROT-042` | fail-close: (a) fake の port が `{ ok: false, exitCode: 3, stopReasons: ["unresolved"] }` を返す、(b) system の port で入口 script が終了コード 1 で終わる、(c) port が tree の oid の無い報告を返す、(d) B の tree の `moveTablePath` に file が無い、(e) `handEditsPath` に file が無い、(f) 移動表の `base_commit` が object database に無い | すべて `ok=false`、分類 `implementation`、本体の違反を全件返す。理由は (a)(b)(c) `restructure-codemod-failed` (detail に終了コードと止める理由)、(d) `restructure-table-missing`、(e) `restructure-hand-edits-missing`、(f) `restructure-input-missing`。(d)(e)(f) は port の呼び出し 0 回 | codemod の失敗を「期待 tree = head の tree」や「評価しない (本体の結果だけ)」に倒して PASS / 予期しない終了コード 1 を止めた理由として扱わずに読み飛ばす |
 | `U-DPROT-043` | main の先行: (a) `O` と `B` の間で main が保護対象 `x.md` を変えた、(b) `O` と `B` の間で main が codemod の書き換える `src/a.ts` を変えた、(c) `O` と `B` の間で main が codemod の触らない `src/c.ts` を変えた (H は B の `src/c.ts` のまま) | (a)(b) `ok=false`、理由 `restructure-base-advanced` (その path)。(c) `ok=true`、分類 `restructure-move` | 保護の範囲の凍結を検査しない ((a) で main の変更を巻き戻して PASS) / codemod が触る path の先行を見逃す ((b)) / codemod が触らない path の先行まで止める ((c) が BLOCK) |
 | `U-DPROT-044` | 移動後の Red → Green: 034 の H を merge した commit を新しい base `B2` とし、codemod が書き換えた定数 (保護 path の移動先を含む `paths`) で、(a) `src/a.ts` と移動先の保護対象の文書を M する通常の実装 PR、(b) 同じ PR を pin を残したまま評価、(c) 同じ差分を移動前の定数 (`paths` = B の値) で評価 | (a) `ok=false`、`protected-modified` (移動先の path)。(b) 同じ違反に加えて `restructure-base-advanced` で BLOCK (一回限り)。(c) 移動先の path は移動前の保護 path の外なので `protected-modified` が出ない (Red の参照値) | 移動後の定数で保護 path を判定しない ((a) が PASS) / 移動 PR の merge 後も同じ pin で再び PASS できる ((b)) |
@@ -150,7 +151,7 @@ temp の実 git repository で共通 commit O に既存の設計 x.md と実装 
 
 ### 6.3 Gate and scope fence (再編移動 PR)
 
-- 033〜050・054〜066 は別文書の契約だけを検証する。本体の 001〜032 の期待は変えない (本体の 009(b)(c) は 046 で再確認する)。
+- 033〜050・054〜066・077〜085 は別文書の契約だけを検証する。本体の 001〜032 の期待は変えない (本体の 009(b)(c) は 046 で再確認する)。
 - 移動 PR そのものの受入 (#2344 の受入条件 2、#2323 のリハーサルで移動 PR 相当の差分が PASS し、通常の実装 PR は BLOCK のまま) は、使い捨ての branch で、B に例示の表 (digest `5326d966…be0ca`) の pin を置いて実行し、その記録を #2323 に残す。`main` の pin は `null` のままで、このリハーサルの pin を `main` へ入れない。
 - 044 の Red → Green は、本番の移動 PR が自分の差分 (codemod が書き換えた定数と、一覧に載せたテスト) で同じ形を示す (別文書 §9、#913 の完了条件 2)。fixture の 044 は、その形が契約として成り立つことの確認であり、本番の証明の代わりにしない。
 
@@ -176,3 +177,27 @@ temp の実 git repository で共通 commit O に既存の設計 x.md と実装 
 
 - CANDIDATE-U-DPROT-054〜060・CANDIDATE-U-DPROT-062〜066 は別文書の改訂の契約を検証する。041 の実 repo 照合は 066 の lifecycle 期待に従い、041(a)(b)(c) の parser oracle は維持する。他の 033〜050 の期待は変えない。CANDIDATE-U-DPROT-054 の重ねた H の `TE` から codemod の出力の範囲を除いた部分は、034 と同じ検査 (§6 の範囲の外の差分) を通る。
 - 重ね合わせが成り立つ現実の確認 (記帳の path が全部先行した本番の `main` で、凍結 PR・pin の行の PR・定数の PR の後に切り替えの PR が PASS する) は、#2323 のリハーサルの使い捨ての branch で行い、記録を #2323 に残す。fixture の CANDIDATE-U-DPROT-054 は契約が成り立つことの確認であり、本番の証明の代わりにしない。
+
+### 6.5 実施層の振り直しの oracle
+
+別文書 §5 の「実施層の振り直し」を検証する。fixture は §6.1 に次を足す。`O` に `docs/test-design/harness/L8-a-test-design.md` と `docs/test-design/harness/L9-b-test-design.md` (どちらも frontmatter に `layer: L5`、file 名の層と同じ `executed_at_layer`、`status: confirmed` を持ち、本文にも `executed_at_layer: L8` という文字列を 1 行持つ) と、層番号が変わらない `docs/test-design/harness/L7-c-test-design.md` (`executed_at_layer: L7`) を置く。移動表は `kind: file` の 3 行で、`L8-a` を `L9-a`、`L9-b` を `L10-b`、`L7-c` を同じ file 名のまま、別の保護 path へ動かす。「振り直した H」は、`TE` の `L9-a` の値を `L9` に、`L10-b` の値を `L10` に変えただけの tree を持つ。各行はこの H から 1 点だけ変える。不合格の行は、他の path の理由が混ざらないことも確かめる。
+
+| Oracle ID | 入力 | 期待 | 殺す mutation |
+| --- | --- | --- | --- |
+| `CANDIDATE-U-DPROT-077` | 振り直した H。(a) 改行が LF、(b) 対象の file の改行が CRLF、(c) `TE` の対象の blob が repository の object database に無い (codemod の port が oid だけを返す) | (a)(b)(c) `ok=true`、分類 `restructure-move`、`reasons=[]`。`restructure.expectedTree` は振り直す前の `TE` の oid のまま。実行の前後で object database の object 数は同じ | 振り直しを一律に拒否する / `TE` 自体を差し替えて報告の oid を変える / `TE` の blob を repository から読もうとして失敗する |
+| `CANDIDATE-U-DPROT-078` | 値が計算と違う: `L9-a` の値を (a) `L10`、(b) `L7`、(c) `L09` にする | すべて `ok=false`、理由は `restructure-protected-mismatch` の 1 件 (`L9-a` の移動先) | 値が変わっていれば何でも許す / 層番号を数値にして比べる |
+| `CANDIDATE-U-DPROT-079` | 値は正しく、同じ file の別の箇所も変える: (a) frontmatter の `status`、(b) 本文の 1 byte、(c) 本文にある `executed_at_layer: L8` の行、(d) 改行を LF から CRLF へ、(e) 末尾の改行を除く、(f) mode を `100755` にする、(g) 値の行に行末の空白かコメントを足す | すべて `ok=false`、理由は `restructure-protected-mismatch` の 1 件 | 対象の file 全体を比較から外す / 本文の同じ文字列も置き換える / 改行や空白を正規化して比べる / mode を比べない |
+| `CANDIDATE-U-DPROT-080` | 期待 entry が無い: `O` の `L8-a` を、(a) frontmatter なし、(b) `executed_at_layer` の key なし、(c) 同じ key が 2 行、(d) 値が `L7` (file 名の層と違う)、(e) 値が引用符つき、(f) 閉じる `---` なし、にする。それぞれ H の `L9-a` を、`TE` のままにした場合と、移動先の層の値を 1 行だけ持つように直した場合の両方 | すべて `ok=false`、`L9-a` の移動先が `restructure-protected-mismatch` に入る | 期待 entry を作れないときに `TE` との一致へ戻して PASS にする / 重複した key の先頭だけを見る |
+| `CANDIDATE-U-DPROT-081` | 層番号が変わらない file の値を変える: `L7-c` の値を `L8` にする | `ok=false`、理由は `restructure-protected-mismatch` の 1 件 (`L7-c` の移動先) | 移動した test-design すべてを対象にする |
+| `CANDIDATE-U-DPROT-082` | 振り直しの不足: (a) `L10-b` だけを `TE` のままにする、(b) 2 件とも `TE` のままにする | (a) `ok=false`、理由は `L10-b` の移動先の 1 件。(b) `ok=false`、理由は 2 件 | 振り直しを任意にして `TE` のままの head を PASS にする / 最初の 1 件だけを見る |
+| `CANDIDATE-U-DPROT-083` | 対象の file を H で (a) 削除する、(b) symlink (mode `120000`) にする | (a)(b) `ok=false`、理由は `restructure-protected-mismatch` の 1 件。例外で終わらない | `TH` に無い対象を飛ばす / blob の種類と mode を見ない |
+| `CANDIDATE-U-DPROT-084` | `matchesRenumberedEntry` を直接呼ぶ: 振り直した bytes と、`TE` の entry の oid を 1 文字変えたもの | 正しい oid では `true`、変えた oid では `false` | 戻した bytes の oid を `TE` と比べず、値の行だけを見る |
+| `CANDIDATE-U-DPROT-085` | 対象の範囲: (a) 保護の範囲の外の `docs/templates/vmodel/L8-t-test-design.md` を `product/parts/templates/test-design/L9-t-test-design.md` へ動かす行を足し、H でその値だけを変える、(b) pin を `null` にして振り直した H を渡す、(c) 移動を伴わない実装 PR (`src/a.ts` の変更) で保護対象の test-design の `executed_at_layer` だけを変える (pin あり)、(d) 移動表の行の順を逆にして `executedLayerRenumbers` を呼ぶ | (a) `ok=false`、理由は `restructure-outside-mismatch` の 1 件。(b) 本体の違反が残り、`restructure.evaluated=false`。(c) `ok=false`、`protected-modified` が残る。(d) 元の順と同じ写像 | 保護の範囲の外へ規則を広げる / 通常の実装 PR に振り直しを許す |
+
+- 077 の実物での確認 (本番の移動表から導いた対象が、doctor の `test-design-naming` の集合 D の file の集合と一致し、振り直した head で D が 0 件になる) は、移動 PR を作る前の使い捨ての branch で行う。fixture の 077 は本番の証明の代わりにしない。
+
+別文書 §5 の「`forward-freeze-contracts` との分担」の oracle は次の 1 件である。同じ検査の既存の oracle `U-FREEZE-CONTRACT-001`〜`004` は `L7-unit-test-design.md` に置いたまま変えない。
+
+| ID | Target | Oracle |
+| --- | --- | --- |
+| CANDIDATE-U-FREEZE-CONTRACT-005 | `integrationExecutionLayers(testDesignPath)` / `analyzeForwardFreezeContracts(input)` | 結合テスト設計の `executed_at_layer` に許す値は、旧配置 (file 名の層が L8) では L8 だけ、移動後 (file 名の層が L9) では L8 と L9 とする。旧配置の L9、どちらの配置でも L7・L10・欠落は `l8-execution-layer-mismatch`。移動後に残った L8 を拒むのは `test-design-naming` で、本検査は重ねて拒まない (移動の commit の新しい違反を、codemod 契約 §9 の集合 D だけに保つ)。殺す mutation: L9 を旧配置でも許す / 移動後に L9 だけを許す / 値の検査を外す |

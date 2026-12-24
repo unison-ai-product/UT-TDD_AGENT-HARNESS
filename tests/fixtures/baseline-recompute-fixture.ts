@@ -688,6 +688,8 @@ export function runMerge(
       evaluatedHeadSha: fixture.headSha,
       state: "OPEN",
       checksGreen: true,
+      isDraft: false,
+      mergeable: "MERGEABLE",
     }),
     mergePullRequest: () => {
       mergeCount += 1;

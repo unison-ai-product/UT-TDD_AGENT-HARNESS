@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
+import { codexModelSeriesOf } from "../shared/codex-model-series.ts";
 import {
   type AuthorModelDerivation,
   DELEGATION_REAP_REASON_UNCONFIRMED,
@@ -108,7 +109,8 @@ export function resolveDispatchAuthorModel(input: {
   });
   const derived = deriveAuthorModel(input);
   if (!derived.ok) return derived;
-  if (input.declared !== undefined && input.declared !== derived.model) {
+  const seriesKey = (model: string) => codexModelSeriesOf(model) ?? model;
+  if (input.declared !== undefined && seriesKey(input.declared) !== seriesKey(derived.model)) {
     return { ok: false, reason: DELEGATION_RECORD_REASONS.mismatch };
   }
   return derived;

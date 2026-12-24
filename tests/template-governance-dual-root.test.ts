@@ -3,6 +3,7 @@
  * 契約: docs/design/harness/L6-function-design/template-governance-dual-root.md
  * oracle: docs/test-design/harness/L7-template-governance-dual-root-test-design.md (CANDIDATE-U-TGROOT-*)
  */
+
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -21,6 +22,7 @@ import {
   selectTemplateSourcePath,
 } from "../src/shared/design-root.ts";
 import { gitTextRaw } from "./support/git.ts";
+import { pathBeforeMove } from "./support/path-before-move.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
@@ -126,7 +128,8 @@ describe("template-governance dual root (#2876 A5)", () => {
   });
 
   it("CANDIDATE-U-TGROOT-003: build の入力は旧配置と移動後の tree で C1 名の集合と件数が同じ", () => {
-    const tree = snapshotTrackedPaths();
+    // 移動後の checkout でも旧配置と比べられるように、追跡 path は移動前の名前に戻してから使う。
+    const tree = snapshotTrackedPaths().map(pathBeforeMove);
     const movedTree = tree.map(movedTrackedPath);
     const before = resolvePackBuildInputMappings({ c1Names: C1_NAMES, treePaths: tree });
     const after = resolvePackBuildInputMappings({ c1Names: C1_NAMES, treePaths: movedTree });
@@ -134,6 +137,9 @@ describe("template-governance dual root (#2876 A5)", () => {
     const names = (mappings: readonly { c1Name: string }[]) => mappings.map((m) => m.c1Name);
     expect(before.mappings).toHaveLength(C1_NAMES.length);
     expect(names(after.mappings)).toEqual(names(before.mappings));
+    // 旧側と新側が同じ配置どうしになっていないこと。
+    for (const { c1Name, sourcePath } of before.mappings) expect(sourcePath).toBe(c1Name);
+    for (const { c1Name, sourcePath } of after.mappings) expect(sourcePath).toBe(moved(c1Name));
     expect(after.mappings.filter((m) => m.sourcePath.startsWith("docs/templates/vmodel/"))).toEqual(
       [],
     );
@@ -154,19 +160,23 @@ describe("template-governance dual root (#2876 A5)", () => {
     }
 
     // build-node の本文: 旧配置の接頭辞で git ls-files を絞らず、共有 resolver を呼ぶ。
-    const builder = readFileSync(join(headSnapshotRoot(), "scripts/build-node.mjs"), "utf8");
-    expect(builder).toMatch(/^import "\.\.\/src\/runtime\/windows-hide\.ts";/);
+    const builderPath = "scripts/build-node.mjs";
+    const builder = readFileSync(join(headSnapshotRoot(), builderPath), "utf8");
+    // 相対 import の段数は builder の置き場で決まる。
+    const up = "../".repeat(builderPath.split("/").length - 1);
+    expect(builder.startsWith(`import "${up}src/runtime/windows-hide.ts";`)).toBe(true);
     expect(builder).toContain("createPackSourceMappingResolver");
     expect(builder).not.toMatch(/"ls-files",[^\]]*"docs\/templates\/vmodel"/);
   });
 
   it("CANDIDATE-U-TGROOT-004: pack の入力は旧配置と移動後の tree で同じ件数、両方あれば止める", () => {
-    const tree = snapshotTrackedPaths();
+    const tree = snapshotTrackedPaths().map(pathBeforeMove);
     const movedTree = tree.map(moved);
     const before = selectPackBuildInputs(tree);
     const after = selectPackBuildInputs(movedTree);
     if (!before.ok || !after.ok) throw new Error(JSON.stringify({ before, after }));
     expect(after.paths).toHaveLength(before.paths.length);
+    for (const { c1Name, sourcePath } of before.mappings) expect(sourcePath).toBe(c1Name);
     const templates = after.mappings.filter((m) => m.c1Name.startsWith("docs/templates/vmodel/"));
     expect(templates.length).toBeGreaterThan(0);
     for (const { c1Name, sourcePath } of templates) expect(sourcePath).toBe(moved(c1Name));

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -46,6 +47,7 @@ const reasonOf = (text: string) => {
 };
 
 function fakeGit(files: Record<string, string>, changed: string[]): GitCommandPort {
+  const oidOf = (path: string) => createHash("sha1").update(path).digest("hex");
   return {
     run(args) {
       const enc = (value: string) => new TextEncoder().encode(value);
@@ -55,12 +57,12 @@ function fakeGit(files: Record<string, string>, changed: string[]): GitCommandPo
       if (args[0] === "merge-base") return enc(`${MB}\n`);
       if (args[0] === "diff") return enc(changed.map((path) => `M\0${path}\0`).join(""));
       if (args[0] === "ls-tree") {
-        const path = String(args.at(-1));
-        return enc(path in files ? `100644 blob x\t${path}\0` : "");
+        const found = args.slice(args.indexOf("--") + 1).filter((path) => path in files);
+        return enc(found.map((path) => `100644 blob ${oidOf(path)}\t${path}\0`).join(""));
       }
       if (args[0] === "cat-file") {
-        const spec = String(args.at(-1));
-        return enc(files[spec.slice(spec.indexOf(":") + 1)] ?? "");
+        const oid = String(args.at(-1));
+        return enc(files[Object.keys(files).find((path) => oidOf(path) === oid) ?? ""] ?? "");
       }
       throw new Error(`unexpected git ${args.join(" ")}`);
     },
@@ -241,7 +243,15 @@ describe("merge gate (CANDIDATE-U-HPG-018〜023)", () => {
       pr: 7,
       requests: [],
       receipts: [],
-      facts: { pr: 7, headSha: HEAD, evaluatedHeadSha: HEAD, state: "OPEN", checksGreen: true },
+      facts: {
+        pr: 7,
+        headSha: HEAD,
+        evaluatedHeadSha: HEAD,
+        state: "OPEN",
+        checksGreen: true,
+        isDraft: false,
+        mergeable: "MERGEABLE",
+      },
       now: "2026-12-14T00:00:00.000Z",
       policy: { ok: false, reasons: ["policy_status_unbacked"] },
     });

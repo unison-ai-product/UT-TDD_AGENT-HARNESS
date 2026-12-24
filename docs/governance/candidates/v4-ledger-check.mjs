@@ -1,31 +1,83 @@
 #!/usr/bin/env node
 // v4 決定台帳と L1 要求候補・L3 要件候補・受入候補の対応、および要件の区分と版の割当 (v4-roadmap) の整合を機械で確かめる (依存なし)。
 // 使い方: node docs/governance/candidates/v4-ledger-check.mjs [ledger.json] [requests.md] [requirements.md] [acceptance.md]
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+//         node docs/governance/candidates/v4-ledger-check.mjs --compare-policy-changes <before.json> <after.json>
+// 基点と比較の契約: harness-policy-guard の L6 §12。相対の引数は repo root から解決する。
+import { existsSync, readFileSync } from "node:fs";
+import { basename, dirname, isAbsolute, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
-const ledgerPath = resolve(root, process.argv[2] ?? "docs/governance/candidates/v4-decision-ledger.json");
-const requestsPath = resolve(root, process.argv[3] ?? "docs/governance/candidates/ut-tdd-concept-v4-requests.md");
-const requirementsPath = resolve(root, process.argv[4] ?? "docs/governance/candidates/ut-tdd-concept-v4-requirements.md");
-const acceptancePath = resolve(root, process.argv[5] ?? "docs/governance/candidates/ut-tdd-concept-v4-acceptance.md");
+const stop = (msg) => {
+  console.error(`FAIL ${msg}`);
+  process.exit(1);
+};
+
+const here = dirname(fileURLToPath(import.meta.url));
+const findRoot = (dir) => {
+  if (existsSync(resolve(dir, ".git"))) return dir;
+  return dirname(dir) === dir ? null : findRoot(dirname(dir));
+};
+const resolveArg = (arg) => {
+  if (isAbsolute(arg)) return arg;
+  const root = findRoot(here);
+  if (root === null) stop(`.git が無く repo root を決められないので、相対の引数を解決できない: ${arg}`);
+  return resolve(root, arg);
+};
+// 既定の file は script と一緒に移るので、同じ dir から file 名で引く。全体の path で書くのは、再編の変換器が
+// 裸の file 名を「止める分類」にするため。dir の部分は使わないので、書き換わっても結果は変わらない。
+const inputPath = (arg, defaultPath) => (arg === undefined ? resolve(here, basename(defaultPath)) : resolveArg(arg));
+
+const loadLedger = (path, at = "") => {
+  let rows;
+  try {
+    rows = JSON.parse(readFileSync(path, "utf8"));
+  } catch (e) {
+    stop(`ledger JSON を読めない: ${e.message}`);
+  }
+  if (!Array.isArray(rows)) stop(`ledger の最上位は配列であること${at}`);
+  return rows;
+};
+
+const validPolicyChange = (c) =>
+  c && typeof c === "object" && typeof c.path === "string" && c.path !== "" &&
+  Number.isInteger(c.pr) && c.pr > 0 && /^[0-9a-f]{64}$/.test(c.target_digest ?? "");
+
+// 移動の前後の台帳で、全行の (decision_id, pr, path, target_digest) の多重集合を比べる。
+const comparePolicyChanges = (args) => {
+  if (args.length !== 2) stop("--compare-policy-changes には移動の前と後の台帳を 2 つ渡すこと");
+  const tuplesOf = (arg) =>
+    loadLedger(resolveArg(arg), `: ${arg}`).flatMap((d) => {
+      if (typeof d?.decision_id !== "string") stop(`decision_id の無い行がある: ${arg}`);
+      if (d.policy_changes === undefined) return [];
+      if (!Array.isArray(d.policy_changes) || !d.policy_changes.every(validPolicyChange))
+        stop(`${d.decision_id}: policy_changes の形が不正: ${arg}`);
+      return d.policy_changes.map((c) => JSON.stringify([d.decision_id, c.pr, c.path, c.target_digest]));
+    });
+  const [before, after] = args.map(tuplesOf);
+  const surplus = new Map();
+  for (const t of after) surplus.set(t, (surplus.get(t) ?? 0) + 1);
+  for (const t of before) surplus.set(t, (surplus.get(t) ?? 0) - 1);
+  const diff = [...surplus].filter(([, n]) => n !== 0);
+  if (diff.length > 0) {
+    console.error("FAIL policy_changes が前後で一致しない");
+    for (const [t, n] of diff) console.error(`  ${n < 0 ? "後に無い" : "後に余る"} (${Math.abs(n)} 件): ${t}`);
+    process.exit(1);
+  }
+  console.log("OK policy_changes unchanged", JSON.stringify({ entries: before.length }));
+  process.exit(0);
+};
+if (process.argv[2] === "--compare-policy-changes") comparePolicyChanges(process.argv.slice(3));
+
+const ledgerPath = inputPath(process.argv[2], "docs/governance/candidates/v4-decision-ledger.json");
+const requestsPath = inputPath(process.argv[3], "docs/governance/candidates/ut-tdd-concept-v4-requests.md");
+const requirementsPath = inputPath(process.argv[4], "docs/governance/candidates/ut-tdd-concept-v4-requirements.md");
+const acceptancePath = inputPath(process.argv[5], "docs/governance/candidates/ut-tdd-concept-v4-acceptance.md");
 
 const errors = [];
 const fail = (msg) => errors.push(msg);
 
 // 1. ledger JSON が正しいこと
-let ledger;
-try {
-  ledger = JSON.parse(readFileSync(ledgerPath, "utf8"));
-} catch (e) {
-  console.error(`FAIL ledger JSON を読めない: ${e.message}`);
-  process.exit(1);
-}
-if (!Array.isArray(ledger)) {
-  console.error("FAIL ledger の最上位は配列であること");
-  process.exit(1);
-}
+const ledger = loadLedger(ledgerPath);
 
 const ID_RE = /^V4D-\d{3}$/;
 const ids = new Set();
@@ -45,10 +97,7 @@ for (const [i, d] of ledger.entries()) {
     if (!Array.isArray(d.policy_changes) || d.policy_changes.length === 0) fail(`${at}: policy_changes は空でない配列`);
     else
       for (const c of d.policy_changes) {
-        const ok =
-          c && typeof c === "object" && typeof c.path === "string" && c.path !== "" &&
-          Number.isInteger(c.pr) && c.pr > 0 && /^[0-9a-f]{64}$/.test(c.target_digest ?? "");
-        if (!ok) fail(`${at}: policy_changes の要素は { path, pr (正の整数), target_digest (sha256 hex) }`);
+        if (!validPolicyChange(c)) fail(`${at}: policy_changes の要素は { path, pr (正の整数), target_digest (sha256 hex) }`);
       }
   }
   if (d.poc_adoptions !== undefined) {

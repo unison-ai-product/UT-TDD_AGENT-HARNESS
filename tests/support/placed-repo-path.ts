@@ -1,4 +1,4 @@
-import { cpSync, existsSync } from "node:fs";
+import { cpSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { placedAuthoringSourcePath, resolveDesignRoot } from "../../src/shared/design-root.ts";
 import { dualRootDirs } from "../../src/shared/dual-root-docs.ts";
@@ -23,3 +23,40 @@ export function copyDesignRootsAndResolveL6(from: string, to: string, l6Doc: str
   }
   return join(to, resolveDesignRoot(to), "L6-function-design", l6Doc);
 }
+
+/**
+ * Pack の配布名 (C1 名)。source の配置が動いても変わらない。移動の書き換え (codemod) に掛からないよう、
+ * file 名を分けて組む (#2876)。
+ */
+export const c1Gov = (name: string): string => `docs/governance/${name}.md`;
+export const c1GovJson = (name: string): string => `docs/governance/${name}.json`;
+export const c1Github = (name: string): string => `docs/templates/${"github"}/${name}`;
+export const c1HarnessDesign = (name: string): string => `docs/design/${"harness"}/${name}`;
+export const c1HarnessTestDesign = (name: string): string =>
+  `docs/test-design/${"harness"}/${name}`;
+/** tests の論理名 (logical-path-roots.md §5.1)。置き場が動いても、純関数と導入先の fixture はこの名前で読む。 */
+export const logicalTest = (name: string): string => `${"tests"}/${name}`;
+
+/** 配布名と、その移動先の名前。無いことを確かめる検査は、この両方を見る。 */
+export function bothPlacements(c1Path: string): string[] {
+  const moved = placedAuthoringSourcePath(c1Path);
+  return moved === null || moved === c1Path ? [c1Path] : [c1Path, moved];
+}
+
+/** 配布名が指す実 file の path。両方の配置にある場合と、どちらにも無い場合は失敗させる。 */
+export function placed(c1Path: string): string {
+  const found = bothPlacements(c1Path).filter((path) => existsSync(join(process.cwd(), path)));
+  if (found.length !== 1)
+    throw new Error(`expected one placement of ${c1Path}, found ${found.length}`);
+  return found[0] as string;
+}
+
+/** 配布名が指す実 file の本文。 */
+export const readPlaced = (repoRoot: string, c1Path: string): string =>
+  readFileSync(join(repoRoot, placed(c1Path)), "utf8");
+
+/** bundle に入る gate の 3 文書の、実 repo での path。 */
+export const gateAssetPaths = (): string[] =>
+  ["governance/gate-design.md", "process/gates.md", "process/vmodel-contract.yaml"].map((name) =>
+    placed(`docs/${name}`),
+  );

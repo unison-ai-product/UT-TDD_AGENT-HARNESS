@@ -11,6 +11,7 @@ export {
 } from "./design-protection-restructure-inputs.ts";
 export { restructureProtectedRegion } from "./design-protection-restructure-move.ts";
 
+import { LEGACY_SCRIPT_ROOT } from "../git/logical-root-placement.ts";
 import { dualRootDirs } from "../shared/dual-root-docs.ts";
 import {
   checkDesignFreezeOwnerGate,
@@ -33,12 +34,29 @@ export type {
   RestructureMovePin,
   RestructureResult,
 } from "./design-protection-restructure-move.ts";
-export const RESTRUCTURE_MOVE_PIN: RestructureMovePin | null = null;
-export const IMPLEMENTATION_PATH_PREFIXES = ["src/", "scripts/"] as const;
+export const RESTRUCTURE_MOVE_PIN: RestructureMovePin | null = {
+  moveTablePath:
+    "docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r4.json",
+  moveTableSha256: "3a6d21a477e286cb6fc6fd098f7d61cdefeb42dfc31a9c2b6e1a8e6f7c1d4ae5",
+  handEditsPath:
+    "docs/governance/candidates/v4-roadmap/migration/issue2868-move-hand-edits-production-r4.json",
+  handEditsSha256: "f27c1675569a2e9a0cbc061fb276374284dfb16c23a17668461a7e0ebb7f4aa8",
+  codemodEntryPath: "scripts/codemod-restructure-internal.mjs",
+  resolutionsSha256: "2e9be2dd5af1be1270bee3c63fbee65adadfac5026e5de24df81658c4975a792",
+};
+export const IMPLEMENTATION_PATH_PREFIXES = ["src/", `${LEGACY_SCRIPT_ROOT}/`] as const;
 export const PROTECTED_PATH_PREFIXES = ["docs/design/", "docs/test-design/"] as const;
 const STANDARD_PROTECTED_PATH_PREFIXES = PROTECTED_PATH_PREFIXES.flatMap((prefix) =>
   dualRootDirs(prefix.replace(/\/$/, "")).map((root) => `${root.replace(/\/$/, "")}/`),
 );
+
+// 再編移動前後の implementation script areas は常に両方見る。公開 contract の旧 root prefix は維持する。
+const STANDARD_IMPLEMENTATION_PATH_PREFIXES = [
+  ...new Set([
+    ...IMPLEMENTATION_PATH_PREFIXES,
+    ...dualRootDirs(LEGACY_SCRIPT_ROOT).map((root) => `${root}/`),
+  ]),
+];
 
 type Classification = "implementation" | "non-implementation";
 
@@ -101,7 +119,7 @@ export function readDesignProtectionChanges(
 export function classifyPullRequestChanges(
   changes: readonly GitChange[],
   paths: DesignProtectionPaths = {
-    implementation: IMPLEMENTATION_PATH_PREFIXES,
+    implementation: STANDARD_IMPLEMENTATION_PATH_PREFIXES,
     protected: STANDARD_PROTECTED_PATH_PREFIXES,
   },
 ): Classification {
@@ -121,7 +139,7 @@ export function checkDesignProtection(input: {
   codemod?: RestructureCodemodPort;
 }): DesignProtectionResult {
   const paths = input.paths ?? {
-    implementation: IMPLEMENTATION_PATH_PREFIXES,
+    implementation: STANDARD_IMPLEMENTATION_PATH_PREFIXES,
     protected: STANDARD_PROTECTED_PATH_PREFIXES,
   };
   let changes: GitChange[];
@@ -202,7 +220,11 @@ export function checkDesignProtection(input: {
     git: input.git,
     baseRef: input.baseRef,
     headRef: input.headRef,
-    paths,
+    // 再編移動の検証は、移動後の判定 path を移動表から導く。implementation script areas の判定はここで加えない。
+    paths: input.paths ?? {
+      implementation: IMPLEMENTATION_PATH_PREFIXES,
+      protected: STANDARD_PROTECTED_PATH_PREFIXES,
+    },
     pin,
     violations,
     codemod: input.codemod,

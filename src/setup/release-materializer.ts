@@ -9,8 +9,8 @@ import {
   type CleanDistributionPlan,
   cleanDistributionArtifactPath,
   cleanDistributionSourceResolver,
-  transformCleanDistributionArtifact,
 } from "./distribution.ts";
+import { createPackArtifactRenderer } from "./pack-reference-projection.ts";
 
 export type ReleaseEntryMode = "100644" | "100755" | "120000";
 
@@ -138,7 +138,6 @@ export function materializeReleaseArtifacts(
 
   const buildPlan = dependencies.buildPlan ?? ((paths) => buildCleanDistributionPlan({ paths }));
   const artifactPath = dependencies.artifactPath ?? cleanDistributionArtifactPath;
-  const transform = dependencies.transform ?? transformCleanDistributionArtifact;
   const sourcePaths = input.entries.map((entry) => entry.path);
   const plan = buildPlan(sourcePaths);
   if (!plan.ok) return { ok: false, error: "invalid_distribution_plan" };
@@ -182,6 +181,14 @@ export function materializeReleaseArtifacts(
   if (artifactPaths.length === 0 || new Set(artifactPaths).size !== artifactPaths.length)
     return { ok: false, error: "invalid_distribution_plan" };
 
+  const renderer = createPackArtifactRenderer({
+    treePaths: sourcePaths,
+    pairs: artifactPaths.map((path) => ({
+      sourcePath: sourcePathOf(path, sourcePaths),
+      artifactPath: path,
+    })),
+    transform: dependencies.transform,
+  });
   const output: MaterializedReleaseEntry[] = [];
   for (const destination of artifactPaths) {
     if (!validPath(destination)) return { ok: false, error: "invalid_artifact" };
@@ -192,9 +199,12 @@ export function materializeReleaseArtifacts(
     let content = new Uint8Array(source.content);
     if (source.mode === "120000" && !validSymlink(destination, content))
       return { ok: false, error: "invalid_artifact" };
-    if (destination === "package.json") {
+    if (source.mode !== "120000" && renderer.renders(destination)) {
       try {
-        content = encoder.encode(transform(destination, decoder.decode(content)));
+        const pair = { sourcePath: source.path, artifactPath: destination };
+        const rendered = renderer.render(pair, content);
+        if (!rendered.ok) return { ok: false, error: "invalid_artifact" };
+        content = new Uint8Array(rendered.bytes);
       } catch {
         return { ok: false, error: "invalid_artifact" };
       }

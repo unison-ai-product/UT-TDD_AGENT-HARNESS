@@ -22,6 +22,7 @@ import {
 } from "./independent-check-types.ts";
 import { deriveMachineReadMarkdown } from "./independent-machine-read.ts";
 import { expectedHeadOffsets } from "./independent-offset-map.ts";
+import { pinnedEntryReportMatches } from "./independent-pinned-entry.ts";
 import type { UrlPolicy } from "./independent-raw-scan.ts";
 import { decodeReport } from "./independent-report-schema.ts";
 
@@ -94,6 +95,17 @@ function countAndDigest(d: DecodedReport, add: (r: Check8FailureReason) => void)
 }
 
 function sourceSpans(d: DecodedReport, trees: Trees, add: (r: Check8FailureReason) => void): void {
+  for (const o of d.excludedPinned) {
+    const entry = trees.source.get(o.file);
+    if (
+      !entry ||
+      entry.oid !== o.blob ||
+      o.end < o.offset ||
+      !sliceEquals(trees.blobs.get(o.blob), o.offset, o.text) ||
+      Buffer.byteLength(o.text, "utf8") !== o.end - o.offset
+    )
+      add("contract_source_span_mismatch");
+  }
   for (const group of d.classes) {
     for (const o of group.occurrences) {
       const entry = trees.source.get(o.file);
@@ -243,6 +255,12 @@ function loadTrees(args: {
       if (claimed) oids.push(claimed.oid);
     }
   }
+  for (const o of d.excludedPinned) {
+    const sourceEntry = source.get(o.file);
+    if (sourceEntry) oids.push(sourceEntry.oid);
+  }
+  const pinEntry = source.get("src/github/design-protection.ts");
+  if (pinEntry) oids.push(pinEntry.oid);
   return { source, head, blobs: blobsByOid(dir, oids) };
 }
 
@@ -297,6 +315,20 @@ export function verifyReport(input: CheckPostMoveInput, dir: string): Check8Outc
   if (!identityOk({ report: d, input, dir, resolution })) add("report_input_identity_mismatch");
   const trees = moves && resolution ? loadTrees({ report: d, input, dir, moves }) : null;
   if (!moves || !resolution || !trees) return finish(found.add("report_input_identity_mismatch"));
+  const pinEntry = trees.source.get("src/github/design-protection.ts");
+  const pinBytes = pinEntry ? trees.blobs.get(pinEntry.oid) : undefined;
+  if (pinEntry && !pinBytes) add("report_data_invalid");
+  if (
+    pinEntry &&
+    pinBytes &&
+    !pinnedEntryReportMatches({
+      sourceEntry: pinEntry,
+      sourceBytes: pinBytes,
+      moves,
+      reportPins: d.excludedPinned,
+    })
+  )
+    add("report_data_invalid");
   countAndDigest(d, add);
   sourceSpans(d, trees, add);
   // M は報告の一覧を信用せず T0' から独立に導く。報告の一覧が導出と違えば不正。
@@ -308,5 +340,12 @@ export function verifyReport(input: CheckPostMoveInput, dir: string): Check8Outc
   listConsistency({ report: d, resolution, members, add });
   const urls = loadUrlPolicy(dir);
   const noOps = noOpChecks({ report: d, moves, trees, resolution, urls, add });
-  return finish(found, { moves, noOps, mPaths: [...members], resolution, urls });
+  return finish(found, {
+    moves,
+    noOps,
+    mPaths: [...members],
+    resolution,
+    urls,
+    reportPins: d.excludedPinned,
+  });
 }

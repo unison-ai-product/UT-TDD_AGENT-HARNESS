@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 import { describe } from "vitest";
 import { trustedRestructureExpectedTree } from "../src/github/restructure-tree-hash-adapter.ts";
 import { stableJson } from "../src/restructure/tree-hash-support.ts";
+import { singleLogicalRoot } from "../src/shared/logical-roots.ts";
 import { greenOracle } from "./support/red-pair.ts";
 import {
   api,
@@ -18,7 +19,8 @@ import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 // 検査スクリプトは HEAD snapshot から読む (import.meta の live root 参照は test-repository-isolation が禁じる)。
 function verifyScript(): string {
-  return join(headSnapshotRoot(), "scripts", "verify-restructure-tree.mjs");
+  const root = headSnapshotRoot();
+  return join(root, singleLogicalRoot(root, "scripts"), "verify-restructure-tree.mjs");
 }
 
 // HEAD snapshot には node_modules が無い。bare specifier (yaml 等) だけ実行 root の依存から解決する hook。

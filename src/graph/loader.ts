@@ -27,32 +27,32 @@ import type {
   TestDesignDocInput,
   TestFileInput,
 } from "../lint/relation-graph.ts";
-import { listDualRootFiles, placedDocId, unionDualRootDocs } from "../shared/dual-root-docs.ts";
+import {
+  listDualRootFiles,
+  placedDocId,
+  resolveUniqueDualRootDoc,
+  unionDualRootDocs,
+} from "../shared/dual-root-docs.ts";
+import {
+  type LogicalRoot,
+  listLogicalRootFiles,
+  logicalRootDirs,
+} from "../shared/logical-roots.ts";
 import { normalizePath } from "../shared/source-text.ts";
 import { loadPairDocs } from "../vmodel/lint.ts";
 
 // ---- helpers ----------------------------------------------------------------
 
-function walkTs(dir: string, repoRoot: string, acc: string[]): void {
-  let entries: string[];
+/**
+ * 論理名の root (tests・skills) を走査する。本体では 0 件・重複・読み取り失敗を例外のまま伝え、
+ * 導入先は従来どおり fail-open で空にする。
+ */
+function listSurfaceFiles(repoRoot: string, root: LogicalRoot, ext: RegExp): string[] {
   try {
-    entries = readdirSync(dir);
-  } catch {
-    return;
-  }
-  for (const e of entries) {
-    const full = join(dir, e);
-    let st: ReturnType<typeof statSync>;
-    try {
-      st = statSync(full);
-    } catch {
-      continue;
-    }
-    if (st.isDirectory()) {
-      walkTs(full, repoRoot, acc);
-    } else if (e.endsWith(".ts")) {
-      acc.push(normalizePath(relative(repoRoot, full)));
-    }
+    return listLogicalRootFiles(repoRoot, root, ext);
+  } catch (error) {
+    if (isHarnessSourceCheckout(repoRoot)) throw error;
+    return [];
   }
 }
 
@@ -204,11 +204,22 @@ const ROOT_CONFIG_DOCS = [
   ".gitattributes",
   "biome.json",
   "package.json",
-  "scripts/ut-tdd",
-  "scripts/ut-tdd.ps1",
   "tsconfig.json",
   "vitest.config.ts",
 ] as const;
+/** scripts の root (論理名) の下にある CLI の入口。 */
+const SCRIPT_ENTRY_FILES = ["ut-tdd", "ut-tdd.ps1"] as const;
+/** 移動後の本体の vitest 設定。配置表の dir の行では引けないので、新しい名前を並べる。 */
+const MOVED_VITEST_CONFIG = "dev/vitest.config.ts";
+
+/** 設定 file の node の候補。本体は scripts の実在する root と移動後の vitest 設定も引く。 */
+function rootConfigDocs(repoRoot: string): string[] {
+  const scriptDocs = logicalRootDirs(repoRoot, "scripts").flatMap((dir) =>
+    SCRIPT_ENTRY_FILES.map((name) => `${dir}/${name}`),
+  );
+  const moved = isHarnessSourceCheckout(repoRoot) ? [MOVED_VITEST_CONFIG] : [];
+  return [...ROOT_CONFIG_DOCS, ...scriptDocs, ...moved];
+}
 
 // #2237 の移動前は旧配置と新配置で同じ文書を 1 node に数える (文書 ID で照合)。
 const placedIds = new WeakMap<DesignDocInput[], Set<string>>();
@@ -305,12 +316,9 @@ export function loadRelationGraphSourceSet(
   const srcFiles = implTrace.srcFiles; // repo-relative "/" 正規化済み
 
   // 2. tests: tests/**/*.ts 走査
-  const testPaths: string[] = [];
-  try {
-    walkTs(join(repoRoot, "tests"), repoRoot, testPaths);
-  } catch {
-    // fail-open
-  }
+  // 本体で工程文書が無い repo は、ほかの走査より先にその理由で止める。
+  const processDocPaths = loadProcessDocPaths(repoRoot);
+  const testPaths = listSurfaceFiles(repoRoot, "tests", /\.ts$/);
 
   // 3. covered-by 逆引き map
   const coveredBy = buildCoveredByMap(testPaths, srcFiles, repoRoot);
@@ -324,10 +332,13 @@ export function loadRelationGraphSourceSet(
   // 5. tests input
   const tests: TestFileInput[] = testPaths.map((path) => ({ path }));
 
-  // 6. requirements: FR-L1 registry
+  // 6. requirements: FR-L1 registry。provenance path は実在する配置にする。
+  const registryDoc = isHarnessSourceCheckout(repoRoot)
+    ? (resolveUniqueDualRootDoc(repoRoot, FR_REGISTRY_DOC) ?? FR_REGISTRY_DOC)
+    : FR_REGISTRY_DOC;
   const requirements: RequirementInput[] = [...new Set(loadRegistryFrIds(repoRoot))].map((id) => ({
     id,
-    path: FR_REGISTRY_DOC,
+    path: registryDoc,
   }));
 
   // 8 (先行). testDesignDocs: pair の参照先の解決に使う
@@ -354,7 +365,7 @@ export function loadRelationGraphSourceSet(
     // fail-open
   }
 
-  for (const path of loadProcessDocPaths(repoRoot)) {
+  for (const path of processDocPaths) {
     addDesignDocIfAbsent(designDocs, path);
   }
 
@@ -370,9 +381,7 @@ export function loadRelationGraphSourceSet(
     addDesignDocIfAbsent(designDocs, path);
   }
 
-  const skillDocs: string[] = [];
-  walkMd(join(repoRoot, "skills"), repoRoot, skillDocs);
-  for (const path of skillDocs) {
+  for (const path of listSurfaceFiles(repoRoot, "skills", /\.md$/)) {
     addDesignDocIfAbsent(designDocs, path);
   }
 
@@ -447,7 +456,7 @@ export function loadRelationGraphSourceSet(
     }
   }
 
-  for (const path of ROOT_CONFIG_DOCS) {
+  for (const path of rootConfigDocs(repoRoot)) {
     try {
       statSync(join(repoRoot, path));
       addDesignDocIfAbsent(designDocs, path);

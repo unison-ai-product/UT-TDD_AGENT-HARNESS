@@ -305,6 +305,37 @@ describe("④-B exact-head naming root path multiset", () => {
     }
   });
 
+  greenOracle(
+    "CANDIDATE-U-TDNROOT-019: T0 must be ancestor of both codemod and exact HEAD",
+    (t) => {
+      const s = fixture();
+      try {
+        const orphanCodemod = s.repo.commit(s.repo.tree(s.codemodFiles), [], "orphan codemod");
+        const orphanVerification = {
+          ...s.verification,
+          inputs: { ...s.verification.inputs, codemod_commit: orphanCodemod },
+        };
+        const orphanCodemodResult = api(t).verify({
+          ...input(s),
+          codemodCommit: orphanCodemod,
+          verification: orphanVerification,
+        }) as { ok?: boolean };
+        t.expect(orphanCodemodResult.ok).toBe(false);
+
+        const orphanHead = s.repo.commit(s.expectedTree, [], "orphan exact HEAD");
+        const orphanHeadVerification = s.verificationFor(orphanHead, s.expectedTree);
+        const orphanHeadResult = api(t).verify({
+          ...input(s),
+          exactHead: orphanHead,
+          verification: orphanHeadVerification,
+        }) as { ok?: boolean };
+        t.expect(orphanHeadResult.ok).toBe(false);
+      } finally {
+        s.repo.cleanup();
+      }
+    },
+  );
+
   greenOracle("CANDIDATE-U-TDNROOT-019: evidence from another exact HEAD cannot be reused", (t) => {
     const s = fixture();
     try {

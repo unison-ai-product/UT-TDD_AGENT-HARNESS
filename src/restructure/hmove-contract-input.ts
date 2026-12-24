@@ -34,6 +34,9 @@ export interface VerifyHMoveContractInput {
   sourceBytes: Uint8Array;
 }
 
+/** 検査 4 の呼出元が H_move の隔離 checkout へ渡す照合の材料。checkout の中で改めて照合する。 */
+export type HMoveDoctorInputRequest = Omit<VerifyHMoveContractInput, "repoRoot" | "sourceBytes">;
+
 export type VerifyHMoveContractInputResult =
   | { ok: true; hMoveCheck: HMoveContractCheckInput; hMoveContext: HMoveEvidenceContext }
   | { ok: false; code: string };
@@ -154,6 +157,12 @@ function treeOid(repoRoot: string, commit: string): string | null {
   }
 }
 
+/** checkout の HEAD が要求した H_move commit そのものか。tree が同じ別の commit は false。 */
+export function isHMoveCommitCheckedOut(repoRoot: string, hMoveCommit: string): boolean {
+  const head = git(repoRoot, ["rev-parse", "--verify", "HEAD^{commit}"]);
+  return head.toString("ascii").trim() === hMoveCommit;
+}
+
 function blob(repoRoot: string, commit: string, path: string): Buffer | null {
   try {
     return git(repoRoot, ["show", `${commit}:${path}`]);
@@ -207,6 +216,26 @@ function transformContract(bytes: Buffer, moves: readonly Move[]): Buffer | null
   if (ambiguous) return null;
   if (!changed) return null;
   return Buffer.from(result.join(""), "utf8");
+}
+
+/** 検査 4 の doctor へ渡す照合済みの対と、それを受け取った check の id。 */
+export interface HMoveDoctorInput {
+  hMoveCheck: HMoveContractCheckInput;
+  hMoveContext: HMoveEvidenceContext;
+  delivered: Set<string>;
+}
+
+/** doctor の最上位の境界。照合済みの対で、doctor の root が H_move tree の checkout そのものであることを求める。 */
+export function assertHMoveDoctorInput(repoRoot: string, input: HMoveDoctorInput): void {
+  const { hMoveCheck, hMoveContext, delivered } = input;
+  if (!hMoveCheck || !hMoveContext) throw new Error("h_move_input_pair_incomplete");
+  if (delivered.size > 0) throw new Error("h_move_input_reused");
+  requireVerifiedHMoveInput(hMoveCheck, hMoveContext);
+  if (
+    hMoveContext.repoRoot !== repoRoot ||
+    treeOid(repoRoot, "HEAD") !== hMoveCheck.hMoveTreeDigest
+  )
+    throw new Error("h_move_input_not_for_this_checkout");
 }
 
 export function verifyHMoveContractInput(

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { createGhPrMergePorts } from "../src/feedback/review-merge-gate.ts";
-import { head } from "./support/review-merge-gate-fixture.ts";
+import { openGhView } from "./support/review-merge-gate-fixture.ts";
 
 const rollupFacts = (statusCheckRollup: unknown[]) => {
-  const output = JSON.stringify({ headRefOid: head, state: "OPEN", statusCheckRollup });
+  const output = JSON.stringify({ ...openGhView, statusCheckRollup });
   const exec = ((..._args: unknown[]) => output) as never;
   return createGhPrMergePorts({ execFileSync: exec }).getPullRequest(465);
 };

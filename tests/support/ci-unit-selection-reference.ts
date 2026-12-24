@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { dualRootDirs } from "../../src/shared/dual-root-docs.ts";
 import {
   type AdmitResult,
   ALL_ATS,
@@ -32,7 +33,7 @@ const FORCE_ALL = [
   /^package-lock\.json$/,
   /^tsconfig[^/]*\.json$/,
   /^biome\.jsonc?$/,
-  /^vitest[^/]*\.(ts|mts|js)$/,
+  /^(?:dev\/)?vitest[^/]*\.(ts|mts|js)$/,
   /^scripts\//,
   /^tests\/fixtures\/ci\//,
 ];
@@ -65,7 +66,7 @@ export function makeDerive(flaws: DeriveFlaws = {}): Impl["deriveUnitSelection"]
     const graph = input.graph;
     const mismatch = !flaws.staleGraph && graph.built_from !== input.head_tree;
     const prefixes = flaws.docDesignUnread
-      ? [...graph.unread_doc_prefixes, "docs/design/"]
+      ? [...graph.unread_doc_prefixes, ...dualRootDirs("docs/design").map((dir) => `${dir}/`)]
       : graph.unread_doc_prefixes;
     const files = sorted(input.changedFiles);
     const declared = (f: string) =>

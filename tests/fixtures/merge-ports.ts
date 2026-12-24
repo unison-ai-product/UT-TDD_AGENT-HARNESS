@@ -11,7 +11,15 @@ export const noHoldFacts = (): HoldFacts => ({
 
 /** open で checks green の PR の観測。 */
 export function openPrFacts(pr: number, head: string): MergeGateFacts {
-  return { pr, headSha: head, evaluatedHeadSha: head, state: "OPEN", checksGreen: true };
+  return {
+    pr,
+    headSha: head,
+    evaluatedHeadSha: head,
+    state: "OPEN",
+    checksGreen: true,
+    isDraft: false,
+    mergeable: "MERGEABLE",
+  };
 }
 
 /** PoC admission の対象外 (poc ラベルも poc/* head も無い) PR の事実 (#2470)。pr merge の fake ports が必須の readPocAdmissionFacts に使う。 */

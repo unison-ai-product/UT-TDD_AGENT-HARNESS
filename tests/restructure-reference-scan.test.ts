@@ -487,7 +487,11 @@ describe("same-repository URL refs are pinned only at full SHA length (L6 §5 / 
   };
   const index = { moves: [move], files: new Set<string>(), dirs: new Set<string>() };
   const url = (ref: string) =>
-    `https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/blob/${ref}/docs/templates/prompts/quickstart.md`;
+    [
+      "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/blob",
+      ref,
+      "docs/templates/prompts/quickstart.md",
+    ].join("/");
   const kinds = (line: string) =>
     candidatesForLine(line, "README.md", index).map((hit) => hit.kind);
 

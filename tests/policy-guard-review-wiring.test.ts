@@ -220,6 +220,8 @@ describe("merge gate の配線は fail-close (L6 §7)", () => {
             evaluatedHeadSha: MERGE_HEAD,
             state: "OPEN",
             checksGreen: true,
+            isDraft: false,
+            mergeable: "MERGEABLE",
           }),
           mergePullRequest: () => {
             merges += 1;
