@@ -45,7 +45,7 @@ owner: PM
 | `CANDIDATE-U-DOWN-011` | `dev/docs/design/harness/L3-functional/x.md` と `L0-planning/y.md` の owner が無い。一覧に入れる場合と入れない場合 | 入れない場合は両方 `down.owner_missing` (L0〜L4 を免除しない)。入れた場合は finding なし。L3 の文書の `owner: [PO, TL]` は一覧に入れても `down.owner_multiple` | 凍結中の層を検査対象から外す |
 | `CANDIDATE-U-DOWN-012` | path が L6 の dir で frontmatter の `layer: L2` の文書の owner が無い。一覧に入れない | `down.owner_missing` (layer の値で免除しない) | frontmatter の layer を見て対象外にする |
 | `CANDIDATE-U-DOWN-013` | owner が無い文書を `grandfathered` に入れる | finding なし。入れない新規文書は `down.owner_missing` | 新規文書も猶予する / 猶予が効かない |
-| `CANDIDATE-U-DOWN-014` | `grandfathered` の文書が `owner: PO` を持つ。入力に無い path が一覧に残る | 前者は `down.baseline_stale`。後者は finding なし | 一覧が縮まない |
+| `CANDIDATE-U-DOWN-014` | `grandfathered` の文書が `owner: PO` を持つ。入力に無い path が一覧に残る。別に、merge-base で owner があった一覧の文書 (`owned_at_base`) から owner を外す | 前の 2 つは finding なし。owner を外した文書は `down.owner_missing` | owner を足しただけで赤にする / 一度付けた owner を外せる |
 | `CANDIDATE-U-DOWN-015` | doctor check `design-doc-owner` を、(a) 実 repo、(b) finding のある一時 repo、(c) 一覧が無い一時 repo、(d) 比較元を解決できない一時 repo (git が無い・`origin/main` が無い) で実行する | (a) `ok: true`。(b) finding ごとに `design-doc-owner - violation:` で `ok: false`。(c) `baseline could not be read`。(d) `previous baseline could not be read` で `ok: false` | 読めないのに pass する / 例外で doctor を落とす / 比較元を読めないのに現在の一覧を信じる |
 | `CANDIDATE-U-DOWN-016` | 実 repo の対象 file 全部に `checkDesignDocOwners` を実行し、doctor の full group の定義を調べる | finding なし。`design-doc-owner` が full group に 1 件登録されている。同じ入力の再実行で出力は同一 | check を登録しない / 実 repo の既存文書で main を赤にする |
 | `CANDIDATE-U-DOWN-017` | `owner: PO + TL`、`owner: PO & TL`、`owner: PO and TL`、`owner: Brand` | 前の 3 つは count 2、最後は count 1 (`and` は語の一部では区切りにならない) | `+`・`&`・` and ` を区切りに見ない / 語中の and で割る |

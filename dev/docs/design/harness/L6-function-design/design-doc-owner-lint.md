@@ -41,7 +41,7 @@ AC-040 (a) は L0〜L4 を含む設計文書で owner が 0 名・2 名のもの
 
 - 猶予は縮小のみ許す。現在の一覧に有って比較元 (`previous_grandfathered`。null のときは `base_tree_docs`) に無い path は `down.baseline_grew` を出して fail する (新規の owner 無し文書を、その path を一覧へ足して通すことを拒否する。導入 PR でも、merge-base の tree に既に有る文書だけが猶予の対象で、その PR が新規に足した文書は owner 必須)。一覧から path を除くことは常に許す。
 - 比較元を読めない (git が失敗する、`origin/main` が解決できない、比較元の JSON が壊れている、merge-base の tree を列挙できない) ときは fail-close し、doctor は `violation: previous baseline could not be read` を返す。
-- 一覧の文書が `owner:` を持つようになったら、一覧から外す必要があり、残っていれば `down.baseline_stale` を出す (advisory ではなく fail)。
+- 一覧の文書が `owner:` を持つようになっても、一覧の更新は求めない (2026-12-24、#2280)。merge-base で既に owner があった文書には猶予を使わない (`owned_at_base`) ので、行が残っていても owner を外すと `down.owner_missing` になる。merge-base の本文は、merge-base から変わった一覧の文書だけを読み、読めなければ fail-close する。
 - `owner_multiple` と `frontmatter_unreadable` は猶予の文書でも常に fail する (猶予は「無い」だけを許す)。L0〜L4 の文書も同じである。
 - 一覧に無い owner 無しの文書は、層によらず `down.owner_missing` で fail する。導入 PR は一覧を同時に作る。
 
@@ -53,7 +53,7 @@ AC-040 (a) は L0〜L4 を含む設計文書で owner が 0 名・2 名のもの
 | `checkDesignDocOwners` | `checkDesignDocOwners({ docs, config }) => { ok, findings }` | `docs` は対象 path の全文、`config` は §3 の設定 (`grandfathered`、`previous_grandfathered`、`base_tree_docs`) | §3 の規則で finding を返す。`findings` は path と code の辞書順。`ok` は finding が空のときだけ true | 入力を書き換えない。全層の文書を数え、比較元との差を検査する | 009〜014、017〜019 |
 | doctor `design-doc-owner` | `checkDesignDocOwnerRepo(repoRoot) => { messages, ok }` | repo root | 実 repo の対象 file と猶予の一覧を読み、finding ごとに `design-doc-owner - violation:` を返す。一覧と比較元が読めなければ `violation: baseline could not be read` / `violation: previous baseline could not be read` で fail | 読めないのに pass しない (silent green)。doctor の full group に登録する | 015、016、019 |
 
-finding の code は `down.owner_missing`、`down.owner_multiple`、`down.frontmatter_unreadable`、`down.baseline_stale`、`down.baseline_grew`。メッセージに path を含める。
+finding の code は `down.owner_missing`、`down.owner_multiple`、`down.frontmatter_unreadable`、`down.baseline_grew`。メッセージに path を含める。
 
 ## 5. 非スコープ
 

@@ -77,6 +77,7 @@ path は `/` 区切りに正規化する。内容は CRLF を LF に直してか
 - 初期値 (本文に数値を固定しない): 初期の baseline は、**実装 PR (Green) の base commit で、本書 §3 の測り方 (gate 自身の測定規則) により実測し**、その時点で §4.2 の上限を超えている文書だけを、path の昇順に 1 文書 1 行で `dev/docs/governance/doc-split-baseline.json` に記録して、同じ Green PR で入れる (記録する文書の集合は「Green の base commit で上限を超える文書」であり、本書は列挙しない)。理由: main は Green が入るまで育ち続けるので、本文に固定した行数・責務の数は必ず古くなり、レビューのたびに本文の改訂が要る (PR #1034 の r5 で FLAG)。記録後は §5 の規則が働き、各文書の値は**縮むだけ**で、増えれば `doc-split-baseline-grown` (比較元との差) と `exceeds-baseline` で fail-close する。Green の base 以降に main で値が育った分は、Green PR が rebase / merge した後に再測定して記録する (記録値は常に Green PR の head の実測と一致させる。食い違いは `doc-split-stale-baseline` か `exceeds-baseline` になる)。**新規文書は baseline に載せない**: 本書 (`doc-split-gate.md`) と `L7-doc-split-gate-test-design.md` は新規なので、責務の数を上限の内側に収めておく (本書は見出し 15、L7 は family 4)。`handover-mechanism.md` はコードフェンス内の見出しを数えないと 16 で、上限の内側なので載せない。
 - **rename の引き継ぎ**: 同じ種別の rename・移動 (`from` → `to`) で、`to` の baseline の行を新しく置くときは、`previousBaseline` に `from` の行があり、`to` の値が `from` の値以下であることを条件に、`previousBaseline` に無い行の追加として扱わない。同じ変更で `from` の行を消す (消さないと `missing-file`)。値を増やす、`from` の行が無い、種別が変わる、のいずれかは §6 の finding になる。
 - 縮小のみの比較元: baseline そのものが増やされると §6 の規則は素通りする。そこで `previousBaseline` (比較元) を入力に取り、各文書の `lines` と `responsibilities` が比較元より増えたら、または比較元に無い文書が (上の引き継ぎを除いて) baseline に足されたら `doc-split-baseline-grown` で fail-close する。比較元は、doctor と CLI が `git merge-base HEAD origin/main` の commit にある `dev/docs/governance/doc-split-baseline.json` を `git show` で読み、`JSON.parse` して得る。merge-base は解決できたがその commit にファイルが無いときは、baseline を初めて入れる PR とみなして比較を省く (`previousBaseline = null`)。merge-base を解決できない、またはファイルはあるが読めない・解釈できないときは `doc-split-baseline-base-unreadable` で fail-close する。git の起動には `windowsHide: true` を付ける (issue #693)。
+- **縮小の自動反映** (2026-12-24、#2280): 文書を短くした・分けた・消した PR に、行の更新を求めない。行の値は、比較元 (merge-base) の実測まで自動で下げて使い、merge-base で既に class の上限の内側なら行が無いものとして扱う (`ratchetDocSplitBaseline`)。行が古いまま残っていても、縮んだ文書を元の大きさへ戻す変更は `doc-split-required` で止まる。merge-base の実測は、比較元の baseline にあり merge-base から変わった文書だけを `git show` で読み (`changedBaseMeasures`)、変わっていない文書は今の実測を使う。読めなければ `doc-split-baseline-base-unreadable` で fail-close する。
 - **初回記録の照合 (信頼できる実測との突き合わせ)**: `previousBaseline = null` (baseline を初めて入れる PR) では §5 の「縮小のみ」比較が働かず、head の実測が記録値と一致するだけでは、Green PR 自身が文書を育てて育てた値を記録した場合や、Green PR が新規の肥大文書を baseline に登録した場合を見分けられない (base の 500 行を Green が 600 行に育てて 600 と記録しても、head の実測は 600 で一致する)。そこで信頼できる基準を **merge-base の commit (`git merge-base HEAD origin/main`、main を取り込んだ後の base) にある文書の内容を、§3 と同じ測り方で測った値** と定める。測るのは作業木ではなく `git show <merge-base>:<path>` で読んだ内容であり、Green PR 自身の変更を含まない。adapter が、この merge-base の commit id を git で解決して入力に取り、`mergeBaseMeasures` (path → `{ lines, responsibilities }`。merge-base に文書が無い path は含めない) として純粋関数へ渡す。`previousBaseline` が `null` でないときは §5 の比較元の規則で足りるので、`mergeBaseMeasures` は `null` を渡して照合しない。`previousBaseline = null` のとき、baseline の各行を次で照合する。
   - その path が merge-base に存在しない、または merge-base の実測が class の上限(§4.2) を超えていない: `doc-split-initial-baseline-new-entry` (Green が新規文書や上限の内側の文書を登録した)。
   - 記録値 (`lines` か `responsibilities`) が merge-base の実測より大きい: `doc-split-initial-baseline-grown` (Green 自身の成長を記録した)。`layer-doc` の `responsibilities` (`null`) は比べない。
@@ -85,7 +86,7 @@ path は `/` 区切りに正規化する。内容は CRLF を LF に直してか
 
 ### 5.1 baseline の縮小追従 (#2284、#2280 D)
 
-縮小は人の判断を要さない (§5 は縮小しか許さない) ので、`doc-split-stale-baseline` の `shrunk` / `within-limit` / `missing-file` を直すためだけの追従 PR を要らなくする (登録簿の棚卸し #2281 で、doc-split 関連の CI 失敗は 2 週間で 26 run)。増加は今までどおり人の判断で、generator は増加を書かない。code-size gate §9.1 と同じ契約で、違いは 1 行が 2 つの値 (`lines` と `responsibilities`) を持つ点だけである。
+縮小は §5 で自動に反映されるので、この command は gate を通すためには要らない (登録簿の棚卸し #2281 で、doc-split 関連の CI 失敗は 2 週間で 26 run)。残った古い行を片づけたいときだけ使う。増加は今までどおり人の判断で、generator は増加を書かない。code-size gate §9.1 と同じ契約で、違いは 1 行が 2 つの値 (`lines` と `responsibilities`) を持つ点だけである。
 
 - **入口**: `ut-tdd doc-split sync`。実測 (§3) と現在の baseline から `shrinkDocSplitBaseline` で新しい baseline を作り、`dev/docs/governance/doc-split-baseline.json` だけに書く。`--dry-run` は書かず、変更の一覧だけを出す。
 - **縮める規則**: baseline の各行を、同じ path の実測 (`measureDoc`) と比べる。(a) 実測の `lines` と `responsibilities` のどちらも baseline より大きくなく、どちらかが小さい (`shrunk`) なら、実測値 (`lines` と `responsibilities` の両方) に直す。(b) 実測が class の上限 (§4.2) の内側に収まった (`within-limit`) なら行を消す。(c) path が走査対象に無い (`missing-file`) なら行を消す。ただし rename の `from` に当たる path の行は触れず、`untouched` に載せる (行の付け替えは人が行う、§5)。`layer-doc` の `responsibilities` (`null`) は `null` のままで、比べない。
@@ -101,15 +102,12 @@ path は `/` 区切りに正規化する。内容は CRLF を LF に直してか
 1. **`doc-split-required`** (fail-close)。次のいずれか。
    - `exceeds-baseline`: baseline にある文書の `lines` または `responsibilities` が baseline より大きい。上限の内側でも、baseline にある文書は baseline が上限になる。
    - `new-doc-over-limit`: baseline に無い文書の `lines` または `responsibilities` が class の上限より大きい。
-2. **`doc-split-stale-baseline`** (fail-close)。次のいずれか。
-   - `shrunk`: baseline にある文書が baseline より小さくなった (`lines` か `responsibilities` のどちらかが小さく、どちらも大きくない)。同じ PR で baseline を減らす。
-   - `within-limit`: baseline にある文書が、class の上限の内側に収まった。baseline の行を消す。
-   - `missing-file`: baseline にある path の文書が走査対象に無い。baseline の行を消す。
+2. (退役、2026-12-24) `doc-split-stale-baseline`。縮んだ・上限の内側に収まった・文書が消えただけでは違反にしない。§5 の「縮小の自動反映」が代わる。
 3. **`doc-split-class-changed`** (fail-close)。`renames` の `from` → `to` で `classifyDoc(from)` と `classifyDoc(to)` が異なる (`null` を含む。ただし `from` が `null` で `to` が対象のときは新規の取り込みであり対象外)。finding の `path` は `to`。種別を変えると上限が変わるので、種別を変える path の変更は分割ではなく緩和であり、拒否する。
 4. **`doc-split-baseline-grown`**、**`doc-split-initial-baseline-new-entry`**、**`doc-split-initial-baseline-grown`**、**`doc-split-baseline-base-unreadable`** (fail-close)。§5。`doc-split-initial-baseline-*` は初回記録 (`previousBaseline = null`) の merge-base 実測との照合で、前者は上限を超えていない・存在しない文書の登録、後者は記録値が merge-base の実測より大きい場合である。
 5. **`doc-split-input-unreadable`** (fail-close)。走査対象の文書が 1 本も無い (`sources` が空)、または adapter が対象文書を読めなかった。入力が読めないことを「違反なし」と取り違えない。
 
-`ok` は上の finding (5 項目) が 0 件のときだけ true。`doc-split-required` のメッセージは分割先の形を指示する。
+`ok` は上の finding が 0 件のときだけ true。`doc-split-required` のメッセージは分割先の形を指示する。
 
 ```
 <path>:doc-split-required:<reason> lines=<n>/<limit> responsibilities=<m>/<limit>
@@ -119,7 +117,7 @@ path は `/` 区切りに正規化する。内容は CRLF を LF に直してか
 
 分ける責務の名前は、文書内の出現順の**後ろから** `k` 個とする。`k` は、責務の数が上限 (baseline にある文書は baseline) を超えた個数で、超えていないとき (行数だけが超えたとき) は 1 とし、いずれも `max(1, 超過個数)` である。後ろから選ぶのは、追記が末尾に集まる実態に合わせて、新しく足した責務を分割の候補にするためである。`<topic>` はその責務の名前を kebab-case にした候補で、指示の例にすぎず、実際の名前は分割する担当が決める。`l7-topic` の文書には L7 側だけの指示 (`L7-<topic>-test-design.md` へ分ける) を出す。`layer-doc` には「責務ごとの文書に分ける」と書き、分割先の path は指示しない (層の目録は topic の対を持たないため)。
 
-出力は finding ごとに 1 行、末尾に `checked=<走査した文書数> over=<doc-split-required の件数> stale=<doc-split-stale-baseline の件数> baseline=<baseline の文書数>`。finding は `path`、`kind`、`reason` の順で一意に並べる。
+出力は finding ごとに 1 行、末尾に `checked=<走査した文書数> over=<doc-split-required の件数> stale=<今の実測と違う行の数 (情報だけで、判定に使わない)> baseline=<baseline の文書数>`。finding は `path`、`kind`、`reason` の順で一意に並べる。
 
 ## 7. 関数のシグネチャ (純粋関数と I/O の adapter)
 
@@ -195,13 +193,13 @@ path は `/` 区切りに正規化する。内容は CRLF を LF に直してか
 1. 節を責務ごとに分ける案を作る。1 つの責務を、L6 側は `L6/<topic>.md`、L7 側は `L7-<topic>-test-design.md` の対にする。分け方の入力は §6 の finding が指す責務の名前と、実際の見出しの並びである。
 2. 節を移す。**中身は変えない**。見出しの階層と本文を一字も変えずに移し、移動元には、移動先を指す 1 行だけを残すか、節ごと削る。新しい文書の frontmatter (layer / artifact_type / status / sub_doc / artifact_role / pair_artifact) と冒頭の marker だけを足す。FR 契約の節を移す場合は `artifact_role: fr_contract` を付け、registry の `l6_spec` を移動先に更新する (§8.3)。
 3. 中身が変わっていないことを機械で確かめる。移動の前後で、(移動元の全行の多重集合) と (移動先の全文書の本文行の多重集合) の差が、足した frontmatter と marker と指示行だけであること。
-4. `dev/docs/governance/doc-split-baseline.json` の該当行を、同じ PR で実測値に減らす (縮んだのに更新しないと `doc-split-stale-baseline`)。上限の内側に収まったら行を消す。020 の期待値 (baseline の文書数) が変わるときは、L7 の 020 と、それを検証するテストを同じ PR で改訂する。
+4. `dev/docs/governance/doc-split-baseline.json` の該当行は更新しなくてよい (§5 の「縮小の自動反映」)。
 5. §8.3 の読み先は手順 1 の PR で直してあるので、この PR は読み先を直さない。連結の対象 (`L7-*.md` 全て、`fr_contract`) に移動先が自動で入ることを、実 repo の回帰 (`l6-completion`、`ddd-tdd-rules`、`l6-fr-coverage`、`U-VMSRC-009`) が緑のままであることで確かめる。
 
 ## 9. 不変条件 (DbC)
 
 - Pre: 入力は走査対象の文書の path と内容の列、baseline、比較元の baseline (`previousBaseline`、無ければ `null`)、rename の列、初回記録のときの merge-base の実測 (`mergeBaseMeasures`、それ以外は `null`)。読み取りだけを行い、ファイルを書かない。
-- Post: `ok` は `doc-split-required` / `doc-split-stale-baseline` / `doc-split-class-changed` / `doc-split-baseline-grown` / `doc-split-initial-baseline-new-entry` / `doc-split-initial-baseline-grown` / `doc-split-baseline-base-unreadable` / `doc-split-input-unreadable` が 0 件のときだけ true。finding は入力の順序に依存せず、一意に並ぶ。同じ入力から必ず同じ出力を返す (純粋性)。`shrinkDocSplitBaseline` の結果は、`untouched` に載らなかった行について、実測と一致するか、行が無いかのどちらかで、baseline の値を増やさず、baseline に行を足さない (§5.1)。
+- Post: `ok` は `doc-split-required` / `doc-split-class-changed` / `doc-split-baseline-grown` / `doc-split-initial-baseline-new-entry` / `doc-split-initial-baseline-grown` / `doc-split-baseline-base-unreadable` / `doc-split-input-unreadable` が 0 件のときだけ true。finding は入力の順序に依存せず、一意に並ぶ。同じ入力から必ず同じ出力を返す (純粋性)。`shrinkDocSplitBaseline` の結果は、`untouched` に載らなかった行について、実測と一致するか、行が無いかのどちらかで、baseline の値を増やさず、baseline に行を足さない (§5.1)。
 - Invariant: 値は §3 の定義だけで測り、frontmatter・更新日・git の履歴を推測に使わない (rename の列は adapter が git から得た入力であり、純粋関数は git を読まない)。書式 (見出しの階層、ID のセルの位置) と path (子ディレクトリ、`L7-` の prefix) の変更だけでは測定値と種別が緩まない (§2 / §3)。閾値の変更は設計の改訂であり、baseline の追記では通らない (`doc-split-baseline-grown`)。分割で文書の中身を変えない (§8.4 の手順 3)。
 
 ## 10. 範囲外
