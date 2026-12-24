@@ -185,6 +185,17 @@ export function isAttemptCompletedEvent(value: ReviewCustodyAuditEvent): boolean
   );
 }
 
+/** どの worktree で書かれたかを問わず、当該 attempt の canonical な相対 path で終わるか。 */
+export function isAttemptVerdictPath(
+  path: string,
+  requestDigest: string,
+  attempt: number,
+): boolean {
+  return path
+    .replaceAll("\\", "/")
+    .endsWith(`/.ut-tdd/review/verdicts/${requestDigest}/attempts/attempt-${attempt}/verdict.txt`);
+}
+
 function digestText(text: string): string {
   return createHash("sha256").update(text, "utf8").digest("hex");
 }
@@ -195,6 +206,7 @@ export function retainedReview(event: ReviewCustodyAuditEvent): RetainedReview |
   if (
     !retained?.request ||
     !isAttemptCompletedEvent(event) ||
+    !isAttemptVerdictPath(event.verdictPath, event.requestDigest, event.attempt) ||
     typeof retained.receipt !== "string" ||
     typeof retained.verdict !== "string" ||
     digestText(retained.receipt) !== event.receiptFileDigest ||
