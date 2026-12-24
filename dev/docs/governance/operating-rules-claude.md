@@ -12,7 +12,7 @@ Opus が orchestration を担当するとき、**設計・実装・修正の方�
 自力で確定できる事実は対象外)。
 
 - 実行: `ut-tdd advisor --decision <kind> --current-model <model> --execute --task "..."`
-  技術判断 (implementation / troubleshooting) は `gpt-6.1-sol` 一次、設計・進行判断 (design / progress) と
+  技術判断 (implementation / troubleshooting) は `sol` 一次、設計・進行判断 (design / progress) と
   デザイン/UI は `fable` 一次 (Model / Effort Routing 節、PO 2026-07-29)。
   レーン選択・着手順・優先順位は **progress** であって技術判断ではない。
 - **advisor の回答を鵜呑みにしない**。前提が事実か実測で確かめ、食い違ったら実測を突き返す
@@ -37,7 +37,7 @@ node -e "const fs=require('fs'),d='.ut-tdd/logs/session';let n=0;for(const f of 
 通常の作業は Haiku へ振り、難所だけ自分で行う (「あなたが○○なら」の表の Sonnet 行)。
 
 - 手を動かす作業の主力 = Haiku (`haiku`)。難所 (自明でない実装・設計文書の起草) = Sonnet
-  (`sonnet`)。実装 = Codex 側 worker (Luna `gpt-6-luna`)。範囲の正本は `CLAUDE.md` §Model / Effort Routing。
+  (`sonnet`)。実装 = Codex 側 worker (Luna)。範囲の正本は `CLAUDE.md` §Model / Effort Routing。
 - orchestrator (Fable / Opus) は orchestration を原則とし、発見を判断して処理することに専念する。
   Opus は判断と検証、Fable は PO 前のエスカレーションと大規模設計の相談役である。
 - 判断ゲート (review / blind-review / qa / tl / security) は族内 frontier tier。

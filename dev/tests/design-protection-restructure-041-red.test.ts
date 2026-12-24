@@ -145,12 +145,14 @@ function samePin(left: RestructureMovePin, right: RestructureMovePin): boolean {
 
 function pinMatches(
   l6Text: string,
-  pin: RestructureMovePin,
+  pin: RestructureMovePin | null,
   moved: boolean,
   moves: readonly MoveEntry[],
 ): boolean {
   const rows = parsedPins(l6Text);
-  if (!rows || rows.length !== 1) return false;
+  if (!rows) return false;
+  if (pin === null) return rows.length <= 1;
+  if (rows.length !== 1) return false;
   return samePin(rows[0] as RestructureMovePin, moved ? expectedPin(pin, true, moves) : pin);
 }
 
@@ -236,13 +238,37 @@ describe("issue #2344 L6 static pin table and pure parser", () => {
     expect(literal?.pin).toEqual(PIN_API.RESTRUCTURE_MOVE_PIN);
     if (literal?.valid) {
       if (literal.pin === null) {
-        expect(allowedPins).toEqual([]);
+        expect(pinMatches(actualL6, null, false, [])).toBe(true);
       } else {
         const moved = l6MovedLayout();
         const moves = moved ? trustedMoves(literal.pin) : [];
         expect(allowedPins).toEqual([expectedPin(literal.pin, moved, moves)]);
       }
     }
+  });
+
+  it("pin matcher accepts lifecycle states (a), (c), and (d)", () => {
+    const noRows = replaceAllowedTable(l6Snapshot(), []);
+    const oneRow = replaceAllowedTable(l6Snapshot(), [pinRow(PIN_ONE, "fixture")]);
+    expect(pinMatches(noRows, null, false, [])).toBe(true);
+    expect(pinMatches(oneRow, null, false, [])).toBe(true);
+    expect(pinMatches(oneRow, PIN_ONE, false, [])).toBe(true);
+    expect(pinMatches(noRows, PIN_ONE, false, [])).toBe(false);
+    const mismatch = { ...PIN_ONE, handEditsSha256: "9".repeat(64) };
+    const mismatchedRow = replaceAllowedTable(l6Snapshot(), [pinRow(mismatch, "fixture")]);
+    expect(pinMatches(mismatchedRow, PIN_ONE, false, [])).toBe(false);
+  });
+
+  it("pin matcher rejects multiple or malformed rows", () => {
+    const multipleRows = replaceAllowedTable(l6Snapshot(), [
+      pinRow(PIN_ONE, "fixture one"),
+      pinRow(PIN_TWO, "fixture two"),
+    ]);
+    const malformedRow = replaceAllowedTable(l6Snapshot(), [
+      pinRow({ ...PIN_ONE, moveTableSha256: "invalid" }, "fixture"),
+    ]);
+    expect(pinMatches(multipleRows, null, false, [])).toBe(false);
+    expect(pinMatches(malformedRow, null, false, [])).toBe(false);
   });
 
   it("CANDIDATE-U-DPROT-041(d): maps only codemodEntryPath and compares every pin field", () => {

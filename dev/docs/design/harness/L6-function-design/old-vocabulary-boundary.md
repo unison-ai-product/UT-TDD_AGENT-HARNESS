@@ -37,10 +37,10 @@ issue: 2419
 | v3.1 の層 | 組の語 (層の番号と組のときだけ違反) | 単独の語 (番号が無くても違反) | 出典 |
 |---|---|---|---|
 | L7 | `実装`、`implementation` (名前の位置だけ、§2.3) | なし | #1791 表の「L7 実装」。contract の role `implementation_valley` |
-| L8 | `結合テスト`、`結合`、`integration` | なし | #1791 表の「L8 結合テスト」。雛形 `L9-integration-test-design.md` |
-| L9 | `総合テスト`、`総合`、`system` | `総合テスト` | #1791 表の「L9 総合テスト」。雛形 `L10-system-test-design.md` |
-| L10 | `UX 磨き`、`UX磨き`、`磨き`、`UX` | `UX 磨き`、`UX磨き` | #1791 表の「L10 UX 磨き」。雛形 `L11-ux-validation.md` |
-| L11 | `総合レビュー`、`UAT`、`trace`、`トレース` | `総合レビュー` | #1791 表の「L11 総合レビュー + UAT」。registry の `retired_layers`。雛形 `L12-trace-uat.md` |
+| L8 | `結合テスト`、`結合`、`integration` | なし | #1791 表の「L8 結合テスト」。雛形 `L8-integration-test-design.md` |
+| L9 | `総合テスト`、`総合`、`system` | `総合テスト` | #1791 表の「L9 総合テスト」。雛形 `L9-system-test-design.md` |
+| L10 | `UX 磨き`、`UX磨き`、`磨き`、`UX` | `UX 磨き`、`UX磨き` | #1791 表の「L10 UX 磨き」。雛形 `L10-ux-validation.md` |
+| L11 | `総合レビュー`、`UAT`、`trace`、`トレース` | `総合レビュー` | #1791 表の「L11 総合レビュー + UAT」。registry の `retired_layers`。雛形 `L11-trace-uat.md` |
 | L12 | `デプロイ`、`deploy` | `デプロイ + 受入`、`デプロイ+受入` | #1791 表の「L12 デプロイ + 受入」 |
 
 **表 B: `V4_LAYER_ALIASES`** (v4 の層ごとの語。registry の `name` を含む)
@@ -87,7 +87,7 @@ issue: 2419
   - 当てる: `| G7 | L7 実装 |`、`# 谷: L7 実装スプリント`、`**L7 (実装)**`、`→ L7 実装 /`、`L7-implementation`、行頭の `実装 (L7)`。当てない: `L7 実装済み`、`L7 実装時に`、`L7 実装前`、`L7 実装着手`、`L7 実装の負担`、`L7 implementation entry`、`src/web 実装 (L7、PLAN-L7-141)`。当てないものは違反にも許容にも数えない (旧語ではない)。
   - 語の直後の `の` は名前の位置に入れない (`L7 実装の負担` は地の文として当てない)。名前の後に助詞が続く書き方 (`L7 実装の gate`) を拾えなくなる限界は §3 の 2 に記録する。
 - **経過措置の path の文字列は照合から外す** (r4): 経過措置の行 (TPR 書 §4・§8) の `path` の文字列 (例 O-08 の `docs/design/harness/L10-ux/`) で始まり、path に使う文字 (空白・`` ` ``・`|`・`(`・`)`・`[`・`]`・`"`・`'`・`,`・`、`・`。` 以外) が続く部分を、単位の中で語の照合から外す。経過措置の行は切り替えの後も動かないので、その path は旧番号を持ったまま実在する。行の `path` との比べ方は文字列の完全な前方一致で、`docs/design/harness/L10-ux-x/` は外さない。外した部分に当たった件数は、許容の理由 `transitional_path` として別に数える (§2.4)。同じ単位の外した部分の外にある組 (`L10 UX 磨き` など) は今までどおり数える。
-  - 本番の移動表の move の `from` の path の文字列 (例 `dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md`) は外さない。この文字列は codemod (#2237) が切り替えの commit の列で書き換える。AC-082 (a) の判定は、凍結した本番の表と codemod を通したリハーサルの exact head (切り替えの後の tree) で測る。そこに残る旧 path は codemod の漏れであり、違反に数える。切り替えの前の tree に path の対応 (`docs` → `dev/docs` など) を当てて測った結果は参考の値で、(a) の判定に使わない。
+  - 本番の移動表の move の `from` の path の文字列 (例 `docs/test-design/harness/L8-integration-test-design.md`) は外さない。この文字列は codemod (#2237) が切り替えの commit の列で書き換える。AC-082 (a) の判定は、凍結した本番の表と codemod を通したリハーサルの exact head (切り替えの後の tree) で測る。そこに残る旧 path は codemod の漏れであり、違反に数える。切り替えの前の tree に path の対応 (`docs` → `dev/docs` など) を当てて測った結果は参考の値で、(a) の判定に使わない。
 
 **当たる例** (それぞれ違反 1 件): `L8 結合テスト`、`L8-integration-test-design.md`、`結合テスト (L8)`、`L9 総合テスト`、`L9 システムテスト`、`L9-system-test-design.md`、`L10 UX 磨き`、`L10-ux-validation.md`、`L11 総合レビュー`、`L11 UAT`、`L11-trace-uat.md`、`L12 デプロイ`、`L7 実装`、`L7 実装スプリント`、`L7 (実装)`、番号の無い `UX 磨き`・`総合テスト`・`総合レビュー`・`デプロイ + 受入`。
 

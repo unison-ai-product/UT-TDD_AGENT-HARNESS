@@ -424,7 +424,7 @@ describe("setup solo/team (PLAN-L7-03 add-impl / U-SETUP)", () => {
       expect(codex.hooks.PreToolUse).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
-            matcher: "spawn_agent|spawn_agents_on_csv",
+            matcher: "collaborationspawn_agent|spawn_agent|spawn_agents_on_csv",
             hooks: [
               expect.objectContaining({
                 command: `node "${CODEX_GIT_ROOT_PREFIX}.ut-tdd/bin/ut-tdd.mjs" hook agent-guard`,
@@ -736,7 +736,7 @@ describe("setup solo/team (PLAN-L7-03 add-impl / U-SETUP)", () => {
       "docs/governance/README.md",
       ...["oracle-test-trace-baseline", "bun-debt-allowlist"].map(govJson),
       "docs/governance/ut-tdd-agent-harness-concept_v3.1.md",
-      "docs/governance/ut-tdd-agent-harness-requirements_v1.2.md",
+      "dev/docs/governance/ut-tdd-agent-harness-requirements_v1.2.md",
       "docs/skills/SKILL_MAP.md",
       ...AUTHORING_TEMPLATE_SOURCES,
       "docs/plans/PLAN-L7-157-distribution-clean-pull.md",

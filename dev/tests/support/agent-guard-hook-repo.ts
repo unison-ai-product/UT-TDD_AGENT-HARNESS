@@ -30,6 +30,10 @@ export function createAgentGuardHookRepo(root: string, prefix: string): string {
     recursive: true,
     filter: isZodRuntimePath,
   });
+  // Codex の spawn 検査が engine の版の比較に使う。依存を持たない小さい package なので全体を複製する。
+  cpSync(join(root, "node_modules", "semver"), join(repo, "node_modules", "semver"), {
+    recursive: true,
+  });
   writeFileSync(join(repo, "package.json"), '{"type":"module"}\n', "utf8");
   return repo;
 }

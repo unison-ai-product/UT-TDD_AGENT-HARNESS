@@ -93,7 +93,7 @@ control lane の合図を待つことを基本にせず、止まったら相手�
 正規委譲経路 (`ut-tdd codex/claude --role <role>`) は role 検証 + routing を機械強制する
 (PLAN-L7-255、`src/team/delegation-routing.ts`): 未登録 role は fail-close。判断ゲート role
 (reviewer / blind-reviewer / qa / tl / security 等) は族内 frontier reviewer tier
-(codex=`gpt-6.1-sol` / claude=`opus`) へ固定し、worker role は intent 推定
+(codex=`sol` / claude=`opus`) へ固定し、worker role は intent 推定
 (`selectTeamModel`) で創出=ROI 寄せの既定へ流す。明示 `--model`/`--effort` は常に優先。
 effort は codex にも argv (`-c model_reasoning_effort=...`) で実注入される。
 判断側の族分離 (`same_model_approval: forbidden`) は routing で破らない。
@@ -101,9 +101,9 @@ effort は codex にも argv (`-c model_reasoning_effort=...`) で実注入さ�
 Task-kind ベースの割当 (PO rule 2026-07-14、旧 tier 記述を supersede):
 
 - Codex (GPT-6 の 4 モデルだけ、PO 2026-10-09 / 2026-10-27): 実装/テスト実装/ドキュメント修正/軽量探索 =
-  Luna (`gpt-6-luna`、effort `high`); 検証/設計/判断 = Sol (`gpt-6.1-sol`、effort `low`);
-  GUI lane の指揮 = Terra (`gpt-6.1-terra`。フロントエンド・UI と設計の判断だけ Sol に相談する);
-  超局所の難所の相談だけ = Astra (`gpt-6-astra`、常用しない)。指揮モデル別の振る舞いは
+  Luna; 検証/設計/判断 = Sol (effort の基準はどちらも `middle`);
+  GUI lane の指揮 = Terra (フロントエンド・UI と設計の判断だけ Sol に相談する);
+  超局所の難所の相談だけ = Astra (常用しない)。指揮モデル別の振る舞いは
   `AGENTS.md` §Codex / Claude Code Harness の「あなたが○○なら」の表。
 - Claude: 担当は次のとおり (PO 2026-11-11: 原則 Sonnet か Haiku へ振り、指揮は orchestration を原則とする。
   発見を判断して処理することに専念するほうが価値が高い。Haiku 5.5 は性能が上がったので主力に押し上げ、
@@ -148,13 +148,10 @@ Task-kind ベースの割当 (PO rule 2026-07-14、旧 tier 記述を supersede)
   model 必須・fable 不可) が担う。**Agent tool の subagent は closing の権限を持たず**、その出力は PR の verdict にも
   receipt にも使えない。subagent 定義ファイルは持たず、専門性は作業ごとに skill・判断パック・設計抜粋を task に渡して
   与える。並列の軽量レーンは Luna の subagent と Claude Haiku が担う。
-- Effort はモデル別基準ラダー (PO rule 2026-07-28) が既定: Sol/Fable = `low`、
-  Opus/Sonnet = `middle`、Luna = `high`。回答が浅い時は
-  **まず effort を 1 段、その先はモデルを上げる** (`escalateShallowResponse`):
-  Sol/Fable → `middle`、Opus/Sonnet → `high`、そこでも浅ければ
-  Sonnet→Opus `middle` / Opus・Luna・Fable→Sol `low`。**`xhigh` は既定として配らない** (PO rule 2026-07-28:
-  「xhigh 以上はモデルを上げたほうがいい」)。ラダー外 (haiku 等) は従来既定
-  (Claude `high` / GPT `middle`)。明示 `--effort xhigh` は有効で、UI/UX は
+- Effort の基準は両 family の全モデルで `middle` (PO 指示 2026-12-22)。回答が浅い時は
+  **まず `high`、その先は上位モデルの `middle`** (`escalateShallowResponse`):
+  Sol→Astra / Terra・Luna・Opus・Fable→Sol / Sonnet→Opus / Haiku→Sonnet。Astra より先は人の判断。
+  **`xhigh` は既定として配らない** (PO rule 2026-07-28)。明示 `--effort` は常に有効で、UI/UX は
   task-kind 例外 (PO rule 2026-07-08)。
 (原文は英語。逐語で収める)
 ```
@@ -167,13 +164,13 @@ Task-kind ベースの割当 (PO rule 2026-07-14、旧 tier 記述を supersede)
 (原文は英語。逐語で収める)
 ```
 - Design/implementation review uses a top reviewer model: GPT frontier
-  (`gpt-6.1-sol`) or Claude Opus (`opus`) or above, behind the
+  (`sol`) or Claude Opus (`opus`) or above, behind the
   explicit frontier gate.
 ```
 - advisor (PO rule 2026-07-29、2026-07-14 の行列を supersede): **技術判断**
-  (実装方式 / トラブルシューティング) は `gpt-6.1-sol` 一次 (fallback Fable)、
+  (実装方式 / トラブルシューティング) は `sol` 一次 (fallback Fable)、
   **設計・進行判断** (設計方式 / レーン選択 / 優先順位 / 段取り) と
-  **デザイン/UI 判断** は `fable` 一次 (次点 `gpt-6.1-sol`)。
+  **デザイン/UI 判断** は `fable` 一次 (次点 `sol`)。
   判断種別は `--decision design|progress|implementation|troubleshooting|uiux`
   で明示でき、省略時は task 文から推論する (進行語は technical 語より優先)。
   迷う場合は `ut-tdd advisor --task "..." --current-model <model>` を使い、

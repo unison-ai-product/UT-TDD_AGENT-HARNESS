@@ -121,8 +121,7 @@ export function resolveDelegationRouting(input: DelegationRoutingInput): Delegat
     const model = input.model ?? REVIEW_LANE_MODELS[lane][input.provider];
     // REVIEW_LANE_MODELS は常に ladder に載るが、明示 --model が ladder 外
     // (例: 新モデル ID) の場合のみこの fallback に到達する。
-    const fallbackEffort = input.provider === "codex" ? "middle" : "high";
-    const effort = input.effort ?? ladderBaseEffort(model, fallbackEffort);
+    const effort = input.effort ?? ladderBaseEffort(model, "middle");
     return {
       ok: true,
       model,
