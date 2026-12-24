@@ -1025,19 +1025,12 @@ owner は完了後に最大 1 回だけ再実行する (1 回目と合わせて�
 
 ## Vモデルengine-swap進捗投影契約
 
-### ActiveUpgradeFrontier
+### ActiveUpgradeFrontier 退役記録
 
-`dev/docs/governance/vmodel-upgrade-schedule.md`を唯一のauthoring sourceとし、`plan_id`、`current_location`、`rag`、
-`status`、`blocked_reason`を正規化する。separatorは各列3個以上の`-`だけを許可し、RAGは`green/yellow/red`、
-statusはschema `VALID_STATUSES`から導出する。表欠落、必須列欠落、空表、重複`plan_id`、空ID、未知enumは入力不正としてfail-closeし、
-`CLEAR`へ変換してはならない。`green`かつ非draftだけを完了行とし、`yellow`またはdraftは`IN-PROGRESS`、
-`red`はdoctor hard violationとする。DB/roadmapの既存greenはactive upgradeのyellow/redを隠してはならない。
-
-公開関数契約:
-
-- `parseUpgradeFrontier(markdown): UpgradeFrontierEntry[]` — 必須表を検証し、未完行を工程表順で返す。構造不正は例外。
-- `upgradeFrontierMessage(entries): string` — 0件のみ`CLEAR`、1件以上は`IN-PROGRESS`を返す。
-- `checkRoadmap(repoRoot)` — source欠落/破損/redをhard failure、yellow/draftを可視な進行中として扱う。
+`parseUpgradeFrontier`、`upgradeFrontierMessage`、`checkRoadmap` (doctor の `roadmap`) は 2026-12-24 に退役した。廃止した
+PLAN の `plan_id` を並べた `dev/docs/governance/vmodel-upgrade-schedule.md` の表を必須にし、欠落・列の変更・red 行で
+doctor を止めていたためである (PLAN 全面廃止、V4D-078)。現在の工程の正本は `dev/docs/governance/roadmap.json`
+(V4D-111、`roadmap-canonical.md`) だけとし、`ut-tdd roadmap check` が検査する。工程表は過去の記録として残し、機械は読まない。
 
 ### EngineSwapRightArmCoverage 退役記録
 
