@@ -57,6 +57,12 @@ issue: 930
 - 移行先は現行の生成設定と同じ bootstrap 形と `onFailure: "block"` を使う。元ファイルのうち対象の matcher object の開始 `{` から終了 `}` までだけを置換する。その範囲外の bytes は、利用者が変更した entry、インデント、キー順、改行と末尾改行を含めて保持する。設定がない、有効な対象 entry がない、またはすでに移行済みの場合は書き込みを行わない。欠落や誤登録は既存の `doctor --setup-smoke` で検出する。対象ファイルは Claude の設定1件であり、`.codex/hooks.json` は範囲外。
 - 対象がある場合は元の mode を保ち、同じ directory の一時ファイルから rename で原子的に公開する。置換直前に元の内容を照合する。読み取り後の変更を検出した場合は、利用者の変更を保ったまま `consumer_runtime_indeterminate` で終了する。置換に失敗した場合は作った一時ファイルを片付ける。片付けにも失敗した場合は同じ符号で終了する。
 
+### 3.3 生成物の更新
+
+- §3.2 の移行の後に、main root の版上げと同版再実行で、新しい版の非対話 setup と同じ規則で生成物を書く。生成 CI は新しい checkout で同じ setup を流して差分を検査するので、書いた結果を commit すれば差分は出ない。
+- 書くのは `AGENTS.md` / `CLAUDE.md` / `.claude/CLAUDE.md` の管理ブロックの中、`.gitignore` の管理範囲、無くなっている生成ファイル、skill assets だけとする。launcher と、既にあるほかのファイルは書き換えない。
+- 書いた path を出力し、commit を案内する。失敗は §4 の設定の置換の失敗と同じ扱いとし、同じ Release の再実行で完了できる。
+
 ## 4. active pointer の切り替えと失敗時の挙動
 
 - 失敗は手順 1〜3 のどこでも起こりうる。手順 4 の前に失敗した場合、active pointer は旧 generation を指したままで、consumer tree は実行前と同一である (新 bundle の書きかけは巻き戻す)。
