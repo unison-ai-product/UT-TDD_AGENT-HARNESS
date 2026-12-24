@@ -98,7 +98,7 @@ function analyzePairFreeze(docs):
 
 | 既存 | 検査軸 | 本 lint との関係 |
 |---|---|---|
-| `doc-consistency` | carry 整合 / 画面ID実在 / NFR件数 | 軸が異なる (pair_artifact 双方向を見ない) = 非重複 |
+| `doc-consistency` | carry 整合 / 画面ID実在 | 軸が異なる (pair_artifact 双方向を見ない) = 非重複 |
 | `backfill-pairing` | Reverse 孤児 / §6 用語→§10 glossary | 駆動モデル back-fill であり pair_artifact 双方向は対象外 = 非重複 |
 | `g3-trace` (§H) | L1↔L14 OT 量閉じ (BR/UX → OT-*) | trace 内容 (ID 被覆) であり frontmatter pair リンクは対象外 = 非重複 |
 

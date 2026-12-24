@@ -11,7 +11,7 @@ v2_import: docs/migration/v2-import-ledger.md
 ---
 
 > **SSoT 参照**: ユビキタス言語 = [L0 概念層 §10 用語集](../../../governance/ut-tdd-agent-harness-concept_v3.1.md#10-用語集) / 業界標準整合 = L0 §11 / Bounded Context = L0 §2.5 9-mode。本 doc は L0 を parent_doc reference とし、用語独自定義は行わない (anti-corruption layer)。
-> **件数確定**: functional は **FR-L1-51 件で確定 (P0: 19 / P1: 24 / P2: 8)** (A-49 ledger で FR-L1-45 doc-reviewer back-propagation 追加、2026-05-28)。内訳: FR-L1-01〜35 は v2 source snapshot reference 設計概念参照 (v2-import-ledger §5.1 A-24 / §6)、FR-L1-37/39/40/41/42/44 は PO directed 新規 6 件 (2026-05-28)、**FR-L1-45 は L3 back-propagation 由来 (A-47 Critical C-02 → A-49 で L1 反映、BR-08 派生 P0)**、**FR-L1-50 は DDD/TDD strictness automation 追加 (PO directed 2026-06-09、IMP-097..101)**、**FR-L1-51 は artifact progress color projection 追加 (PLAN-L7-56 / PLAN-REVERSE-56、2026-06-22)**、**FR-L1-36 は P2 から昇格 (skill evaluation 実装済み、PLAN-L7-53、2026-06-15)**、**FR-L1-43 は P2 から昇格後、S7 (#1379) で PLAN 由来成功率再計算を退役 (2026-12-16)**、**FR-L1-38 は P2 から昇格 (model evaluation 実装済み、PLAN-L7-53、2026-06-15)**。
+> **件数**: §1 の表から数える。ここには手書きしない (A-49 ledger で FR-L1-45 doc-reviewer back-propagation 追加、2026-05-28)。内訳: FR-L1-01〜35 は v2 source snapshot reference 設計概念参照 (v2-import-ledger §5.1 A-24 / §6)、FR-L1-37/39/40/41/42/44 は PO directed 新規 6 件 (2026-05-28)、**FR-L1-45 は L3 back-propagation 由来 (A-47 Critical C-02 → A-49 で L1 反映、BR-08 派生 P0)**、**FR-L1-50 は DDD/TDD strictness automation 追加 (PO directed 2026-06-09、IMP-097..101)**、**FR-L1-51 は artifact progress color projection 追加 (PLAN-L7-56 / PLAN-REVERSE-56、2026-06-22)**、**FR-L1-36 は P2 から昇格 (skill evaluation 実装済み、PLAN-L7-53、2026-06-15)**、**FR-L1-43 は P2 から昇格後、S7 (#1379) で PLAN 由来成功率再計算を退役 (2026-12-16)**、**FR-L1-38 は P2 から昇格 (model evaluation 実装済み、PLAN-L7-53、2026-06-15)**。
 > **L3 接続規約**: `next_pair_freeze: L3`。「L3 PLAN が本 sub-doc 全件を `dependencies.requires` に列挙する」規約は、PLAN 撤去（#1078）で退役した。L1 → L3 の降下の確認は #1196 の降下検査へ移る。
 
 # UT-TDD Agent Harness — L1 機能要求 (functional)
@@ -20,7 +20,7 @@ v2_import: docs/migration/v2-import-ledger.md
 
 ## §1 機能一覧
 
-FR-L1-01〜35: v2-import-ledger §6 より転写 (1:1 コピー)。FR-L1-37/39/40/41/42/44: PO directed 新規 6 件 (2026-05-28)。FR-L1-45: L3→L1 back-propagation (A-49、2026-05-28)。FR-L1-46〜49: 内部資産 UT-TDD 化 (BR-22 派生、Recovery PLAN-RECOVERY-01 / A-79、2026-05-29)。FR-L1-50: DDD/TDD strictness automation (PO directed 2026-06-09)。FR-L1-51: artifact progress color projection (PLAN-L7-56 / PLAN-REVERSE-56、2026-06-22)。FR-L1-36: P2 carry から昇格 (PLAN-L7-53 実装済み、2026-06-15)。FR-L1-43: P2 carry から昇格後、S7 (#1379) で PLAN 由来成功率再計算を退役 (2026-12-16)。FR-L1-38: P2 carry から昇格 (PLAN-L7-53 実装済み、2026-06-15)。**計 51 件**:
+FR-L1-01〜35: v2-import-ledger §6 より転写 (1:1 コピー)。FR-L1-37/39/40/41/42/44: PO directed 新規 6 件 (2026-05-28)。FR-L1-45: L3→L1 back-propagation (A-49、2026-05-28)。FR-L1-46〜49: 内部資産 UT-TDD 化 (BR-22 派生、Recovery PLAN-RECOVERY-01 / A-79、2026-05-29)。FR-L1-50: DDD/TDD strictness automation (PO directed 2026-06-09)。FR-L1-51: artifact progress color projection (PLAN-L7-56 / PLAN-REVERSE-56、2026-06-22)。FR-L1-36: P2 carry から昇格 (PLAN-L7-53 実装済み、2026-06-15)。FR-L1-43: P2 carry から昇格後、S7 (#1379) で PLAN 由来成功率再計算を退役 (2026-12-16)。FR-L1-38: P2 carry から昇格 (PLAN-L7-53 実装済み、2026-06-15):
 
 | FR-L1-NN | 機能要求名 (1 行) | 出典 doc | 必要 input | 出力 output | 重要度 | 対応画面 (G1-trace) |
 |---|---|---|---|---|---|---|
@@ -133,9 +133,8 @@ L3 詳細化フェーズで発生した「L1 に存在しない新概念」を L
 3. **L1 functional §1 表に同 ID で行追加** (carry note ではなく正式エントリ)
 4. screen sub-doc §5 G1-trace マトリクスに紐付け追加
 5. ledger に back-propagation 記録 (kind=reverse + confirmed_reverse_type=design に準ずる)
-6. g3-trace lint test の件数更新 (vitest)
 
-> **漏れ監査の自動化 (A-57、要件 §1.10.G.10)**: 上記 6 step のうち step 3 (§1 登録) / step 4 (screen §5 紐付け) / step 6 (件数整合) は `src/lint/fr-registry-audit.ts` で機械強制される (漏れ 5 型: 登録漏れ / 欠番 / 属性 / 件数整合 / 画面被覆)。各工程の PLAN は §7 機能要求更新 (FR registry delta) に新規 / 拡張 FR を記載してから back-merge する (登録機構)。手動 audit (A-51/52/54) はこの lint へ移行し、外部 corpus (legacy source 47 doc) 完全性突合のみ periodic subagent 監査 (tier-2) として残す。
+> **漏れ監査の自動化 (A-57、要件 §1.10.G.10)**: 上記 step のうち step 3 (§1 登録) / step 4 (screen §5 紐付け) は `src/lint/fr-registry-audit.ts` で機械強制される (漏れ 4 型: 登録漏れ / 欠番 / 属性 / 画面被覆)。各工程の PLAN は §7 機能要求更新 (FR registry delta) に新規 / 拡張 FR を記載してから back-merge する (登録機構)。手動 audit (A-51/52/54) はこの lint へ移行し、外部 corpus (legacy source 47 doc) 完全性突合のみ periodic subagent 監査 (tier-2) として残す。
 
 **将来 add-design 候補 (L1 未追加、carry のみ)**:
 - BR-multi-01/02 派生: FR-L1-multi-01 (tenant 分離) / FR-L1-multi-02 (cross-team handover) → Phase B carry (A-46 ledger)
