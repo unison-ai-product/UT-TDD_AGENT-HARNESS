@@ -255,7 +255,7 @@ describe("Issue #2067 Red: 受入文書の検査 (AC-101 (c))", () => {
     expect(at("AT-R5")).toContain("no_machine_verifier");
     for (const id of ["AT-R6", "AT-R7", "AT-R8"]) expect(at(id)).toContain("unresolvable_verifier");
     expect(at("AT-R6")).toContain("human_step_phrase");
-    expect(at("AT-R10")).toContain("human_step_phrase");
+    expect(at("AT-R10")).toEqual(["step_without_executable"]);
     expect(at("AT-R11")).toContain("verifier_not_bound");
     expect(at("AT-R11")).not.toContain("unresolvable_verifier");
     expect(at("AT-R12")).toContain("step_without_executable");
@@ -267,6 +267,21 @@ describe("Issue #2067 Red: 受入文書の検査 (AC-101 (c))", () => {
     const result = await analyze([{ path: L12_PATH, text: H3 }]);
     expect(result.ok).toBe(true);
     expect(result.violations).toEqual([]);
+  });
+
+  it("CANDIDATE-U-HFACC-005: 画面操作の動詞は、人の主語があるときだけ人の手順になる", async () => {
+    const lines = [
+      "AI が道具で候補を選択し、値を入力する。",
+      "承認の記録がある画面を開く。目視は要らない。",
+      "担当者が画面の承認ボタンを押す。",
+      "PO が候補を選択する。",
+      "人が確かめたあとの記録を読む。画面を開く。",
+    ];
+    const result = await analyze([{ path: L12_PATH, text: lines.join("\n") }]);
+    expect(result.violations.map((v) => [v.rule, v.line])).toEqual([
+      ["human_step_phrase", 3],
+      ["human_step_phrase", 4],
+    ]);
   });
 
   // 006 は L7 の改訂 (#2105) どおり、HEAD の snapshot を root として checkAcceptanceHumanStep を呼ぶ。
