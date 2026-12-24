@@ -139,7 +139,7 @@ const guardTimeoutGuidance = [
   "- A guard hook (agent-guard / work-guard) that times out blocks the tool call because the machine is overloaded; the timeout is not a guard verdict.",
   "- Do not repeat the same tool call while the machine is overloaded. Each retry starts another Node process and adds load.",
   '- Check the load first: if `node -e "1"` takes more than 1 second, wait for the load to drop or stop unrelated heavy processes, then retry once.',
-  "- If work-guard blocks a file that this session created after a recording hook timed out, confirm with `git status` and `git log` that the file is this session's own before asking the user for the foreign-edit override.",
+  "- If work-guard blocks a file that this session created after a recording hook timed out, confirm with `git status` and `git log` that the file is this session's own, then write the reason to `.ut-tdd/state/foreign-edit-override` (used once and logged) and retry the edit.",
 ].join("\n");
 
 function managedInstructions(source: string): string {
