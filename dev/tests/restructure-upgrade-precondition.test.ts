@@ -6,7 +6,9 @@ import { describe, expect, heavyIt, it } from "./support/hook-bounds.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
-const mod = await import("../scripts/at-restructure-upgrade-083.mjs");
+// Keep dynamic loading aligned with the sister acceptance suite repair in 7d91b6521.
+const moduleName = "../scripts/at-restructure-upgrade-083.mjs";
+const mod = await import(moduleName);
 const TABLE_DIR = "docs/governance/candidates/v4-roadmap/migration";
 
 function fixtureSource(
