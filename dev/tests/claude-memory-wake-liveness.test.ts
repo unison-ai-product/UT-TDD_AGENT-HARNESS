@@ -306,7 +306,7 @@ describe("Claude HARNESS memory wake liveness", () => {
     }
   });
 
-  it.fails.each([
+  it.each([
     "A",
     "B",
     "C",
@@ -476,7 +476,7 @@ describe("Claude HARNESS memory wake liveness", () => {
     }
   });
 
-  it.fails("CANDIDATE-MEMWAKE-LIVENESS-019: the numeric latest non-self handoff outranks older clear handoffs", async () => {
+  it("CANDIDATE-MEMWAKE-LIVENESS-019: the numeric latest non-self handoff outranks older clear handoffs", async () => {
     const root = fixture();
     const register = (sessionId: string, source: string) =>
       expect(

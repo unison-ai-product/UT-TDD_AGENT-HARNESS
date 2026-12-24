@@ -27,7 +27,9 @@ import {
 import {
   activateClaudeWakeGeneration,
   CLAUDE_WAKE_GENERATION_SCHEMA,
+  CLAUDE_WAKE_INTERNAL_STOP_SOURCE,
   type ClaudeWakeAuthority,
+  canReactivateClaudeWakeSession,
   inspectClaudeWakeGeneration,
   parseClaudeWakeGeneration,
   validateClaudeWakeClaimAuthority,
@@ -1368,23 +1370,15 @@ export async function waitForClaudeMemory(input: {
     const marker = readTerminalMarker(path);
     return marker ? inboxFileStem(marker.entryId) : null;
   });
-  const generationPath = join(root, `${safeFilePart(input.sessionId)}.generation`);
-  const supersededRoot = join(root, "superseded");
-  const ownMarkerName = `${safeFilePart(input.sessionId)}.generation`;
-  const wasSupersededByClear =
-    existsSync(supersededRoot) &&
-    readdirSync(supersededRoot).some((name) => {
-      const match = /^(\d+)-(.+\.generation)$/.exec(name);
-      if (match?.[2] !== ownMarkerName) return false;
-      const handoffPath = join(root, "handoffs", name.replace(/\.generation$/, ".restart.json"));
-      try {
-        const handoff = JSON.parse(readFileSync(handoffPath, "utf8")) as { source?: unknown };
-        return handoff.source !== "startup" && handoff.source !== "resume";
-      } catch {
-        return true;
-      }
+  const ownSessionId = safeFilePart(input.sessionId).slice(0, 120);
+  const generationPath = join(root, `${ownSessionId}.generation`);
+  if (!canReactivateClaudeWakeSession(root, input.sessionId, workspaceId)) {
+    writeAuditLog(input.repoRoot, {
+      event: "activation",
+      status: "deny",
+      reason: "generation_changed",
+      sessionId: input.sessionId,
     });
-  if (wasSupersededByClear && !existsSync(generationPath)) {
     // A late Stop hook of the prior session must not supersede the newer receiver.
     return { kind: "superseded" };
   }
@@ -1394,6 +1388,8 @@ export async function waitForClaudeMemory(input: {
   const activation = activateClaudeWakeGeneration({
     root,
     sessionId: input.sessionId,
+    source: CLAUDE_WAKE_INTERNAL_STOP_SOURCE,
+    initiator: "stop",
     workspaceId,
     generation,
     runtimeSourceRevision: sourceRevision,
