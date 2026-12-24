@@ -158,6 +158,10 @@ export function selectPackBuildInputs(
 
 コメント、上の表に無い文字列、文書は変えない。file 全体への文字列置換や、移動表の新 path から旧 path への逆算はしない (§5.2 の前方解決と同じ理由)。
 
+**Pack の lint の範囲**: 投影で参照が短くなると、biome が 1 行に収める import と import の並び順が source と変わる。投影は行数を変えないので、
+投影が働く Pack では `package.json` の `scripts.lint` が `biome check src tests` に一致するときだけ `biome lint src tests` にする (整形と並び順は source の CI が同じ code で検査する)。
+投影が働かない入力では変えないので、保存済みの release の replay は変わらない。
+
 **計算の仕方**
 
 1. artifact ごとの source path と C1 名の組を、書き出し前に確定する (既存の `cleanDistributionSourceResolver` の結果)。
@@ -193,7 +197,7 @@ node-bootstrap が provenance と builder を探す位置は、別の契約改�
 - Post: `ok: true` のとき、`mappings` の `sourcePath` は全て source の tree に在り (§5.2 の移動後の path)、`c1Name` は C1 の出力名で tree の path とは限らない。`paths` は `c1Name` の昇順で、固定 3 件とテンプレート 1 件以上を含む。`ok: false` のとき、`reasons` は欠けた全ての固定 file と、必要ならテンプレート空の理由を含む。
 - Invariant (単一の正本): ビルド入力を**選ぶ**規則 (固定 3 件の一覧とテンプレート規則) は `src/setup/pack-build-inputs.ts` にだけ在る。`sync-pack` / `package` / `dev/tests/support/` は、ビルド入力を選ぶために独自の一覧や規則を持たず、この関数を呼ぶ。入力の**中身を読む**ための既存の参照 (例: `src/runtime/node-bootstrap.ts` の provenance の検証と読込み、`src/setup/vmodel-template-writer.ts` の catalog の読込み) は選択の重複ではないので対象外とする。
 - Invariant (非破壊): ビルド入力の検査が失敗した `sync-pack` は `repoDir` を変えず、`package` は `outDir` に何も書かない。
-- Invariant (投影の範囲): §5.3 の投影が変えるのは表に列挙した参照の文字列だけで、artifact の path の集合、mode、行数は変わらない。
+- Invariant (投影の範囲): §5.3 の投影が変えるのは表に列挙した参照の文字列と、同節の `scripts.lint` だけで、artifact の path の集合、mode、行数は変わらない。
 - Invariant (artifact と別): `plan.artifactPaths`、release manifest、tar inventory は本契約の前後で変わらない。照合の期待集合だけが §5.1 のとおり広がる。
 - Invariant (出力の語彙): 出力は理由コード、path、件数だけ。`nextCommands` は引き続き `git add` / `commit` / `push` を実行しない (`localGitMutationExecuted: false`)。
 
