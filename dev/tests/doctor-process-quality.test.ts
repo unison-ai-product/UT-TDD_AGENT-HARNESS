@@ -4,21 +4,17 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkDriveModelPassage as checkDriveModelPassageFromIndex } from "../../src/doctor/index.ts";
 import {
-  checkCycleP4Verification,
   checkDbCurrency,
   checkDriveModelPassage,
   checkFeedbackLog,
-  checkFrRoadmapCoverage,
   checkL6Completion,
   checkL6FrCoverage,
   checkL7Completion,
-  checkL14CloseAudit,
   checkPlaceholderDeps,
   checkRuleAutomationClosure,
   checkScreenImplPairFreeze,
   checkSubDocCatalogDrift,
   checkSubDocSectionStructure,
-  checkTelemetryClosure,
   checkTraceGate,
 } from "../../src/doctor/process-quality.ts";
 import { logicalName } from "../../src/shared/logical-scan.ts";
@@ -64,10 +60,6 @@ describe("doctor process quality checks", () => {
       ["rule-automation-closure", checkRuleAutomationClosure(missingRoot)],
       ["drive-model-passage", checkDriveModelPassage(missingRoot)],
       ["db-currency", checkDbCurrency(missingRoot)],
-      ["fr-roadmap-coverage", checkFrRoadmapCoverage(missingRoot)],
-      ["telemetry-closure", checkTelemetryClosure(missingRoot)],
-      ["cycle-p4-verification", checkCycleP4Verification(missingRoot)],
-      ["l14-close-audit", checkL14CloseAudit(missingRoot)],
       ["l6-fr-coverage", checkL6FrCoverage(missingRoot)],
       ["feedback-log", checkFeedbackLog(missingRoot)],
       ["l6-completion", checkL6Completion(missingRoot)],

@@ -7,7 +7,6 @@ export const DESIGN_QUALITY_CHECK_IDS = [
   "sub-doc-catalog-drift",
   "sub-doc-section-structure",
   "l6-fr-coverage",
-  "fr-roadmap-coverage",
   "module-drift",
 ] as const;
 
