@@ -259,8 +259,12 @@ describe("Claude HARNESS memory wake liveness", () => {
     const root = fixture();
     let releaseWait: (() => void) | undefined;
     let announceWait: (() => void) | undefined;
-    const waiting = new Promise<void>((resolve) => { announceWait = resolve; });
-    const blocked = new Promise<void>((resolve) => { releaseWait = resolve; });
+    const waiting = new Promise<void>((resolve) => {
+      announceWait = resolve;
+    });
+    const blocked = new Promise<void>((resolve) => {
+      releaseWait = resolve;
+    });
     try {
       const project = resolveProjectMemoryRoot(root);
       if (!project.ok) throw new Error(project.reason);
@@ -269,7 +273,10 @@ describe("Claude HARNESS memory wake liveness", () => {
         sessionId: "retired-before-clear",
         pollIntervalMs: 10,
         maxWaitMs: 10_000,
-        sleep: async () => { announceWait?.(); await blocked; },
+        sleep: async () => {
+          announceWait?.();
+          await blocked;
+        },
       });
       await waiting;
       const action = buildClaudeProviderInboxEntry({
@@ -287,7 +294,10 @@ describe("Claude HARNESS memory wake liveness", () => {
         pollIntervalMs: 10,
         maxWaitMs: 10_000,
       });
-      await expect(replacementWaiter).resolves.toMatchObject({ kind: "delivered", entry: { id: action.id } });
+      await expect(replacementWaiter).resolves.toMatchObject({
+        kind: "delivered",
+        entry: { id: action.id },
+      });
       releaseWait?.();
       await expect(oldWaiter).resolves.toEqual({ kind: "superseded" });
     } finally {
@@ -299,14 +309,27 @@ describe("Claude HARNESS memory wake liveness", () => {
   it("CANDIDATE-MEMWAKE-LIVENESS-018: current generation outranks an old same-name superseded marker", async () => {
     const root = fixture();
     try {
-      expect(registerClaudeWakeGenerationForSessionStart({ repoRoot: root, sessionId: "foo" })).toEqual({ ok: true });
-      expect(registerClaudeWakeGenerationForSessionStart({ repoRoot: root, sessionId: "other" })).toEqual({ ok: true });
-      expect(registerClaudeWakeGenerationForSessionStart({ repoRoot: root, sessionId: "foo" })).toEqual({ ok: true });
+      expect(
+        registerClaudeWakeGenerationForSessionStart({ repoRoot: root, sessionId: "foo" }),
+      ).toEqual({ ok: true });
+      expect(
+        registerClaudeWakeGenerationForSessionStart({ repoRoot: root, sessionId: "other" }),
+      ).toEqual({ ok: true });
+      expect(
+        registerClaudeWakeGenerationForSessionStart({ repoRoot: root, sessionId: "foo" }),
+      ).toEqual({ ok: true });
       const supersededRoot = join(wakeRuntimeRoot(root), "superseded");
       mkdirSync(supersededRoot, { recursive: true });
       writeFileSync(join(supersededRoot, "99-xx-foo.generation"), "not foo's marker\n", "utf8");
       expect(resolveLiveClaudeTarget(root)).toMatchObject({ ok: true, sessionId: "foo" });
-      await expect(waitForClaudeMemory({ repoRoot: root, sessionId: "foo", pollIntervalMs: 10, maxWaitMs: 10 })).resolves.toEqual({ kind: "timeout" });
+      await expect(
+        waitForClaudeMemory({
+          repoRoot: root,
+          sessionId: "foo",
+          pollIntervalMs: 10,
+          maxWaitMs: 10,
+        }),
+      ).resolves.toEqual({ kind: "timeout" });
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

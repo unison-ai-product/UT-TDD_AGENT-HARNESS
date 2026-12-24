@@ -1371,7 +1371,8 @@ export async function waitForClaudeMemory(input: {
   const generationPath = join(root, `${safeFilePart(input.sessionId)}.generation`);
   const supersededRoot = join(root, "superseded");
   const ownMarkerName = `${safeFilePart(input.sessionId)}.generation`;
-  const wasSuperseded = existsSync(supersededRoot) &&
+  const wasSuperseded =
+    existsSync(supersededRoot) &&
     readdirSync(supersededRoot).some((name) => {
       const match = /^(\d+)-(.+\.generation)$/.exec(name);
       return match?.[2] === ownMarkerName;
