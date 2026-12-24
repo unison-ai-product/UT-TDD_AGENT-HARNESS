@@ -52,7 +52,7 @@ issue: 2868
 - **単一の文書**: `resolveUniqueDualRootDoc(repoRoot, path)` は `src/shared/dual-root-docs.ts` に置く。契約は `gate-asset-override-placement.md` が定め、本書は使うだけとする。導入先と Pack ではこの関数を呼ばず、論理名をそのまま読む。無いときの扱いは、読み手ごとの今までの契約に従う。
 - **走査での重複**: 和集合の中に、論理名が同じ file が旧・新の両方にあれば、内容が同じでも例外にする。片方の古い copy を黙って数えないためである。
 - **本体での 0 件**: 本体で、root がどちらの配置にも無い、または走査の結果が 0 件なら例外にする。移動で対象が消えたことを合格と取り違えないためである。導入先では 0 件を許し、今までの結果を変えない。
-- **hook の互換の入口** (Issue #2868): 本体の `scripts/` の下の file が `scripts/git-hooks/commit-msg` と `scripts/git-hooks/pre-push` のちょうど 2 本で、移動先の root もあるときは、`scripts/` を旧 root に数えない。`logicalRootDirs` は移動先だけを返し、走査・書き込み・設定はこの 2 本を対象にしない。Git の file 一覧から走査する読み手 (runtime-portability) と、配布のコピー元の解決も、同じ判定でこの 2 本を外す。2 本以外の file がある、または 1 本だけのときは、今までどおり旧 root に数える (書き込み・設定は `logical_root_ambiguous`)。判定と 2 path の定数は 1 か所に置く。
+- **hook の互換の入口** (Issue #2868): 本体の `scripts/` の下の file が `scripts/git-hooks/commit-msg` と `scripts/git-hooks/pre-push` のちょうど 2 本で、`dev/scripts/git-hooks/` に同名の file が 2 本ともあるときだけ、`scripts/` を旧 root に数えない。この組を「互換の入口の組」と呼ぶ。`logicalRootDirs` は移動先だけを返し、走査・書き込み・設定はこの 2 本を対象にしない。Git の file 一覧から走査する読み手 (runtime-portability) と、配布のコピー元の解決も、同じ判定でこの 2 本を外す。2 本以外の file がある、1 本だけである、または転送先の同名 file が欠けるときは、組とみなさず、今までどおり旧 root に数える (書き込み・設定は `logical_root_ambiguous`、同名の file の走査は `logical_root_duplicate`)。判定と 2 path の定数は 1 か所に置く。
 - **例外を握りつぶさない**: 走査の失敗を空の結果に変えている読み手 (`src/graph/loader.ts` の fail-open など) は、上の例外だけは伝搬させる。
 - **表示**: finding、案内、DB の行に出す path は実際の path とする。照合に使う key は論理名とする。
 

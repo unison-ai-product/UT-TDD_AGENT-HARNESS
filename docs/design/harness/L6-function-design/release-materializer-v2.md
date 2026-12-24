@@ -41,7 +41,7 @@ v2 は、materialized artifact の exact `sourcePath` が正本 source template 
 
 通常の入力検査を維持し、既存 plan が選んだ候補 artifacts を検証してから v2 projection を適用する。projection は選択済み artifact の path、mode、重複・destination collision、unsupported kind などの既存検査を回避させない。不正な選択候補を除外して正常な結果にする経路を設けない。consumer の最終集合を確定してから C2 inventory/digest と下流の tar/attestation を導出する。残る全 entry には既存の clean distribution plan、検査、transform、sort、digest framing をそのまま適用する。
 
-**hook の互換の入口は配布しない** (Issue #2868): 本体の tree では `scripts/git-hooks/<名前>` と `dev/scripts/git-hooks/<名前>` が同じ配布名になる。入力の `scripts/` の下が `commit-msg` と `pre-push` の互換の入口ちょうど 2 本で、移動先の同名 file が両方あるときに限り、この 2 本を配布の plan・コピー元の解決・materialize の入力から外し、`dev/scripts/git-hooks/` の実体だけを配る。判定は `logical-path-roots.md` §4 と同じ 1 か所を使う。それ以外の配布名の衝突は、今までどおり `invalid_distribution_plan` で止める。
+**hook の互換の入口は配布しない** (Issue #2868): 本体の tree では `scripts/git-hooks/<名前>` と `dev/scripts/git-hooks/<名前>` が同じ配布名になる。入力が `logical-path-roots.md` §4 の「互換の入口の組」を満たすときに限り、旧側の 2 本を配布の plan とコピー元の解決の候補から外し、`dev/scripts/git-hooks/` の実体だけを配る。判定は同じ 1 か所を使う。source path の重複の検査は、外した後の候補ではなく、元の入力の全 entry に対して行う。旧側の 2 本が重複した入力も `invalid_distribution_plan` で止める。それ以外の配布名の衝突は、今までどおり `invalid_distribution_plan` で止める。
 
 v1 の通常 plan では、Pack workflow の配置先は既に除外対象である。その行の mode が選択候補には許されない値でも、`materializeReleaseArtifacts` はその mode を検査せずに行を除外する。v1 は入力全体の source-entry 重複検査も従来どおり行う。v2 の projection は、plan による選択と、選択された候補の検査が完了した時点で実行する。配置先が plan で選択される場合は、候補の mode 等を検査し、検査に通過した行を配置先の完全一致で除外する。
 
