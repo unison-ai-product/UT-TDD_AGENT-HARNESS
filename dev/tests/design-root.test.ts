@@ -226,11 +226,11 @@ describe("V-model root dual candidate (issue #2237)", () => {
         "dev/docs/design/harness/L0-planning/charter.md",
       ],
       [
-        "docs/test-design/harness/L8-integration-test-design.md",
+        "docs/test-design/harness/L8-integration-test-design.md", // v3.1 の配置の path
         "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md",
       ],
       [
-        "docs/test-design/harness/L10-ux-validation-test-design.md",
+        "docs/test-design/harness/L10-ux-validation-test-design.md", // v3.1 の配置の path
         "dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md",
       ],
       [
@@ -258,7 +258,7 @@ describe("V-model root dual candidate (issue #2237)", () => {
   });
 
   it("CANDIDATE-U-VROOT-007: catalog resolution uses the placement only under the new harness root", () => {
-    const l8 = "docs/test-design/harness/L8-integration-test-design.md";
+    const l8 = "docs/test-design/harness/L8-integration-test-design.md"; // v3.1 の配置の path
     const l6 = "docs/design/harness/L6/x.md";
     const g11 = "docs/process/evidence/g11-uat-review-design.md";
     const g13 = "docs/process/evidence/g13-post-deploy-verification-design.md";
@@ -279,7 +279,7 @@ describe("V-model root dual candidate (issue #2237)", () => {
     ]);
     expect(withLayout("old-harness", resolveBoth)).toEqual([l8, l6, g11, g13, adr]);
     expect(withLayout("consumer", resolveBoth)).toEqual([
-      "docs/test-design/L8-integration-test-design.md",
+      "docs/test-design/L8-integration-test-design.md", // v3.1 の番号の導入先の path
       "docs/design/L6/x.md",
       g11,
       g13,
