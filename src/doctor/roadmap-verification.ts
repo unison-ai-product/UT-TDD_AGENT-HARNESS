@@ -1,6 +1,4 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
-import { logicalDocFile } from "../shared/logical-scan.ts";
+import { statSync } from "node:fs";
 import {
   analyzeForwardFreezeContracts,
   analyzePairFreeze,
@@ -13,37 +11,6 @@ import {
   verificationGroupMessages,
   verificationGroupsOk,
 } from "../vmodel/lint.ts";
-import {
-  parseUpgradeFrontier,
-  upgradeFrontierMessage,
-  upgradeFrontierViolations,
-} from "../vmodel/upgrade-frontier.ts";
-
-/** active upgrade frontier (vmodel-upgrade-schedule.md) を hard gate として検査する。 */
-export function checkRoadmap(repoRoot: string): { messages: string[]; ok: boolean } {
-  if (!existsSync(repoRoot)) {
-    return { messages: ["roadmap - violation: repo root could not be read"], ok: false };
-  }
-  try {
-    const schedule = logicalDocFile(repoRoot, "dev/docs/governance/vmodel-upgrade-schedule.md");
-    if (schedule === null) {
-      return {
-        messages: ["roadmap - violation: active upgrade schedule authoring source is missing"],
-        ok: false,
-      };
-    }
-    const activeUpgradeFrontier = parseUpgradeFrontier(
-      readFileSync(join(repoRoot, schedule), "utf8"),
-    );
-    const upgradeViolations = upgradeFrontierViolations(activeUpgradeFrontier);
-    return {
-      messages: [upgradeFrontierMessage(activeUpgradeFrontier), ...upgradeViolations],
-      ok: upgradeViolations.length === 0,
-    };
-  } catch {
-    return { messages: ["roadmap - violation: 工程表を読み込めず検査できません"], ok: false };
-  }
-}
 
 export function checkVerificationGroupsResult(repoRoot: string): {
   messages: string[];
