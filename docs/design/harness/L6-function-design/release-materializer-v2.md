@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 sub_doc: function-spec
 artifact_role: topic_release_materializer_v2
 pair_artifact: docs/test-design/harness/L7-release-materializer-v2-test-design.md
