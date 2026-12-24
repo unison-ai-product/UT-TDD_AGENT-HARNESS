@@ -11,7 +11,7 @@ issue: 1300
 
 # merge gate の Refactor 判定欄 テスト設計 (Issue #1300)
 
-> **状態**: Issue #1335 で31件（`048`〜`078`、テスト内の複数ケースを含む）の oracle ID を正式化した。`079` と `080` は Issue #1337 で足した。本文は契約に対する test design であり、ID 昇格は source 実装・Green 結果・非著者 closing review PASS を意味しない。
+> **状態**: Issue #1335 で31件（`048`〜`078`、テスト内の複数ケースを含む）の oracle ID を正式化した。`079` と `080` は Issue #1337 で足した昇格前の候補 (`CANDIDATE-U-REFACTORGATE-*`) である。本文は契約に対する test design であり、ID 昇格は source 実装・Green 結果・非著者 closing review PASS を意味しない。
 
 ## 1. 位置付け
 
