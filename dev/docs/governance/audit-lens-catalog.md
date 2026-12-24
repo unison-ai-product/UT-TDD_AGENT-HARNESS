@@ -219,7 +219,7 @@ SELECT model, role, COUNT(*) FROM model_runs WHERE role LIKE '%fe%' OR model LIK
 **委譲プロンプト雛形**:
 
 > あなたは UT-TDD Agent Harness の監査員。**read-only、Edit/Write 禁止**。{{並行作業の注意}}。
-> 任務: 中央 UI ({{現段階 (例: mock 段階、L10 pair-freeze 前)}}) の UI/UX 検証態勢を監査せよ。「実装が無いから検証も無い」を許容せず、**実装フェーズ進入時に検証が追いつく態勢か**を測る。
+> 任務: 中央 UI ({{現段階 (例: mock 段階、L11 pair-freeze 前)}}) の UI/UX 検証態勢を監査せよ。「実装が無いから検証も無い」を許容せず、**実装フェーズ進入時に検証が追いつく態勢か**を測る。
 > 手順: (1) UXV ケース数と観点の分類 (heuristics 由来 / 業務フロー由来 / 場当たり) (2) 画面 spec 3-5 本を精読し操作必須項目 (空状態/エラー/ローディング/取消/権限/キーボード/フィードバック) の定義率を表にする (3) usability 系要求の L1→画面 AC 降下を trace (4) fe-design/fe-a11y の発火実績。
 > 出力 (日本語 markdown): §1 実測表 §2 所見 (ID: UX-1..、抜け観点 / 実装時に何が起きるか / 是正方向) §3 既存 Issue との重複判定。
 
