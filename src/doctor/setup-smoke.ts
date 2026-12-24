@@ -6,6 +6,7 @@ import {
   parseHookInvocation,
 } from "../lint/hook-invocation.ts";
 import { guardBootstrapHookArgs } from "../lint/project-hook.ts";
+import { SETUP_SMOKE_REQUIRED_FILES } from "../setup/consumer-removed-files.ts";
 
 export interface SetupSmokeDeps {
   repoRoot: string;
@@ -17,16 +18,6 @@ interface SetupSmokeCheck {
   ok: boolean;
   message: string;
 }
-
-export const SETUP_SMOKE_REQUIRED_FILES = [
-  ".ut-tdd/bin/ut-tdd.mjs",
-  "AGENTS.md",
-  "CLAUDE.md",
-  ".claude/CLAUDE.md",
-  ".claude/settings.json",
-  ".codex/config.toml",
-  ".codex/hooks.json",
-] as const;
 
 const nativeInvocation = (...suffix: string[]) => ({
   executable: "node",
