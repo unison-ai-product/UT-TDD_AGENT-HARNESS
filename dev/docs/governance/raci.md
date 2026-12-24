@@ -16,6 +16,7 @@ UTV4-FR-002 / UTV4-AC-003 (Issue #770) の表である。表の読み方と検�
 - 列は harness の既存 role (po / pm / tl / se / aim / qa / uiux) と、AI の役割 (control = control lane、worker、reviewer) である。
 - reviewer は、成果物を書いていない family の AI である。G1 / G3 / G4 の review を担い、運用チーム (ops) の review 参加は置かない。ops の review に当たる確認は reviewer が行う (人の手を増やさない。ops の役割がメンバー registry に実在した時に C 列へ足す)。
 - 発注者 / 受託者と契約形態の列は持たない。
+- 本表は責任の分担を示し、gate の承認条件を置き換えない。承認役は `vmodel-contract.yaml` の `approval_role` による (例: G12 は両方の義務の承認役が PO/TL)。
 
 ## 表
 
