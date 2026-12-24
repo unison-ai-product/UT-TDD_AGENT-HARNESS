@@ -275,24 +275,8 @@ describe("restructure upgrade acceptance (#2421)", () => {
         ...extra,
       }),
     );
-  const rollback = (over: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
-    failedIds(
-      mod.judgeRollback({
-        before: baseState(),
-        after: baseState({ ...consumerUpgraded(), ...over }),
-        expectedFromFreshInstall: freshInstalls(),
-        ...extra,
-      }),
-    );
-  const damaged = (damage: (state: FreshInstall) => void) => {
-    const state = consumerUpgraded();
-    damage(state);
-    return state;
-  };
-  it("CANDIDATE-U-RSTUP-003: 版上げの判定は記録と設定の欠落を捕まえる (n1〜n15) と陽性対照", () => {
-    // 陽性対照: 生成物の更新、利用者の記録の保持、canary.14 の既定設定不変は通る。
-    expect(upgrade("canary15", {})).toEqual([]);
-    expect(upgrade("canary14", {})).toEqual([]);
+  /** canary.14 が導入した guard 登録。版上げが現行の登録へ移す。 */
+  const priorGuardSettings = () => {
     const priorSettings = baseState().settings as GuardSettings;
     priorSettings.hooks.PreToolUse = [
       {
@@ -322,7 +306,36 @@ describe("restructure upgrade acceptance (#2421)", () => {
         ],
       },
     ];
-    expect(upgrade("canary14", {}, { before: baseState({ settings: priorSettings }) })).toEqual([]);
+    return priorSettings;
+  };
+  /** 起点ごとの、版上げ前の consumer。canary.15 の guard 登録は現行と同じ。 */
+  const installed = (origin: string) => {
+    const settings = origin === "canary14" ? priorGuardSettings() : baseState().settings;
+    return baseState({ settings, settingsText: JSON.stringify(settings) });
+  };
+  const rollback = (
+    origin: string,
+    over: Record<string, unknown>,
+    extra: Record<string, unknown> = {},
+  ) =>
+    failedIds(
+      mod.judgeRollback({
+        before: installed(origin),
+        after: { ...installed(origin), ...consumerUpgraded(), ...over },
+        expectedFromFreshInstall: freshInstalls(),
+        ...extra,
+      }),
+    );
+  const damaged = (damage: (state: FreshInstall) => void) => {
+    const state = consumerUpgraded();
+    damage(state);
+    return state;
+  };
+  it("CANDIDATE-U-RSTUP-003: 版上げの判定は記録と設定の欠落を捕まえる (n1〜n15) と陽性対照", () => {
+    // 陽性対照: 生成物の更新、利用者の記録の保持、canary.14 の既定設定不変は通る。
+    expect(upgrade("canary15", {})).toEqual([]);
+    expect(upgrade("canary14", {})).toEqual([]);
+    expect(upgrade("canary14", {}, { before: installed("canary14") })).toEqual([]);
     // 記録の壊し方 (n1〜n3、n7〜n15) は、両起点とも記録の判定だけを落とす。
     for (const origin of ["canary14", "canary15"])
       for (const [name, damage] of RECORD_DAMAGES)
@@ -390,20 +403,30 @@ describe("restructure upgrade acceptance (#2421)", () => {
     expect(upgrade("canary15", {})).toEqual([]);
   });
 
-  it("CANDIDATE-U-RSTUP-005: rollback の判定は戻りの不一致を捕まえる (n1〜n13) と陽性対照", () => {
-    expect(rollback({})).toEqual([]);
-    expect(rollback({ esm: "sha256:post" })).toEqual(["005-active-is-origin"]);
-    expect(rollback({ settingsText: '{"acceptanceSeed":"kept" }' })).toEqual(["005-settings-cmp"]);
+  it.each([
+    "canary14",
+    "canary15",
+  ])("CANDIDATE-U-RSTUP-005: rollback の判定は戻りの不一致を捕まえる (n1〜n13) と陽性対照 (%s)", (origin) => {
+    expect(rollback(origin, {})).toEqual([]);
+    expect(rollback(origin, { esm: "sha256:post" })).toEqual(["005-active-is-origin"]);
+    const { settingsText } = installed(origin) as unknown as { settingsText: string };
+    expect(rollback(origin, { settingsText: `${settingsText} ` })).toEqual(["005-settings-cmp"]);
+    // settings を戻し忘れると、canary.14 は移行後の guard 登録が残る。canary.15 の登録は版上げで変わらない。
+    expect(rollback(origin, { settingsText: JSON.stringify(baseState().settings) })).toEqual(
+      origin === "canary14" ? ["005-settings-cmp"] : [],
+    );
     for (const [name, damage] of RECORD_DAMAGES)
-      expect([name, rollback(damaged(damage))]).toEqual([name, ["005-records-kept"]]);
-    expect(rollback({}, { expectedFromFreshInstall: undefined })).toEqual(["005-records-kept"]);
-    expect(rollback({ smoke: { exit: 0, checked: 22, failed: 0 } })).toEqual([
+      expect([name, rollback(origin, damaged(damage))]).toEqual([name, ["005-records-kept"]]);
+    expect(rollback(origin, {}, { expectedFromFreshInstall: undefined })).toEqual([
+      "005-records-kept",
+    ]);
+    expect(rollback(origin, { smoke: { exit: 0, checked: 22, failed: 0 } })).toEqual([
       "005-origin-works-again",
     ]);
-    expect(rollback({ smoke: { exit: 0, checked: 23, failed: 1 } })).toEqual([
+    expect(rollback(origin, { smoke: { exit: 0, checked: 23, failed: 1 } })).toEqual([
       "005-origin-works-again",
     ]);
-    expect(rollback({ status: 1 })).toEqual(["005-origin-works-again"]);
+    expect(rollback(origin, { status: 1 })).toEqual(["005-origin-works-again"]);
   });
 
   it("CANDIDATE-U-RSTUP-009: sync-pack は sourceDir を cwd に実行し、その後 Pack の version を tag に揃える", () => {
