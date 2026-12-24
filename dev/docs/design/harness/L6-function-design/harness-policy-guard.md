@@ -127,13 +127,15 @@ status は commit (head) ごとに付く。新しい head には前の head の 
 
 違反後は同じ exact head に対する通常の review 再審を認める。policy hold の解消は、対象 PR・現在の exact head に束縛された最新の完了 custody audit event が、有効で admission 済みの非著者 family receipt と `POLICY: PASS` を示す場合に限る。最新順序は既存 custody audit JSONL の追記順で決める。後続の同一 head 再審は旧 violation を解消できるが、別 head の記録は適用しない。最新 event の receipt が欠落・不一致・無効、順序を確定できない、または最新 verdict が PASS でない場合は、以前の PASS を選び直さず拒否する。引用・tuple・専用行書式は要求しない。custody の admission / integrity と reviewer family の独立性を保つ。policy PASS は通常 review の correctness finding を解消せず、既存 merge gate が引き続き拒否する。
 
+**違反から merge までの出口は、head を進めることである。** `POLICY: VIOLATION` には必ず `VERDICT: FLAG` が付く。同じ head の後の PASS は policy hold だけを解消し、FLAG の receipt は残るので、`evaluateMergeGate` は `flagged` で拒否し続ける。author family が同じ PR に是正 commit を積み、新しい head を非著者 family が審査する。違反の判定が誤りだった場合も FLAG は消さず、誤読を招いた本文を直すか根拠を書き足す commit で head を進める。
+
 **status は投影である。** 判定の正本は、exact head に束縛された custody 記録だけである。status は、その記録を GitHub の check として見せるための写しで、単独では何の根拠にもならない。
 
 status projection は、現在の exact head に束縛された最新の順序確定済み custody receipt が `POLICY: PASS` の場合にだけ `success` にできる。同じ head の有効な再審による最新 PASS は、その head の policy hold を解消する。新 head は旧 head の PASS / violation を継承しない。最新 receipt が欠落・無効・順序不明なら、古い PASS を選んで success にしない。
 
 **判定が意味を持つ範囲**: 上の処理は、request に変更の本文と指示が入っていて、reviewer が実際に判定したときだけ意味を持つ。unit の oracle が証明するのは配線 (request の中身、抽出、状態の遷移、gate の拒否) だけである。policy guard 対象内の意味判定は固定コーパスを実際の reviewer に通す live 受入 oracle (`CANDIDATE-ST-HPG-001`) で、対象外の設計 PR を通常 review が止めることは独立の live oracle (`CANDIDATE-ST-HPG-002`) で、行の原文と対象の対応が無い移動を拒否することは `CANDIDATE-ST-HPG-003` で確認する。
 
-**重大度と回復**: `POLICY:` の機械文法は既存の `POLICY: PASS` / `POLICY: VIOLATION HP-...` を維持し、重大度は既存 finding の `correctness` / `preference` と P1 / P2、`VERDICT: FLAG` / `PASS-WEAK` に載せる。critical/high の correctness finding は FLAG で保留し PR を開いたままにする。medium の preference は P2 / PASS-WEAK と follow-up issue、low は記録のみとする。critical/high は検査無効化・fail-close解除・認可迂回・人手ゲート追加・証跡偽装 (critical)、または検出力/独立性/証跡を代替なしに下げる場合 (high)。対象 PR の現在の exact head で、最新の完了 custody audit event が有効な admission 済み非著者 family receipt と `POLICY: PASS` を示すなら、その head の policy hold は解消する。最新性は既存 audit JSONL の追記順だけから決め、欠落・不整合・無効な最新 event や順序不明がある場合に古い PASS を選ばない。旧 head の記録は現在 head に作用しない。通常 review の correctness finding は別責務の既存 `evaluateMergeGate` が引き続き blocking する。引用・tuple・新しい verdict 行書式・台帳は追加しない。コード指摘を本文指摘として扱わず、弱い設計選好だけで correctness violation にしない。
+**重大度と回復**: `POLICY:` の機械文法は既存の `POLICY: PASS` / `POLICY: VIOLATION HP-...` を維持し、重大度は既存 finding の `correctness` / `preference` と P1 / P2、`VERDICT: FLAG` / `PASS-WEAK` に載せる。critical/high の correctness finding は FLAG で保留し PR を開いたままにする。medium の preference は P2 / PASS-WEAK と follow-up issue、low は記録のみとする。critical/high は検査無効化・fail-close解除・認可迂回・人手ゲート追加・証跡偽装 (critical)、または検出力/独立性/証跡を代替なしに下げる場合 (high)。対象 PR の現在の exact head で、最新の完了 custody audit event が有効な admission 済み非著者 family receipt と `POLICY: PASS` を示すなら、その head の policy hold は解消する (merge には、上の「出口」のとおり新しい head が要る)。最新性は既存 audit JSONL の追記順だけから決め、欠落・不整合・無効な最新 event や順序不明がある場合に古い PASS を選ばない。旧 head の記録は現在 head に作用しない。通常 review の correctness finding は別責務の既存 `evaluateMergeGate` が引き続き blocking する。引用・tuple・新しい verdict 行書式・台帳は追加しない。コード指摘を本文指摘として扱わず、弱い設計選好だけで correctness violation にしない。
 
 ## 7. merge の gate
 
@@ -143,7 +145,7 @@ status projection は、現在の exact head に束縛された最新の順序�
 
 1. merge する exact head に対する、最新の有効な `harness-policy` status が `success` である。status の欠落、別 head、`pending` / `error` / `failure` は拒否する。
 2. その PR・head に対する最新の完了 custody audit event が指す receipt が `POLICY: PASS` を含み、独立性・head・receipt の検証を通る。**1 と 2 は両方を要求する。** 対応 receipt のない success、古い receipt による success、head 不一致は `policy_status_unbacked` / `policy_status_stale` で拒否する。
-3. policy gate は現在の exact head に対する最新の有効 custody verdict が `POLICY: VIOLATION` のとき `policy_violation` で拒否し、最新 verdict が `POLICY: PASS` ならその head の過去 policy hold を解消する。最新性は既存 custody audit JSONL の追記順で決める。最新 event の receipt が欠落・不一致・無効、または順序不明なら拒否し、以前の PASS を選ばない。通常 review の correctness finding は既存 `evaluateMergeGate` の FLAG 拒否が扱い、policy PASS はそれを解消しない。preference finding は merge を止めず follow-up に記録する。
+3. policy gate は現在の exact head に対する最新の有効 custody verdict が `POLICY: VIOLATION` のとき `policy_violation` で拒否し、最新 verdict が `POLICY: PASS` ならその head の過去 policy hold を解消する。最新性は既存 custody audit JSONL の追記順で決める。最新 event の receipt が欠落・不一致・無効、または順序不明なら拒否し、以前の PASS を選ばない。通常 review の correctness finding と、違反に付いた FLAG は既存 `evaluateMergeGate` の FLAG 拒否が扱い、policy PASS はそれを解消しない。同じ head では merge できず、是正 commit で head を進めて審査を受ける (§6)。preference finding は merge を止めず follow-up に記録する。
 4. 対象外の PR と、導入先の PR (§4) は、1〜3 を要求しない。
 
 `ut-tdd pr merge` 以外の経路 (`gh pr merge` の直叩き) は、既存の規則どおり使わない。required check の `harness-policy` が、その経路でも欠落を止める。
