@@ -57,6 +57,9 @@ export interface ParsedPlan {
   plan_id: string;
   kind: string;
   status: string;
+  updated: string;
+  backpropDecision: string;
+  backpropDecisionReason: string;
   /** dependencies.requires の path 群 (Reverse が impl を requires する向きを辿る)。 */
   requires: string[];
   /** §6 用語更新 で宣言された用語 (太字 **term** の先頭)。 */
@@ -66,8 +69,14 @@ export interface ParsedPlan {
 export interface BackfillResult {
   /** back-fill required (add-impl 等) なのに requires する Reverse PLAN が無い (status≠archived)。 */
   reverseOrphans: { plan_id: string; kind: string }[];
-  /** conditional kind で Reverse 未リンク (人間判断推奨、warn)。 */
+  /** required add-impl と Reverse の片方向リンク不足。 */
+  reverseLinkMissing: { plan_id: string; reverse_plan_id: string }[];
+  /** legacy conditional debt の allowlist と audit 集合の差分。 */
+  legacyAuditGaps: { plan_id: string; location: "allowlist" | "audit" }[];
+  /** 判断を必須にする日付より前、または legacy allowlist にある conditional の未解決分 (note)。 */
   conditionalPending: { plan_id: string; kind: string }[];
+  /** enforcement date 以後の conditional に有効な no-backprop 判断が無い。 */
+  conditionalDecisionMissing: { plan_id: string; kind: string }[];
   /** §6 用語更新 で宣言したが L0 §10 用語集に未 merge な (plan_id, term)。 */
   glossaryGaps: { plan_id: string; term: string }[];
   ok: boolean;
@@ -81,7 +90,7 @@ export interface BackfillDocs {
 
 ### §2.2 KIND_BACKFILL マトリクス
 
-kind の key と分類値の正本は [`src/lint/backfill-pairing.ts`](../../../../../src/lint/backfill-pairing.ts) の `KIND_BACKFILL` 定義とする。この文書および対応する L7 テスト設計では key 一覧や件数を複製せず、分類の意味と期待動作を定義する。`required` は対応 Reverse が無いと孤児、`conditional` は未リンクでも `conditionalPending` の注意にとどまり `ok` を落とさず、`none` は back-fill 対象外とする。
+kind の key と分類値の正本は [`src/lint/backfill-pairing.ts`](../../../../../src/lint/backfill-pairing.ts) の `KIND_BACKFILL` 定義とする。この文書および対応する L7 テスト設計では key 一覧や件数を複製せず、分類の意味と期待動作を定義する。`required` は対応 Reverse が無いと孤児、`none` は back-fill 対象外とする。`conditional` は未リンク時に判断の記録を確認する。`updated` が `CONDITIONAL_BACKFILL_DECISION_ENFORCEMENT_DATE` (2026-06-22) より前、または `LEGACY_CONDITIONAL_BACKFILL_DEBT_PLAN_IDS` にある場合は `conditionalPending` の note にとどまる。有効な `backprop_decision: not_required` と trim 後 10 文字以上の理由があれば back-propagation 不要として通る。それ以外で enforcement date 以後の conditional は `conditionalDecisionMissing` になり、`ok` を false にする。allowlist の ID 一覧は source 定義を正本とし、ここでは複製しない。
 
 ### §2.3 関数 signature / DbC
 
@@ -90,10 +99,10 @@ kind の key と分類値の正本は [`src/lint/backfill-pairing.ts`](../../../
 | `normalizeTerm` | `(term: string) => string` | **純関数**。`" / "` / `"("` / `"（"` の手前を split し先頭コア語を trim して返す |
 | `parseRequires` | `(content: string) => string[]` | **純関数**。`requires:\n  - <path>` の YAML list を抽出。`requires: []` / section 無し → `[]` |
 | `parseGlossaryTerms` | `(content: string) => string[]` | **純関数**。`§6 用語更新` 見出し以降〜次 heading or EOF を section とし `- **term**:` の term を返す。**`/m` を付けず `$` を文字列末尾の意味で使う** (`/m` だと section が空になる罠) |
-| `parsePlan` | `(file: string, content: string) => ParsedPlan` | **純関数**。frontmatter の `plan_id`/`kind`/`status` + `parseRequires` + `parseGlossaryTerms` を合成。`plan_id` 不在 → ファイル名 (拡張子除く) で代替 |
-| `analyzeBackfill` | `(plans: ParsedPlan[], glossaryText: string) => BackfillResult` | **純関数**。① `status === "archived"` を除外 → active。② reverse PLAN の `requires` が指す path 集合を構築 (`reverseRequires`)。③ active で `KIND_BACKFILL[kind] === "required"` かつ `reverseRequires` に含まれない → `reverseOrphans`。④ `conditional` かつ未リンク → `conditionalPending`。⑤ 全 active の `glossaryTerms` を `normalizeTerm` で照合 → `glossaryText` に含まれない → `glossaryGaps`。`ok = reverseOrphans.length === 0 && glossaryGaps.length === 0` (conditional は ok に影響しない) |
+| `parsePlan` | `(file: string, content: string) => ParsedPlan` | **純関数**。frontmatter の `plan_id`/`kind`/`status`/`updated`/`backprop_decision`/`backprop_decision_reason` + `parseRequires` + `parseGlossaryTerms` を合成。`updated` 不在時は `created`、`plan_id` 不在時はファイル名 (拡張子除く) で代替 |
+| `analyzeBackfill` | `(plans: ParsedPlan[], glossaryText: string, auditedLegacyIds?: Set<string>) => BackfillResult` | **純関数**。① `status === "archived"` を除外 → active。② reverse PLAN の `requires` が指す path 集合を構築 (`reverseRequires`)。③ required の未リンク PLAN を `reverseOrphans`、更新日が双方向 enforcement date 以後の片方向 pairing を `reverseLinkMissing` にする。④ conditional の未リンク PLAN は有効な `not_required` 判断なら通す。判断 enforcement date 以後で非 legacy allowlist なのに判断が無いものは `conditionalDecisionMissing`、それ以外は `conditionalPending` にする。⑤ supplied `auditedLegacyIds` と `LEGACY_CONDITIONAL_BACKFILL_DEBT_PLAN_IDS` の差分を `legacyAuditGaps` にする。⑥ active の `glossaryTerms` を照合し `glossaryGaps` にする。`ok` は `reverseOrphans` / `reverseLinkMissing` / `legacyAuditGaps` / `conditionalDecisionMissing` / `glossaryGaps` がすべて空の場合だけ true。 |
 | `loadBackfillDocs` | `(repoRoot?: string) => BackfillDocs` | I/O。`docs/plans/*.md` を全読み (archive/template dir は含まれない flat ファイル想定)。concept §10 用語集を正規表現 (`#\s*§10[\s\S]*?(?=\n#\s*§11|$)`) で抽出 |
-| `backfillMessages` | `(result: BackfillResult) => string[]` | **純関数**。① reverseOrphans > 0 → warn 文言。② glossaryGaps > 0 → warn 文言。③ conditionalPending > 0 → note 文言。④ すべて 0 → OK 文言。複数メッセージを配列で返す |
+| `backfillMessages` | `(result: BackfillResult) => string[]` | **純関数**。reverseOrphans / reverseLinkMissing / legacyAuditGaps / glossaryGaps / conditionalDecisionMissing は violation 文言、conditionalPending は note 文言。finding がすべて 0 の場合だけ OK 文言。複数メッセージを配列で返す |
 | `checkBackfill` (doctor) | `(repoRoot: string) => string[]` | fail-close。`loadBackfillDocs` → `analyzeBackfill` → `backfillMessages` を実行し、I/O / parse 失敗は `violation` message として返す。doctor は `backfill` violation を hard gate に集約し、PLAN/glossary を読めない状態を skip しない。 |
 
 ### §2.4 DbC 補足
@@ -104,18 +113,19 @@ kind の key と分類値の正本は [`src/lint/backfill-pairing.ts`](../../../
 
 **`analyzeBackfill` 向き**: Reverse PLAN が impl PLAN を **`requires` する向き** を正とする (`reverse → impl`)。impl PLAN が reverse を参照するのではなく、reverse が impl を参照することで「この impl は back-fill 済」と判定する。
 
-**`ok` 判定**: `reverseOrphans.length === 0 && glossaryGaps.length === 0`。`conditionalPending` は warn のみで ok を落とさない (人間判断が必要な軽度の注意)。
+**`ok` 判定**: `reverseOrphans` / `reverseLinkMissing` / `legacyAuditGaps` / `conditionalDecisionMissing` / `glossaryGaps` がすべて空の場合だけ true。`conditionalPending` は pre-enforcement または legacy allowlist の note なので ok を落とさない。enforcement date 以後の conditional は valid な `not_required` decision を持つか、Reverse へ backfill 済みであることを要する。
 
 ## §3 テスト指針 (V-pair)
 
-generates pair: `dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md` **§1.11 U-BACKFILL-001〜006**。本書 §2.3 の全関数を被覆 (孤児 0)。trace は G7 で双方向凍結。
+generates pair: `dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md` **§1.11 U-BACKFILL-001〜005**。本書 §2.3 の全関数を被覆 (孤児 0)。trace は G7 で双方向凍結。
 
 | U-ID | 対象関数 | 観点 |
 |------|----------|------|
 | U-BACKFILL-001 | `parseRequires` / `parseGlossaryTerms` | YAML list 抽出 / 無し → `[]` / 太字 term 抽出 / section なし → `[]` |
 | U-BACKFILL-002 | `parsePlan` | frontmatter + requires + glossaryTerms の構造化 |
 | U-BACKFILL-003 | `KIND_BACKFILL` | key set は §2.2 のソース定義を参照。分類値の期待と代表 key の検出範囲は対応 L7 §1.11 に定義 |
-| U-BACKFILL-004 | `analyzeBackfill` | Reverse 有 → 孤児なし ok=true / Reverse 無 → orphan + ok=false / conditional → warn のみ ok=true / glossary gap → ok=false / archived 除外 |
+| U-BACKFILL-004 | `analyzeBackfill` | Reverse 有 → 孤児なし ok=true / Reverse 無 → orphan + ok=false / pre-enforcement conditional → note のみ ok=true / glossary gap → ok=false / archived 除外 |
+| U-BACKFILL-004a〜004c | `analyzeBackfill` | required の双方向 pairing / conditional no-backprop decision enforcement / legacy conditional audit sync を対応 L7 §1.11 で検証 |
 | U-BACKFILL-005 | `backfillMessages` | 孤児なし → OK 文言 / 孤児あり → warn 文言 |
 | U-BACKFILL-006 | `loadBackfillDocs` + `analyzeBackfill` | 実 repo 完全性回帰ガード (orphan 0 / glossary gap 0) |
 
