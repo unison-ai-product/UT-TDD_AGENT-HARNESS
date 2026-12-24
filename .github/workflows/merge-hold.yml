@@ -1,5 +1,5 @@
 # merge-hold: hold ラベルの有無を commit status `merge-hold` として PR の head に書く (#2793)。
-# 契約は docs/design/harness/L6-function-design/merge-readiness-required-check.md §7。
+# 契約は dev/docs/design/harness/L6-function-design/merge-readiness-required-check.md §7。
 # public repo では pull_request_target が既定で制限される (startup_failure) ので、pull_request で起動する。
 # pull_request の既定の checkout は merge ref なので、既定ブランチを明示して checkout する (PR の code は実行しない)。
 # fork の PR は read-only token なので job を動かさない。取りこぼしは workflow_dispatch の出し直しと、

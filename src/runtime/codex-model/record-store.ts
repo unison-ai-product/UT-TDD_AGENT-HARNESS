@@ -1,6 +1,6 @@
 /**
  * 最後の解決結果の保存 (Issue #2939)。
- * 契約: docs/design/harness/L6-function-design/codex-model-series-resolution.md §4.4
+ * 契約: dev/docs/design/harness/L6-function-design/codex-model-series-resolution.md §4.4
  *
  * 置き場は git common dir の下で、全 worktree が共有する。系列ごとに別の file にして、
  * 並行した更新が他の系列の記録を消さないようにする。

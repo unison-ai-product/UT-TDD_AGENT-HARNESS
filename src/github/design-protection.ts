@@ -34,7 +34,16 @@ export type {
   RestructureMovePin,
   RestructureResult,
 } from "./design-protection-restructure-move.ts";
-export const RESTRUCTURE_MOVE_PIN: RestructureMovePin | null = null;
+export const RESTRUCTURE_MOVE_PIN: RestructureMovePin | null = {
+  moveTablePath:
+    "docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r5.json",
+  moveTableSha256: "05413445744de8f60689489d5f779db8cad5e917bd7fad3a7f65404dd3e5efc4",
+  handEditsPath:
+    "docs/governance/candidates/v4-roadmap/migration/issue2868-move-hand-edits-production-r5.json",
+  handEditsSha256: "2163b6cec314db429ba9d15b0cb45d94c784babeda4fb8f2338cc689b377aa44",
+  codemodEntryPath: "scripts/codemod-restructure-internal.mjs",
+  resolutionsSha256: "18d8aafe5c7f6803501c8db60b5ce346f168e02a89b0f248b10ae217cb1c6dac",
+};
 export const IMPLEMENTATION_PATH_PREFIXES = ["src/", `${LEGACY_SCRIPT_ROOT}/`] as const;
 export const PROTECTED_PATH_PREFIXES = ["docs/design/", "docs/test-design/"] as const;
 const STANDARD_PROTECTED_PATH_PREFIXES = PROTECTED_PATH_PREFIXES.flatMap((prefix) =>

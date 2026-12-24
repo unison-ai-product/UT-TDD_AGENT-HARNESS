@@ -3,7 +3,7 @@
 - **Status**: accepted
 - **Date**: 2026-06-08
 - **Deciders**: PM (Opus) + PO (ユーザー)
-- **関連**: `docs/adr/ADR-001-ut-tdd-harness-redesign-and-language.md` (state = YAML/JSON、SQLite は「必要時 better-sqlite3」として deferral) / `docs/plans/PLAN-L5-08-harness-db-feedback.md` / `.ut-tdd/audit/A-105-harness-db-feedback-l5.md` / `docs/design/harness/L5-detailed-design/physical-data.md` §2.7/§9 / requirements_v1.2 §6.8・functional-requirements §7 / CLAUDE.md 設計の柱3 (フィードバック機構)
+- **関連**: `docs/adr/ADR-001-ut-tdd-harness-redesign-and-language.md` (state = YAML/JSON、SQLite は「必要時 better-sqlite3」として deferral) / `docs/plans/PLAN-L5-08-harness-db-feedback.md` / `.ut-tdd/audit/A-105-harness-db-feedback-l5.md` / `dev/docs/design/harness/L5-detailed-design/physical-data.md` §2.7/§9 / requirements_v1.2 §6.8・functional-requirements §7 / CLAUDE.md 設計の柱3 (フィードバック機構)
 
 ## 背景
 
