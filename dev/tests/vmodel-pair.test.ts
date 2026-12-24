@@ -38,15 +38,17 @@ describe("vmodel pair-freeze lint (U-VPAIR)", () => {
         "dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md  # L2↔L10 pair",
       ),
     ).toBe("dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md");
-    expect(stripInlineComment("dev/docs/test-design/harness/L10-system/L10-system-test-design.md")).toBe(
-      "dev/docs/test-design/harness/L10-system/L10-system-test-design.md",
-    );
+    expect(
+      stripInlineComment("dev/docs/test-design/harness/L10-system/L10-system-test-design.md"),
+    ).toBe("dev/docs/test-design/harness/L10-system/L10-system-test-design.md");
     const d = parsePairDoc(
       "dev/docs/design/harness/L2-screen/wireframe.md",
       "---\nlayer: L2\npair_artifact: dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md  # mock\n---\n",
     );
     expect(d.layer).toBe("L2");
-    expect(d.pairArtifact).toBe("dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md");
+    expect(d.pairArtifact).toBe(
+      "dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md",
+    );
   });
 
   it("U-VPAIR-002: pair-missing / ref-unresolved を検出 [ST-DATA-07]", () => {
@@ -319,7 +321,13 @@ describe("verification trigger (U-VTRIG、層群 freeze の機械発火、IMP-06
   it("U-VTRIG-003: 層群に pair 孤児があれば freeze 未完了", () => {
     const g = analyzeVerificationGroups(
       [doc("dev/docs/design/harness/L1-requirements/a.md", "L1", "x", "confirmed")],
-      [{ path: "dev/docs/design/harness/L1-requirements/a.md", reason: "pair-missing", detail: "" }],
+      [
+        {
+          path: "dev/docs/design/harness/L1-requirements/a.md",
+          reason: "pair-missing",
+          detail: "",
+        },
+      ],
     ).find((g) => g.id === "L0-L3");
     expect(g?.frozen).toBe(false);
     expect(g?.hasOrphan).toBe(true);

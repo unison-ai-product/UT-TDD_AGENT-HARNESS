@@ -41,7 +41,8 @@ function fixtureSource(tableMoves: Array<{ from: string }> | null, existing: str
 }
 
 // 実行する script は 1 本なので、execution snapshot の読み取りはここ 1 箇所に集める。
-const upgradeScriptPath = () => join(headSnapshotRoot(), "dev/scripts/at-restructure-upgrade-083.mjs");
+const upgradeScriptPath = () =>
+  join(headSnapshotRoot(), "dev/scripts/at-restructure-upgrade-083.mjs");
 
 function runUpgradeScript(source: string, work: string, origin?: string) {
   return spawnSync(

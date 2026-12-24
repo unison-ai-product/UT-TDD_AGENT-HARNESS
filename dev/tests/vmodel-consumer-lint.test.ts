@@ -17,18 +17,36 @@ const consumerTemplateSlots = [
     "docs/design/L3-functional/functional-requirements.md",
   ],
   ["product/parts/templates/design/L4-data.md", "docs/design/L4-basic-design/data.md"],
-  ["product/parts/templates/design/L4-architecture.md", "docs/design/L4-basic-design/architecture.md"],
-  ["product/parts/templates/design/L4-external-if.md", "docs/design/L4-basic-design/external-if.md"],
+  [
+    "product/parts/templates/design/L4-architecture.md",
+    "docs/design/L4-basic-design/architecture.md",
+  ],
+  [
+    "product/parts/templates/design/L4-external-if.md",
+    "docs/design/L4-basic-design/external-if.md",
+  ],
   ["product/parts/templates/design/L4-function.md", "docs/design/L4-basic-design/function.md"],
-  ["product/parts/templates/design/L4-ui-standard.md", "docs/design/L4-basic-design/ui-standard.md"],
+  [
+    "product/parts/templates/design/L4-ui-standard.md",
+    "docs/design/L4-basic-design/ui-standard.md",
+  ],
   ["product/parts/templates/design/L4-security.md", "docs/design/L4-basic-design/security.md"],
-  ["product/parts/templates/design/L5-physical-data.md", "docs/design/L5-detailed-design/physical-data.md"],
+  [
+    "product/parts/templates/design/L5-physical-data.md",
+    "docs/design/L5-detailed-design/physical-data.md",
+  ],
   [
     "product/parts/templates/design/L5-module-decomposition.md",
     "docs/design/L5-detailed-design/module-decomposition.md",
   ],
-  ["product/parts/templates/design/L6-function-spec.md", "docs/design/L6-function-design/function-spec.md"],
-  ["product/parts/templates/test-design/L7-unit-test-design.md", "docs/test-design/L7-unit-test-design.md"],
+  [
+    "product/parts/templates/design/L6-function-spec.md",
+    "docs/design/L6-function-design/function-spec.md",
+  ],
+  [
+    "product/parts/templates/test-design/L7-unit-test-design.md",
+    "docs/test-design/L7-unit-test-design.md",
+  ],
 ] as const;
 
 function fixtureRoot(): string {

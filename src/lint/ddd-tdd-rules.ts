@@ -167,7 +167,10 @@ export function loadDddTddInputs(repoRoot: string = process.cwd()): DddTddInputs
   return {
     policy: loadDddTddPolicy(repoRoot),
     workflowDocs: loadDddTddWorkflowDocs(repoRoot),
-    docs: [...collectDocs(repoRoot, "src", "source"), ...collectDocs(repoRoot, "dev/tests", "test")],
+    docs: [
+      ...collectDocs(repoRoot, "src", "source"),
+      ...collectDocs(repoRoot, "dev/tests", "test"),
+    ],
     l7Text: collectL7Text(repoRoot),
     l8Text: maybeRead(repoRoot, L8_INTEGRATION_TEST_DESIGN_PATH),
   };

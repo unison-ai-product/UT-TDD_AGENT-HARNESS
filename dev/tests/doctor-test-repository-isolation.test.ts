@@ -163,7 +163,10 @@ describe("doctor test repository isolation", () => {
   it("U-TESTHYGIENE-035: traces local path/read/process aliases and rejects root decoys", () => {
     const result = analyzeTestRepositoryIsolation({
       files: [
-        { path: "dev/tests/path-alias.test.ts", source: "const p='docs/README.md'; readFileSync(p);" },
+        {
+          path: "dev/tests/path-alias.test.ts",
+          source: "const p='docs/README.md'; readFileSync(p);",
+        },
         {
           path: "dev/tests/local-alias.test.ts",
           source: "function f(){ const load=readFileSync; load('src/cli.ts'); }",

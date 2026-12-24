@@ -55,7 +55,10 @@ describe("parseDesignDocFrontmatter (U-SDSI-001..003)", () => {
       "---",
       "# body",
     ].join("\n");
-    const fm = parseDesignDocFrontmatter("dev/docs/design/harness/L6-function-design/x.md", content);
+    const fm = parseDesignDocFrontmatter(
+      "dev/docs/design/harness/L6-function-design/x.md",
+      content,
+    );
     expect(fm).toEqual({
       path: "dev/docs/design/harness/L6-function-design/x.md",
       layer: "L6",
