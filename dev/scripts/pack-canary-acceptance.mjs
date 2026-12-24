@@ -963,8 +963,8 @@ function verifySmoke(parsed, { now, run }) {
       "--author-model", "gpt-6.1-sol"];
     const requestDir = join(consumerRoot, ".ut-tdd", "review", "requests");
     // L7 CANDIDATE-U-AMREC-010: 委譲の記録が無くても request を書く。
-    const dispatch = runCli("review-request", dispatchArgs, { status: 1 });
-    if (dispatch.child.stdout.trim() !== "review live-dispatch: no_live_claude_workspace")
+    const dispatch = runCli("review-request", dispatchArgs, { status: 0 });
+    if (dispatch.child.stdout.trim() !== "review live-dispatch: published")
       throw new Error(`canary-review-dispatch-not-canonical-pending:${dispatch.output.slice(-2000)}`);
     const requestFiles = readdirSync(requestDir).filter((name) => /^[a-f0-9]{64}\.json$/.test(name));
     if (requestFiles.length !== 1) throw new Error("canary-review-request-not-unique");
