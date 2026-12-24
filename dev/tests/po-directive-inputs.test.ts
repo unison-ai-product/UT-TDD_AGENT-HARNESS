@@ -286,6 +286,7 @@ describe("snapshot", () => {
     };
     const [evidence] = marks(EVIDENCE, ago(HOUR));
     const [stop] = marks("po-directive-stop: reason=上流の不具合 resume=", ago(HOUR));
+    const [successor] = marks("po-directive-superseded: by=#11", ago(HOUR));
     const broken: Array<[string, string]> = [
       ["{", "snapshot-invalid"],
       [JSON.stringify({ ...valid, facts: [{ ...first, marks: [{}] }] }), "snapshot-invalid"],
@@ -295,6 +296,9 @@ describe("snapshot", () => {
       [withMark({ ...stop, missing: [] }), "snapshot-invalid"],
       [withMark({ ...stop, reason: "" }), "snapshot-invalid"],
       [withPr("DRAFT"), "snapshot-invalid"],
+      [withMark({ ...evidence, result: "TBD" }), "snapshot-invalid"],
+      [withMark({ ...successor, by: "garbage" }), "snapshot-invalid"],
+      [withMark({ ...stop, reason: "TBD", resume: "ok", missing: [] }), "snapshot-invalid"],
       [JSON.stringify({ ...valid, schema_version: "po-directives.v0" }), "snapshot-version"],
       [JSON.stringify({ ...valid, repository: "other/repo" }), "snapshot-repository"],
     ];
@@ -306,6 +310,7 @@ describe("snapshot", () => {
       JSON.stringify(valid),
       withMark(evidence),
       withMark(stop),
+      withMark(successor),
       withPr("OPEN"),
     ]) {
       writeFileSync(path, text);
