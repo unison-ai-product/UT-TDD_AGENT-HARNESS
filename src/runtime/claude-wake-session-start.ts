@@ -18,6 +18,7 @@ export function registerClaudeWakeGenerationForSessionStart(input: {
     root,
     sessionId: input.sessionId,
     source: input.source,
+    initiator: "session-start",
     workspaceId: project.projectNamespace,
     generation: `${process.pid}:${Date.now()}`,
     runtimeSourceRevision: runtimeSourceRevision(),

@@ -14,6 +14,7 @@ export const CLAUDE_WAKE_GENERATION_SCHEMA = "ut-tdd.claude-wake-generation/v1" 
 export const CLAUDE_WAKE_CAPABILITY_SCHEMA = "ut-tdd.claude-wake-capability/v1" as const;
 export const CLAUDE_WAKE_AUTHORITY_SCHEMA = "ut-tdd.claude-wake-authority/v1" as const;
 export const CLAUDE_WAKE_RESTART_HANDOFF_SCHEMA = "ut-tdd.claude-wake-restart-handoff/v1" as const;
+export const CLAUDE_WAKE_INTERNAL_STOP_SOURCE = "__ut_tdd_claude_stop__" as const;
 const CLAUDE_INBOX_SCHEMA = "ut-tdd.claude-inbox/v3" as const;
 const SHA256 = /^sha256:[a-f0-9]{64}$/;
 const SHA40 = /^[a-f0-9]{40}$/;
@@ -393,10 +394,80 @@ export function inspectClaudeWakeGeneration(
   };
 }
 
+function isWakeRestartHandoff(
+  value: Record<string, unknown>,
+  sessionId: string,
+  workspaceId: string,
+  epoch: number,
+): boolean {
+  return (
+    value.schema === CLAUDE_WAKE_RESTART_HANDOFF_SCHEMA &&
+    value.workspaceId === workspaceId &&
+    value.previousSessionId === sessionId &&
+    typeof value.replacementSessionId === "string" &&
+    Number.isSafeInteger(value.authorityEpoch) &&
+    value.authorityEpoch === epoch
+  );
+}
+
+function isAllowedWakeRestartSource(value: Record<string, unknown>): boolean {
+  if (value.initiator === "stop") return value.source === CLAUDE_WAKE_INTERNAL_STOP_SOURCE;
+  if (value.initiator !== undefined && value.initiator !== "session-start") return false;
+  return value.source === "startup" || value.source === "resume" || value.source === "compact";
+}
+
+/** A current own authority wins; otherwise only the latest numeric non-self handoff may reactivate. */
+export function canReactivateClaudeWakeSession(
+  root: string,
+  sessionId: string,
+  workspaceId: string,
+): boolean {
+  const ownSessionId = safeName(sessionId);
+  try {
+    const current = inspectClaudeWakeGeneration(root, workspaceId);
+    if (current.ok && current.authority.sessionId === ownSessionId) return true;
+  } catch {
+    return false;
+  }
+  const supersededRoot = join(root, "superseded");
+  if (!existsSync(supersededRoot)) return true;
+
+  const handoffRoot = join(root, "handoffs");
+  const candidates: { epoch: number; record?: Record<string, unknown> }[] = [];
+  let supersededNames: string[];
+  try {
+    supersededNames = readdirSync(supersededRoot);
+  } catch {
+    return false;
+  }
+  for (const name of supersededNames) {
+    const match = /^(\d+)-(.+\.generation)$/.exec(name);
+    if (match?.[2] !== `${ownSessionId}.generation`) continue;
+    const epoch = Number(match[1]);
+    if (!Number.isSafeInteger(epoch) || epoch <= 0) continue;
+    const path = join(handoffRoot, `${match[1]}-${ownSessionId}.restart.json`);
+    let record: Record<string, unknown> | undefined;
+    try {
+      record = parseRecord(readFileSync(path, "utf8"));
+    } catch {
+      // A superseded generation without its handoff cannot authorize reactivation.
+    }
+    if (!record || !isWakeRestartHandoff(record, ownSessionId, workspaceId, epoch)) {
+      candidates.push({ epoch });
+      continue;
+    }
+    if (record.replacementSessionId !== ownSessionId) candidates.push({ epoch, record });
+  }
+  candidates.sort((left, right) => right.epoch - left.epoch);
+  const latest = candidates[0];
+  return latest?.record ? isAllowedWakeRestartSource(latest.record) : latest === undefined;
+}
+
 export function activateClaudeWakeGeneration(input: {
   readonly root: string;
   readonly sessionId: string;
   readonly source?: string;
+  readonly initiator?: "session-start" | "stop";
   readonly workspaceId: string;
   readonly generation: string;
   readonly runtimeSourceRevision: string;
@@ -493,6 +564,7 @@ export function activateClaudeWakeGeneration(input: {
       previousSessionId: previousSession,
       replacementSessionId: authority.sessionId,
       source: input.source,
+      initiator: input.initiator,
       authorityEpoch: epoch,
     } as const;
     atomicWrite(
