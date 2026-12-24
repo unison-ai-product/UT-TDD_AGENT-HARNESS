@@ -21,6 +21,7 @@ const NOTE = "本書の層名と層番号は v3.1 のもの。v4 は層の regis
 const PAIRED_L8 = "L8 結合"; // v3.1 の語
 const PAIRED_L9 = "L9 総合テスト"; // v3.1 の語
 const SYSTEM_TEST = "総合テスト"; // v3.1 の語
+const UX_POLISH = "UX 磨き"; // v3.1 の語
 const REVIEW = "総合レビュー"; // v3.1 の語
 const UX_ROW = { path: "docs/design/harness/L10-ux/" }; // v3.1 の番号のまま残す経過措置の path (O-08)
 
@@ -47,7 +48,7 @@ describe("issue #2419 AC-082 old vocabulary boundary (OVB r4/r5)", () => {
     expect(result.violations[0]?.column).toBe(row.indexOf(SYSTEM_TEST) + 1);
   });
 
-  it.fails("U-TPREG-021: L7 の組の語は層の名前の位置だけで当てる", async () => {
+  it("U-TPREG-021: L7 の組の語は層の名前の位置だけで当てる", async () => {
     const hit = await check(
       lines("dev/docs/l7.md", [
         "| G7 | L7 実装 |", // v3.1 の語
@@ -105,7 +106,7 @@ describe("issue #2419 AC-082 old vocabulary boundary (OVB r4/r5)", () => {
     expect(quoted.allowed.transitional_path).toBe(1);
 
     const mixed = await at(`${UX_ROW.path}visual-design.md と L10 UX 磨き`); // v3.1 の語
-    expect(brief(mixed)).toEqual([[1, "L10", "UX 磨き", "paired"]]);
+    expect(brief(mixed)).toEqual([[1, "L10", UX_POLISH, "paired"]]);
     expect(mixed.violations[0]?.column).toBe(`${UX_ROW.path}visual-design.md と L10 `.length + 1);
     expect(mixed.allowed.transitional_path).toBe(1);
 

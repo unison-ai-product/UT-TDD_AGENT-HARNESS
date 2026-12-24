@@ -1,5 +1,6 @@
 import type { OldVocabAllowedFile } from "./ac082-allowed-files.ts";
 import { OLD_VOCAB_ALLOWED_FILES, validateOldVocabAllowedFiles } from "./ac082-allowed-files.ts";
+import { isLayerNamePosition } from "./ac082-boundaries.ts";
 
 export { OLD_VOCAB_ALLOWED_FILES, type OldVocabAllowedFile } from "./ac082-allowed-files.ts";
 
@@ -244,7 +245,14 @@ function findUnitHits(input: UnitHitsInput): Ac082VocabularyHit[] {
     const startAfter = tokenStart + layer.length + separator.length;
     const candidate = input.text.slice(startAfter);
     for (const term of input.old.get(layer) ?? []) {
-      if (termAt(candidate, 0, term)) {
+      if (
+        termAt(candidate, 0, term) &&
+        isLayerNamePosition(layer, input.text, {
+          start: startAfter,
+          end: startAfter + term.length,
+          form: "after-token",
+        })
+      ) {
         hits.push({
           path: input.path,
           line: input.line,
@@ -265,8 +273,16 @@ function findUnitHits(input: UnitHitsInput): Ac082VocabularyHit[] {
         "",
       );
       const offset = leftTrim.length - term.length;
-      if (offset >= 0 && termAt(leftTrim, offset, term)) {
-        const start = previousTokenEnd + offset;
+      const start = previousTokenEnd + offset;
+      if (
+        offset >= 0 &&
+        termAt(leftTrim, offset, term) &&
+        isLayerNamePosition(layer, input.text, {
+          start,
+          end: start + term.length,
+          form: "before-token",
+        })
+      ) {
         hits.push({
           path: input.path,
           line: input.line,
