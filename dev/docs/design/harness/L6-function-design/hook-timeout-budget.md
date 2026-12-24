@@ -122,7 +122,7 @@ advisor への相談 (2026-11-13、`ut-tdd advisor --decision implementation`、
 - A guard hook (agent-guard / work-guard) that times out blocks the tool call because the machine is overloaded; the timeout is not a guard verdict.
 - Do not repeat the same tool call while the machine is overloaded. Each retry starts another Node process and adds load.
 - Check the load first: if `node -e "1"` takes more than 1 second, wait for the load to drop or stop unrelated heavy processes, then retry once.
-- If work-guard blocks a file that this session created after a recording hook timed out, confirm with `git status` and `git log` that the file is this session's own before asking the user for the foreign-edit override.
+- If work-guard blocks a file that this session created after a recording hook timed out, confirm with `git status` and `git log` that the file is this session's own, then write the reason to `.ut-tdd/state/foreign-edit-override` (used once and logged) and retry the edit.
 ```
 
 - 1 秒は目安である。通常は 0.09 秒、2026-11-12 の拒否が起きた負荷では 4.6〜7.6 秒、2026-11-13 の CPU 100% (拒否は起きていない) では 0.46 秒だった。
@@ -137,7 +137,8 @@ advisor への相談 (2026-11-13、`ut-tdd advisor --decision implementation`、
 
 - 予算は 60 秒。`onFailure` を付けない。`async` を付けない (方式 B を採らない)。
 - 60 秒を超えたら host が打ち切り、記録は落ちるか途中までになる。記録の未保証、自動の再実行や queue を持たないこと、detach する作業を予算に含めないことは、`session-log.md` §5 の扱いのまま変えない。
-- PostToolUse の記録が落ちた後に work-guard が自分の新しいファイルを拒否した場合の戻し方は、新しい仕組みを作らず既存の経路を使う。`git status` と `git log` で自分のファイルであることを確かめ、source の開発 repo では `.ut-tdd/state/foreign-edit-override` に理由を書いた one-shot の marker、consumer では人が設定する `UT_TDD_ALLOW_FOREIGN_EDIT=1` を使う。
+- PostToolUse の記録が落ちた後に work-guard が自分の新しいファイルを拒否した場合の戻し方は、新しい仕組みを作らず既存の経路を使う。`git status` と `git log` で自分のファイルであることを確かめ、`.ut-tdd/state/foreign-edit-override` に理由を書いた one-shot の marker を使う (開発元・consumer 共通)。人が設定する `UT_TDD_ALLOW_FOREIGN_EDIT=1` も使える。
+- consumer の `hook work-guard` は、利用者が直したファイル、前の session の続き、formatter の出力も、この session の記録が無いので既定で拒否する。拒否文は marker の書き方を示す。marker は拒否になる編集のときだけ読み、消費 (削除) して `.ut-tdd/logs/foreign-edit-overrides.jsonl` に対象・理由・session を残せたときに限り、その 1 回を通す。理由が空、消費または記録に失敗したときは拒否のままにする。provider 標準メモリへの書き込みの拒否は marker で解除できない。
 - SubagentStop は 5 秒のまま据え置く。release が落ちても 5 分で自己回復し、影響は助言だけなので、待ち時間を延ばす利益が無い。負荷時には並列数の警告が実際より多く出ることがある。
 
 ## 6. 正規の値と置き場

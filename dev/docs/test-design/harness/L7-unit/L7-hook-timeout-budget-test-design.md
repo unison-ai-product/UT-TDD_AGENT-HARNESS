@@ -95,6 +95,18 @@ oracle は、正しい実装に 1 つだけ加えた変異 (§3) を基準に設
 
 004 と 006 の (a) は、今後 PreToolUse に `onFailure: "block"` で足す guard (L6 §3) にも 60 を求める。足す側の実装 PR は、その guard の `timeout` を 60 にしないとこの oracle を赤にする。
 
+### 4.1 記録に無いファイルの戻し方 (L6 §5 の work-guard の項)
+
+時間切れの予算とは別の契約なので、§5 の対応表には入れない。実テストは `dev/tests/work-guard-consumer-marker.test.ts` で、consumer と同じ入口 (`hook work-guard`) を子 process で動かす。
+
+| ID | 入力 | 期待 |
+|---|---|---|
+| `CANDIDATE-U-WGMARK-001` | 記録に無い未 commit のファイルを、marker 無し、理由が空の marker で編集する | どちらも exit 2。拒否文に marker の path が入る |
+| `CANDIDATE-U-WGMARK-002` | 理由のある marker を置いて同じ編集を 2 回行う | 1 回目は exit 0 で、marker が消え、監査記録に対象・理由・session が残る。2 回目は exit 2 |
+| `CANDIDATE-U-WGMARK-003` | marker がある状態で commit 済みのファイルを編集する | exit 0 で marker は残り、監査記録は増えない。反例: 無関係な編集で marker を使い切る実装 |
+| `CANDIDATE-U-WGMARK-004` | 監査記録の置き場に書けない | exit 2。反例: 記録の無い上書きを通す実装 |
+| `CANDIDATE-U-WGMARK-005` | marker がある状態で provider 標準メモリへ書く | exit 2 で marker は残る |
+
 ## 5. 変異と oracle の対応表
 
 行は変異、列は oracle の番号 (`CANDIDATE-U-HOOKBUDGET-` を省いた数字)。`●` はその oracle の assertion が赤になることを示す。空欄は緑である。各行の `●` は 1 つだけで、各列に `●` が 1 つ以上ある。最終行は正しい実装で、どの oracle も緑になる。
