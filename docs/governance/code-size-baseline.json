@@ -82,7 +82,7 @@
   "tests/relation-graph-loader.test.ts": { "lines": 753, "functionExcess": null },
   "tests/relation-graph.test.ts": { "lines": 514, "functionExcess": null },
   "tests/release-aggregate-admission.test.ts": { "lines": 693, "functionExcess": null },
-  "tests/release-consumer-gates.test.ts": { "lines": 2932, "functionExcess": null },
+  "tests/release-consumer-gates.test.ts": { "lines": 2925, "functionExcess": null },
   "tests/release-consumer-vmodel-template.test.ts": { "lines": 633, "functionExcess": null },
   "tests/release-manifest.test.ts": { "lines": 549, "functionExcess": null },
   "tests/release-promotion-rollback-gate.test.ts": { "lines": 1217, "functionExcess": null },
@@ -106,7 +106,7 @@
   "tests/token-tracker.test.ts": { "lines": 869, "functionExcess": null },
   "tests/update-check.test.ts": { "lines": 567, "functionExcess": null },
   "tests/vitest-snapshot-runner.test.ts": { "lines": 540, "functionExcess": null },
-  "tests/vmodel-source-assets.test.ts": { "lines": 596, "functionExcess": null },
+  "tests/vmodel-source-assets.test.ts": { "lines": 592, "functionExcess": null },
   "tests/windows-hide-default.test.ts": { "lines": 672, "functionExcess": null },
   "tests/workflow-contracts.test.ts": { "lines": 640, "functionExcess": null },
   "tests/worktree-lifecycle-domain.test.ts": { "lines": 501, "functionExcess": null }

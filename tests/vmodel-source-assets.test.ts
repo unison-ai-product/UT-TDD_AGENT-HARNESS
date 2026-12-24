@@ -3,10 +3,9 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import YAML from "yaml";
-import { logicalDocFile } from "../src/shared/logical-scan.ts";
 import { readCandidateDocuments } from "./support/l7-candidate-documents.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
-import type { PairExceptionWorkflow } from "./support/vmodel-contract-shape.ts";
+import { isPlacedDoc, type PairExceptionWorkflow } from "./support/vmodel-contract-shape.ts";
 
 const repoRoot = process.cwd();
 const canonicalIssueUrl =
@@ -315,11 +314,8 @@ describe("checked Vモデル source assets", () => {
     }
     for (const entry of contract.layers.filter((layer) => Number(layer.layer.slice(1)) >= 8)) {
       expect(entry.verification_issue).toMatch(canonicalIssueUrl);
-      // 配置ごとに実在する path だけを認める (移動前は docs/、移動後は dev/docs/)。
-      // 両方の書き方を常に許すのではなく、いま在る方と一致することを求める。
-      expect(entry.governance_artifact).toBe(
-        logicalDocFile(repoRoot, entry.governance_artifact ?? ""),
-      );
+      // いま在る配置 (移動前は docs/、移動後は dev/docs/) の下の実在する文書だけを認める。
+      expect(isPlacedDoc(repoRoot, entry.governance_artifact ?? "")).toBe(true);
       expect(entry.case_id_prefix).toMatch(/^[A-Z]+-$/);
       expect(entry.evidence_manifest).toMatch(/^\.ut-tdd\/evidence\//);
     }

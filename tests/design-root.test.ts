@@ -288,6 +288,7 @@ describe("V-model root dual candidate (issue #2237)", () => {
     const def = (spec_id: string, source_path: string) =>
       ({ spec_id, source_path, owner_path: source_path }) as never;
     // 旧 path は、移動後の名前から論理名へ戻して作る。
+    const oldCharter = logicalName("docs/design/harness/L0-planning/charter.md");
     const oldPath = logicalName(
       "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md",
     );
@@ -338,8 +339,7 @@ describe("V-model root dual candidate (issue #2237)", () => {
       const header =
         "| doc_type_id | layer | sub_doc | category | requirement_class | applicability | default_status | source_doc_family | authoring_source_path | projection_table | profile_controlled | skip_reason_required |";
       const divider = `|${"---|".repeat(12)}`;
-      const row =
-        "| `DOC-L0-CHARTER` | `L0` | `charter` | `planning` | `core` | `in_scope` | `required` | `vmodel-core` | `docs/design/harness/L0-planning/charter.md` | `spec_defs` | `false` | `false` |";
+      const row = `| \`DOC-L0-CHARTER\` | \`L0\` | \`charter\` | \`planning\` | \`core\` | \`in_scope\` | \`required\` | \`vmodel-core\` | \`${oldCharter}\` | \`spec_defs\` | \`false\` | \`false\` |`;
       mkdirSync(join(root, "docs/governance"), { recursive: true });
       mkdirSync(join(root, "dev/docs/design/harness/L0-planning"), { recursive: true });
       // 移動先への別名は本体だけに作る (logical-path-roots.md §4)。移動後の本体の印を置く。
@@ -352,12 +352,7 @@ describe("V-model root dual candidate (issue #2237)", () => {
       git(root, "init", "--quiet");
       git(root, "add", "-A");
       const registry = buildTrackedTargetRegistry(root, []);
-      expect(
-        resolveCanonicalTarget(
-          { kind: "artifact_path", ref: "docs/design/harness/L0-planning/charter.md" },
-          registry,
-        ),
-      ).toEqual({
+      expect(resolveCanonicalTarget({ kind: "artifact_path", ref: oldCharter }, registry)).toEqual({
         ok: true,
         value: {
           kind: "artifact_path",
@@ -374,8 +369,7 @@ describe("V-model root dual candidate (issue #2237)", () => {
       const header =
         "| doc_type_id | layer | sub_doc | category | requirement_class | applicability | default_status | source_doc_family | authoring_source_path | projection_table | profile_controlled | skip_reason_required |";
       const divider = `|${"---|".repeat(12)}`;
-      const row =
-        "| `DOC-L0-CHARTER` | `L0` | `charter` | `planning` | `core` | `in_scope` | `required` | `vmodel-core` | `docs/design/harness/L0-planning/charter.md` | `spec_defs` | `false` | `false` |";
+      const row = `| \`DOC-L0-CHARTER\` | \`L0\` | \`charter\` | \`planning\` | \`core\` | \`in_scope\` | \`required\` | \`vmodel-core\` | \`${oldCharter}\` | \`spec_defs\` | \`false\` | \`false\` |`;
       mkdirSync(join(preMoveRoot, "docs/governance"), { recursive: true });
       mkdirSync(join(preMoveRoot, "docs/design/harness/L0-planning"), { recursive: true });
       writeFileSync(
@@ -392,12 +386,7 @@ describe("V-model root dual candidate (issue #2237)", () => {
       expect(Object.values(registry.pathAliases).flat()).not.toContain(
         "dev/docs/design/harness/L0-planning/charter.md",
       );
-      expect(
-        resolveCanonicalTarget(
-          { kind: "artifact_path", ref: "docs/design/harness/L0-planning/charter.md" },
-          registry,
-        ),
-      ).toEqual({
+      expect(resolveCanonicalTarget({ kind: "artifact_path", ref: oldCharter }, registry)).toEqual({
         ok: true,
         value: {
           kind: "artifact_path",
