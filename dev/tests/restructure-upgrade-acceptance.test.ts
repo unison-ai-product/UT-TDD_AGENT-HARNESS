@@ -6,9 +6,16 @@
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "./support/hook-bounds.ts";
 import { changeFirstGuard, type GuardSettings } from "./support/restructure-upgrade-assertions.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
@@ -19,6 +26,16 @@ const mod = await import(moduleName);
 const { guardBootstrapHookArgs, hookTimeoutSeconds, previousGuardBootstrapHookArgs } = await import(
   "../../src/lint/project-hook.ts"
 );
+
+/** 移動表を持たない (再編前の) source。 */
+function fixtureSource(existing: string[]): string {
+  const root = mkdtempSync(join(tmpdir(), "rstup-src-"));
+  for (const rel of existing) {
+    mkdirSync(dirname(join(root, rel)), { recursive: true });
+    writeFileSync(join(root, rel), "x");
+  }
+  return root;
+}
 
 // 実行する script は 1 本なので、execution snapshot の読み取りはここ 1 箇所に集める。
 const upgradeScriptPath = () =>
@@ -88,7 +105,7 @@ describe("restructure upgrade acceptance (#2421)", () => {
   });
 
   it("CANDIDATE-U-RSTUP-007: 再編前の source は起点によらず exit 4 で、work を作らない", () => {
-    const source = fixtureSource(null, []);
+    const source = fixtureSource([]);
     const work = join(tmpdir(), `rstup-work-${process.pid}-${Date.now()}`);
     try {
       const run = runUpgradeScript(source, work);
@@ -111,7 +128,7 @@ describe("restructure upgrade acceptance (#2421)", () => {
   });
 
   it("CANDIDATE-U-RSTUP-007 single-origin: P0 未達は canary14 指定でも exit 4", () => {
-    const source = fixtureSource(null, []);
+    const source = fixtureSource([]);
     const work = join(tmpdir(), `rstup-work-single-${process.pid}-${Date.now()}`);
     try {
       const run = runUpgradeScript(source, work, "canary14");
@@ -128,7 +145,7 @@ describe("restructure upgrade acceptance (#2421)", () => {
   });
 
   it("CANDIDATE-U-RSTUP-007b: 既存の work は P0 が未達でも入力エラー exit 2 になる", () => {
-    const source = fixtureSource(null, []);
+    const source = fixtureSource([]);
     const work = mkdtempSync(join(tmpdir(), "rstup-existing-work-"));
     try {
       const run = runUpgradeScript(source, work);
@@ -449,9 +466,9 @@ describe("restructure upgrade acceptance (#2421)", () => {
         { encoding: "utf8", windowsHide: true },
       );
     // (a) helper も pin も無い source: 入力の誤りで exit 2、work を作らない。
-    const bare = fixtureSource(null, []);
+    const bare = fixtureSource([]);
     // (b) 入力は揃うが git の checkout でない source: 更新先の作成が入力の誤りで止まり、証跡が残る。
-    const notRepo = fixtureSource(null, [
+    const notRepo = fixtureSource([
       "dev/tests/support/release-upgrade-ci-home.ts",
       "dev/tests/fixtures/release-upgrade/canary14-pin.json",
       "dev/tests/fixtures/release-upgrade/canary15-pin.json",
