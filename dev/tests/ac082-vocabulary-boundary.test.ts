@@ -7,7 +7,7 @@ import { importRepoModule } from "./support/repo-layout.ts";
  * AC-082 (a) の旧語の検査: 一致の境界と許容 (Issue #2419)。
  * 契約: dev/docs/design/harness/L6-function-design/old-vocabulary-boundary.md §2.3・§2.4
  * oracle: dev/docs/test-design/harness/L7-unit/L7-old-vocabulary-boundary-test-design.md
- *         (U-TPREG-021〜025、CANDIDATE-U-TPREG-030)
+ *         (U-TPREG-021〜025、CANDIDATE-U-TPREG-030・031)
  * 旧語を持つ刺激の行には、同じ行の comment で v3.1 の語であることを書く (L6 §2.4 の 1)。
  */
 
@@ -40,7 +40,7 @@ const lines = (path: string, rows: readonly string[]): Input["files"] => [
 const brief = (result: Success) =>
   result.violations.map(({ line, layer, term, kind }) => [line, layer, term, kind]);
 
-describe("issue #2419 AC-082 old vocabulary boundary (OVB r4/r5)", () => {
+describe("issue #2419 AC-082 old vocabulary boundary (OVB r4/r5/r6)", () => {
   it("U-TPREG-016: 別の token の後にある後置の組も、刺激の位置で 1 件だけ数える", async () => {
     const row = "L3 と 総合テスト (L9)"; // v3.1 の語
     const result = await check(lines("dev/docs/x.md", [row]));
@@ -90,6 +90,7 @@ describe("issue #2419 AC-082 old vocabulary boundary (OVB r4/r5)", () => {
       allowed_file: 0,
       source_name: 0,
       transitional_path: 0,
+      consumer_path: 0,
       duplicate_exclusion: [],
     });
 
@@ -294,5 +295,36 @@ describe("issue #2419 AC-082 old vocabulary boundary (OVB r4/r5)", () => {
     ];
     const rejected = await check(near.map((path) => ({ path, text: PAIRED_L8 })));
     expect(rejected.violations.map(({ path }) => path)).toEqual(near);
+  });
+
+  it("CANDIDATE-U-TPREG-031: allows only the consumer path cells of the document catalog", async () => {
+    const catalog = "dev/docs/governance/vmodel-document-catalog.md";
+    const head = ["| `doc_type_id` | `layer` | `authoring_source_path` |", "|---|---|---|"];
+    const l8 = "`docs/test-design/harness/L8-integration-test-design.md`"; // v3.1 の番号で届く名前
+    const l9 = "`docs/test-design/harness/L9-system-test-design.md`"; // v3.1 の番号で届く名前
+    const l10 = "`docs/test-design/harness/L10-ux-validation-test-design.md`"; // v3.1 の番号で届く名前
+    const rows = [l8, l9, l10].map((value) => `| \`DOC-X\` | \`L8\` | ${value} |`);
+
+    const allowed = await check(lines(catalog, [...head, ...rows]));
+    expect(allowed.violations).toEqual([]);
+    expect(allowed.allowed.consumer_path).toBe(3);
+    expect(allowed.allowed.allowed_file).toBe(0);
+
+    const otherCell = await check(lines(catalog, [...head, `| ${PAIRED_L8} | \`L8\` | ${l8} |`]));
+    expect(otherCell.violations.map(({ line, column }) => [line, column])).toEqual([[3, 6]]);
+    expect(otherCell.allowed.consumer_path).toBe(1);
+
+    const rejected: [string, string[], number][] = [
+      [catalog, [...head, `| \`DOC-X\` | \`L8\` | ${l8} ${PAIRED_L8} |`], 2],
+      [catalog, [...head, `| \`DOC-X\` | ${l8} | \`docs/x.md\` |`], 1],
+      [catalog, [...head, "", PAIRED_L8], 1],
+      [catalog, [head[0] as string, ...rows], 3],
+      ["dev/docs/governance/vmodel-document-catalog-2.md", [...head, ...rows], 3],
+    ];
+    for (const [path, text, count] of rejected) {
+      const result = await check(lines(path, text));
+      expect(result.violations, text.join("\n")).toHaveLength(count);
+      expect(result.allowed.consumer_path, text.join("\n")).toBe(0);
+    }
   });
 });

@@ -2,6 +2,7 @@ import type { OldVocabAllowedFile } from "./ac082-allowed-files.ts";
 import { OLD_VOCAB_ALLOWED_FILES, validateOldVocabAllowedFiles } from "./ac082-allowed-files.ts";
 import {
   hasHeaderNote,
+  isConsumerPathCell,
   isLayerNamePosition,
   isPastRecordPath,
   maskTransitionalPaths,
@@ -39,6 +40,7 @@ export type Ac082VocabularyResult =
         allowed_file: number;
         source_name: number;
         transitional_path: number;
+        consumer_path: number;
         duplicate_exclusion: string[];
       };
       allowedByFile: Record<string, number>;
@@ -331,6 +333,8 @@ interface TextUnitHits {
   /** 経過措置の path の文字列の中で当たった件数 (照合から外した分)。 */
   transitionalPath: number;
   citesV31: boolean;
+  /** 導入先へ届く名前だけを持つセル (§2.4 の 5)。 */
+  consumerPath: boolean;
   /** その行の移植元の名前の範囲。 */
   sourceNames: readonly TextRange[];
 }
@@ -353,7 +357,7 @@ function findTextHits(
       return cell;
     });
     const sourceNames = sourceNameRanges(raw, isTableRow ? cells : undefined);
-    for (const { text: unit, offset } of cells) {
+    for (const [cell, { text: unit, offset }] of cells.entries()) {
       const scan = (value: string) =>
         findUnitHits({ path, line: lineIndex + 1, offset, text: value, ...terms });
       const { text: visible, masked } = maskTransitionalPaths(unit, transitional);
@@ -361,6 +365,7 @@ function findTextHits(
         hits: scan(visible),
         transitionalPath: masked.reduce((sum, value) => sum + scan(value).length, 0),
         citesV31: /v3\.1/i.test(unit),
+        consumerPath: isConsumerPathCell({ path, lines }, { line: lineIndex, cell }),
         sourceNames,
       });
     }
@@ -425,6 +430,7 @@ export function findOldLayerVocabulary(input: {
     allowed_file: 0,
     source_name: 0,
     transitional_path: 0,
+    consumer_path: 0,
     duplicate_exclusion: overlaps,
   };
   const allowedByFile = Object.fromEntries(allowedFiles.map(({ path }) => [path, 0]));
@@ -465,6 +471,7 @@ export function findOldLayerVocabulary(input: {
       // 注記の無い file では、行の引用も含めて当たりをすべて違反にする (fail-close)。
       if (noteMissing) violations.push(...hits);
       else if (group.citesV31) allowed.v31 += hits.length;
+      else if (group.consumerPath) allowed.consumer_path += hits.length;
       else if (allowedRow) {
         allowed.allowed_file += hits.length;
         allowedByFile[path] += hits.length;

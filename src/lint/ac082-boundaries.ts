@@ -103,6 +103,28 @@ export function sourceNameRanges(
   return [{ start, end: start + (/^\S*/.exec(line.slice(start))?.[0].length ?? 0) }];
 }
 
+/** 導入先へ届く名前を機械が読む列 (§2.4 の 5)。値は v3.1 の番号のままで、引用を書けない。 */
+const CONSUMER_PATH_FILE = "dev/docs/governance/vmodel-document-catalog.md";
+const CONSUMER_PATH_COLUMN = "authoring_source_path";
+const CONSUMER_PATH_VALUE = /^`docs\/test-design\/harness\/L\d+-[a-z0-9-]+\.md`$/;
+
+/** 導入先へ届く名前の path 1 つだけを値に持つセルか。file・列・値の形がそろうときだけ真。 */
+export function isConsumerPathCell(
+  { path, lines }: { path: string; lines: readonly string[] },
+  { line, cell }: { line: number; cell: number },
+): boolean {
+  if (path !== CONSUMER_PATH_FILE) return false;
+  const cellAt = (row: string) => row.split("|")[cell + 1]?.trim() ?? "";
+  if (!lines[line].startsWith("|") || !CONSUMER_PATH_VALUE.test(cellAt(lines[line]))) return false;
+  let header = line;
+  while (header > 0 && lines[header - 1].startsWith("|")) header--;
+  return (
+    line > header + 1 &&
+    /^\|(?:\s*:?-{3,}:?\s*\|)+\s*$/.test(lines[header + 1]) &&
+    cellAt(lines[header]).replaceAll("`", "") === CONSUMER_PATH_COLUMN
+  );
+}
+
 const HEADER_NOTE = "層名と層番号は v3.1 のもの";
 
 /**
