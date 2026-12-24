@@ -53,6 +53,21 @@ issue: 930
 | `U-RTUPD-013` | 同版再実行による回復と冪等性 | 現行版が有効で対象の旧設定が残る main で、同じ Release の setup を流すと `already-installed` で設定だけを移行する。bundle・pointer・history は byte 同一。すでに移行済み、または harness の hook はあるが移行の対象が存在しない状態で再実行した場合は設定の書き込みを行わない。harness の hook が 1 つも無い設定には、利用者の hook を残して harness の hook を 1 度だけ追記し、次の再実行では書き込まない (L6 §3.3)。反例は設定が移行できない、history が増える、移行済みの設定が再保存される。 |
 | `U-RTUPD-014` | 設定の置換と切替後の失敗 | 版上げ中に設定を移動先とする rename へ失敗を注入する。設定への直接書き込みは0回。設定は元の bytes と mode のままで、一時ファイルを片付ける。active pointer は版 B を指し、`consumer_runtime_indeterminate` で非0を返す。同版再実行でも設定の置換に失敗すれば同じ符号となる。障害を除き版 B を再実行すると `013` の結果になる。pointer の公開前に失敗する `002` では設定を含む tree 全体が元のまま。 |
 
+### 中断・破損からの復旧の oracle (L6 §4.1)
+
+テストは `dev/tests/directory-lock.test.ts` (001・002) と `dev/tests/consumer-runtime-recovery.test.ts` (003〜008) に置く。
+
+| ID | 対象 | 入力・期待・反例 |
+|---|---|---|
+| `U-RTRECOV-001` | 死んだ持ち主の lock の引き継ぎ | 入力: 終了した pid の記録が 1 件、または引き継いだ側も終了して 2 件ある lock。期待: 取得でき、取得中は 2 本目を拒否し、解放で directory が消える。反例: 1 回しか引き継げない |
+| `U-RTRECOV-002` | 確かめられない lock を残す | 入力: 生きた pid、別の host、壊れた記録、記録の無い lock。期待: busy で拒否し、lock の中身は不変。記録が無いときは確認と削除の案内を出す。反例: 記録の無い lock を奪う |
+| `U-RTRECOV-003` | 中断した版上げの再実行 | 入力: 死んだ持ち主の lock、書きかけの staging、pointer の一時ファイル、書き込み可能な `active.json`。期待: 同じ Release の再実行が成功し、残骸が無く、history は 2 件。反例: 残骸で `consumer_runtime_permission` になる |
+| `U-RTRECOV-004` | 取れない lock では何も変えない | 入力: 生きた持ち主、または記録の無い lock。期待: `consumer_runtime_lock_busy` に path が入り、tree は実行前と同一。反例: 復元処理が持ち主の書き込みを消す |
+| `U-RTRECOV-005` | 移動した導入先の作り直し | 入力: 導入後に directory を改名し、同じ Release を流す。期待: 成功し、新しい attempt の bundle と sequence 0 の history になり、旧 bundle は byte 同一。2 回目は `already-installed`。反例: 元の path へ書く |
+| `U-RTRECOV-006` | 複製先の作り直し | 入力: 導入済みの directory を複製し、複製先で流す。期待: 複製先だけが変わり、元の tree は不変 |
+| `U-RTRECOV-007` | 確かめられない runtime は作り直さない | 入力: manifest が読めない、または別の product。期待: 従来の符号で拒否し、tree は不変 |
+| `U-RTRECOV-008` | 記録の版の検査を通す | 入力: 置き換えられる世代の snapshot を壊してから移動する。期待: 記録の版の不整合で拒否し、tree は不変。反例: 世代を不明として検査を素通りする |
+
 ## 4. 実測の結果と前提
 
 - 旧 launcher の互換 (L6 §10 の実測 2) は完了した。canary.8 と canary.9 で launcher は byte 同一であり、008 の互換は「bundle のファイル集合 (7 ファイル) と、launcher が検査する history の field の形式を変えないこと」で判定する。sha256 `3b1c3d67…` (11310 bytes) は観測であり、oracle の定数にしない。

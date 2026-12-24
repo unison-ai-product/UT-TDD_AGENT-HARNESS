@@ -62,7 +62,6 @@ import {
   createSetupConsumerRuntimeInput,
   ensureConsumerRuntimeReplayForSetup as ensureReplayForSetup,
   parseConsumerRuntimeReceipt,
-  readCommittedConsumerRuntimePrior,
   recordSchemaOptions,
   sameCanonicalSetupPath,
 } from "./consumer-runtime-install.ts";
@@ -250,6 +249,8 @@ import {
   materializeSkillAssets,
 } from "../shared/embedded-skills.ts";
 import { readRegularFileSync } from "../shared/fs.ts";
+import { isConsumerRuntimeLockBusy } from "./consumer-runtime-lock.ts";
+import { readActiveConsumerRuntime } from "./consumer-runtime-recovery.ts";
 import { captureRuntimeTree, restoreRuntimeTree } from "./runtime-tree-snapshot.ts";
 import { BUILTIN_GITHUB_TEMPLATES, COMMON_FILES, type TemplateSet } from "./templates.ts";
 
@@ -363,13 +364,12 @@ export async function installConsumerRuntimeRelease(
   const ciPins = { version: input.tag, digest: input.expectedConsumerDigest };
   const refreshFiles = (): string[] =>
     input.setupDeps ? refreshGeneratedFiles(input.setupDeps(), ciPins) : [];
-  const prior = hasActiveConsumerRuntime(runtimeRoot)
-    ? readCommittedConsumerRuntimePrior({ consumerRoot, runtimeRoot })
-    : undefined;
+  const { prior, rebuild } = readActiveConsumerRuntime({
+    ...{ consumerRoot, runtimeRoot, operationId },
+    productId: release.product_id,
+  });
   if (prior) {
     const previous = prior.bundle.identity;
-    if (previous.product_id !== release.product_id)
-      throw new Error("consumer_runtime_receipt_mismatch");
     if (previous.release_id === aggregate.plan.releaseId) {
       if (
         previous.artifact_set_digest !== generation.artifact_digest ||
@@ -388,7 +388,7 @@ export async function installConsumerRuntimeRelease(
       const existingRuntime = cacheAlreadyInstalledRuntime(installed);
       return written.length > 0 ? { ...existingRuntime, written } : existingRuntime;
     }
-    if (input.expectedPin || input.isLinkedWorktree)
+    if ((input.expectedPin || input.isLinkedWorktree) && !input.updateWorktree)
       throw new Error("consumer_runtime_update_unsupported");
   }
 
@@ -397,6 +397,7 @@ export async function installConsumerRuntimeRelease(
     consumerRoot,
     runtimeRoot,
     operationId,
+    attempt: rebuild?.attempt,
     releaseId: aggregate.plan.releaseId,
     sourceRevision: release.source_revision,
     materializerVersion: release.materializer_version,
@@ -418,13 +419,13 @@ export async function installConsumerRuntimeRelease(
     admission,
     compiledEsm: compiledEsmBytes,
     nodeBootstrapReceipt: receiptBytes,
-    ...(prior ? { prior } : {}),
+    ...(prior ? { prior } : { rebuild }),
     ...recordSchemaOptions(input),
   });
   return completeConsumerRuntimeInstallation({
     ...installed,
     setup: () => {
-      if (prior)
+      if (prior && !input.updateWorktree)
         return updateConsumerRuntimeOnly(runtimeInput, consumerRoot, { fault, refreshFiles });
       if (input.runtimeOnly)
         return installConsumerRuntimeOnly(runtimeInput, consumerRoot, input.fault);
@@ -456,10 +457,6 @@ export const setupConsumerWorktreeRuntime = (
         }),
     }),
   );
-
-function hasActiveConsumerRuntime(runtimeRoot: string): boolean {
-  return existsSync(join(runtimeRoot, "activation", "active.json"));
-}
 
 function assertLauncherCompatible(
   prior: { readonly bundle: ConsumerNodeRuntimeBundle; readonly history: Uint8Array },
@@ -536,6 +533,7 @@ export async function installConsumerRuntimeFromSetup(
       if (input.verifySealedAggregate) input.verifySealedAggregate();
     },
     ...recordSchemaOptions(input),
+    rebuild: input.rebuild,
   });
   return { bundle, result };
 }
@@ -917,6 +915,7 @@ export async function runSetupAsync(args: SetupArgs, deps: SetupDeps): Promise<S
     const result = runSetup(args, deps);
     return { ...result, consumerRuntime };
   } catch (error) {
+    if (isConsumerRuntimeLockBusy(error)) throw error;
     let setupRestoreError: unknown;
     let runtimeRestoreError: unknown;
     try {
