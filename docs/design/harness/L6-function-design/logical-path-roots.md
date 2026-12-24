@@ -83,7 +83,7 @@ issue: 2868
 
 ### 5.5 hook の位置と skill の出力先
 
-- `core.hooksPath` に書く値は、§4 の「書き込む・設定する」で決めた root に `git-hooks` を続けた path とする。両方にあるときは設定せず、理由を付けて `skipped` を返す。
+- `core.hooksPath` に書く値は、§4 の「書き込む・設定する」で決めた root に `git-hooks` を続けた path とする。両方にあるときは設定せず、理由を付けて `skipped` を返す。ただし、§4 の「互換の入口の組」があり、値が未設定のときは `scripts/git-hooks` を書く。値は worktree 間で共有され、`scripts/git-hooks` なら移動の前と後のどちらの配置でも hook が動くためである。すでに `scripts/git-hooks` か `dev/scripts/git-hooks` なら `already` とし、書き換えない。
 - 移動の前に設定した `core.hooksPath=scripts/git-hooks` は `.git/config` に残り、移動はこの値を変えない。そのため移動後の tree は、旧 path に `commit-msg` と `pre-push` の入口を 2 本だけ置く。入口は mode 100755、LF、Bash の shebang とし、repo の root を基準に移動先の同名 file を `exec` して、引数 (`"$@"`)・stdin・終了コードをそのまま渡すだけとする。
 - `skill new` の出力先は、導入先では `skills/`、本体では実在する root とする。
 
