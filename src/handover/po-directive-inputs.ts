@@ -16,7 +16,9 @@ import {
   type DirectiveMark,
   type DirectivePr,
   type DirectiveResult,
+  meaningful,
   parseDirectiveMarks,
+  SUCCESSOR_PATTERN,
 } from "./po-directive.ts";
 import type { GraphqlRunner } from "./stall-inputs.ts";
 
@@ -260,14 +262,18 @@ export interface DirectiveProject {
 export const directiveSnapshotPath = (canonicalProjectRoot: string): string =>
   join(canonicalProjectRoot, ".ut-tdd", "state", "po-directives.json");
 
+/** parseDirectiveMarks が作る値の形。空の決まり文句は空文字に正規化されている。 */
+const isNormalized = (value: unknown): value is string =>
+  isText(value) && meaningful(value) === value;
+
 function isMark(value: unknown): value is DirectiveMark {
   if (!isRecord(value) || !isText(value.at)) return false;
   if (value.kind === "evidence")
     return (
       isText(value.main) &&
       /^[0-9a-f]{40}$/.test(value.main) &&
-      isText(value.result) &&
-      value.result.trim() !== "" &&
+      isNormalized(value.result) &&
+      value.result !== "" &&
       isBooleanOrNull(value.onMain) &&
       isBooleanOrNull(value.containsMerged)
     );
@@ -275,13 +281,13 @@ function isMark(value: unknown): value is DirectiveMark {
     // missing は、値の空いた項目の名前だけを並べたもの (parseDirectiveMarks の形)。
     const empty = ["reason", "resume"].filter((key) => value[key] === "");
     return (
-      isText(value.reason) &&
-      isText(value.resume) &&
+      isNormalized(value.reason) &&
+      isNormalized(value.resume) &&
       JSON.stringify(value.missing) === JSON.stringify(empty)
     );
   }
   return (
-    (value.kind === "superseded" && isText(value.by)) ||
+    (value.kind === "superseded" && isText(value.by) && SUCCESSOR_PATTERN.test(value.by)) ||
     (value.kind === "malformed" && isText(value.line))
   );
 }

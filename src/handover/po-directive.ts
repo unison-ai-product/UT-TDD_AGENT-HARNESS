@@ -110,10 +110,10 @@ export type DirectiveResult =
 const TRUSTED_ASSOCIATIONS = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
 const EMPTY_VALUES = new Set(["", "未定", "なし", "不明", "tbd", "n/a", "-", "?"]);
 /** 0 で始まる Issue 番号は受けない。`#010` が #10 自身を指すのに、別の Issue に見えるため。 */
-const SUCCESSOR_PATTERN = /^(?:#[1-9]\d*|V4D-\d+)$/;
+export const SUCCESSOR_PATTERN = /^(?:#[1-9]\d*|V4D-\d+)$/;
 
 /** 前後の空白を除いた値。空と、内容の無い決まり文句は空文字にする。 */
-function meaningful(value: string | undefined): string {
+export function meaningful(value: string | undefined): string {
   const text = (value ?? "").trim();
   return EMPTY_VALUES.has(text.toLowerCase()) ? "" : text;
 }
