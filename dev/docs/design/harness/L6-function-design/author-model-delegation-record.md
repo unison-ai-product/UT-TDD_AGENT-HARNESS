@@ -26,7 +26,7 @@ owner: PM
 - `live-dispatch` が record から author model を導く規則と reason (§3.2)。
 - 申告値 (`--author-model`) を任意の照合値として残す規則 (§3.3)。
 
-範囲外: reviewer の選定と tier の比較 (`blind-review-packet.md` §4.3)。request の digest と consume の検査 (`live-review-author-model.md` §3.2、§3.4 は変えない)。
+範囲外: reviewer の条件と選定 (`blind-review-packet.md` §4.3)。request の digest と consume の検査 (`live-review-author-model.md` §3.2、§3.4 は変えない)。
 
 ## 2. 現状 (origin/main で実測)
 

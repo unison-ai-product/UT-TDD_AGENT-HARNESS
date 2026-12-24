@@ -12,19 +12,19 @@ issue: 2480
 owner: PM
 ---
 
-> **L6 contract marker**: `buildBlindReviewPacket(input) => Outcome<string>`、`applyAttackDemotion(extraction, attackTrials) => VerdictExtraction`、`reviewerTierAtLeastAuthor(authorModel, reviewerModel) => boolean` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。本書は UTV4-AC-063 のうち (b) author の claim が packet に入る、(d) 反証試行の記録が無い PASS、(e) reviewer の tier が author より下、の 3 点を凍結する。oracle は `dev/docs/test-design/harness/L7-unit/L7-blind-review-packet-test-design.md` の `CANDIDATE-U-BLPKT-001`〜`015` が固定する (L7 pair は本書と同時に起票する)。
+> **L6 contract marker**: `buildBlindReviewPacket(input) => Outcome<string>`、`applyAttackDemotion(extraction, attackTrials) => VerdictExtraction` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。本書は UTV4-AC-063 のうち (b) author の claim が packet に入る、(d) 反証試行の記録が無い PASS、の 2 点と、review の入口の検査と reviewer の選定 (§4.3) を凍結する。oracle は `dev/docs/test-design/harness/L7-unit/L7-blind-review-packet-test-design.md` の `CANDIDATE-U-BLPKT-001`〜`015` が固定する (L7 pair は本書と同時に起票する)。
 
 # blind review の packet 生成と反証の検査 - 機能設計 (Issue #2480)
 
 ## 1. 目的と範囲
 
-blind review は「成果物を仕様と自分で走らせたテストだけで判定する」review である (`dev/docs/governance/operating-rules-claude.md` の blind-reviewer の節)。現状、packet の組み立ては orchestrator の手作業で、author の主張が混ざらない保証が型にも検査にも無い。また reviewer の verdict に反証の記録が無くても PASS として通り、reviewer の tier は model の下限 (`isReviewFloorModel`) しか見ない。
+blind review は「成果物を仕様と自分で走らせたテストだけで判定する」review である (`dev/docs/governance/operating-rules-claude.md` の blind-reviewer の節)。現状、packet の組み立ては orchestrator の手作業で、author の主張が混ざらない保証が型にも検査にも無い。また reviewer の verdict に反証の記録が無くても PASS として通る。
 
 範囲:
 
 - packet の入力を diff・oracle・exact head に限る型と検査 (§4.1)。
 - verdict の `ATTACK:` 行の検査と、反証 0 件の PASS の PASS-WEAK への降格 (§4.2)。
-- reviewer の tier が author 以上であることの比較 (§4.3)。
+- review の入口の検査と reviewer の選定 (§4.3)。
 - `attackTrials` を review の経路へ配線するかの判断 (§4.4)。
 
 範囲外 (理由つき):
@@ -62,21 +62,20 @@ blind review は「成果物を仕様と自分で走らせたテストだけで�
 
 反証の記録の要求は packet だけでなく、live の blind 系 role (`blind` で始まる role) に注入する出力契約 (`reviewOutputContract`) にも載せる。契約は、実際に試した反証を結果とともに行頭 `ATTACK:` の行で書くこと、試みなかった PASS は PASS-WEAK になることを伝え、例は字下げして示す (§4.1 と `EXAMPLE_INDENT` と同じ理由で、契約を echo しただけでは反証に数えない)。他の role と role 省略の契約には反証の指示を足さない。その本文は、Refactor 判定欄の指示 (`merge-gate-refactor-stage.md` §3.2) を含む通常の契約を固定した fixture と byte 単位で一致させる。
 
-### 4.3 reviewer の tier
+### 4.3 reviewer の条件
 
-`reviewerTierAtLeastAuthor` は `MODEL_CAPABILITY_RANK` を使い、reviewer の rank が author の rank 以上のとき true を返す。どちらかの model が rank 表に無ければ false (未知を通さない)。rank は own property の数値だけを認め、継承キー (`toString`、`__proto__` 等) は未知として扱う。引数の順は (authorModel, reviewerModel) である。族をまたぐ比較も同じ表で行う。
+review の価値は、author と別の family の model が審査することにある (PO 指示 2026-12-24)。reviewer に求めるのは、family の分離 (`same_family_reviewer_denied`) と、判断ゲートの下限 (`isReviewFloorModel`、`reviewer_model_below_floor`) だけである。**author の model との順位 (rank / tier) は比べない。** 下限は reviewer の model だけで決まるので、どの model が書いた成果物にも、審査できる model が反対の family に必ずある。
 
-`reviewerAdmissionDenial` は任意の入力 `authorModel` を受ける。指定があり、tier の比較が false なら `reviewer_tier_below_author` を返す。指定が無い呼び出しの挙動は変えない。検査の順序は、族の分離、model の下限、tier の比較である。
+`reviewerAdmissionDenial` は任意の入力 `authorModel` を受ける。指定があれば `authorModelDenial` (`live-review-author-model.md`) で検査する。指定が無い呼び出しの挙動は変えない。検査の順序は、族の分離、model の下限、author model の検査である。
 
-本番の入口は `ut-tdd claude|codex --role <role> --review-*` で、`--review-author-model <model>` を追加する。lane が `blind-review` の委譲では author model を必須とし、不在は `review_author_model_required` で fail-close する (任意のままだと本番の呼び出し元が渡さず tier の検査が働かないため)。他の lane では任意で、指定があれば tier を比較する。`reviewAdmissionDenial` (CLI の入口) と `beginReviewAttempt` (custody の入口) は同じ `authorModel` を `reviewerAdmissionDenial` へ渡す。authorModel は request の identity digest に含める (`live-review-author-model.md` §3.2、v2 の identity)。委譲の入口は `--review-author-model` を request の組み立てに含め、dispatch と同じ identity を保つ (落とすと v1 の digest になり `invalid_review_revision` で止まる)。
+本番の入口は `ut-tdd claude|codex --role <role> --review-*` で、`--review-author-model <model>` を持つ。lane が `blind-review` の委譲では author model を必須とし、不在は `review_author_model_required` で fail-close する。他の lane では任意である。`reviewAdmissionDenial` (CLI の入口) と `beginReviewAttempt` (custody の入口) は同じ `authorModel` を `reviewerAdmissionDenial` へ渡す。authorModel は request の identity digest に含める (`live-review-author-model.md` §3.2、v2 の identity)。委譲の入口は `--review-author-model` を request の組み立てに含め、dispatch と同じ identity を保つ (落とすと v1 の digest になり `invalid_review_revision` で止まる)。
 
 ### 4.3.1 live 経路の author model と reviewer の選定 (Issue #2480)
 
 - live 経路 (`review live-consume`) の author model は、canonical request の `authorModel` から取る。request は `requestDigest` に author model を含み、envelope は `requestDigest` で request を指す (`live-review-author-model.md`)。**仮定値や固定値を渡してはならない。** author model は `live-dispatch --author-model` の自己申告であり、機械的な取得は Issue #2522 が持つ。
-- `consumeLiveReview` は reviewer を選んで `--model` で渡す。選定は `selectReviewerModel(authorFamily, authorModel)` で、reviewer の family の model のうち、floor (`isReviewFloorModel`) を満たし、rank が author 以上で最小のものを返す。Sol 著なら Fable、luna 著なら opus、Claude 著なら Sol である。`REVIEW_LANE_MODELS` は下限であり、選定結果ではない。該当が無ければ `reviewer_model_unselectable` で止める。
+- `consumeLiveReview` は、反対の family の blind review の model (`REVIEW_LANE_MODELS["blind-review"]`、Claude は opus、Codex は Sol) を `--model` で渡す。author の model では変えず、選べずに止まる経路を持たない。
 - `reviewerAdmissionDenial` は `authorModel` が `authorFamily` の model であることを検査し、不一致は `review_author_model_family_mismatch` で拒否する。
-- 複数の model が書いた PR は、最上位の rank の model を author model として申告する。`highestRankModel(models)` がその値を返す (未知の model が 1 つでもあれば undefined)。
-- Fable が利用上限で止まったときは、opus に落とさず、provider の失敗をそのまま返して fail-close にする。降格や再試行で別の model を使わない。
+- reviewer の model が利用上限で止まったときは、provider の失敗をそのまま返して fail-close にする。降格や再試行で別の model を使わない。
 
 ### 4.4 `attackTrials` の配線の判断
 
@@ -88,7 +87,7 @@ blind review は「成果物を仕様と自分で走らせたテストだけで�
 
 1. packet の入力は diff・oracle・exact head の 3 項目に限り、自由欄は型と実行時の両方で入らない。
 2. 反証 0 件の PASS は PASS-WEAK に降格する。FLAG と PASS-WEAK は降格で変わらない。
-3. reviewer の tier は author 以上である。未知の model は通さない。
+3. reviewer は author と別の family である。author の model の順位 (rank / tier) は、受理にも選定にも使わない。
 4. 既存の reason (`verdict_absent` 等) と、`attackTrials` を使わない呼び出しの挙動は変えない。
 
 ## 6. 単体契約 (unit contract)
@@ -100,8 +99,7 @@ blind review は「成果物を仕様と自分で走らせたテストだけで�
 | `buildBlindReviewPacket` | 入力は object | ok のとき本文は 3 項目の値を含み、それ以外の入力値を含まない。拒否のとき reason は鍵の名前だけ | 値を reason に含めない。固定部分に行頭 `ATTACK:` / `VERDICT:` を書かない |
 | `extractAttackTrials` | ログ本文 | 行頭 `ATTACK:` で内容が空でない行の数を返す | `verdict` と `blockingFindings` の既存規則は不変 |
 | `applyAttackDemotion` | 抽出済みの verdict と `attackTrials` | PASS かつ `attackTrials` 0 のとき PASS-WEAK を返す | PASS-WEAK と FLAG と `attackTrials` が 1 以上の PASS は不変。入力を破壊しない |
-| `reviewerTierAtLeastAuthor` | model の文字列 2 つ | rank が author 以上のとき true。未知は false | 純粋関数 |
-| `reviewerAdmissionDenial` (`authorModel`) | 既存の入力に任意の `authorModel` | tier が下なら `reviewer_tier_below_author` | `authorModel` 無しの挙動は不変 |
+| `reviewerAdmissionDenial` (`authorModel`) | 既存の入力に任意の `authorModel` | 同じ family の reviewer と、下限未満の reviewer を拒否する。author の model の順位で結果が変わらない | `authorModel` 無しの挙動は不変 |
 
 ### oracle (L7 pair で固定する)
 
@@ -131,4 +129,4 @@ blind review は「成果物を仕様と自分で走らせたテストだけで�
 ## 7. 実装順序 (別 PR)
 
 1. L7 oracle の Red (`CANDIDATE-U-BLPKT-*` を引用する test)。
-2. `src/feedback/blind-review-packet.ts` (新規)、`review-verdict-contract.ts` への `attackTrials` と `applyAttackDemotion`、`src/team/reviewer-tier.ts` (新規)、`review-admission-check.ts` の任意入力。
+2. `src/feedback/blind-review-packet.ts` (新規)、`review-verdict-contract.ts` への `attackTrials` と `applyAttackDemotion`、`review-admission-check.ts` の任意入力。

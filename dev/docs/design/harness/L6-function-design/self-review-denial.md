@@ -12,7 +12,7 @@ issue: 2480
 owner: PM
 ---
 
-> **L6 contract marker**: `buildBlindReviewPacketForReviewer(input) => Outcome<string>`、`reviewMemoryNamespaceDenial(input) => string | undefined`、`resolvePrivateMemoryStore(input) => { ok, store } | { ok: false }` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。本書は UTV4-AC-063 のうち (a) author が自分の review 用に組んだ packet の拒否と、(c) author と reviewer が private memory の保存先 (store) を共有する場合の attestation 拒否を凍結する。oracle は `dev/docs/test-design/harness/L7-unit/L7-self-review-denial-test-design.md` の `CANDIDATE-U-SRDEN-001`〜`025` が固定する。`blind-review-packet.md` (b)(d)(e) の設計は変えない。
+> **L6 contract marker**: `buildBlindReviewPacketForReviewer(input) => Outcome<string>`、`reviewMemoryNamespaceDenial(input) => string | undefined`、`resolvePrivateMemoryStore(input) => { ok, store } | { ok: false }` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。本書は UTV4-AC-063 のうち (a) author が自分の review 用に組んだ packet の拒否と、(c) author と reviewer が private memory の保存先 (store) を共有する場合の attestation 拒否を凍結する。oracle は `dev/docs/test-design/harness/L7-unit/L7-self-review-denial-test-design.md` の `CANDIDATE-U-SRDEN-001`〜`025` が固定する。`blind-review-packet.md` (b)(d) の設計は変えない。
 
 # author 自身の review の拒否 (packet と review memory namespace) - 機能設計 (Issue #2480)
 
@@ -36,7 +36,7 @@ owner: PM
 ## 2. 現状 (origin/main で実測)
 
 - `buildBlindReviewPacket` (`src/feedback/blind-review-packet.ts`) は 3 項目の検査だけで、reviewer の family も author の family も受け取らない。呼び出し元が `reviewerAdmissionDenial` を先に呼ぶ保証は型にも検査にも無い。
-- `reviewerAdmissionDenial` (`src/feedback/review-admission-check.ts`) は同 family を `same_family_reviewer_denied` で拒否し、model の下限と tier を検査する。既存 case は `dev/tests/review-request-admission.test.ts` にある。
+- `reviewerAdmissionDenial` (`src/feedback/review-admission-check.ts`) は同 family を `same_family_reviewer_denied` で拒否し、model の下限と、指定があれば author model を検査する。既存 case は `dev/tests/review-request-admission.test.ts` にある。
 - `ReviewAttestationRequest.memoryId` (`src/feedback/review-attestation.ts`) は canonical な業務用 memory の識別で、reviewer も `--task-file` と `--review-memory-id` で正当に受け取る。`ReviewAttestation` には reviewer の context を示す欄が無く、author と reviewer の namespace が共有かどうかを判別する証拠が無い。族が違うだけでは共有を否定できない (reviewer が author の session や work memory へ書く経路を、族の違いは閉じない)。
 - 実際に読まれる private memory の保存先は、既存の 2 箇所で測れる。Claude は `<home>/.claude/projects/<project-slug>/memory/` で、project-slug の解決は `resolveClaudeProjectDir` (`src/state-db/token-tracker.ts`、実在するディレクトリを大文字小文字無視で照合し、無ければ null) が持つ。Codex は `<home>/.codex/memories` である。どちらも `evaluateProviderMemoryWrite` (`src/runtime/work-guard.ts`) が「provider 標準メモリ」として同じ形で扱っている。`src/memory/project-memory-root.ts` の `projectNamespace` は ut-tdd の業務用 corpus の識別で、provider の private memory とは別物であり、比較の根拠にしない。
 - 委譲 (`src/cli/delegation.ts` の `runAdapterPlan`) は reviewer の子 process を `sessionPrefix-<Date.now()>` の session id で起動する。author の runtime の session id は `CLAUDE_CODE_SESSION_ID` として環境に出る。子 process の環境は親の環境を継承する (`adapterExecutionEnv`)。
@@ -56,7 +56,7 @@ owner: PM
 
 1. `reviewerAdmissionDenial({ authorFamily, provider, model, authorModel })` を **先に** 呼ぶ。拒否の reason があれば `{ ok: false, reasons: [reason] }` を返し、`buildBlindReviewPacket` を呼ばない。packet の本文は生成されず、入力の値は reason に出ない。
 2. 拒否が無いときだけ `buildBlindReviewPacket(packet)` の結果を返す。
-3. 判定を再実装しない。同 family (`same_family_reviewer_denied`)、model の下限 (`reviewer_model_below_floor`)、tier (`reviewer_tier_below_author`) は `reviewerAdmissionDenial` の結果をそのまま使い、入口と custody の入口で判定が分岐しない。
+3. 判定を再実装しない。同 family (`same_family_reviewer_denied`)、model の下限 (`reviewer_model_below_floor`) は `reviewerAdmissionDenial` の結果をそのまま使い、入口と custody の入口で判定が分岐しない。
 
 これで「author が自分の review のために組んだ packet」は、author と同 family の reviewer 宛てでは生成されない。single-provider (反対 family の reviewer が居ない) では宛先が同 family になるので、同じ規則で止まる。
 

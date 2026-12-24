@@ -12,19 +12,19 @@ issue: 2480
 owner: PM
 ---
 
-> **L6 contract marker**: `authorModelDenial(authorFamily, authorModel) => string | undefined`、`reviewIdentityObject(request)` の拡張、`dispatchLiveReview` と `consumeLiveReview` の author model の検査は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。本書は live review の request が author の model を持ち、`requestDigest` に束縛される規則を凍結する。reviewer の選定と tier の比較は `blind-review-packet.md` §4.3 が持つ。oracle は `dev/docs/test-design/harness/L7-unit/L7-live-review-author-model-test-design.md` の `CANDIDATE-U-RVAUM-001`〜`009` が固定する。
+> **L6 contract marker**: `authorModelDenial(authorFamily, authorModel) => string | undefined`、`reviewIdentityObject(request)` の拡張、`dispatchLiveReview` と `consumeLiveReview` の author model の検査は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。本書は live review の request が author の model を持ち、`requestDigest` に束縛される規則を凍結する。reviewer の条件と選定は `blind-review-packet.md` §4.3 が持つ。oracle は `dev/docs/test-design/harness/L7-unit/L7-live-review-author-model-test-design.md` の `CANDIDATE-U-RVAUM-001`〜`009` が固定する。
 
 # live review の author model の記録と束縛 - 機能設計 (Issue #2480)
 
 ## 1. 目的と範囲
 
-reviewer の tier は author 以上でなければならない (UTV4-AC-063 e)。live review の経路 (`review live-dispatch` から `review live-consume`) は author の family しか持たず、tier を比較する材料が無い。固定値や仮定値で埋めると検査が働かない。本書は、dispatch の時点で author model を記録し、canonical request の `requestDigest` に束縛する。
+本書は、live review の経路 (`review live-dispatch` から `review live-consume`) で、dispatch の時点で author model を記録し、canonical request の `requestDigest` に束縛する。
 
 **author model は自己申告である。** 既存の `--author-family` も `live-dispatch` の手入力であり、本書は同じ信頼の水準で model を足す。委譲の記録 (audit) から機械的に取る仕組みは別の成果であり、Issue #2522 が持つ。本書の検査が今より弱くなることはない。 委譲の記録からの導出の契約は `author-model-delegation-record.md` が持ち、その §3.3 が本書の §3.3 の入力源を置き換える。
 
 範囲外:
 
-- reviewer の選定と tier の比較 (`blind-review-packet.md` §4.3)。
+- reviewer の条件と選定 (`blind-review-packet.md` §4.3)。
 - 委譲の記録からの機械的な取得 (Issue #2522)。
 - inbox の envelope の schema の変更。envelope は `requestDigest` と `requestPath` で canonical request を指しており、request の digest に author model が入れば envelope も束縛される。envelope に欄を足す必要は無い。
 
