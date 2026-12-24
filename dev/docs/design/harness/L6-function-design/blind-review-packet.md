@@ -68,11 +68,11 @@ review の価値は、author と別の family の model が審査することに
 
 `reviewerAdmissionDenial` は任意の入力 `authorModel` を受ける。指定があれば `authorModelDenial` (`live-review-author-model.md`) で検査する。指定が無い呼び出しの挙動は変えない。検査の順序は、族の分離、model の下限、author model の検査である。
 
-本番の入口は `ut-tdd claude|codex --role <role> --review-*` で、`--review-author-model <model>` を持つ。lane が `blind-review` の委譲では author model を必須とし、不在は `review_author_model_required` で fail-close する。他の lane では任意である。`reviewAdmissionDenial` (CLI の入口) と `beginReviewAttempt` (custody の入口) は同じ `authorModel` を `reviewerAdmissionDenial` へ渡す。authorModel は request の identity digest に含める (`live-review-author-model.md` §3.2、v2 の identity)。委譲の入口は `--review-author-model` を request の組み立てに含め、dispatch と同じ identity を保つ (落とすと v1 の digest になり `invalid_review_revision` で止まる)。
+本番の入口は `ut-tdd claude|codex --role <role> --review-*` で、`--review-author-model <model>` を持つ。どの lane でも任意で、監査の記録として残す。`reviewAdmissionDenial` (CLI の入口) と `beginReviewAttempt` (custody の入口) は同じ `authorModel` を `reviewerAdmissionDenial` へ渡す。authorModel は、指定があれば request の identity digest に含める (`live-review-author-model.md` §3.2、v2 の identity)。委譲の入口は `--review-author-model` を request の組み立てに含め、dispatch と同じ identity を保つ (落とすと v1 の digest になり `invalid_review_revision` で止まる)。
 
 ### 4.3.1 live 経路の author model と reviewer の選定 (Issue #2480)
 
-- live 経路 (`review live-consume`) の author model は、canonical request の `authorModel` から取る。request は `requestDigest` に author model を含み、envelope は `requestDigest` で request を指す (`live-review-author-model.md`)。**仮定値や固定値を渡してはならない。** author model は `live-dispatch --author-model` の自己申告であり、機械的な取得は Issue #2522 が持つ。
+- live 経路 (`review live-consume`) の author model は、canonical request に `authorModel` があればその値を渡し、無ければ渡さない (`live-review-author-model.md`)。**仮定値や固定値を渡してはならない。**
 - `consumeLiveReview` は、反対の family の blind review の model (`REVIEW_LANE_MODELS["blind-review"]`、Claude は opus、Codex は Sol) を `--model` で渡す。author の model では変えず、選べずに止まる経路を持たない。
 - `reviewerAdmissionDenial` は `authorModel` が `authorFamily` の model であることを検査し、不一致は `review_author_model_family_mismatch` で拒否する。
 - reviewer の model が利用上限で止まったときは、provider の失敗をそのまま返して fail-close にする。降格や再試行で別の model を使わない。
