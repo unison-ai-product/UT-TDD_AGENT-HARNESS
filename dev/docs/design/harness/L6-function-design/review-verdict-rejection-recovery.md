@@ -21,7 +21,7 @@ verdict が封筒の形の違いで拒否されても、(1) 実行した側が�
 
 範囲外:
 
-- 実行側が封筒を自動で付ける方式 (Issue 項目 3)。今回は採らない (§4.4)。
+- 実行側が封筒を自動で付ける方式 (Issue 項目 3)。reviewer に封筒を書かせず実行側が付ける方式は、run ごとの verdict 本文の捕捉・封緘・再利用の拒否を要し、新しい信頼境界を作る。今回は採らず、必要なら別 Issue と別契約で扱う (PR スコープ規律 2)。
 - request の取り下げ CLI (`review-request-admission.md` §6 と同じ理由で作らない)。
 - merge gate の判定規則 (`evaluateMergeGate`、pending を数える規則) の変更。判定へ渡す入力は §4.6 と §4.7 で定める。
 - 新しい source_module、設定項目、環境変数。
@@ -90,10 +90,6 @@ review verdict rejected: reason=<typed reason> request=<requestDigest 先頭12�
 
 request の projection は、valid な receipt が出るまで `requested` (pending) のままである。再試行の開始は pending を解かない。
 
-### 4.4 採らない方式: 実行側で封筒を付ける
-
-reviewer に封筒を書かせず実行側が付ける方式は、run ごとの verdict 本文の捕捉・封緘・再利用の拒否を要し、新しい信頼境界を作る。今回は採らず、必要なら別 Issue と別契約で扱う (PR スコープ規律 2)。
-
 ### 4.5 途中で止まった attempt のやり直し
 
 親 process の停止や session の終了で結果を残せなかった attempt は、判定を持たない。判定の無い attempt を理由に同じ head の審査を止めると、正しい PASS に至る道が無くなる。したがって次の attempt を始めてよい。区別は次の 1 点で行う。
@@ -154,7 +150,7 @@ PASS より後に出た依頼は、前の PASS の著者 family を疑う依頼�
 - `retainedReview(event) => RetainedReview | undefined`: §4.6 の控えを検証して返す。
 - `withoutReplacedRequests(roots, requests, receipts) => ReviewRequest[]`: §4.7 の依頼を除いて返す。
 
-### DbC
+関数ごとの DbC は次のとおり。
 
 | 対象 | 事前条件 (pre) | 事後条件 (post) | 不変条件 (invariant) |
 |---|---|---|---|
@@ -163,7 +159,7 @@ PASS より後に出た依頼は、前の PASS の著者 family を疑う依頼�
 | `beginReviewAttempt` (再試行) | 同一 request、前 attempt の rejected outcome が 1 件で digest 一致 | `superseded_attempt` を 1 件追記し attempt+1 を割り当てる。旧 verdict.txt は残る | conflict・2 件以上・未記録の FLAG は `attempt_outcome_indeterminate`。outcome 0 件で判定が無ければ §4.5。receipt 後は常に拒否。pending は解かない |
 | `executeAdapterPlanForCli` (表示) | `review` 指定あり | `reviewResult.ok === false` なら stderr に 1 行、exit は非 0、JSON の `review.reason` は不変 | 成功時は stderr に拒否行を出さない |
 
-### oracle (L7 pair で固定する。正式 ID への昇格は src を含まない PR で行う)
+oracle は L7 pair で固定する。正式 ID への昇格は src を含まない PR で行う。
 
 | ID | 検査 |
 |---|---|
