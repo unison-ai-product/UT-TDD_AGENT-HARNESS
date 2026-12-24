@@ -7,7 +7,7 @@ import { pathAtCommit } from "../shared/path-at-commit.ts";
 import { boundedGit, mergeBaseCommit, showAtCommit } from "./bounded-git.ts";
 import { checkDesignDocOwners, type DesignDocOwnerDoc } from "./design-doc-owner.ts";
 
-export const DESIGN_DOC_OWNER_BASELINE_PATH = "docs/governance/design-doc-owner-baseline.json";
+export const DESIGN_DOC_OWNER_BASELINE_PATH = "dev/docs/governance/design-doc-owner-baseline.json";
 const ROOTS = ["docs/design", "docs/test-design"] as const;
 
 /** 旧配置と #2237 の新配置 (dev/docs/...) の両 root を読む。文書 ID で重複を除く。 */
