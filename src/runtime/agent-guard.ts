@@ -1,5 +1,5 @@
 /**
- * UT-TDD subagent guard (issue #1002, contract: docs/design/harness/L6-function-design/agent-guard-delegation-boundary.md).
+ * UT-TDD subagent guard (issue #1002, contract: dev/docs/design/harness/L6-function-design/agent-guard-delegation-boundary.md).
  *
  * Claude Code Agent calls are controlled fail-closed against a closed set of generic types:
  * G1 envelope without tool_name -> BLOCK (never bypassed).

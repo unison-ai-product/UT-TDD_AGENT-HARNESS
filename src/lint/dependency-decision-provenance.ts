@@ -1,6 +1,6 @@
 /**
  * 依存の採否 record の出どころ照合 (issue #871、UTV4-AC-087 (b))。
- * 契約: docs/design/harness/L6-function-design/dependency-registry.md §7
+ * 契約: dev/docs/design/harness/L6-function-design/dependency-registry.md §7
  * 新しい台帳は作らず、既存の V4 決定台帳 (active かつ verified の PO の指示の行) を使う。
  * 行の任意項目 `dependency_decisions` が、対象 (name@version) と revision (entry の digest) を名指しする。
  */

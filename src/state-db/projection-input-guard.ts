@@ -1,6 +1,6 @@
 /**
  * projection writer の入力欠落の検出 (issue #2476, UTV4-AC-037 c)。
- * 契約: docs/design/harness/L6-function-design/machine-record-placement.md §5。
+ * 契約: dev/docs/design/harness/L6-function-design/machine-record-placement.md §5。
  * 入力が無いことを空の成功にしないため、投影の前に置き場の有無だけを確かめる。
  */
 import { existsSync } from "node:fs";
