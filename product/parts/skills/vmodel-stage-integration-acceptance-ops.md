@@ -4,9 +4,9 @@ name: vmodel-stage-integration-acceptance-ops
 skill_type: verification
 applies_to:
   layers:
-    - L8
     - L9
     - L10
+    - L12
   drive_models:
     - Forward
     - Add-feature

@@ -6,9 +6,10 @@ applies_to:
   layers:
     - L6
     - L7
-    - L8
     - L9
     - L10
+    - L11
+    - L12
   drive_models:
     - Forward
     - Add-feature

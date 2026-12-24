@@ -7,8 +7,7 @@ applies_to:
     - L5
     - L6
     - L7
-    - L8
-    - L11
+    - L9
     - L12
     - L13
     - L14

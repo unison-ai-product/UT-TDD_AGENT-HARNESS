@@ -10,8 +10,8 @@ applies_to:
     - L5
     - L6
     - L7
-    - L8
-    - L10
+    - L9
+    - L11
     - L12
   drive_models:
     - Forward

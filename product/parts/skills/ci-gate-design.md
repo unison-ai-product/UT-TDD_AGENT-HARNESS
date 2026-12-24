@@ -5,9 +5,8 @@ skill_type: verification
 applies_to:
   layers:
     - L7
-    - L8
     - L9
-    - L11
+    - L10
     - L12
   drive_models:
     - Forward

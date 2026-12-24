@@ -8,7 +8,7 @@ applies_to:
     - L3
     - L5
     - L6
-    - L8
+    - L9
   drive_models:
     - Forward
     - Add-feature

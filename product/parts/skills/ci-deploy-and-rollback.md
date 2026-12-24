@@ -5,8 +5,7 @@ skill_type: process
 applies_to:
   layers:
     - L7
-    - L9
-    - L11
+    - L10
     - L12
     - L13
     - L14
