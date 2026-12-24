@@ -16,8 +16,8 @@ export const DELEGATION_RESERVATION_SCHEMA = "ut-tdd.delegation-reservation/v1";
 export const DELEGATION_ABANDONED_SCHEMA = "ut-tdd.delegation-abandoned/v1";
 export const DELEGATION_REAPED_SCHEMA = "ut-tdd.delegation-reaped/v1";
 
-/** 子プロセスの最大実行時間。spawn の timeout として渡し、予約の deadlineAt の根拠にする。 */
-export const DELEGATION_CHILD_TIMEOUT_MS = 30 * 60 * 1000;
+/** owner が消えた予約の回収を始めるまでの時間 (予約の deadlineAt)。子の実行時間の上限ではない。 */
+const DELEGATION_REAP_AFTER_MS = 30 * 60 * 1000;
 
 export const DELEGATION_RECORD_REASONS = {
   missing: "review_author_model_record_missing",
@@ -151,7 +151,7 @@ export function reserveDelegationRecord(input: {
     model: input.model,
     headAtStart: input.headAtStart,
     startedAt: input.startedAt,
-    deadlineAt: new Date(Date.parse(input.startedAt) + DELEGATION_CHILD_TIMEOUT_MS).toISOString(),
+    deadlineAt: new Date(Date.parse(input.startedAt) + DELEGATION_REAP_AFTER_MS).toISOString(),
     ownerPid: process.pid,
     ownerHost: hostname(),
   };
