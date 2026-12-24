@@ -58,6 +58,7 @@ import {
 } from "./consumer-runtime-filesystem.ts";
 import {
   acquireConsumerRuntimeLock,
+  ConsumerRuntimeUntouchedError,
   clearInterruptedRuntimeOperation,
   releaseConsumerRuntimeLock,
 } from "./consumer-runtime-lock.ts";
@@ -721,20 +722,20 @@ function assertPriorSnapshot(input: {
     const { prior, rebuild } = input;
     // 作り直しは、使えないと判定した pointer がそのまま残っているときだけ通す。
     if (prior ? !rebuild?.pointerBytes.equals(prior.bytes) : rebuild)
-      throw new Error("consumer_runtime_identity_mismatch");
+      throw new ConsumerRuntimeUntouchedError("consumer_runtime_identity_mismatch");
     return rebuild?.generationId;
   }
-  if (!input.prior) throw new Error("consumer_runtime_identity_mismatch");
+  if (!input.prior) throw new ConsumerRuntimeUntouchedError("consumer_runtime_identity_mismatch");
   const suppliedPrior = priorPointerFromOperationState(input.payloads.operation_state);
   if (
     !suppliedPrior ||
     input.prior.mode !== suppliedPrior.mode ||
     !input.prior.bytes.equals(Buffer.from(suppliedPrior.bytes))
   )
-    throw new Error("consumer_runtime_identity_mismatch");
+    throw new ConsumerRuntimeUntouchedError("consumer_runtime_identity_mismatch");
   const pointer = parsePointerSnapshot(input.prior.bytes);
   if (pointer.bundle_digest !== input.bundle.prior_bundle_digest)
-    throw new Error("consumer_runtime_identity_mismatch");
+    throw new ConsumerRuntimeUntouchedError("consumer_runtime_identity_mismatch");
   const priorBundlePath = pointer.bundle_path;
   ensureRealContained(input.identity.runtime_root, priorBundlePath);
   const manifest = validJsonProjection(
@@ -747,19 +748,19 @@ function assertPriorSnapshot(input: {
     manifest.bundle_digest !== pointer.bundle_digest ||
     manifest.history_sequence !== input.bundle.history_sequence - 1
   )
-    throw new Error("consumer_runtime_identity_mismatch");
+    throw new ConsumerRuntimeUntouchedError("consumer_runtime_identity_mismatch");
   const activeHistory = readFileSync(join(priorBundlePath, "history.jsonl"));
   if (
     digestConsumerRuntimeBytes(activeHistory) !== manifest.files["history.jsonl"] ||
     !activeHistory.equals(priorHistoryPrefix(input.payloads.history))
   )
-    throw new Error("consumer_runtime_identity_mismatch");
+    throw new ConsumerRuntimeUntouchedError("consumer_runtime_identity_mismatch");
   const records = parseHistoryRecords(activeHistory);
   if (
     records.length !== input.bundle.history_sequence ||
     records.at(-1)?.record_digest !== input.bundle.prior_history_tip_digest
   )
-    throw new Error("consumer_runtime_identity_mismatch");
+    throw new ConsumerRuntimeUntouchedError("consumer_runtime_identity_mismatch");
   return manifest.identity.generation_id;
 }
 

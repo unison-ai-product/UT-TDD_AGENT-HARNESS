@@ -9,8 +9,14 @@ import { readPointer, removeRuntimeCandidate } from "./consumer-runtime-filesyst
 
 const LOCK_BUSY = "consumer_runtime_lock_busy";
 
-export function isConsumerRuntimeLockBusy(error: unknown): boolean {
-  return error instanceof Error && error.message.startsWith(LOCK_BUSY);
+/** runtime へ何も書く前の失敗。写しへ戻すと、並んで完了した別の setup の file を消す。 */
+export class ConsumerRuntimeUntouchedError extends Error {}
+
+export function isConsumerRuntimeUntouched(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    [error, error.cause].some((value) => value instanceof ConsumerRuntimeUntouchedError)
+  );
 }
 
 /** `afterAcquire` が失敗したら、呼び出し側は lock を持ったと知らないまま終わるので、ここで外す。 */
@@ -23,7 +29,7 @@ export function acquireConsumerRuntimeLock(path: string, afterAcquire: () => voi
       error instanceof DirectoryLockBusyError
         ? `${LOCK_BUSY}: ${error.message}`
         : "consumer_runtime_permission";
-    throw new Error(reason, { cause: error });
+    throw new ConsumerRuntimeUntouchedError(reason, { cause: error });
   }
   try {
     afterAcquire();
