@@ -77,7 +77,7 @@ consumer が任意で置く設定ファイルは `ut-tdd.merge-gate.json` (repo 
 ## §5 baseline conflict の既定ブランチと適用外 (D-D)
 
 - 既定ブランチは `gh repo view --json defaultBranchRef` の `defaultBranchRef.name` から取る (remote は `origin` 固定)。名前は §3 の手順 1 で 1 回だけ取り、ここでもその値を使う。`+refs/heads/<name>:refs/remotes/origin/<name>` を fetch し、merge-base と差分の比較先も `origin/<name>` にする。`gh` の失敗、名前が取れない、`git check-ref-format --branch` に通らない名前は、§3 の `merge_gate_config_invalid` で先に deny する。ここでの fetch・merge-base・diff の失敗は、従来どおり `baseline_conflict_unknown` で deny する。
-- gate のうち `baselinePath` のファイルが checkout に存在するものだけを判定する。1 つも無いときは、fetch と merge-base の確認だけを行い、競合の判定は行わず、結果に `baseline: "not_applicable"` を出す。pass (競合なしの確認) とは区別し、「競合なし」と書かない。
+- gate のうち `baselinePath` のファイルが、checkout か fetch した既定ブランチの先端に存在するものだけを判定する。checkout だけで決めると、baseline を消した PR の checkout で流したときに判定そのものが消え、PR が自分で検査を外せるためである。1 つも無いときは、fetch と merge-base の確認だけを行い、競合の判定は行わず、結果に `baseline: "not_applicable"` を出す。pass (競合なしの確認) とは区別し、「競合なし」と書かない。
 - 本体 repo は doc-split と code-size の baseline を両方持ち、既定ブランチは `main` なので、対象 gate・比較先・fetch refspec は現行と同一になり挙動は変わらない (check-run-selection §6 の規則はそのまま)。
 
 ### §5.1 合流の方式 (D-F)
