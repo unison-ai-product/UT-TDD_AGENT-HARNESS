@@ -7,7 +7,7 @@ import { importRepoModule } from "./support/repo-layout.ts";
  * AC-082 (a) の旧語の検査: 一致の境界と許容 (Issue #2419)。
  * 契約: dev/docs/design/harness/L6-function-design/old-vocabulary-boundary.md §2.3・§2.4
  * oracle: dev/docs/test-design/harness/L7-unit/L7-old-vocabulary-boundary-test-design.md
- *         (U-TPREG-021〜025、CANDIDATE-U-TPREG-030・031)
+ *         (CANDIDATE-U-TPREG-021〜025、CANDIDATE-U-TPREG-030・031)
  * 旧語を持つ刺激の行には、同じ行の comment で v3.1 の語であることを書く (L6 §2.4 の 1)。
  */
 
@@ -48,7 +48,7 @@ describe("issue #2419 AC-082 old vocabulary boundary (OVB r4/r5/r6)", () => {
     expect(result.violations[0]?.column).toBe(row.indexOf(SYSTEM_TEST) + 1);
   });
 
-  it("U-TPREG-021: L7 の組の語は層の名前の位置だけで当てる", async () => {
+  it("CANDIDATE-U-TPREG-021: L7 の組の語は層の名前の位置だけで当てる", async () => {
     const hit = await check(
       lines("dev/docs/l7.md", [
         "| G7 | L7 実装 |", // v3.1 の語
@@ -98,7 +98,7 @@ describe("issue #2419 AC-082 old vocabulary boundary (OVB r4/r5/r6)", () => {
     expect(brief(otherLayer)).toEqual([[1, "L8", "結合", "paired"]]);
   });
 
-  it("U-TPREG-022: 経過措置の行の path の文字列だけを照合から外す", async () => {
+  it("CANDIDATE-U-TPREG-022: 経過措置の行の path の文字列だけを照合から外す", async () => {
     const extra = { transitional: [UX_ROW] };
     const at = (row: string) => check(lines("dev/docs/p.md", [row]), extra);
 
@@ -124,7 +124,7 @@ describe("issue #2419 AC-082 old vocabulary boundary (OVB r4/r5/r6)", () => {
     expect(nested.allowed.transitional_path).toBe(0);
   });
 
-  it("U-TPREG-023: 過去の記録の場所は recordCount だけに数える", async () => {
+  it("CANDIDATE-U-TPREG-023: 過去の記録の場所は recordCount だけに数える", async () => {
     const at = (paths: readonly string[]) => paths.map((path) => ({ path, text: PAIRED_L8 }));
     const records = await check(
       at([
@@ -155,7 +155,7 @@ describe("issue #2419 AC-082 old vocabulary boundary (OVB r4/r5/r6)", () => {
     expect(rejected.recordCount).toBe(0);
   });
 
-  it("U-TPREG-024: 移植元の名前の範囲の中の単独の語だけを許容する", async () => {
+  it("CANDIDATE-U-TPREG-024: 移植元の名前の範囲の中の単独の語だけを許容する", async () => {
     const at = (row: string) => check(lines("dev/docs/z.md", [row]));
     const allowed = [
       "| ZIP-DOC-008 | 総合テスト設計書 | merge |", // v3.1 の語
@@ -208,7 +208,7 @@ describe("issue #2419 AC-082 old vocabulary boundary (OVB r4/r5/r6)", () => {
     }
   });
 
-  it("U-TPREG-025: 冒頭の注記が無い許容 file は違反に戻し、headerMissing に出す", async () => {
+  it("CANDIDATE-U-TPREG-025: 冒頭の注記が無い許容 file は違反に戻し、headerMissing に出す", async () => {
     const body = `${PAIRED_L9}\n${PAIRED_L9}`;
     for (const path of [REQUIREMENTS, CONCEPT]) {
       const noted = await check([{ path, text: `# 書名\n\n${NOTE}\n\n## 1. 本文\n${body}` }]);
@@ -246,7 +246,7 @@ describe("issue #2419 AC-082 old vocabulary boundary (OVB r4/r5/r6)", () => {
     expect(other.violations.map(({ path }) => path)).toEqual([near]);
   });
 
-  it("U-TPREG-025: glob・dir・空の撤去条件の登録を vocabulary_invalid にする", async () => {
+  it("CANDIDATE-U-TPREG-025: glob・dir・空の撤去条件の登録を vocabulary_invalid にする", async () => {
     const { findOldLayerVocabulary: find } = await importRepoModule<{
       findOldLayerVocabulary: Find;
     }>("src/lint/ac082-vocabulary.ts");
