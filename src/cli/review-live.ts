@@ -74,6 +74,7 @@ interface ReviewSubjectCommandResult {
 // Keep this transport guard aligned with typed custody rejections, including
 // provider-failure results; it is not a second source for the custody contract.
 const REVIEW_VERDICT_REJECTION_REASONS = new Set([
+  "attempt_outcome_indeterminate",
   "verdict_file_missing",
   "invalid_review_attestation",
   "review_identity_mismatch",
