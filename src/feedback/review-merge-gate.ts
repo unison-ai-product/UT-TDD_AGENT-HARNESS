@@ -13,6 +13,7 @@ import {
 import { reviewInputRoots } from "./review-input-roots.ts";
 import {
   type AdmissionIdentity,
+  ciDenyReasons,
   createGhPrMergePorts,
   draftConflictDenyReasons,
   type GhPrMergePorts,
@@ -117,6 +118,8 @@ export interface PrMergeResult {
   decision: MergeExecutionReceipt["decision"];
   reason: string;
   receiptPath: string | null;
+  /** baseline を持つ gate が無い repo で、並行 PR の競合を判定しなかった印 (競合なしの確認とは別)。 */
+  baseline?: "not_applicable";
 }
 
 const REVIEW_LOG_PATH = join(".ut-tdd", "logs", "review-merge-gate.jsonl");
@@ -247,7 +250,7 @@ export function evaluateMergeGate(input: {
       diagnostic.includes(receiptIdentity) || diagnostic.endsWith(observationIdentity),
   );
   if (input.policy && !input.policy.ok) reasons.push(...input.policy.reasons);
-  reasons.push(...draftConflictDenyReasons(input.facts));
+  reasons.push(...draftConflictDenyReasons(input.facts), ...ciDenyReasons(input.facts));
   if (entriesForHead.length === 0) {
     reasons.push("no_request_for_current_head");
     return {

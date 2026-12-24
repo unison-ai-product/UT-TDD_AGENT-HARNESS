@@ -5,6 +5,8 @@
  */
 
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
 import { CODE_SIZE_BASELINE_PATH, classifyCodeFile } from "../lint/code-size.ts";
 import { CODE_SIZE_SOURCE_ROOTS, checkCodeSize } from "../lint/code-size-inputs.ts";
@@ -118,11 +120,25 @@ function git(repoRoot: string, args: readonly string[], limit: GitLimit): string
 export interface BaselineConflictCheckResult {
   reason: string | null;
   preview: BaselinePreview | null;
+  /** 判定する gate が 1 つも無い (競合なしの確認とは別)。 */
+  notApplicable?: true;
 }
 
 export interface BaselineConflictOptions {
   gates?: readonly BaselineGate[];
   pr?: number;
+  /** 比較先の既定ブランチ。 */
+  defaultBranch?: string;
+}
+
+/** checkout に baseline file がある gate だけを返す (L6 merge-gate-consumer §5)。 */
+function applicableGates(repoRoot: string): readonly Required<BaselineGate>[] {
+  const harness = isHarnessSourceCheckout(repoRoot);
+  return baselineGates(repoRoot).filter(({ baselinePath }) =>
+    (harness ? dualRootPlacements(baselinePath) : [baselinePath]).some((path) =>
+      existsSync(join(repoRoot, path)),
+    ),
+  );
 }
 
 function conflictReason(conflicts: readonly BaselineConflict[]): string {
@@ -170,15 +186,22 @@ export function checkBaselineConflictWithPreview(
   headSha: string,
   options: BaselineConflictOptions = {},
 ): BaselineConflictCheckResult {
-  const { gates = baselineGates(repoRoot), pr = 0 } = options;
+  const { pr = 0, defaultBranch = "main" } = options;
+  const target = `origin/${defaultBranch}`;
   try {
-    emitMergeProgress("fetch", "origin/main");
-    git(repoRoot, ["fetch", "-q", "origin", "+refs/heads/main:refs/remotes/origin/main"], {
-      step: "fetch",
-      timeout: GIT_TIMEOUT_MS.fetch,
-    });
-    const mainSha = git(repoRoot, ["rev-parse", "origin/main^{commit}"], { step: "rev_parse" });
+    emitMergeProgress("fetch", target);
+    git(
+      repoRoot,
+      ["fetch", "-q", "origin", `+refs/heads/${defaultBranch}:refs/remotes/${target}`],
+      {
+        step: "fetch",
+        timeout: GIT_TIMEOUT_MS.fetch,
+      },
+    );
+    const mainSha = git(repoRoot, ["rev-parse", `${target}^{commit}`], { step: "rev_parse" });
     const mergeBase = git(repoRoot, ["merge-base", headSha, mainSha], { step: "merge_base" });
+    const gates = options.gates ?? applicableGates(repoRoot);
+    if (gates.length === 0) return { reason: null, preview: null, notApplicable: true };
     const { conflicts } = evaluateBaselineConflict(
       changedPaths(repoRoot, mergeBase, headSha),
       changedPaths(repoRoot, mergeBase, mainSha),
