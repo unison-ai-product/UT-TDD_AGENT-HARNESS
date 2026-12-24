@@ -194,7 +194,7 @@ export function consumeLiveReview(input: {
   if (!request) return { ok: false, reason: "invalid_review_envelope" };
   const reviewer = oppositeReviewProvider(request.authorFamily);
   if (!reviewer) return { ok: false, reason: "unknown_author_family" };
-  // 旧 request (authorModel なし) と family 不一致は provider を起動せず止める (再投入させる)。
+  // 申告された author model が別の family か未知なら、provider を起動せず止める。
   const modelDenial = authorModelDenial(request.authorFamily, request.authorModel);
   if (modelDenial) return { ok: false, reason: modelDenial };
   // reviewer の model は family だけで決まる。利用上限で止まっても別の model へ替えない。
@@ -220,7 +220,9 @@ export function consumeLiveReview(input: {
       `--review-revision=${request.reviewRevision}`,
       "--review-author-family",
       request.authorFamily,
-      `--review-author-model=${request.authorModel}`,
+      ...(request.authorModel === undefined
+        ? []
+        : [`--review-author-model=${request.authorModel}`]),
       `--model=${reviewerModel}`,
       "--review-memory-id",
       request.memoryId,

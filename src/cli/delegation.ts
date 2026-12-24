@@ -256,7 +256,10 @@ function runtimeCommand(
     .option("--review-head <sha>", "exact reviewed HEAD SHA")
     .option("--review-revision <id>", "review revision identity")
     .option("--review-author-family <family>", "author family under review (codex|claude)")
-    .option("--review-author-model <model>", "author model under review (blind-review requires it)")
+    .option(
+      "--review-author-model <model>",
+      "author model under review (optional; recorded for audit)",
+    )
     .option("--review-memory-id <id>", "canonical review request memory identity")
     .option("--execute", "execute provider CLI instead of dry-run")
     .option("--json", "JSON output")
@@ -352,7 +355,6 @@ function runtimeCommand(
                 provider,
                 model: routing.model,
                 authorModel: opts.reviewAuthorModel,
-                lane: routing.review_lane,
               })
             : undefined;
         if (admissionDenial) {

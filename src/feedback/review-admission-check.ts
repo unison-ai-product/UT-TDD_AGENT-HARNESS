@@ -14,6 +14,5 @@ export function reviewerAdmissionDenial(input: {
   if (input.provider !== expectedProvider) return "same_family_reviewer_denied";
   if (typeof input.model !== "string" || !input.model.trim()) return "invalid_attempt_outcome";
   if (!isReviewFloorModel(input.provider, input.model)) return "reviewer_model_below_floor";
-  if (input.authorModel === undefined) return undefined;
   return authorModelDenial(input.authorFamily, input.authorModel);
 }

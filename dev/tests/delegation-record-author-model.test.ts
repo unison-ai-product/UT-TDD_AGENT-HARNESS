@@ -7,7 +7,6 @@ import { executeAdapterPlanForCli } from "../../src/cli/delegation.ts";
 import { beginRuntimeRecord } from "../../src/cli/delegation-support.ts";
 import { registerLiveReviewCommands } from "../../src/cli/review-live.ts";
 import { buildAdapterPlan } from "../../src/runtime/adapter.ts";
-import { resolveDispatchAuthorModel } from "../../src/team/delegation-reap.ts";
 import {
   DELEGATION_RECORD_SCHEMA,
   delegationRecordDir,
@@ -235,20 +234,12 @@ describe("delegation record write (#2522)", () => {
 });
 
 describe("author model derivation (#2522)", () => {
-  it("CANDIDATE-U-AMREC-004: record が無ければ review_author_model_record_missing (申告値では代用しない)", () => {
+  it("CANDIDATE-U-AMREC-004: record が無ければ review_author_model_record_missing", () => {
     const root = newRoot();
     expect(deriveAuthorModel({ repoRoot: root, authorFamily: "codex", exactHead: H1 })).toEqual({
       ok: false,
       reason: "review_author_model_record_missing",
     });
-    expect(
-      resolveDispatchAuthorModel({
-        repoRoot: root,
-        authorFamily: "codex",
-        exactHead: H1,
-        declared: "gpt-6.1-sol",
-      }),
-    ).toEqual({ ok: false, reason: "review_author_model_record_missing" });
   });
 
   it("CANDIDATE-U-AMREC-005: head は開始時・終了時のどちらかが一致すれば候補。順序に依らず同じ結果", () => {
@@ -335,30 +326,6 @@ describe("author model derivation (#2522)", () => {
       deriveAuthorModel({ repoRoot: inherited, authorFamily: "codex", exactHead: H1 }),
     ).toEqual({ ok: false, reason: "review_author_model_unknown" });
   });
-
-  it("CANDIDATE-U-AMREC-009: 申告値は照合にだけ使う。導出値と違えば拒否し、一致または不在なら導出値を返す", () => {
-    const root = newRoot();
-    putRecord(root, "a", recordJson({ model: "gpt-6.1-sol" }));
-    expect(
-      resolveDispatchAuthorModel({
-        repoRoot: root,
-        authorFamily: "codex",
-        exactHead: H1,
-        declared: "gpt-6-luna",
-      }),
-    ).toEqual({ ok: false, reason: "review_author_model_record_mismatch" });
-    expect(
-      resolveDispatchAuthorModel({
-        repoRoot: root,
-        authorFamily: "codex",
-        exactHead: H1,
-        declared: "gpt-6.1-sol",
-      }),
-    ).toEqual({ ok: true, model: "gpt-6.1-sol" });
-    expect(
-      resolveDispatchAuthorModel({ repoRoot: root, authorFamily: "codex", exactHead: H1 }),
-    ).toEqual({ ok: true, model: "gpt-6.1-sol" });
-  });
 });
 
 describe("live-dispatch の author model (CLI 入口, #2522)", () => {
@@ -430,28 +397,25 @@ describe("live-dispatch の author model (CLI 入口, #2522)", () => {
     }
   }
 
-  function storedAuthorModel(root: string): string {
+  function storedAuthorModel(root: string): string | undefined {
     const directory = join(root, ".ut-tdd", "review", "requests");
     const [name] = readdirSync(directory).filter((file) => file.endsWith(".json"));
     return JSON.parse(readFileSync(join(directory, name as string), "utf8")).authorModel;
   }
 
-  it("CANDIDATE-U-AMREC-010: --author-model 無しでも record の model で request を作る", async () => {
-    const root = liveFixture(true, "gpt-6.1-sol");
+  it("CANDIDATE-U-AMREC-010: record が無くても request を作り、申告があればその値を残す", async () => {
     // request は発行されるが、CI には live Claude workspace が無いので wake で止まる (exit 1)。
-    expect(await dispatch(root, [])).toBe(1);
-    expect(storedAuthorModel(root)).toBe("gpt-6.1-sol");
+    const undeclared = liveFixture(false, "gpt-6.1-sol");
+    expect(await dispatch(undeclared, [])).toBe(1);
+    expect(storedAuthorModel(undeclared)).toBeUndefined();
+    const astra = liveFixture(false, "gpt-6.1-sol");
+    expect(await dispatch(astra, ["--author-model=gpt-6.3-astra"])).toBe(1);
+    expect(storedAuthorModel(astra)).toBe("gpt-6.3-astra");
   });
 
-  it("CANDIDATE-U-AMREC-004: record が無ければ request を書かず止まる (申告値では代用しない)", async () => {
-    const root = liveFixture(false, "gpt-6.1-sol");
-    expect(await dispatch(root, ["--author-model=gpt-6.1-sol"])).toBe(1);
-    expect(() => readdirSync(join(root, ".ut-tdd", "review", "requests"))).toThrow();
-  });
-
-  it("CANDIDATE-U-AMREC-009: 申告値が record と違えば拒否し、request を書かない", async () => {
+  it("CANDIDATE-U-AMREC-009: 申告値は record と照合しない", async () => {
     const root = liveFixture(true, "gpt-6.1-sol");
     expect(await dispatch(root, ["--author-model=gpt-6-luna"])).toBe(1);
-    expect(() => readdirSync(join(root, ".ut-tdd", "review", "requests"))).toThrow();
+    expect(storedAuthorModel(root)).toBe("gpt-6-luna");
   });
 });
