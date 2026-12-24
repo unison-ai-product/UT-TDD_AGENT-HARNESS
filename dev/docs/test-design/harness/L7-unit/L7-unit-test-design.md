@@ -259,7 +259,6 @@ PLAN 専用 oracle family `U-REVIEW` / `U-XREVIEW` / `U-TORDER` / `U-PLANSCH` / 
 > Pair = `module-drift.md` Cross-Artifact Relation Graph Addendum (A-124/A-125 / PLAN-L6-31). PLAN-L7-32 is the authorized L7 implementation entry.
 >
 > **Status (PLAN-L7-32 塊C span, 2026-06-10)**: U-RELGRAPH-001..006 promoted from `it.todo` to green `it` in `dev/tests/relation-graph.test.ts` against `src/lint/relation-graph.ts` — `collectRelationGraphProjection` (001..003) + `analyzeRelationImpact` (004..006, source/design/test-design/physical-data 変更の波及 action + behavioral-contract conditional + missing-projection/stale-edge を ok=false finding 化, change-impact へ無音 fallback しない)。PLAN-L7-32 (collect+impact) はこれで実装完了。U-RELGRAPH-007..010 (`exportRelationDiagram` / `collectVerificationEvidenceProjection`) は PLAN-L7-36。
-
 > **Status (PLAN-L7-36 follow-up span, 2026-06-11)**: U-RELGRAPH-007..010 promoted from `it.todo` to green `it` in `dev/tests/relation-graph.test.ts` against `src/lint/relation-graph.ts` — `exportRelationDiagram` (deterministic Mermaid + DOT/D2 unavailable-adapter finding) and `collectVerificationEvidenceProjection` (A-125 evidence projection rows + invalid/external-not-allowed findings, raw payload excluded).
 
 | ID | Target | Oracle |
@@ -1598,18 +1597,23 @@ project/workspaceへの配達、旧 Stop waiter の新generationによるclaim�
 
 | ID | fixture / mutation | falsifiable oracle |
 | --- | --- | --- |
-| `CANDIDATE-MEMWAKE-LIVENESS-010` | SessionStartで同一project/workspaceのsession IDとvalid schema markerを登録し、fake clockを15分超進めてからroutingする。marker/schema/workspaceの一軸変異も個別に実行 | valid markerはageだけでrejectされず同じworkspaceへroute。marker滞留は従来のbacklog warningに反映。invalid markerはtouchもroutingも0 |
+| `CANDIDATE-MEMWAKE-LIVENESS-010` | valid workspace markerを登録後、marker ageだけを15分超へ進めてwake routing。inbox backlog ageも同時に超過 | `resolveLiveClaudeWorkspace` / `resolveLiveClaudeTarget` はageだけでrejectしない。wake routingは継続し、backlog warningは既存表示のまま。marker滞留をactive-session countへ読み替えない |
 | `CANDIDATE-MEMWAKE-LIVENESS-011` | session SのStop waiterを開始し、同一workspaceで`source: clear`のsession TのSessionStart registrationを完了してからSを再開する。加えてTの登録完了後に遅れてSのStopを開始 | Tのgenerationがauthorityとなり、既存waiter/遅延StopのSはどちらも`superseded`。Sによるclaim/writeとT generationの置換は0 |
 | `CANDIDATE-MEMWAKE-LIVENESS-012` | action Aをinboxへ発行。Sが未claimのままTへ交代し、TのStop waiterを開始。比較でAを先にclaimまたはterminal化 | 未claim AはTが既存CASで一度だけ受領しinboxは既存規約どおりterminal/除去。claim済み・terminal AはTへ再配送されず二重claim 0 |
 | `CANDIDATE-MEMWAKE-LIVENESS-013` | active marker無しでreview dispatchと`memory add --notice-kind action`を各実行。local project/workspace identityの解決可否を独立に変異し、後続SessionStartでclaim | 解決可能なら両方とも同一workspace lane targetでinboxに一件保持し、新sessionが既存claim CASで一度受領。解決不能ならpublish 0。review canonical requestはwriter成功時に一件保持 |
 | `CANDIDATE-MEMWAKE-LIVENESS-014` | 15分超のlocal markerとforeign workspace markerを混在させ、implicit actionを実経路で発行。foreign project consumerとlocal consumerのclaimを試し、foreign marker retire後にlocalで再実行 | implicit action targetはlocal project root由来laneのみ。foreign consumerのclaim 0。local session登録がforeign marker conflictで失敗する間も同一workspace inbox entryを保持。foreign marker retire後、local sessionが同じentryを一度だけ受領 |
-| `CANDIDATE-MEMWAKE-LIVENESS-015` | explicit session target、project ID / workspace ID / generation / authority / inbox target をそれぞれ1軸変異し、statusとactionを別々に提示 | explicit target mismatchとforeign identityはtyped deny、retarget/broadcast/claim 0。implicit lane actionは同一project/workspace内のsessionが既存CASで一度だけclaim。statusは既存session別seenとsession間再提示の #1062 契約のまま、actionをclaimしない |
+| `CANDIDATE-MEMWAKE-LIVENESS-015` | explicit session target、project ID / workspace ID / generation / authority / inbox target をそれぞれ1軸変異し、同じinboxに他session宛entryの後で自session宛entryを提示。statusとactionは別fixture | explicit target mismatchとforeign identityはretarget/broadcast/claim 0。mismatchは監査logへ記録してそのentryを未変更のままskipし、後続の自宛entryは既存CASで一度だけclaim。callerへtyped mismatchは返さない。statusは既存session別seenとsession間再提示の #1062 契約のまま、actionをclaimしない |
 | `CANDIDATE-MEMWAKE-LIVENESS-016` | GUI session `gui` をhook input `session_id` 付きの `session start --session override` action で登録し、その後内部委譲 session `delegated` の start side effects を実行する。別fixtureではhook inputの `session_id` を欠落させ、CLI option `--session cli-only` だけを渡す | wake targetはhook input由来の `gui` のまま (override/委譲で置換しない)。`delegated` / `cli-only` のgenerationは作られない。session ID欠落時はfallback CLI IDも登録しない |
-| `CANDIDATE-MEMWAKE-LIVENESS-017` | `source: startup` と `source: resume` を独立fixtureで使い、session Sの後にsession Tを登録。TのStop waitを終了させた後、SのStopでlane actionを受け取る。負例は `clear`、空文字、未知値、source欠落 | 完全一致のstartup/resumeだけSが次のStopで再登録し、既存lane actionを一度だけ受領。clear/空/未知/欠落ではSの再登録とclaimが0 |
+| `CANDIDATE-MEMWAKE-LIVENESS-017` | 既存Stop waiter Sを開始してからreplacement session Tを登録し、Tがlane actionをclaimする。source restart順序も個別fixtureで実行する: A=`S start → S Stop → T startup → T Stop → S Stop`; B=`S start → T startup → T Stop → S Stop → T Stop`; C=`S start → T clear → S resume → U startup → U Stop → S Stop`; D=`S start → T startup → S Stop`。さらに窓closeを (1)`T startup → Tを使わずに窓をclose → S Stop`、(2)`T startup → T Stop開始 → Stop hook完了前に窓をclose → S Stop` とする。compactは `S start → T compact → S Stop` と、T自身の同一session compactを分ける | 既存waiter Sは`superseded`のまま、replacement Tは既存lane actionを一度claim。A/B/C/Dおよび両窓close順序の最後のSまたはT Stopは再登録可。source `compact` も許可し、同一session IDのcompactはself handoffとして旧session置換に数えない。判定は数値epoch最大の非self handoffだけを使い、完了marker/Stop完了条件を要求しない。全成功pathのaction重複防止は既存claim CASで確認する |
+| `CANDIDATE-MEMWAKE-LIVENESS-018` | `source` を `clear`、空文字、未知値、欠落、専用internal Stop印と同一の外部文字列にそれぞれ変異し、startup sessionを置き換えてから旧sessionのStopを実行。legacy handoff (`initiator` fieldなし) も2例用意し、sourceを `startup` とinternal Stop印にする | `initiator: session-start` のsourceが `startup`、`resume`、`compact` のいずれでもない場合は旧Stopを`superseded`として拒否し、claim/write 0。同じ文字列でも外部sourceをStop起因と扱わない。legacy `source: startup` は許可し、legacy internal Stop印はunknownとして拒否する |
+| `CANDIDATE-MEMWAKE-LIVENESS-019` | `S → other → S` のSessionStart再有効化後、Sのcurrent generation marker/authorityと数値epochがより古い同名superseded marker/handoffを共存させる。suffixが同じ別session名とepoch lexical順逆転も個別注入 | 有効なS current marker/authorityは旧superseded記録より優先。判定はsession ID完全一致と数値epoch最大の**非自己handoff**に限り、別session誤一致や古いclear handoff累積で再有効化を拒否しない |
 
-各 oracle は既存 `dev/tests/claude-memory-wake.test.ts`、`dev/tests/claude-memory-backlog.test.ts`、
-`dev/tests/claude-status-notice.test.ts` の実経路を用いる。test-only portだけの代替、age定数の変更、
-global broadcast、別workspace推測は受け入れない。
+各oracleを実際のtest fileへ対応させる。`010`、`011`、`012`、`014`、`015`、`017`、`019`は
+`dev/tests/claude-memory-wake-liveness.test.ts`、`015`は `dev/tests/claude-memory-wake.test.ts` にも対応する。
+`011`、`016`、`017`、`018`は
+`dev/tests/claude-wake-session-start.test.ts`、`013`は `dev/tests/review-live-cli.test.ts` と
+`dev/tests/claude-status-notice.test.ts` に対応する。test-only portだけの代替、age定数の変更、global broadcast、
+別workspace推測は受け入れない。
 
 ## D3b review attestation / verdict transport oracle (2026-07-31)
 
@@ -2357,7 +2361,6 @@ mutation gateはdeadline再検査削除、strict unknown-field削除、attach前
 このL7 pairをfreezeするまで実Job/cgroup adapterのimplementation Greenを宣言しない。
 
 > ## worktree topology 健全性・寿命検出 oracle（Issue #232 / pair-freeze）
-
 > 対象設計は `PLAN-L7-474-worktree-topology-detector`。以下は将来の add-impl PR が実装すべき
 > oracle であり、この文書は collector / analyzer / doctor配線 / テストコードの存在またはgreenを
 > 主張しない。診断は advisory であり、CIのhard gateを変更しない。実装PRはtest citationと同じ
@@ -2383,7 +2386,6 @@ mutation gateはdeadline再検査削除、strict unknown-field削除、attach前
 | `U-WTTOPO-017` | PF2 / `PLAN-L7-476` | malformed porcelain、Git exit nonzero、root外path、reachability失敗を各1件入力 | `collector_parse_error` / `collector_command_error` / `path_escape` / `reachability_unavailable`を区別し必須fieldを保持、raw command/stdoutは保持しない。`dev/tests/worktree-topology-collector.test.ts` |
 
 > ## worktree lifecycle domain FSM（Issue #384 / PLAN-L7-501）
-
 > #385 の L4/L9 pair-freeze から、record/event/reducer の最初の実装 slice だけを降ろす。
 > DB、CLI、FS、Git、process stop、cleanup、topology adapter は対象外とする。実装 PR で
 > `CANDIDATE-U-WTLIFE-*` を正規 `U-WTLIFE-*` へ昇格し、同一テスト citation を固定する。

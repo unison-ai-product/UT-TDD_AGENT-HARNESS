@@ -106,7 +106,8 @@ describe("restructure upgrade acceptance (#2421)", () => {
 
   it("CANDIDATE-U-RSTUP-007: 再編前の source は起点によらず exit 4 で、work を作らない", () => {
     const source = fixtureSource([]);
-    const work = join(tmpdir(), `rstup-work-${process.pid}-${Date.now()}`);
+    const workParent = mkdtempSync(join(tmpdir(), "rstup-work-"));
+    const work = join(workParent, "work");
     try {
       const run = runUpgradeScript(source, work);
       expect(run.status).toBe(4);
@@ -124,12 +125,14 @@ describe("restructure upgrade acceptance (#2421)", () => {
       ).toBe(0);
     } finally {
       removeTestTree(source);
+      removeTestTree(workParent);
     }
   });
 
   it("CANDIDATE-U-RSTUP-007 single-origin: P0 未達は canary14 指定でも exit 4", () => {
     const source = fixtureSource([]);
-    const work = join(tmpdir(), `rstup-work-single-${process.pid}-${Date.now()}`);
+    const workParent = mkdtempSync(join(tmpdir(), "rstup-work-single-"));
+    const work = join(workParent, "work");
     try {
       const run = runUpgradeScript(source, work, "canary14");
       expect(run.status).toBe(4);
@@ -141,6 +144,7 @@ describe("restructure upgrade acceptance (#2421)", () => {
       expect(existsSync(work)).toBe(false);
     } finally {
       removeTestTree(source);
+      removeTestTree(workParent);
     }
   });
 

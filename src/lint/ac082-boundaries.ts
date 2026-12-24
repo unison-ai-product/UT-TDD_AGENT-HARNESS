@@ -116,11 +116,13 @@ export function isConsumerPathCell(
   if (path !== CONSUMER_PATH_FILE) return false;
   const cellAt = (row: string) => row.split("|")[cell + 1]?.trim() ?? "";
   if (!lines[line].startsWith("|") || !CONSUMER_PATH_VALUE.test(cellAt(lines[line]))) return false;
+  const columns = (row: string) => row.trim().replace(/\|$/, "").split("|").length;
   let header = line;
   while (header > 0 && lines[header - 1].startsWith("|")) header--;
   return (
     line > header + 1 &&
     /^\|(?:\s*:?-{3,}:?\s*\|)+\s*$/.test(lines[header + 1]) &&
+    columns(lines[header + 1]) === columns(lines[header]) &&
     cellAt(lines[header]).replaceAll("`", "") === CONSUMER_PATH_COLUMN
   );
 }
