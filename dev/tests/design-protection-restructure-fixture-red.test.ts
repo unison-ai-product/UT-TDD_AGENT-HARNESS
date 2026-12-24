@@ -58,7 +58,9 @@ describe("issue #2344 restructure move fixture Red candidates", () => {
       expect(git(fixture.root, "show", `${fixture.expectedTree}:src/a.ts`)).toContain(
         "design/harness/x.md",
       );
-      expect(git(fixture.root, "show", `${fixture.head}:dev/tests/t.test.ts`)).toContain('"manual"');
+      expect(git(fixture.root, "show", `${fixture.head}:dev/tests/t.test.ts`)).toContain(
+        '"manual"',
+      );
       expect(fixture.report.base_commit).toBe(fixture.original);
       expect(fixture.report.codemod_commit).toBe(fixture.base);
 
@@ -118,7 +120,11 @@ describe("issue #2344 restructure move fixture Red candidates", () => {
   it("U-DPROT-035(a): head の codemod entry は gate-modified", {
     fails: true,
   }, async () => {
-    await expectPoisonedInput("entry", "restructure-gate-modified", "dev/scripts/fixture-codemod.mjs");
+    await expectPoisonedInput(
+      "entry",
+      "restructure-gate-modified",
+      "dev/scripts/fixture-codemod.mjs",
+    );
   });
 
   it("U-DPROT-035(b): head の move table は outside-mismatch", {

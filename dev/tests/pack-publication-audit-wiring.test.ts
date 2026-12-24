@@ -52,7 +52,8 @@ import { removeTestTree } from "./support/temp-tree.ts";
 
 const planResults = vi.hoisted(() => [] as boolean[]);
 vi.mock("../../src/setup/pack-publication-staging.ts", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/setup/pack-publication-staging.ts")>();
+  const actual =
+    await importOriginal<typeof import("../../src/setup/pack-publication-staging.ts")>();
   return {
     ...actual,
     buildPackPublicationStagingPlan: (

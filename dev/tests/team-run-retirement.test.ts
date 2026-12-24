@@ -55,7 +55,8 @@ describe("CANDIDATE-U-TEAMRET-006 retired usage in docs, skills and templates", 
       {
         [RETIREMENT_RECORDS[0]]: "旧: ut-tdd team run --definition x.yaml\n",
         [RETIREMENT_RECORDS[1]]: "旧: ut-tdd team run --execute\n",
-        "dev/docs/design/harness/L4-basic-design/other.md": "# 手順\n\n## 退役\n\nut-tdd team run\n",
+        "dev/docs/design/harness/L4-basic-design/other.md":
+          "# 手順\n\n## 退役\n\nut-tdd team run\n",
         "product/parts/skills/agent-x.md": "run `ut-tdd team run --definition a.yaml`\n",
         "docs/templates/adapter/AGENTS.md": "- Team run: `ut-tdd team run --definition y`\n",
       },
@@ -72,8 +73,10 @@ describe("CANDIDATE-U-TEAMRET-006 retired usage in docs, skills and templates", 
   it("does not widen the exclusion to a prefix, a sibling path or a heading", () => {
     withTree(
       {
-        "dev/docs/design/harness/L6-function-design/team-run-retirement-notes.md": "ut-tdd team run\n",
-        "dev/docs/design/harness/L6-function-design/sub/team-run-retirement.md": "ut-tdd team run\n",
+        "dev/docs/design/harness/L6-function-design/team-run-retirement-notes.md":
+          "ut-tdd team run\n",
+        "dev/docs/design/harness/L6-function-design/sub/team-run-retirement.md":
+          "ut-tdd team run\n",
       },
       (root) => {
         expect(scanRetiredUsage(root, RETIREMENT_RECORDS).violations).toHaveLength(2);
