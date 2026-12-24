@@ -56,7 +56,6 @@ function candidateLines(candidates: readonly ReviewRequestCandidate[]): string[]
 function submissionGuide(
   submission: ReviewSubmission,
   policy: ReviewPolicyContext | undefined,
-  requestId: string | undefined,
 ): string {
   const { request, reviewer } = submission;
   const digest = reviewIdentityDigest(request);
@@ -66,7 +65,8 @@ function submissionGuide(
     `reviewer: ${reviewer.provider} ${reviewer.model} (session ${reviewer.sessionId})`,
     ...(policy ? [policy.section] : []),
     reviewOutputContract(draft, undefined, SUBMITTED_REVIEW_ROLE),
-    `next: ${reviewSubmitCommand(request.pr, request.exactHead, requestId)} --verdict-file "${draft}"`,
+    // 再送が別の未終端の依頼へ届かないように、選んだ依頼を固定する。
+    `next: ${reviewSubmitCommand(request.pr, request.exactHead, digest.slice(0, 12))} --verdict-file "${draft}"`,
   ].join("\n\n");
 }
 
@@ -126,7 +126,7 @@ function runSubmit(opts: SubmitOptions, json: boolean, deps: SubmitDeps): void {
   const { submission } = prepared;
   const policy = reviewPolicyForCli(submission.root, submission.request, SUBMITTED_REVIEW_ROLE);
   if (opts.verdictFile === undefined) {
-    process.stdout.write(`${submissionGuide(submission, policy, requestId)}\n`);
+    process.stdout.write(`${submissionGuide(submission, policy)}\n`);
     return;
   }
   const verdictText = readFileSync(opts.verdictFile, "utf8");

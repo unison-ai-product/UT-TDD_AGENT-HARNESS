@@ -67,8 +67,8 @@ function readRequests(root: string): ReviewAttestationRequest[] {
 interface RequestsForHead {
   readonly ok: true;
   readonly open: readonly (StoredReviewRequest & ReviewRequestCandidate)[];
-  /** 判定が済んだ依頼の著者 family。 */
-  readonly finishedFamilies: readonly string[];
+  /** 判定が済んだ依頼。 */
+  readonly finished: readonly ReviewRequestCandidate[];
 }
 
 /** この PR と head への依頼を、全 worktree から集める。 */
@@ -96,7 +96,7 @@ function collectRequests(input: {
   return {
     ok: true,
     open: strict.filter(({ digest }) => !finishedDigests.has(digest)),
-    finishedFamilies: finished.map(({ request }) => request.authorFamily),
+    finished,
   };
 }
 
@@ -121,13 +121,19 @@ function selectRequest(
       ? { ok: true, root: first.root, request: first.request }
       : { ok: false, reason: "review_request_ambiguous", candidates };
   }
-  if (requestId !== undefined) return { ok: false, reason: "review_request_not_found" };
-  if (requests.finishedFamilies.some((family) => family !== reviewer.provider))
+  if (requestId !== undefined) {
+    const done = requests.finished.some(({ digest }) => digest.startsWith(requestId));
+    return {
+      ok: false,
+      reason: done ? "review_receipt_already_exists" : "review_request_not_found",
+    };
+  }
+  if (requests.finished.some(({ request }) => request.authorFamily !== reviewer.provider))
     return { ok: false, reason: "review_receipt_already_exists" };
   return {
     ok: false,
     reason:
-      requests.open.length + requests.finishedFamilies.length > 0
+      requests.open.length + requests.finished.length > 0
         ? "same_family_reviewer_denied"
         : "review_request_not_found",
   };
