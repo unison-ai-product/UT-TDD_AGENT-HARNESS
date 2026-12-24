@@ -12,7 +12,7 @@ issue: 907
 owner: PM
 ---
 
-> **L6 contract marker**: `resolveReviewerSession(input) => ReviewerSessionResult`、`prepareReviewSubmission(input) => ReviewSubmissionPreparation`、`submitReviewVerdict(input) => ReviewVerdictProjectionResult` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。本書は、既に開いている GUI セッションが自分の判定を 1 回の審査で custody へ提出する入口を定める。oracle は `dev/docs/test-design/harness/L7-unit/L7-gui-review-submit-test-design.md` の `CANDIDATE-U-GUIRV-001`〜`017` が固定する。
+> **L6 contract marker**: `resolveReviewerSession(input) => ReviewerSessionResult`、`prepareReviewSubmission(input) => ReviewSubmissionPreparation`、`submitReviewVerdict(input) => ReviewVerdictProjectionResult` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。本書は、既に開いている GUI セッションが自分の判定を 1 回の審査で custody へ提出する入口を定める。oracle は `dev/docs/test-design/harness/L7-unit/L7-gui-review-submit-test-design.md` の `CANDIDATE-U-GUIRV-001`〜`018` が固定する。
 
 # GUI セッションの判定の提出 - 機能設計 (Issue #907)
 
@@ -120,7 +120,7 @@ Claude 宛ての review の wake の本文に、判定の提出に使う command
 
 | ID | 検査 |
 |---|---|
-| CANDIDATE-U-GUIRV-001〜017 | 正本: L7 |
+| CANDIDATE-U-GUIRV-001〜018 | 正本: L7 |
 
 ## 7. 導入先の手順 (Pack #48) と前提
 
