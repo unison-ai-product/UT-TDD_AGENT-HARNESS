@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 updated: 2026-10-19
 sub_doc: function-spec
 artifact_role: topic_memory
