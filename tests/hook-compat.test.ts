@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkGitHooksPath } from "../src/doctor/runtime-surface.ts";
+import { ensureTrackedHooksPath, readCoreHooksPath } from "../src/git/hooks-path.ts";
 import { logicalRootDirs, singleLogicalRoot } from "../src/git/logical-root-placement.ts";
 import { loadRuntimePortabilityDocs } from "../src/lint/load-runtime-portability-docs.ts";
 import { reportPlacementDrift } from "../src/placement/placement-drift.ts";
@@ -62,6 +63,23 @@ describe("CANDIDATE-U-LOGPATH-052 互換の入口の組だけを旧 root に数�
       expect(message).not.toContain("動きません");
       // 設定は worktree 間で共有される。変えると、移動前の配置の worktree の hook が止まる。
       expect(message).not.toContain("git config");
+    });
+  });
+
+  it.each([
+    ["未設定", null, "set", `${OLD}/git-hooks`],
+    ["旧既定値", `${OLD}/git-hooks`, "already", `${OLD}/git-hooks`],
+    ["新既定値", `${NEW}/git-hooks`, "already", `${NEW}/git-hooks`],
+    ["別の値", "custom/hooks", "skipped", "custom/hooks"],
+  ])("組があるときの setup: %s", (_name, before, status, after) => {
+    withHarness([...compat, ...moved], (root) => {
+      spawnSync("git", ["add", "."], { cwd: root });
+      if (before !== null)
+        spawnSync("git", ["config", "--local", "core.hooksPath", before], { cwd: root });
+      const local = () => readCoreHooksPath(root);
+      expect(ensureTrackedHooksPath(root).status).toBe(status);
+      expect(local()).toBe(after);
+      expect(ensureTrackedHooksPath(root).status).toBe(status === "set" ? "already" : status);
     });
   });
 
