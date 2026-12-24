@@ -70,7 +70,7 @@ family、model、session の指定は option に置かない。手入力の宣�
 
 1. `CLAUDECODE=1` なら Claude、`CODEX_THREAD_ID` があれば Codex のセッションとみなす。両方なら `reviewer_session_ambiguous`、どちらも無ければ `reviewer_session_unresolved`。委譲で起動された子 process は両方を持ちうるが、そちらは従来の verdict file の経路を使う。
 2. その id を file 名に持つ session 記録を、該当する provider の保存先から 1 件だけ引く。無い、読めない、複数ある場合は `reviewer_session_record_missing`。
-3. model は記録の最後の値を採る。Claude は sidechain でない assistant 応答の `message.model` (`<synthetic>` を除く)、Codex は `turn_context` の `model`。無ければ `reviewer_session_model_missing`。
+3. model は記録の最後の値を採る。Claude は sidechain でない assistant 応答の `message.model` (`<synthetic>` を除く)、Codex は `turn_context` の `model`。無ければ `reviewer_session_model_missing`。この値は提出の時点の観測で、本文を生成した model の証明ではない (§5)。
 
 ### 3.4 提出 (`submitReviewVerdict`)
 
@@ -102,6 +102,7 @@ Claude 宛ての wake の失敗 (開いている session が無いなど) も、
 
 - **環境変数の偽装**: 同じ OS user は、環境変数を差し替えて相手 family の実在する session id を名乗れる。これは `--review-author-family` などの既存の経路と同じ信頼の水準で、本書は強めも弱めもしない。session 記録に request digest があることを必須にする案は採らない。偽装できる者は digest も書き込めるので、強さが上がらない。
 - **コメントの転記**: receipt の無いコメントを gate が読むことは無く、著者の family が転記しても同 family として拒否される。ただし、審査者のセッション自身が、審査せずに別の文章を写して提出することは、機械では見分けられない。
+- **本文を生成した model**: `--verdict-file` の本文と、§3.3 で session 記録から採る最新の model は、別の入力である。最新の model は提出の時点の観測であり、その model が本文を生成したことまでは証明しない。審査の後に model を変えた場合は、変えた後の model で同じ head を確認し直し、その結果を判定の本文にしてから提出する。この手順は運用の規則で、機械では検査しない。
 - **subagent**: Claude の subagent は親と同じ session id を持つので、親の model として記録される。subagent が closing の権限を持たないこと (`.claude/CLAUDE.md` §Subagent Guard) は、運用の規則のままである。
 - **blind の前提**: GUI セッションは、それまでの会話で著者の説明を読んでいることがある。receipt からは、新しい process での blind な審査と区別できない。PO の条件 (別の family が見ること) は満たすが、文脈の遮断は保証しない。
 
