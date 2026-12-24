@@ -1,6 +1,6 @@
 import type { OldVocabAllowedFile } from "./ac082-allowed-files.ts";
 import { OLD_VOCAB_ALLOWED_FILES, validateOldVocabAllowedFiles } from "./ac082-allowed-files.ts";
-import { isLayerNamePosition } from "./ac082-boundaries.ts";
+import { isLayerNamePosition, maskTransitionalPaths } from "./ac082-boundaries.ts";
 
 export { OLD_VOCAB_ALLOWED_FILES, type OldVocabAllowedFile } from "./ac082-allowed-files.ts";
 
@@ -321,13 +321,15 @@ function findUnitHits(input: UnitHitsInput): Ac082VocabularyHit[] {
 
 interface TextUnitHits {
   hits: Ac082VocabularyHit[];
+  /** 経過措置の path の文字列の中で当たった件数 (照合から外した分)。 */
+  transitionalPath: number;
   citesV31: boolean;
 }
 
 function findTextHits(
   { path, text }: Ac082TextFile,
-  old: Map<string, string[]>,
-  standalone: string[],
+  terms: Pick<UnitHitsInput, "old" | "standalone">,
+  transitional: readonly string[],
 ): TextUnitHits[] {
   const groups: TextUnitHits[] = [];
   const lines = text.split(/\r?\n/);
@@ -337,8 +339,12 @@ function findTextHits(
     const units = isTableRow ? raw.split("|").slice(1, raw.endsWith("|") ? -1 : undefined) : [raw];
     let offset = isTableRow ? 1 : 0;
     for (const unit of units) {
+      const scan = (value: string) =>
+        findUnitHits({ path, line: lineIndex + 1, offset, text: value, ...terms });
+      const { text: visible, masked } = maskTransitionalPaths(unit, transitional);
       groups.push({
-        hits: findUnitHits({ path, line: lineIndex + 1, offset, text: unit, old, standalone }),
+        hits: scan(visible),
+        transitionalPath: masked.reduce((sum, value) => sum + scan(value).length, 0),
         citesV31: /v3\.1/i.test(unit),
       });
       offset += unit.length + (isTableRow ? 1 : 0);
@@ -415,12 +421,14 @@ export function findOldLayerVocabulary(input: {
     const state = inPath(path, ".ut-tdd/state");
     if (!src && !audit && !evidence && !state && !inScope(path, transitional)) continue;
     const allowedFile = allowedByPath.has(path) && !transitional.some((p) => inPath(path, p));
-    const groups = findTextHits({ path, text: file.text }, v.old, v.standalone);
+    const groups = findTextHits({ path, text: file.text }, v, transitional);
     for (const group of groups) {
-      const { hits } = group;
-      if (audit) auditCount += hits.length;
-      else if (evidence) evidenceCount += hits.length;
-      else if (group.citesV31) allowed.v31 += hits.length;
+      const { hits, transitionalPath } = group;
+      if (audit) auditCount += hits.length + transitionalPath;
+      else if (evidence) evidenceCount += hits.length + transitionalPath;
+      else allowed.transitional_path += transitionalPath;
+      if (audit || evidence) continue;
+      if (group.citesV31) allowed.v31 += hits.length;
       else if (allowedFile) {
         allowed.allowed_file += hits.length;
         allowedByFile[path] += hits.length;

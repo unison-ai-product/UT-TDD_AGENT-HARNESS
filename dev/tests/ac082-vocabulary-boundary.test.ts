@@ -97,7 +97,7 @@ describe("issue #2419 AC-082 old vocabulary boundary (OVB r4/r5)", () => {
     expect(brief(otherLayer)).toEqual([[1, "L8", "結合", "paired"]]);
   });
 
-  it.fails("U-TPREG-022: 経過措置の行の path の文字列だけを照合から外す", async () => {
+  it("U-TPREG-022: 経過措置の行の path の文字列だけを照合から外す", async () => {
     const extra = { transitional: [UX_ROW] };
     const at = (row: string) => check(lines("dev/docs/p.md", [row]), extra);
 
