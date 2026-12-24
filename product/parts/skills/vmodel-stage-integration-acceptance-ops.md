@@ -76,6 +76,12 @@ where the ladder commonly breaks.
 | Acceptance test | Original demand (企画/要求定義, R-xxx, KPIs) via BDD/acceptance criteria | Was the thing we built the *right* thing to build? |
 | Operational test | The project charter itself (can the org run this in production) | Can we actually operate, observe, recover, and roll this back once it's live? |
 
+> **Reading the pairs**: the left-side column, and the freeze list further down,
+> follow the source design corpus. In this harness the layer pairs are:
+> integration test L9 ⇔ L5 detailed design, system test L10 ⇔ L4 basic design,
+> acceptance test L12 ⇔ L3 requirements, operational test L14 ⇔ L1 demands.
+> Use the harness pairs when you name or place a test-design doc.
+
 Each rung verifies a different upstream artefact. A rung passing does not
 imply the rung above it would also pass — system-green says nothing about
 acceptance, and acceptance-green says nothing about operational readiness.
