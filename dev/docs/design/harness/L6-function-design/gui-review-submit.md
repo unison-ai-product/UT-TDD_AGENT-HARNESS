@@ -88,7 +88,7 @@ family、model、session の指定は option に置かない。手入力の宣�
 
 Claude 宛ての review の wake の本文に、判定の提出に使う command を 1 行で示す。
 
-Claude 宛ての wake の失敗 (開いている session が無いなど) も、request は保存済みである。残った request は `review submit` か `live-consume` で審査して閉じられるので、書き込みの前には断らない。結果は exit 1 と失敗の理由のままとし、提出の command を stderr と JSON の `next` に示す。stdout の文は変えない。
+Claude 宛ての wake の失敗 (通知の置き場に書けないなど) も、request は保存済みである。残った request は `review submit` か `live-consume` で審査して閉じられるので、書き込みの前には断らない。結果は exit 1 と失敗の理由のままとし、提出の command を stderr と JSON の `next` に示す。stdout の文は変えない。
 
 ## 4. 不変条件
 
