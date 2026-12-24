@@ -34,6 +34,7 @@ function reasonFromError(error: unknown): ConsumerRuntimeDenyReason | undefined 
     "consumer_runtime_external_path",
     "consumer_runtime_resolution_denied",
     "consumer_runtime_permission",
+    "consumer_runtime_lock_busy",
     "consumer_runtime_record_schema_incompatible",
     "consumer_runtime_indeterminate",
   ];

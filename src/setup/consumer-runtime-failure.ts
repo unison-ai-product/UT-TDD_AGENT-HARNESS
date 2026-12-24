@@ -6,8 +6,9 @@ export function consumerRuntimeInstallFailure(input: {
   readonly error?: unknown;
 }): Error {
   const message =
-    input.reason === "consumer_runtime_record_schema_incompatible" &&
-    input.error instanceof ConsumerRecordSchemaIncompatibilityError
+    (input.reason === "consumer_runtime_lock_busy" && input.error instanceof Error) ||
+    (input.reason === "consumer_runtime_record_schema_incompatible" &&
+      input.error instanceof ConsumerRecordSchemaIncompatibilityError)
       ? input.error.message
       : input.reason;
   return input.error === undefined
