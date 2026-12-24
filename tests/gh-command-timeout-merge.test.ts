@@ -15,6 +15,8 @@ const prView = (headRefOid = head) =>
   JSON.stringify({
     headRefOid,
     state: "OPEN",
+    isDraft: false,
+    mergeable: "MERGEABLE",
     statusCheckRollup: [{ __typename: "CheckRun", name: "harness-check", conclusion: "SUCCESS" }],
   });
 
@@ -88,8 +90,8 @@ describe("gh command timeout and prompt controls for PR merge ports", () => {
       checksGreen: true,
     });
     expect(calls.map(({ command, args }) => [command, ...args])).toEqual([
-      ["gh", "pr", "view", "465", "--json", "headRefOid,state,statusCheckRollup"],
-      ["gh", "pr", "view", "465", "--json", "headRefOid,state,statusCheckRollup"],
+      ["gh", "pr", "view", "465", "--json", "headRefOid,state,statusCheckRollup,isDraft,mergeable"],
+      ["gh", "pr", "view", "465", "--json", "headRefOid,state,statusCheckRollup,isDraft,mergeable"],
       ["gh", "pr", "merge", "465", "--merge", "--match-head-commit", head],
     ]);
   });
@@ -237,7 +239,8 @@ describe("gh command timeout and prompt controls for PR merge ports", () => {
       expect(
         calls.filter(
           (call) =>
-            call.args[1] === "view" && call.args.includes("headRefOid,state,statusCheckRollup"),
+            call.args[1] === "view" &&
+            call.args.includes("headRefOid,state,statusCheckRollup,isDraft,mergeable"),
         ),
       ).toHaveLength(2);
       expect(calls.filter((call) => call.args[1] === "merge")).toHaveLength(1);
@@ -281,7 +284,7 @@ function runReconciliationCase({
         return undefined;
       }
       if (args[0] === "pr" && args[1] === "view") {
-        if (args.includes("headRefOid,state,statusCheckRollup")) return prView();
+        if (args.includes("headRefOid,state,statusCheckRollup,isDraft,mergeable")) return prView();
         if (args.includes("state,mergeCommit")) {
           if (checkTarget) {
             const mutation = calls.find(({ args }) => args[0] === "pr" && args[1] === "merge");

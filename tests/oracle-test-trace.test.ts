@@ -4,7 +4,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
@@ -21,6 +21,7 @@ import {
   type OracleTraceAuthority,
   type OracleTraceGitPath,
 } from "../src/lint/oracle-test-trace.ts";
+import { logicalName } from "../src/shared/logical-scan.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 /** test-design fixture を作り、規定パターンでの宣言収集だけを隔離検証する。 */
@@ -31,11 +32,14 @@ function declarationFixture(markdown: string): string {
   return root;
 }
 
+const SAMPLE_TEST = logicalName("tests/sample.test.ts"); // 印の無い root は論理名だけを読む (#2868)
+
 /** tests fixture を作り、label と本文/fixture の分類を隔離検証する。 */
 function citationFixture(source: string): string {
   const root = mkdtempSync(join(tmpdir(), "ut-tdd-citation-"));
-  mkdirSync(join(root, "tests"), { recursive: true });
-  writeFileSync(join(root, "tests", "sample.test.ts"), source, "utf8");
+  const sample = join(root, SAMPLE_TEST);
+  mkdirSync(dirname(sample), { recursive: true });
+  writeFileSync(sample, source, "utf8");
   return root;
 }
 
@@ -694,20 +698,22 @@ describe("oracle baseline authority decode (U-OIDBASE-002/003)", () => {
     try {
       cwdOne = mkdtempSync(join(tmpdir(), "ut-tdd-oidbase-cwd-one-"));
       cwdTwo = mkdtempSync(join(tmpdir(), "ut-tdd-oidbase-cwd-two-"));
-      const subjectJsonPath = join(
-        subjectRoot,
-        "docs",
-        "governance",
-        "oracle-test-trace-baseline.json",
+      const subjectJsonPath = join(subjectRoot, RATC_JSON_PATH);
+      const [subjectTest, cwdOneTest, cwdTwoTest] = [subjectRoot, cwdOne, cwdTwo].map((root) =>
+        join(root, logicalName("tests/subject.test.ts")),
       );
       const subjectDesignPath = join(subjectRoot, "docs", "test-design", "L7.md");
-      mkdirSync(join(subjectRoot, "docs", "governance"), { recursive: true });
-      mkdirSync(join(cwdOne, "docs", "governance"), { recursive: true });
-      mkdirSync(join(cwdTwo, "docs", "governance"), { recursive: true });
+      for (const file of [
+        subjectJsonPath,
+        join(cwdOne, RATC_JSON_PATH),
+        join(cwdTwo, RATC_JSON_PATH),
+        subjectTest,
+        cwdOneTest,
+        cwdTwoTest,
+      ])
+        mkdirSync(dirname(file), { recursive: true });
       mkdirSync(join(cwdOne, "docs", "test-design"), { recursive: true });
       mkdirSync(join(cwdTwo, "docs", "test-design"), { recursive: true });
-      mkdirSync(join(cwdOne, "tests"), { recursive: true });
-      mkdirSync(join(cwdTwo, "tests"), { recursive: true });
       writeFileSync(subjectJsonPath, baselineJson({ legacy: ["U-ZZSUBJECT-001"] }), "utf8");
       writeFileSync(
         subjectDesignPath,
@@ -719,7 +725,7 @@ describe("oracle baseline authority decode (U-OIDBASE-002/003)", () => {
         "utf8",
       );
       writeFileSync(
-        join(cwdOne, "docs", "governance", "oracle-test-trace-baseline.json"),
+        join(cwdOne, RATC_JSON_PATH),
         baselineJson({ legacy: ["U-ZZCWD-ONE-001"] }),
         "utf8",
       );
@@ -733,7 +739,7 @@ describe("oracle baseline authority decode (U-OIDBASE-002/003)", () => {
         "utf8",
       );
       writeFileSync(
-        join(cwdTwo, "docs", "governance", "oracle-test-trace-baseline.json"),
+        join(cwdTwo, RATC_JSON_PATH),
         baselineJson({ legacy: ["U-ZZCWD-TWO-001"] }),
         "utf8",
       );
@@ -746,21 +752,9 @@ describe("oracle baseline authority decode (U-OIDBASE-002/003)", () => {
         ].join("\n"),
         "utf8",
       );
-      writeFileSync(
-        join(subjectRoot, "tests", "subject.test.ts"),
-        'it("U-ZZSUBJECT-001: subject", () => {});',
-        "utf8",
-      );
-      writeFileSync(
-        join(cwdOne, "tests", "cwd.test.ts"),
-        'it("U-ZZCWD-ONE-001: cwd", () => {});',
-        "utf8",
-      );
-      writeFileSync(
-        join(cwdTwo, "tests", "cwd.test.ts"),
-        'it("U-ZZCWD-TWO-001: cwd", () => {});',
-        "utf8",
-      );
+      writeFileSync(subjectTest, 'it("U-ZZSUBJECT-001: subject", () => {});', "utf8");
+      writeFileSync(cwdOneTest, 'it("U-ZZCWD-ONE-001: cwd", () => {});', "utf8");
+      writeFileSync(cwdTwoTest, 'it("U-ZZCWD-TWO-001: cwd", () => {});', "utf8");
       const moduleUrl = pathToFileURL(
         join(process.cwd(), "src", "lint", "oracle-test-trace.ts"),
       ).href;
@@ -1770,7 +1764,7 @@ describe("逆向き test-label citation (Issue #259 / U-OIDGATE-008..015)", () =
     expect(collectOracleCitationSites(root)).toEqual([
       {
         id: "U-ZZCITE-001",
-        path: "tests/sample.test.ts",
+        path: SAMPLE_TEST,
         line: 1,
         kind: "static-test-label",
       },

@@ -587,7 +587,7 @@ describe("#418 Pack-only internal canary boundary (PR-1 / first layer)", () => {
         "view",
         "418",
         "--json",
-        "headRefOid,state,statusCheckRollup",
+        "headRefOid,state,statusCheckRollup,isDraft,mergeable",
       ]);
       expect(ghCalls.filter((args) => args[1] === "merge")).toEqual([
         ["pr", "merge", "418", "--merge", "--match-head-commit", consumerHead],

@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildDoctorCheckDefinitionGroups } from "../src/doctor/check-definition-groups.ts";
 import {
@@ -72,7 +72,7 @@ import {
 } from "../src/doctor/index.ts";
 import { checkGateRunCoverage } from "../src/doctor/process-quality.ts";
 import { buildDoctorResult } from "../src/doctor/result.ts";
-import { analyzeGateRunCoverage, gateRunCoverageMessages } from "../src/lint/gate-run-coverage.ts";
+import * as gateRunCoverage from "../src/lint/gate-run-coverage.ts";
 import { CODEX_GIT_ROOT_PREFIX } from "../src/lint/hook-invocation.ts";
 import type { AgentSlotsDeps, Slot } from "../src/runtime/agent-slots.ts";
 import { BUILTIN_GITHUB_TEMPLATES } from "../src/setup/templates.ts";
@@ -93,6 +93,14 @@ const pointerPath = join("/repo", ".ut-tdd", "handover", "CURRENT.json");
 const slotStatePath = join("/repo", ".ut-tdd", "state", "agent-slots.json");
 const currentPlanPath = join("/repo", ".ut-tdd", "state", "current-plan");
 const digestDir = join("/repo", ".ut-tdd", "logs", "plan");
+
+const TYPED_SPEC_DEFINITIONS = "docs/governance/vmodel-typed-spec-definitions.md";
+
+/** 親 directory も同じ 1 つの path から作る (移動の書き換えが両方に掛かる)。 */
+function fixtureFile(root: string, path: string): string {
+  mkdirSync(dirname(join(root, path)), { recursive: true });
+  return join(root, path);
+}
 
 describe("buildDoctorResult", () => {
   it("preserves leading messages, prefixes check messages, and fails closed on any failed check", () => {
@@ -311,6 +319,9 @@ function writeVerificationBandAudit(repoRoot: string): void {
 }
 
 describe("gate-run-coverage doctor", () => {
+  const { analyzeGateRunCoverage, gateRunCoverageMessages } = gateRunCoverage;
+  const joined = { workflowPlansWithoutGateRun: 0, orphanGateRuns: 0, invalidEvidenceFindings: 0 };
+
   it("analyzer reports both reciprocal projection omissions", () => {
     const result = analyzeGateRunCoverage({
       gateRuns: 1,
@@ -348,9 +359,7 @@ describe("gate-run-coverage doctor", () => {
     const result = analyzeGateRunCoverage({
       gateRuns: 2,
       workflowRuns: 2,
-      workflowPlansWithoutGateRun: 0,
-      orphanGateRuns: 0,
-      invalidEvidenceFindings: 0,
+      ...joined,
     });
 
     expect(result.ok).toBe(true);
@@ -361,9 +370,7 @@ describe("gate-run-coverage doctor", () => {
     const result = analyzeGateRunCoverage({
       gateRuns: 1,
       workflowRuns: 1,
-      workflowPlansWithoutGateRun: 0,
-      orphanGateRuns: 0,
-      invalidEvidenceFindings: 0,
+      ...joined,
     });
 
     expect(result.ok).toBe(true);
@@ -1566,12 +1573,8 @@ describe("runDoctor", () => {
   it("fails design doc cross integrity when a typed spec is defined by multiple docs", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-doctor-design-cross-"));
     try {
-      mkdirSync(join(root, "docs", "governance"), { recursive: true });
-      mkdirSync(join(root, "docs", "design", "harness", "L4-basic-design"), {
-        recursive: true,
-      });
       writeFileSync(
-        join(root, "docs", "governance", "vmodel-document-catalog.md"),
+        fixtureFile(root, "docs/governance/vmodel-document-catalog.md"),
         [
           "# V-model document catalog",
           "",
@@ -1583,7 +1586,7 @@ describe("runDoctor", () => {
         "utf8",
       );
       writeFileSync(
-        join(root, "docs", "design", "harness", "L4-basic-design", "data.md"),
+        fixtureFile(root, "docs/design/harness/L4-basic-design/data.md"),
         [
           "# A",
           "",
@@ -1597,7 +1600,7 @@ describe("runDoctor", () => {
         "utf8",
       );
       writeFileSync(
-        join(root, "docs", "design", "harness", "L4-basic-design", "function.md"),
+        fixtureFile(root, "docs/design/harness/L4-basic-design/function.md"),
         [
           "# B",
           "",
@@ -1623,9 +1626,8 @@ describe("runDoctor", () => {
   it("fails typed spec trace closure when bidirectional trace or test backlink is missing", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-doctor-typed-spec-closure-"));
     try {
-      mkdirSync(join(root, "docs", "governance"), { recursive: true });
       writeFileSync(
-        join(root, "docs", "governance", "vmodel-typed-spec-definitions.md"),
+        fixtureFile(root, TYPED_SPEC_DEFINITIONS),
         [
           "# Typed spec bad closure",
           "",
@@ -1670,9 +1672,8 @@ describe("runDoctor", () => {
   it("fails typed spec ledger/body sync when body, ledger, or phase direction is invalid", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-doctor-typed-spec-ledger-"));
     try {
-      mkdirSync(join(root, "docs", "governance"), { recursive: true });
       writeFileSync(
-        join(root, "docs", "governance", "vmodel-typed-spec-definitions.md"),
+        fixtureFile(root, TYPED_SPEC_DEFINITIONS),
         [
           "# Typed spec bad ledger",
           "",
@@ -1734,9 +1735,8 @@ describe("runDoctor", () => {
   it("fails typed spec owned artifact dispersal when declarations remain outside ledger sources", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-doctor-typed-spec-owned-"));
     try {
-      mkdirSync(join(root, "docs", "governance"), { recursive: true });
       writeFileSync(
-        join(root, "docs", "governance", "vmodel-typed-spec-definitions.md"),
+        fixtureFile(root, TYPED_SPEC_DEFINITIONS),
         [
           "# Typed spec ownership bad fixture",
           "",
@@ -1779,9 +1779,8 @@ describe("runDoctor", () => {
   it("fails typed spec phase/layer alignment when owner frontmatter does not match v_phase", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-doctor-typed-spec-phase-layer-"));
     try {
-      mkdirSync(join(root, "docs", "governance"), { recursive: true });
       writeFileSync(
-        join(root, "docs", "governance", "vmodel-typed-spec-definitions.md"),
+        fixtureFile(root, TYPED_SPEC_DEFINITIONS),
         [
           "---",
           "title: Typed spec phase layer bad fixture",

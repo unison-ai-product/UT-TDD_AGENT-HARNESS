@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   analyzeDesignDocCrossIntegrity,
@@ -11,7 +11,7 @@ import {
 import { removeTestTree } from "./support/temp-tree.ts";
 
 function writeGovernanceDoc(root: string, name: string, body: string): void {
-  const dir = join(root, "docs", "governance");
+  const dir = join(root, dirname("docs/governance/vmodel-document-catalog.md"));
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, name), body, "utf8");
 }

@@ -26,6 +26,7 @@ import {
   resolveDesignRoot,
   resolveVModelRoots,
 } from "../src/shared/design-root.ts";
+import { logicalName } from "../src/shared/logical-scan.ts";
 import { analyzeDesignDocCrossIntegrity } from "../src/state-db/spec-ir-projections.ts";
 import { lintVmodel, loadPairDocs } from "../src/vmodel/lint.ts";
 import { gitTextRaw as git } from "./support/git.ts";
@@ -286,6 +287,11 @@ describe("V-model root dual candidate (issue #2237)", () => {
   it("CANDIDATE-U-VROOT-008: exact-match consumers accept both the catalog path and its placement", () => {
     const def = (spec_id: string, source_path: string) =>
       ({ spec_id, source_path, owner_path: source_path }) as never;
+    // 旧 path は、移動後の名前から論理名へ戻して作る。
+    const oldCharter = logicalName("docs/design/harness/L0-planning/charter.md");
+    const oldPath = logicalName(
+      "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md",
+    );
     const result = analyzeDesignDocCrossIntegrity({
       defs: [
         def("FR-1", "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md"),
@@ -294,7 +300,7 @@ describe("V-model root dual candidate (issue #2237)", () => {
       relations: [],
       catalog_entries: [
         {
-          authoring_source_path: "docs/test-design/harness/L8-integration-test-design.md",
+          authoring_source_path: oldPath,
         } as never,
       ],
     });
@@ -304,13 +310,13 @@ describe("V-model root dual candidate (issue #2237)", () => {
     const withOldPath = analyzeDesignDocCrossIntegrity({
       defs: [
         def("FR-1", "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md"),
-        def("FR-3", "docs/test-design/harness/L8-integration-test-design.md"),
+        def("FR-3", oldPath),
         def("FR-2", "dev/docs/design/harness/L6-function-design/other.md"),
       ],
       relations: [],
       catalog_entries: [
         {
-          authoring_source_path: "docs/test-design/harness/L8-integration-test-design.md",
+          authoring_source_path: oldPath,
         } as never,
       ],
     });
@@ -318,14 +324,11 @@ describe("V-model root dual candidate (issue #2237)", () => {
 
     // 移動前の不変: 写した path の def が無ければ、旧 path の def だけが対象で結果は変わらない。
     const preMove = analyzeDesignDocCrossIntegrity({
-      defs: [
-        def("FR-3", "docs/test-design/harness/L8-integration-test-design.md"),
-        def("FR-2", "docs/design/harness/L6-function-design/other.md"),
-      ],
+      defs: [def("FR-3", oldPath), def("FR-2", "docs/design/harness/L6-function-design/other.md")],
       relations: [],
       catalog_entries: [
         {
-          authoring_source_path: "docs/test-design/harness/L8-integration-test-design.md",
+          authoring_source_path: oldPath,
         } as never,
       ],
     });
@@ -336,10 +339,11 @@ describe("V-model root dual candidate (issue #2237)", () => {
       const header =
         "| doc_type_id | layer | sub_doc | category | requirement_class | applicability | default_status | source_doc_family | authoring_source_path | projection_table | profile_controlled | skip_reason_required |";
       const divider = `|${"---|".repeat(12)}`;
-      const row =
-        "| `DOC-L0-CHARTER` | `L0` | `charter` | `planning` | `core` | `in_scope` | `required` | `vmodel-core` | `docs/design/harness/L0-planning/charter.md` | `spec_defs` | `false` | `false` |";
+      const row = `| \`DOC-L0-CHARTER\` | \`L0\` | \`charter\` | \`planning\` | \`core\` | \`in_scope\` | \`required\` | \`vmodel-core\` | \`${oldCharter}\` | \`spec_defs\` | \`false\` | \`false\` |`;
       mkdirSync(join(root, "docs/governance"), { recursive: true });
       mkdirSync(join(root, "dev/docs/design/harness/L0-planning"), { recursive: true });
+      // 移動先への別名は本体だけに作る (logical-path-roots.md §4)。移動後の本体の印を置く。
+      writeFileSync(join(root, "package.json"), '{"utTdd":{"artifactProfile":"source"}}\n');
       writeFileSync(
         join(root, "docs/governance/vmodel-document-catalog.md"),
         `# catalog\n\n${header}\n${divider}\n${row}\n`,
@@ -348,12 +352,7 @@ describe("V-model root dual candidate (issue #2237)", () => {
       git(root, "init", "--quiet");
       git(root, "add", "-A");
       const registry = buildTrackedTargetRegistry(root, []);
-      expect(
-        resolveCanonicalTarget(
-          { kind: "artifact_path", ref: "docs/design/harness/L0-planning/charter.md" },
-          registry,
-        ),
-      ).toEqual({
+      expect(resolveCanonicalTarget({ kind: "artifact_path", ref: oldCharter }, registry)).toEqual({
         ok: true,
         value: {
           kind: "artifact_path",
@@ -370,8 +369,7 @@ describe("V-model root dual candidate (issue #2237)", () => {
       const header =
         "| doc_type_id | layer | sub_doc | category | requirement_class | applicability | default_status | source_doc_family | authoring_source_path | projection_table | profile_controlled | skip_reason_required |";
       const divider = `|${"---|".repeat(12)}`;
-      const row =
-        "| `DOC-L0-CHARTER` | `L0` | `charter` | `planning` | `core` | `in_scope` | `required` | `vmodel-core` | `docs/design/harness/L0-planning/charter.md` | `spec_defs` | `false` | `false` |";
+      const row = `| \`DOC-L0-CHARTER\` | \`L0\` | \`charter\` | \`planning\` | \`core\` | \`in_scope\` | \`required\` | \`vmodel-core\` | \`${oldCharter}\` | \`spec_defs\` | \`false\` | \`false\` |`;
       mkdirSync(join(preMoveRoot, "docs/governance"), { recursive: true });
       mkdirSync(join(preMoveRoot, "docs/design/harness/L0-planning"), { recursive: true });
       writeFileSync(
@@ -388,12 +386,7 @@ describe("V-model root dual candidate (issue #2237)", () => {
       expect(Object.values(registry.pathAliases).flat()).not.toContain(
         "dev/docs/design/harness/L0-planning/charter.md",
       );
-      expect(
-        resolveCanonicalTarget(
-          { kind: "artifact_path", ref: "docs/design/harness/L0-planning/charter.md" },
-          registry,
-        ),
-      ).toEqual({
+      expect(resolveCanonicalTarget({ kind: "artifact_path", ref: oldCharter }, registry)).toEqual({
         ok: true,
         value: {
           kind: "artifact_path",

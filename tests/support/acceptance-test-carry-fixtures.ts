@@ -2,8 +2,12 @@
  * issue #2470 Red の共通 fixture と呼び出し口 (UTV4-AC-078)。実装 (src/github/acceptance-test-carry.ts) には依存しない。
  * 期待値は literal で持つ。module が無い間は `fnOf` の assertion で「未実装」として落ちる。
  */
+
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { expect } from "vitest";
 import { loadIfPresent } from "./human-free-acceptance-fixtures.ts";
+import { headSnapshotRoot } from "./workspace-roots.ts";
 
 export type Obj = Record<string, unknown>;
 type Fn = (...args: readonly unknown[]) => unknown;
@@ -11,7 +15,7 @@ export type Carry = Record<string, Fn>;
 
 export const MODULE_PATH = "src/github/acceptance-test-carry.ts";
 /** 変数の指定子: 未実装の間は存在チェックで読み込まれないため、型検査の解決 (TS2307) を避ける。 */
-const MODULE_SPEC: string = "../../src/github/acceptance-test-carry.ts";
+const MODULE_SPEC: string = pathToFileURL(join(headSnapshotRoot(), MODULE_PATH)).href;
 export const loadModule = (): Promise<Carry> => import(MODULE_SPEC);
 
 /** 関数を取り出す。module が無い・関数が無いときは assertion で落ち、Red の理由は「未実装」に固定する。 */

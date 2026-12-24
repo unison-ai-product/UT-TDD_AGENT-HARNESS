@@ -8,6 +8,10 @@ import {
 } from "../src/doctor/analyze-test-repository-isolation.ts";
 import { REPOSITORY_READ_CONTRACTS } from "../src/doctor/test-repository-isolation.ts";
 
+// 1 回だけ読む file の台帳の行。path は再編の変換が書き換えるため、行ごとの literal のまま残す。
+const isolatedRead = (reason: string) => ({ mode: "isolated_fixture" as const, calls: 1, reason });
+const headRead = (reason: string) => ({ mode: "head_snapshot" as const, calls: 1, reason });
+
 describe("doctor test repository isolation", () => {
   it("U-TESTHYGIENE-013: derives mode without a ledger row and rejects live root or mixed modes", () => {
     const isolated = analyzeTestRepositoryIsolation({
@@ -59,8 +63,8 @@ describe("doctor test repository isolation", () => {
         { path: "tests/bun.test.ts", source: "Bun.file('src/cli.ts');" },
       ],
       contracts: {
-        "tests/fs.test.ts": { mode: "isolated_fixture", calls: 1, reason: "literal fs read" },
-        "tests/bun.test.ts": { mode: "isolated_fixture", calls: 1, reason: "literal Bun read" },
+        "tests/fs.test.ts": isolatedRead("literal fs read"),
+        "tests/bun.test.ts": isolatedRead("literal Bun read"),
       },
     });
     expect(result.ok).toBe(true);
@@ -100,10 +104,10 @@ describe("doctor test repository isolation", () => {
         },
       ],
       contracts: {
-        "tests/join.test.ts": { mode: "isolated_fixture", calls: 1, reason: "join path" },
-        "tests/resolve.test.ts": { mode: "isolated_fixture", calls: 1, reason: "resolve path" },
-        "tests/global.test.ts": { mode: "isolated_fixture", calls: 1, reason: "global process" },
-        "tests/require.test.ts": { mode: "isolated_fixture", calls: 1, reason: "require process" },
+        "tests/join.test.ts": isolatedRead("join path"),
+        "tests/resolve.test.ts": isolatedRead("resolve path"),
+        "tests/global.test.ts": isolatedRead("global process"),
+        "tests/require.test.ts": isolatedRead("require process"),
       },
     });
     expect(result.messages).toEqual([
@@ -130,17 +134,9 @@ describe("doctor test repository isolation", () => {
         { path: "tests/global-bracket.test.ts", source: "globalThis['process'].cwd();" },
       ],
       contracts: {
-        "tests/import-alias.test.ts": {
-          mode: "isolated_fixture",
-          calls: 1,
-          reason: "import alias",
-        },
-        "tests/const-alias.test.ts": { mode: "isolated_fixture", calls: 1, reason: "const alias" },
-        "tests/destructure-read.test.ts": {
-          mode: "isolated_fixture",
-          calls: 1,
-          reason: "destructured alias",
-        },
+        "tests/import-alias.test.ts": isolatedRead("import alias"),
+        "tests/const-alias.test.ts": isolatedRead("const alias"),
+        "tests/destructure-read.test.ts": isolatedRead("destructured alias"),
       },
     });
     expect(result.messages).toEqual(
@@ -156,11 +152,7 @@ describe("doctor test repository isolation", () => {
     const result = analyzeTestRepositoryIsolation({
       files: [{ path: "tests/decoy-root.test.ts", source: "headSnapshotRoot();" }],
       contracts: {
-        "tests/decoy-root.test.ts": {
-          mode: "head_snapshot",
-          calls: 1,
-          reason: "must be consumed",
-        },
+        "tests/decoy-root.test.ts": headRead("must be consumed"),
       },
     });
     expect(result.messages).toContain(
@@ -184,15 +176,11 @@ describe("doctor test repository isolation", () => {
         { path: "tests/unused-root.test.ts", source: "const unused=headSnapshotRoot();" },
       ],
       contracts: {
-        "tests/path-alias.test.ts": { mode: "isolated_fixture", calls: 1, reason: "path alias" },
-        "tests/local-alias.test.ts": { mode: "isolated_fixture", calls: 1, reason: "local alias" },
-        "tests/process-alias.test.ts": {
-          mode: "isolated_fixture",
-          calls: 1,
-          reason: "process alias",
-        },
-        "tests/void-root.test.ts": { mode: "head_snapshot", calls: 1, reason: "decoy" },
-        "tests/unused-root.test.ts": { mode: "head_snapshot", calls: 1, reason: "decoy two" },
+        "tests/path-alias.test.ts": isolatedRead("path alias"),
+        "tests/local-alias.test.ts": isolatedRead("local alias"),
+        "tests/process-alias.test.ts": isolatedRead("process alias"),
+        "tests/void-root.test.ts": headRead("decoy"),
+        "tests/unused-root.test.ts": headRead("decoy two"),
       },
     });
     expect(result.messages).toEqual([
@@ -224,12 +212,10 @@ describe("doctor test repository isolation", () => {
           mode_calls: { head_snapshot: 1, isolated_fixture: 1 },
           reason: "separate capabilities",
         },
-        "tests/dead-root.test.ts": { mode: "head_snapshot", calls: 1, reason: "dead decoy" },
-        "tests/mutation-sinks.test.ts": {
-          mode: "head_snapshot",
-          calls: 1,
-          reason: "all supported mutation sinks reject derived HEAD paths",
-        },
+        "tests/dead-root.test.ts": headRead("dead decoy"),
+        "tests/mutation-sinks.test.ts": headRead(
+          "all supported mutation sinks reject derived HEAD paths",
+        ),
       },
     });
     expect(result.messages).toEqual(
@@ -255,8 +241,8 @@ describe("doctor test repository isolation", () => {
         },
       ],
       contracts: {
-        "tests/all-sinks.test.ts": { mode: "head_snapshot", calls: 1, reason: "sink coverage" },
-        "tests/read-only-open.test.ts": { mode: "head_snapshot", calls: 1, reason: "read only" },
+        "tests/all-sinks.test.ts": headRead("sink coverage"),
+        "tests/read-only-open.test.ts": headRead("read only"),
       },
     });
     expect(result.messages).toContain(
@@ -276,11 +262,7 @@ describe("doctor test repository isolation", () => {
         },
       ],
       contracts: {
-        "tests/symlink-sink.test.ts": {
-          mode: "head_snapshot",
-          calls: 1,
-          reason: "symlink destination",
-        },
+        "tests/symlink-sink.test.ts": headRead("symlink destination"),
       },
     });
     expect(result.messages).toContain(
@@ -297,16 +279,8 @@ describe("doctor test repository isolation", () => {
         },
       ],
       contracts: {
-        "tests/a.test.ts": {
-          mode: "isolated_fixture",
-          calls: 1,
-          reason: "fixture",
-        },
-        "tests/stale.test.ts": {
-          mode: "head_snapshot",
-          calls: 1,
-          reason: "fixture",
-        },
+        "tests/a.test.ts": isolatedRead("fixture"),
+        "tests/stale.test.ts": headRead("fixture"),
       },
     });
     expect(result.ok).toBe(false);
@@ -382,7 +356,7 @@ describe("doctor test repository isolation", () => {
         { path: "tests/row.test.ts", source: "process.cwd(); const x = process.env.INIT_CWD;" },
       ],
       contracts: {
-        "tests/row.test.ts": { mode: "isolated_fixture", calls: 1, reason: "row with live read" },
+        "tests/row.test.ts": isolatedRead("row with live read"),
       },
     });
     expect(result.messages).toContain(
@@ -401,8 +375,8 @@ describe("doctor test repository isolation", () => {
         { path: "tests/b.test.ts", source: "process.cwd();" },
       ],
       contracts: {
-        "tests/a.test.ts": { mode: "isolated_fixture", calls: 1, reason: "same sentence" },
-        "tests/b.test.ts": { mode: "isolated_fixture", calls: 1, reason: "same sentence" },
+        "tests/a.test.ts": isolatedRead("same sentence"),
+        "tests/b.test.ts": isolatedRead("same sentence"),
       },
     });
     expect(dup.messages).toContain(
@@ -450,8 +424,16 @@ describe("doctor test repository isolation", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-triso-layout-"));
     try {
       mkdirSync(join(root, "tests"), { recursive: true });
-      writeFileSync(join(root, "tests", "old.test.ts"), "process.cwd();\n");
-      expect(checkTestRepositoryIsolation(root).messages.join("\n")).not.toContain("dev/tests/");
+      writeFileSync(
+        join(root, "tests", "old.test.ts"),
+        "const root = process.cwd(); const live = process.env.INIT_CWD;\n",
+      );
+      // 旧配置だけなら tests/ を走査する。台帳の stale 行は新旧どちらの path でも出うるので、走査結果の行で見る。
+      // 期待値の path は、再編の変換が書き換えないよう断片の結合で作る。
+      const violation = "test-repository-isolation - violation: forbidden-live-root-source:";
+      expect(checkTestRepositoryIsolation(root).messages).toContain(
+        `${violation}${["tests", "old.test.ts"].join("/")}`,
+      );
       mkdirSync(join(root, "dev", "tests"), { recursive: true });
       writeFileSync(
         join(root, "dev", "tests", "live.test.ts"),

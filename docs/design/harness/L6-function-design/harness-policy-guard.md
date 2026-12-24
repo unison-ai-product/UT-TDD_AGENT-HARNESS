@@ -218,8 +218,21 @@ L7 の追加候補 `CANDIDATE-U-HPG-031〜037` は、本書で定義した回復
 **再編の一括移動 PR の行** (#2868)。再編の移動 PR も `policyPath` を改名するので、上の 1〜3 をそのまま満たす行を要する。検査は変えず、行を機械で作る。
 
 - **根拠**: 使える行は、上の出どころの要件をそのまま満たすものだけである。PO の発話の原文があり、その発話と、変更する対象 (ポリシー文書の移動と、本文の参照 path の書き換え) との対応を確かめられることを要する。再編の実施や順序だけを指示した決定 (V4D-110 など) と、置き場所の構成だけを決めた決定は、それだけでは根拠にならない。機械で作る path の一覧と digest は変更の内容を示すもので、PO の意思は示さない。対応は、行を足す PR の review と段 B が確かめる。確かめられなければ、行を足す PR は FLAG、移動 PR の段 B は `POLICY: VIOLATION HP-008` とする。使える決定が無い間は、移動 PR を進めない。不変条件の文面が変わる場合は、その改訂を指示した決定を別に要する。
-- **`policy_changes` の要素**: 1 つの行に、移動 PR が変える対象 path (§4) をすべて入れる。移動する文書の旧 path と新 path の両方、および移動しないが参照が書き換わる対象 path (`CLAUDE.md` など) を含む。複数の行に分けない (3 は 1 つの行の範囲で照合する)。`target_digest` は、その path の移動後の本文の sha256 とする。旧 path の要素には、移動先の本文の値を書く。
-- **digest が縛る範囲**: 段 A が照合する digest は `policyPath` の本文だけである。ほかの対象 path は、行が名前を許すだけで、本文は縛らない。本文は、設計書保護 gate の期待 tree との一致 (`design-protection-restructure-move.md` §5・§6)、baseline の比較 (§5)、段 B の review が見る。このため、対象 path を手編集の一覧 (同書 §4) に載せない。
+- **`policy_changes` の要素**: 1 つの行に、移動 PR が変える対象 path (§4) をすべて入れる。移動する文書の旧 path と新 path の両方、および移動しないが参照が書き換わる対象 path (`CLAUDE.md` など) を含む。複数の行に分けない (3 は 1 つの行の範囲で照合する)。この一括移動 PR の行では、全要素の `target_digest` に `policyPath` の移動後の本文の sha256 を記録する。`path` 自身の本文 digest ではない。旧 path の要素にも同じ `policyPath` digest を書く。これは変更の対象 path 一覧と、段 A が照合する policy 本文の revision を同じ行で示すためである。
+- **digest が縛る範囲**: 一括移動 PR の行で段 A が照合する digest は `policyPath` の本文だけであり、全要素に同じその値を置く。ほかの対象 path は行が名前を許すだけで、それぞれの本文を digest で縛らない (台帳自身を含む)。本文は、設計書保護 gate の期待 tree との一致 (`design-protection-restructure-move.md` §5・§6)、baseline の比較 (§5)、段 B の review が見る。この特例は一括移動 PR の行だけに適用し、通常の行 (V4D-118 など) の `target_digest` の意味と段 A の照合は変えない。このため、対象 path を手編集の一覧 (同書 §4) に載せない。例外は、導出台帳 `docs/governance/DERIVED_REGISTRY.md` の移動先の path 1 つだけとする。
+  - **例外の理由**: この file は人が書く文書ではなく、`ut-tdd regenerate` が登録簿と生成元から決定的に作る。移動で生成元の path と digest が変わるので、変換器の出力のままでは古くなる。
+  - **例外の条件**: 次の 1〜3 をこの順に確かめ、すべて満たすこと。1 つでも外れれば、この例外は使えない。手で直した内容は、1 字でも認めない。
+    1. **生成器と入力を固定する**: 下の「生成器側の file」が、移動 PR の head で期待 tree (`design-protection-restructure-move.md` §3 の `TE`。merge-base の信頼した変換器と入力から作る) と完全に一致し、手編集の一覧に 1 つも載っていないこと。一覧に載せずに変えた差分は、設計書保護 gate が止める (同書 §6)。一覧に載っていないことは、非著者の review が一覧と照合する。
+    2. **期待値を期待 tree で作る**: 手編集を入れる前の期待 tree で `ut-tdd regenerate` を実行し、その出力を期待値とする。head の bytes が期待値と完全に一致すること。head の code は期待値を作るのに使わない。移動 PR の著者が結果を PR に記録し、非著者の review が同じ手順で確かめる。
+    3. **head でも古くない**: CI の既存の `regenerate --check` が head で成功すること。これだけでは、生成器を変えて出力を合わせた場合を見分けられないので、1 と 2 の代わりにはならない。
+  - **生成器側の file**: 再生成の実行で読み込まれる code と、出力を決める入力、検査の入口を指す。1 つでも手編集が要る移動 PR では、この例外を使わない。
+    - 生成器: `src/cli/regenerate.ts`、`src/derive/regenerate.ts`、`src/derive/regenerate-io.ts`、`src/derive/generators.ts`、`src/derive/ci-wiring.ts`
+    - 生成器が読み込む module: `src/shared/dual-root-docs.ts`、`src/shared/logical-roots.ts`、`src/shared/source-text.ts`、`src/git/harness-source-checkout.ts`、`src/git/logical-root-placement.ts`、`src/schema/file-placement-table.ts`
+    - 入力: 登録簿 `docs/governance/derived-registry.json` (移動先の path)。この台帳の生成元は登録簿だけである。
+    - 検査の入口: `src/cli/lint-gates.ts` と、gate の module である `src/cli.ts`・`.github/workflows/harness-check.yml`・`package.json`・`package-lock.json`
+    - 型だけの import は実行時に読み込まれないので含めない。`src/cli.ts` は起動時にほかの command の module も読み込むが、それらは出力を作らない。その手編集が結果に影響しないことは、2 の期待値が head の code に依らないことで保証する。
+    - 移動 PR の review は、この一覧が `src/cli/regenerate.ts` からの import の閉包と一致することを、期待 tree で確かめる。足りない file があれば、それも 1 の対象とする。
+  - **広げない**: ほかの対象 path は、再生成できる file や baseline であっても、この例外に含めない。足すときは本節を改訂する。`target_digest` の照合と、行に旧 path と新 path を載せる規則は、この file にも変えずに当てる。
 - **承認の記録を変えない**: 決定台帳の全行について、`policy_changes` の (`decision_id`, `pr`, `path`, `target_digest`) の多重集合が、移動の前後で一致しなければならない。対象は新しく足す行だけではない。合流済みの PR を承認した既存の行 (V4D-118 など) の path が書き換わると、過去の承認の記録が変わる。
   - このため、全行の `policy_changes[].path` の出現は、旧 path も新 path も書き換えない。`T0` の台帳から出現の位置ごとに解決表の `keep` を機械で生成する (`restructure-codemod.md` §6)。path の名前で一括して残さない。
   - 変換器の成功は、この一致の証拠にならない。新 path だけを `keep` にすると、旧 path が新 path へ書き換わって重複し、変換は成功するのに名指しした path が減る。新しい行だけを `keep` にすると、既存の行が変わる。

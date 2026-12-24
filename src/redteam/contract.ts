@@ -57,13 +57,17 @@ export interface TrustedBaseline {
   readonly scenarios: readonly { readonly id: string; readonly regressionTest: string }[];
 }
 
+const sameTest = (base: string, now: string, moved: ReadonlyMap<string, string>): boolean =>
+  base === now || moved.get(base) === now;
+
 function baselineFindings(input: {
   baseline: unknown;
   threatIds: ReadonlySet<string>;
   scenarios: readonly Scenario[];
   surfacePaths: SurfacePaths;
+  movedTests: ReadonlyMap<string, string>;
 }): Finding[] {
-  const { baseline, threatIds, scenarios, surfacePaths } = input;
+  const { baseline, threatIds, scenarios, surfacePaths, movedTests } = input;
   const b = baseline as Partial<TrustedBaseline> | null | undefined;
   if (
     !b ||
@@ -89,7 +93,7 @@ function baselineFindings(input: {
   for (const base of b.scenarios) {
     const now = current.get(base?.id);
     if (!now) findings.push({ rule: "scenario_removed", subject: String(base?.id) });
-    else if (now.regressionTest !== base.regressionTest) {
+    else if (!sameTest(base.regressionTest, now.regressionTest, movedTests)) {
       findings.push({
         rule: "regression_test_removed",
         subject: now.id,
@@ -107,6 +111,8 @@ export function lintThreatScenarioMap(input: {
   testPaths: ReadonlySet<string>;
   trustedBaseline?: TrustedBaseline;
   surfacePaths?: SurfacePaths;
+  /** 再編で動いた回帰 test (baseline の path → 現在の path)。作り方は §11。 */
+  movedTests?: ReadonlyMap<string, string>;
 }): FindingsResult {
   const findings: Finding[] = [];
   const threatIds = new Set(input.threats.map((t) => t.id));
@@ -133,6 +139,7 @@ export function lintThreatScenarioMap(input: {
       threatIds,
       scenarios: input.scenarios,
       surfacePaths: input.surfacePaths ?? {},
+      movedTests: input.movedTests ?? new Map(),
     }),
   );
   return toResult(findings);

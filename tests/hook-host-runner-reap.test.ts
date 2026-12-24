@@ -13,8 +13,9 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  createListingDeadline,
   newDescendants,
   type ProcessLister,
   type ProcessRow,
@@ -71,7 +72,11 @@ async function startParent(): Promise<{ parent: ChildProcess; grandchild: number
   dirs.push(dir);
   writeFileSync(join(dir, "parent.mjs"), PARENT);
   const pidFile = join(dir, "grandchild.pid");
-  const parent = spawn(process.execPath, [join(dir, "parent.mjs"), pidFile], { stdio: "ignore" });
+  // 孫は親の cwd を引き継ぐ。取り残しても snapshot を掴まない場所で起動する (#2868)。
+  const parent = spawn(process.execPath, [join(dir, "parent.mjs"), pidFile], {
+    cwd: tmpdir(),
+    stdio: "ignore",
+  });
   pids.push(parent.pid as number);
   for (let i = 0; i < 1500 && !existsSync(pidFile); i++) {
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -127,6 +132,66 @@ describe("Issue #2752: 一覧の行の解析 (実際の CIM の一覧の形)", (
   });
 });
 
+describe("Issue #3066: 準備と一覧の上限を別々に数える (偽の timer)", () => {
+  const withDeadline = (
+    check: (d: ReturnType<typeof createListingDeadline>, e: string[]) => void,
+  ) => {
+    vi.useFakeTimers();
+    try {
+      const errors: string[] = [];
+      const deadline = createListingDeadline({ prepareMs: 100, listMs: 100 }, (error) =>
+        errors.push(error.message),
+      );
+      check(deadline, errors);
+    } finally {
+      vi.useRealTimers();
+    }
+  };
+
+  it("準備と一覧がそれぞれ上限内なら、合計が上限を超えても時間切れにしない", () => {
+    withDeadline((deadline, errors) => {
+      deadline.start();
+      vi.advanceTimersByTime(70);
+      expect(deadline.readPreparation("STARTED")).toBe(true);
+      expect(deadline.readPreparation("READY")).toBe(true);
+      expect(vi.getTimerCount()).toBe(1);
+      vi.advanceTimersByTime(70);
+      expect(errors).toEqual([]);
+      expect(deadline.readPreparation("1,2,3")).toBe(false);
+      deadline.stop();
+      expect(vi.getTimerCount()).toBe(0);
+      vi.advanceTimersByTime(1000);
+      expect(errors).toEqual([]);
+    });
+  });
+
+  it("準備の後の一覧は、READY から一覧の上限で時間切れになる", () => {
+    withDeadline((deadline, errors) => {
+      deadline.start();
+      vi.advanceTimersByTime(70);
+      deadline.readPreparation("READY");
+      vi.advanceTimersByTime(99);
+      expect(errors).toEqual([]);
+      vi.advanceTimersByTime(1);
+      expect(errors).toEqual([
+        "process listing timed out (phase: listing, limit 100ms, 170ms since start)",
+      ]);
+    });
+  });
+
+  it("STARTED では数え直さず、準備の上限で時間切れになる", () => {
+    withDeadline((deadline, errors) => {
+      deadline.start();
+      vi.advanceTimersByTime(70);
+      deadline.readPreparation("STARTED");
+      vi.advanceTimersByTime(30);
+      expect(errors).toEqual([
+        "process listing timed out (phase: first CIM query, limit 100ms, 100ms since start)",
+      ]);
+    });
+  });
+});
+
 describe("Issue #2752: 列挙の失敗は fail-close", () => {
   it("一覧を取る shell が無い (ENOENT) と、一覧も回収も reject する", async () => {
     const lister = startProcessLister("ut-tdd-no-such-shell-2752");
@@ -164,6 +229,33 @@ if (process.platform === "win32") {
           const rows = await lister.list();
           expect(rows.some((r) => r.pid === process.pid)).toBe(true);
           expect(rows.some((r) => r.pid === 0)).toBe(false);
+        } finally {
+          lister.close();
+        }
+      },
+      CASE_MS,
+    );
+  });
+
+  describe("Issue #3066: 準備の待ちと一覧の取得を別々の上限で閉じる", () => {
+    it.each([
+      {
+        name: "準備が上限を超える",
+        limits: { prepareMs: 1, listMs: CASE_MS },
+        phase: /timed out \(phase: (shell start|first CIM query), limit 1ms/,
+      },
+      {
+        name: "準備の後の一覧が上限を超える",
+        limits: { prepareMs: CASE_MS, listMs: 1 },
+        phase: /timed out \(phase: listing, limit 1ms/,
+      },
+    ])(
+      "$name と、段階を示して一覧も回収も reject する",
+      async ({ limits, phase }) => {
+        const lister = startProcessLister(undefined, limits);
+        try {
+          await expect(lister.list()).rejects.toThrow(phase);
+          await expect(reapProcessTree(2 ** 30, Date.now(), lister)).rejects.toThrow(phase);
         } finally {
           lister.close();
         }

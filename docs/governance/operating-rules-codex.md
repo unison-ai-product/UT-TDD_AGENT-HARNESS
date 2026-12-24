@@ -92,20 +92,20 @@ lane 間の依頼 (止まったら待たずに control / ほかの lane / PO へ
 
 ### あなたが○○なら (Codex 指揮モデル別の振る舞い、PO ルール 2026-10-09) (Codex 規律)
 
-Codex 側で使うモデルは GPT-6 の Astra / Sol / Terra / Luna の 4 つだけである (委譲経路の ID の正本は
-`src/team/model-policy.ts` の `MODEL_IDS`)。自分の行に従い、解けない判断は **1 段上へ相談する**。
+Codex 側で使うモデルは Astra / Sol / Terra / Luna の 4 系列だけである (系列の割当の正本は
+`src/team/model-ids.ts` の `MODEL_IDS`)。世代は固定せず、起動の直前に最新の世代へ解決する。Codex のモデルを確かめる・変えるときは GUI lane の選択欄が基本で、CLI の `--model` は補助である。自分の行に従い、解けない判断は **1 段上へ相談する**。
 
 | あなたが | 解けない判断・難所 | やること | 仲間 (下に回す先) |
 |---|---|---|---|
-| Astra (`gpt-6-astra`) | ― | 常用しない。Sol から、超局所の難所の相談だけを受ける | ― |
-| Sol (`gpt-6.1-sol`) | どうしても解けないときだけ Astra に相談する | 常用。自分で判断し、control lane (Claude) と相談しながら Luna に振り、上がってきた成果を検収する | Luna |
-| Terra (`gpt-6.1-terra`) | フロントエンド・UI と設計の判断だけ Sol に相談する | 指揮。Claude 側の Sonnet と同じ位置づけで、チケットを分けて Luna に振り、上がってきた成果を検収し、Issue / PR に返事する。実装は自分でせず Luna に任せる | Luna |
-| Luna (`gpt-6-luna`) | Sol に相談する | worker。control lane の指示を受けて実装・テスト実装・文書修正・探索を行う | Luna の subagent (手を動かす層。仲間を増やして並列に戦う) |
+| Astra | ― | 常用しない。Sol から、超局所の難所の相談だけを受ける | ― |
+| Sol | どうしても解けないときだけ Astra に相談する | 常用。自分で判断し、control lane (Claude) と相談しながら Luna に振り、上がってきた成果を検収する | Luna |
+| Terra | フロントエンド・UI と設計の判断だけ Sol に相談する | 指揮。Claude 側の Sonnet と同じ位置づけで、チケットを分けて Luna に振り、上がってきた成果を検収し、Issue / PR に返事する。実装は自分でせず Luna に任せる | Luna |
+| Luna | Sol に相談する | worker。control lane の指示を受けて実装・テスト実装・文書修正・探索を行う | Luna の subagent (手を動かす層。仲間を増やして並列に戦う) |
 
 - Sol の「検収」は PR を出す前の族内チェックであり、closing review の代わりにしない。Codex 著の成果物の
   closing review は従来どおり Claude Opus が行う (§Blind review role、`CLAUDE.md` §FLAG 後の限定是正と merge)。
 - Luna の仲間 (subagent) は手を動かす層であり、closing の権限を持たない。判断する層 (closing review・advisor・merge) は委譲経路 (`ut-tdd claude|codex --role <role>`) と review custody だけが持つ (正本: `CLAUDE.md` §Model / Effort Routing の 2 層)。
-- Astra は `MODEL_IDS` に未登録であり、相談するときは明示の `--model gpt-6-astra` で呼ぶ。
+- Astra は相談と判断にだけ使う (`MODEL_IDS.codex.escalation`)。成果物の作成には使わない。明示するときは `--model astra` で呼ぶ。
 - Terra は GUI lane の指揮でだけ使い、`MODEL_IDS` には登録しない (委譲経路の role には割り当てない)。
   Terra が指揮しても、Codex 著の成果物の closing review は Claude Opus が行い、指揮の検収はその代わりにならない。
   worker は Luna のまま変えない (PO 2026-10-27)。
@@ -133,33 +133,30 @@ read-only のまま。契約改訂へ戻すのは上位契約の齟齬だけ。
 Model / effort routing defaults (task-kind ベース、PO rule 2026-07-14):
 
 - Codex (GPT-6 の 4 モデルだけ、PO 2026-10-09 / 2026-10-27): 実装/テスト実装/ドキュメント修正/軽量探索 =
-  Luna (`gpt-6-luna`、effort `high`); 検証/設計/判断 = Sol (`gpt-6.1-sol`、effort `low`);
-  GUI lane の指揮 = Terra (`gpt-6.1-terra`。フロントエンド・UI と設計の判断だけ Sol に相談する);
-  超局所の難所の相談だけ = Astra (`gpt-6-astra`、常用しない)。指揮モデル別の振る舞いは
+  Luna; 検証/設計/判断 = Sol (effort の基準はどちらも `middle`);
+  GUI lane の指揮 = Terra (フロントエンド・UI と設計の判断だけ Sol に相談する);
+  超局所の難所の相談だけ = Astra (常用しない)。指揮モデル別の振る舞いは
   `AGENTS.md` §Codex / Claude Code Harness の「あなたが○○なら」の表。
 - Claude (PO 2026-11-11): 手を動かす作業の主力 = Haiku (`haiku`);
   難所 (自明でない実装・設計ドキュメント起草) = Sonnet (`sonnet`);
   判断と検証・UI デザインの判断・レビュー = Opus (`opus`);
   PO 前のエスカレーションと大規模設計の相談 = Fable。詳細は `CLAUDE.md` §Model / Effort Routing。
 - 並列の軽量レーンは Luna の subagent と Claude Haiku が担う (手を動かす層。closing の権限を持たない。正本: `CLAUDE.md` §Model / Effort Routing の 2 層)。
-- Effort はモデル別基準ラダー (PO rule 2026-07-28) が既定: Sol/Fable = `low`、
-  Opus/Sonnet = `middle`、Luna = `high`。回答が浅い時は
-  **まず effort を 1 段、その先はモデルを上げる** (`escalateShallowResponse`):
-  Sol/Fable → `middle`、Opus/Sonnet → `high`、そこでも浅ければ
-  Sonnet→Opus `middle` / Opus・Luna・Fable→Sol `low`。**`xhigh` は既定として配らない** (PO rule 2026-07-28:
-  「xhigh 以上はモデルを上げたほうがいい」)。ラダー外 (haiku 等) は従来既定
-  (Claude `high` / GPT `middle`)。明示 `--effort xhigh` は有効で、UI/UX は
+- Effort の基準は両 family の全モデルで `middle` (PO 指示 2026-12-22)。回答が浅い時は
+  **まず `high`、その先は上位モデルの `middle`** (`escalateShallowResponse`):
+  Sol→Astra / Terra・Luna・Opus・Fable→Sol / Sonnet→Opus / Haiku→Sonnet。Astra より先は人の判断。
+  **`xhigh` は既定として配らない** (PO rule 2026-07-28)。明示 `--effort` は常に有効で、UI/UX は
   task-kind 例外 (PO rule 2026-07-08)。
-- 設計・実装のレビューは、最上位の reviewer モデル (GPT frontier の `gpt-6.1-sol`、または Claude Opus の `opus` かそれ以上) で行い、明示の frontier gate の背後に置く。
+- 設計・実装のレビューは、最上位の reviewer モデル (GPT frontier の `sol`、または Claude Opus の `opus` かそれ以上) で行い、明示の frontier gate の背後に置く。
 - 正規委譲経路 (`ut-tdd codex/claude --role <role>`) は上記 routing を機械強制する
   (PLAN-L7-255、`src/team/delegation-routing.ts`): 未登録 role は fail-close、
   判断ゲート role (reviewer / blind-reviewer / qa / tl 等) は族内 frontier reviewer tier
   へ固定、worker role は intent 推定既定。明示 `--model`/`--effort` が常に優先。
   effort は codex にも argv (`-c model_reasoning_effort=...`) で実注入される。
 - advisor (PO rule 2026-07-29、2026-07-14 の行列を supersede): **技術判断**
-  (実装方式 / トラブルシューティング) は `gpt-6.1-sol` 一次 (fallback Fable)、
+  (実装方式 / トラブルシューティング) は `sol` 一次 (fallback Fable)、
   **設計・進行判断** (設計方式 / レーン選択 / 優先順位 / 段取り) と
-  **デザイン/UI 判断** は `fable` 一次 (次点 `gpt-6.1-sol`)。
+  **デザイン/UI 判断** は `fable` 一次 (次点 `sol`)。
   判断種別は `--decision design|progress|implementation|troubleshooting|uiux`
   で明示でき、省略時は task 文から推論する (進行語は technical 語より優先)。
   迷う場合は `ut-tdd advisor --task "..." --current-model <model>` を使い、

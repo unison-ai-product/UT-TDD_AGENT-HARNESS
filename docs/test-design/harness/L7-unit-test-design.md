@@ -900,7 +900,7 @@ This addendum pairs `screen-spec.md` with L7 unit-test oracles. It covers the L6
 | U-ROUTE-R11 | `analyzePlanGovernance.verifyGateBinding(plan)` / `frontmatterSchema` | `kind=verify` は `layer=L8..L14` と `verification_gate=G8..G14` を 1:1 で宣言しなければ `verify_gate_missing` / `verify_gate_layer_mismatch` で fail-close。non-verify PLAN の `verification_gate` も拒否し、右腕 gate を実装・設計 PLAN に誤接続しない。旧 oracle `U-PLANGOV-011v5` と `frontmatter.test.ts` の verify gate case は S7 で退役し、現行 test coverage とはしない。 |
 | U-RLG-001 | `analyzeRightLungDocGovernance(input)` | L8/L9/L10/L12/L14 の各 right-lung test-design doc が `Gx-WORKFLOW` と 9 marker (`test_strategy` / `test_plan` / `test_conditions` / `coverage_items` / `test_procedures` / `execution_evidence` / `exit_criteria` / `defect_routing` / `verification_design`) と層別 test case ID family (`IT-` / `ST-` / `UXV-` / `AT-` / `OT-`) を持てば pass。 |
 | U-RLG-002 | `analyzeRightLungDocGovernance(input)` | workflow marker、`defect_routing` / `verification_design` などの必須 marker、または層別 test case ID family が欠落した doc は violation として missing marker 名を返す。 |
-| U-RLG-003 | `checkRightLungDocGovernance(repoRoot)` / doctor full profile | repo root 不在は fail-close。実 repo は 5 doc checked で green となり、doctor full profile に `right-lung-doc-governance` が配線される。 |
+| U-RLG-003 | `checkRightLungDocGovernance(repoRoot)` / doctor full profile | repo root 不在は fail-close。実 repo は契約の右腕 obligation の数 (現在の v1 契約では 7 doc) を checked として green となり、doctor full profile に `right-lung-doc-governance` が配線される。 |
 
 ## PLAN-L6-39 Vモデル Spec IR Function Contracts Addendum (2026-07-08)
 
@@ -2747,7 +2747,7 @@ mutation M1–M7は正本§5と同一: exactly-oneへの退行、集合一致へ
 
 ## 設計書保護 diff gate (Issue #898) — 索引
 
-L6 契約は `docs/design/harness/L6-function-design/design-protection-diff-gate.md`。再編移動 PR の分類 (Issue #2344) の L6 契約は `docs/design/harness/L6-function-design/design-protection-restructure-move.md` で、正式 oracle U-DPROT-033〜040・CANDIDATE-U-DPROT-041・U-DPROT-042〜050・CANDIDATE-U-DPROT-054・CANDIDATE-U-DPROT-055〜060・CANDIDATE-U-DPROT-062〜066 は専用文書 §6 に置く。U-DPROT-061 は #2494 の gate-module scope 追加後に昇格する。diff 基点を merge-base にする改訂 (2026-12-08、草案) の候補 oracle (CANDIDATE-U-DPROT-051〜053: main 先行は PASS・CI 形 `H^1`/`H` と一致、枝自身の設計書変更は BLOCK のまま、merge-base が無ければ fail-close) は専用文書 §3 に置く。機能退役 PR の分類 (Issue #1084、草案) の L6 契約は `design-protection-retirement.md`、候補 oracle (CANDIDATE-U-DPROT-067〜076) は `L7-design-protection-retirement-test-design.md` に置く。oracle の詳細 (入力・期待・殺す mutation・fixture・required evidence) は各専用 L7 文書に置き、本節は索引だけを持つ。
+L6 契約は `docs/design/harness/L6-function-design/design-protection-diff-gate.md`。再編移動 PR の分類 (Issue #2344) の L6 契約は `docs/design/harness/L6-function-design/design-protection-restructure-move.md` で、正式 oracle U-DPROT-033〜040・CANDIDATE-U-DPROT-041・U-DPROT-042〜050・CANDIDATE-U-DPROT-054・CANDIDATE-U-DPROT-055〜060・CANDIDATE-U-DPROT-062〜066 は専用文書 §6 に置く。U-DPROT-061 は #2494 の gate-module scope 追加後に昇格する。移動表から計算した `executed_at_layer` の振り直しだけを移動 PR に許す候補 oracle (CANDIDATE-U-DPROT-077〜085、CANDIDATE-U-FREEZE-CONTRACT-005) も専用文書 §6 に置く。diff 基点を merge-base にする改訂 (2026-12-08、草案) の候補 oracle (CANDIDATE-U-DPROT-051〜053: main 先行は PASS・CI 形 `H^1`/`H` と一致、枝自身の設計書変更は BLOCK のまま、merge-base が無ければ fail-close) は専用文書 §3 に置く。機能退役 PR の分類 (Issue #1084、草案) の L6 契約は `design-protection-retirement.md`、候補 oracle (CANDIDATE-U-DPROT-067〜076) は `L7-design-protection-retirement-test-design.md` に置く。oracle の詳細 (入力・期待・殺す mutation・fixture・required evidence) は各専用 L7 文書に置き、本節は索引だけを持つ。
 
 | 範囲 | 検証面 | 詳細 |
 | --- | --- | --- |

@@ -20,6 +20,8 @@ function facts(): MergeGateFacts {
     evaluatedHeadSha: head,
     state: "OPEN",
     checksGreen: true,
+    isDraft: false,
+    mergeable: "MERGEABLE",
   };
 }
 

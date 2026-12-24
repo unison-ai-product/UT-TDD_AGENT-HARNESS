@@ -108,7 +108,7 @@ function trustedInput({
       const beforePackIndexes = packIndexPaths(repoDir);
       let crlfWorkingBytes = false;
       try {
-        crlfWorkingBytes = readFileSync(join(repoDir, "scripts", "crlf-probe.ps1")).includes(
+        crlfWorkingBytes = readFileSync(join(repoDir, "scripts/crlf-probe.ps1")).includes(
           Buffer.from("\r\n"),
         );
       } catch {

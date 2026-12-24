@@ -25,7 +25,6 @@ import {
 } from "../../src/schema/release-manifest.ts";
 import {
   buildCleanDistributionPlan,
-  cleanDistributionSourcePath,
   digestConsumerRuntimeBytes,
   releaseArtifactFileNames,
 } from "../../src/setup/index.ts";
@@ -36,6 +35,7 @@ import {
 } from "../../src/setup/release-artifact-resolver.ts";
 import { materializeReleaseArtifacts } from "../../src/setup/release-materializer.ts";
 import { cleanArtifactForTag } from "./artifact-package-version.ts";
+import { copyPackFiles } from "./pack-build-input-fixture.ts";
 import { readCanaryProducerResult } from "./pack-canary-producer-result.ts";
 import { writeSyntheticPrivacyDenylist } from "./privacy-denylist-home.ts";
 import { prepareIsolatedHomes } from "./review-home-fixture.ts";
@@ -113,20 +113,9 @@ function materializeProducerRoot(root: string, tag: string): void {
   const plan = buildCleanDistributionPlan({ paths, sourceTag: tag });
   if (!plan.ok) throw new Error(`clean distribution plan denied: ${JSON.stringify(plan)}`);
 
-  for (const artifactPath of plan.artifactPaths) {
-    const sourcePath = join(SOURCE_ROOT, cleanDistributionSourcePath(artifactPath, paths));
-    const destination = join(root, artifactPath);
-    mkdirSync(dirname(destination), { recursive: true });
-    if (artifactPath === "package.json") {
-      writeFileSync(
-        destination,
-        cleanArtifactForTag(artifactPath, readFileSync(sourcePath, "utf8"), tag),
-        "utf8",
-      );
-    } else {
-      cpSync(sourcePath, destination, { recursive: true, errorOnExist: true });
-    }
-  }
+  copyPackFiles(SOURCE_ROOT, root, plan.artifactPaths, paths, (path, text) =>
+    cleanArtifactForTag(path, text, tag),
+  );
 
   // Explicit tagged-source build inputs, not Pack entries or runtime fallbacks.
   const buildInputs = selectPackBuildInputs(trackedPaths(), (path) =>
@@ -360,7 +349,7 @@ if (executable === "gh" || executable === "gh.exe") {
   if (exact("pr", "view", "418", "--json", "headRefOid", "--jq", ".headRefOid")) record(expectedHead + "\\n");
   if (exact("pr", "view", "418", "--json", "author")) record(JSON.stringify({ author: { login: "canary-operator" } }) + "\\n");
   if (exact("api", "user", "--jq", ".login")) record("canary-operator\\n");
-  if (exact("pr", "view", "418", "--json", "headRefOid,state,statusCheckRollup") || exact("pr", "view", "418", "--json", "labels,body,closingIssuesReferences") || exact("pr", "view", "418", "--json", "headRefName,baseRefName,body")) record(JSON.stringify(argv[4].startsWith("labels") ? { labels: [], body: "", closingIssuesReferences: [] } : argv[4].startsWith("headRefName") ? { headRefName: "feat/canary-418", baseRefName: "main", body: "" } : { headRefOid: expectedHead, state: "OPEN", statusCheckRollup: [{ __typename: "CheckRun", conclusion: "SUCCESS" }] }) + "\\n");
+  if (exact("pr", "view", "418", "--json", "headRefOid,state,statusCheckRollup,isDraft,mergeable") || exact("pr", "view", "418", "--json", "labels,body,closingIssuesReferences") || exact("pr", "view", "418", "--json", "headRefName,baseRefName,body")) record(JSON.stringify(argv[4].startsWith("labels") ? { labels: [], body: "", closingIssuesReferences: [] } : argv[4].startsWith("headRefName") ? { headRefName: "feat/canary-418", baseRefName: "main", body: "" } : { headRefOid: expectedHead, state: "OPEN", isDraft: false, mergeable: "MERGEABLE", statusCheckRollup: [{ __typename: "CheckRun", conclusion: "SUCCESS" }] }) + "\\n");
   // Harness Policy Guard 段 B の事実: 変更 path 無し (対象外) と status 無し。
   if (exact("api", "--paginate", "repos/{owner}/{repo}/pulls/418/files", "--jq", ".[] | .filename, (.previous_filename // empty)")) record();
   if (exact("api", "repos/{owner}/{repo}/commits/" + expectedHead + "/status", "--jq", "[.statuses[] | {context, state}]")) record("[]\\n");

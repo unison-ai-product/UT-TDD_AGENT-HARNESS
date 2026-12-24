@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { integrationExecutionLayers } from "../src/vmodel/integration-execution-layers.ts";
 import {
   analyzeForwardFreezeContracts,
   forwardFreezeContractMessages,
@@ -139,5 +140,36 @@ describe("forward freeze contracts (U-FREEZE-CONTRACT)", () => {
       throw new Error(JSON.stringify(result.violations, null, 2));
     }
     expect(result.ok).toBe(true);
+  });
+
+  // 再編の変換が path の文字列を書き換えても両配置を表すよう、file 名を層番号から組み立てる。
+  const integrationDoc = (layer: number) => `L${layer}-integration-test-design.md`;
+
+  it.each([
+    [8, ["L8"]],
+    [9, ["L8", "L9"]],
+  ] as const)("CANDIDATE-U-FREEZE-CONTRACT-005: file 名の層が L%i のときに許す実施層", (layer, allowed) => {
+    const layers = integrationExecutionLayers(`any/root/${integrationDoc(layer)}`);
+    expect([...layers].sort()).toEqual([...allowed]);
+  });
+
+  it.each([
+    ["L7", "executed_at_layer: L7"],
+    ["L10", "executed_at_layer: L10"],
+    ["missing executed_at_layer", ""],
+  ])("CANDIDATE-U-FREEZE-CONTRACT-005: 実施層 %s はどちらの配置でも拒む", (detail, line) => {
+    const result = analyzeForwardFreezeContracts([
+      doc(
+        "docs/test-design/harness/L8-integration-test-design.md",
+        "L5",
+        "docs/design/harness/L5-detailed-design/",
+        "confirmed",
+        "L5",
+        l8Content.replace("executed_at_layer: L8", line),
+      ),
+    ]);
+    expect(result.violations).toContainEqual(
+      expect.objectContaining({ reason: "l8-execution-layer-mismatch", detail }),
+    );
   });
 });

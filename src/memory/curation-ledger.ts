@@ -11,6 +11,7 @@
  * The document that ships is Markdown (`docs/governance/memory-curation-ledger-2026-09.md`) whose
  * machine section is a fenced ```json block; this module owns both directions.
  */
+import { parseCodexModelId } from "../shared/codex-model-series.ts";
 import {
   type LegacyArchiveManifest,
   sha256Hex,
@@ -19,14 +20,10 @@ import {
 
 // Keep the memory verifier in the low-level memory layer. Importing the team policy here would
 // create a cycle (memory → team → workflow/state-db → graph/vmodel → runtime → memory) while the
-// reviewer record only needs the two immutable frontier identities for the blind-review lane.
-// codex は現行 Sol (gpt-6.1-sol、#735) に加え、切替前に記録済みの過去 ledger (gpt-5.6-sol) を検証可能に保つ。
-const BLIND_REVIEW_FRONTIER_MODELS: Readonly<
-  Record<CurationReviewer["family"], readonly string[]>
-> = {
-  claude: ["claude-opus-5"],
-  codex: ["gpt-6.1-sol", "gpt-5.6-sol"],
-};
+// blind-review lane only needs the frontier series of each reviewer family.
+// family ごとの下限は世代を固定しない: codex は系列 sol の世代付き ID、claude は Opus の alias か世代付き ID。
+// 過去の世代で記録した ledger も検証可能に保つ (#2939)。
+const CLAUDE_BLIND_REVIEWER = /^(?:opus|claude-opus-\d+(?:-\d+)?)$/;
 
 export const CURATION_LEDGER_PATH = "docs/governance/memory-curation-ledger-2026-09.md";
 export const CURATION_LEDGER_SCHEMA = "ut-tdd.memory-curation-ledger/v1";
@@ -357,9 +354,11 @@ export function verifyCurationReviewer(ledger: CurationLedger): CurationFinding[
   const findings: CurationFinding[] = [];
   if (reviewer.family === ledger.author.family)
     findings.push({ kind: "reviewer-same-family", subject: reviewer.model });
-  const frontier = BLIND_REVIEW_FRONTIER_MODELS[reviewer.family];
-  if (!frontier.includes(reviewer.model))
-    findings.push({ kind: "reviewer-not-frontier", subject: reviewer.model });
+  const isFrontier =
+    reviewer.family === "codex"
+      ? parseCodexModelId(reviewer.model)?.series === "sol"
+      : CLAUDE_BLIND_REVIEWER.test(reviewer.model);
+  if (!isFrontier) findings.push({ kind: "reviewer-not-frontier", subject: reviewer.model });
   if (!HEX40.test(reviewer.exact_head) || ALL_ZERO_HEAD.test(reviewer.exact_head))
     findings.push({ kind: "reviewer-head-invalid", subject: reviewer.exact_head });
   if (!REVIEW_RECEIPT_ID.test(reviewer.receipt))
