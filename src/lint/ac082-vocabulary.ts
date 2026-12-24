@@ -266,10 +266,11 @@ function findUnitHits(input: UnitHitsInput): Ac082VocabularyHit[] {
       );
       const offset = leftTrim.length - term.length;
       if (offset >= 0 && termAt(leftTrim, offset, term)) {
+        const start = previousTokenEnd + offset;
         hits.push({
           path: input.path,
           line: input.line,
-          column: input.offset + offset + 1,
+          column: input.offset + start + 1,
           layer,
           term,
           kind: "paired",

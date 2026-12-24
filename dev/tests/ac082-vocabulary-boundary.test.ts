@@ -40,6 +40,13 @@ const brief = (result: Success) =>
   result.violations.map(({ line, layer, term, kind }) => [line, layer, term, kind]);
 
 describe("issue #2419 AC-082 old vocabulary boundary (OVB r4/r5)", () => {
+  it("U-TPREG-016: 別の token の後にある後置の組も、刺激の位置で 1 件だけ数える", async () => {
+    const row = "L3 と 総合テスト (L9)"; // v3.1 の語
+    const result = await check(lines("dev/docs/x.md", [row]));
+    expect(brief(result)).toEqual([[1, "L9", SYSTEM_TEST, "paired"]]);
+    expect(result.violations[0]?.column).toBe(row.indexOf(SYSTEM_TEST) + 1);
+  });
+
   it.fails("U-TPREG-021: L7 の組の語は層の名前の位置だけで当てる", async () => {
     const hit = await check(
       lines("dev/docs/l7.md", [
