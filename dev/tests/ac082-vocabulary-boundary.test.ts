@@ -319,6 +319,8 @@ describe("issue #2419 AC-082 old vocabulary boundary (OVB r4/r5/r6)", () => {
       [catalog, [...head, `| \`DOC-X\` | ${l8} | \`docs/x.md\` |`], 1],
       [catalog, [...head, "", PAIRED_L8], 1],
       [catalog, [head[0] as string, ...rows], 3],
+      [catalog, [head[0] as string, "|---|", ...rows], 3],
+      [catalog, [head[0] as string, "|---|---|", ...rows], 3],
       ["dev/docs/governance/vmodel-document-catalog-2.md", [...head, ...rows], 3],
     ];
     for (const [path, text, count] of rejected) {
