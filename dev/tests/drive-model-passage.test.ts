@@ -35,6 +35,20 @@ describe("drive-model passage lint", () => {
     expect(driveModelPassageMessages(r)[0]).toContain("OK");
   });
 
+  it("U-DMP-001: accepts a table without the retired Discovery and Scrum rows", () => {
+    const content = compliant.replace(/^\| (?:Discovery|Scrum) \|.*\n/gm, "");
+    const r = analyzeDriveModelPassage([{ file: "PLAN-X.md", content }]);
+
+    expect(r.rows).toHaveLength(9);
+    expect(r.violations).toEqual([]);
+    const missing = analyzeDriveModelPassage([
+      { file: "PLAN-X.md", content: content.replace(/^\| Recovery \|.*\n/m, "") },
+    ]);
+    expect(missing.violations).toEqual([
+      { file: "PLAN-X.md", mode: "Recovery", reason: "missing_expected_mode" },
+    ]);
+  });
+
   it("U-DMP-002: rejects a mode row without Forward re-entry", () => {
     const content = compliant.replace(
       "trigger, Forward target, residual status",
@@ -57,24 +71,24 @@ describe("drive-model passage lint", () => {
     expect(driveModelPassageMessages(r)[0]).toContain("violation");
   });
 
-  it("U-DMP-003: current L3 design document has all passage certificate modes", () => {
+  it("U-DMP-003: current L3 design document has all required passage certificate modes", () => {
     const docs = loadDriveModelPassageDocs(process.cwd());
     const r = analyzeDriveModelPassage(docs);
 
     expect(docs.length).toBeGreaterThan(0);
     expect(r.ok).toBe(true);
-    expect(r.rows.map((row) => row.mode)).toEqual([
-      "Discovery",
-      "Scrum",
-      "Reverse",
-      "Recovery",
-      "Incident",
-      "Refactor",
-      "Retrofit",
-      "Add-feature",
-      "Research",
-      "Design-bottomup",
-      "Version-up",
-    ]);
+    expect(r.rows.map((row) => row.mode)).toEqual(
+      expect.arrayContaining([
+        "Reverse",
+        "Recovery",
+        "Incident",
+        "Refactor",
+        "Retrofit",
+        "Add-feature",
+        "Research",
+        "Design-bottomup",
+        "Version-up",
+      ]),
+    );
   });
 });

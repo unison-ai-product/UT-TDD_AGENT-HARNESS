@@ -60,7 +60,7 @@ export const REQUIRED_EVIDENCE_BY_PATTERN: Record<string, string[]> = {
   "test-design": ["oracle_matrix", "requirements_traceability"],
   "workflow-gate": ["gate_contract"],
   "agent-orchestration": ["runtime_routing", "handover_evidence"],
-  discovery: ["hypothesis", "s4_decision"],
+  discovery: ["hypothesis"],
 };
 
 export const REQUIRED_GATE_BY_PATTERN: Record<string, string[]> = {
@@ -74,7 +74,6 @@ export const REQUIRED_GATE_BY_PATTERN: Record<string, string[]> = {
   "test-design": ["test-design-coverage-review"],
   "workflow-gate": ["workflow-gate-review"],
   "agent-orchestration": ["agent-runtime-review"],
-  discovery: ["discovery-s4-decision"],
 };
 
 export const REQUIRED_ROUTING_DOC_MARKERS = [
@@ -103,9 +102,6 @@ export const REQUIRED_ROUTING_ORACLES = [
 ] as const;
 
 export const REQUIRED_SUBAGENT_GUARD_MARKERS = [
-  "T2-mini",
-  "T2-spark",
-  "T0-frontier",
   "parallel_slots",
   "ownership",
   "closing_authority=false",

@@ -36,9 +36,8 @@ export interface DriveModelPassageResult {
 const SECTION_RE =
   /^##\s+(?:Section\s+2\.1\s+Drive-model Passage Certificate Required|§2\.1 各駆動モデルに通過証明書を必須とする)\s*$/m;
 const NEXT_SECTION_RE = /^##\s+/m;
+// 廃止した工程 (Scrum / Discovery、V4D-054) は必須にしない。
 const EXPECTED_MODES = [
-  "Discovery",
-  "Scrum",
   "Reverse",
   "Recovery",
   "Incident",

@@ -115,4 +115,18 @@ describe("proposal document coverage lint", () => {
       expect.arrayContaining(["missing-routing-oracle", "missing-subagent-guard"]),
     );
   });
+
+  it("accepts a routing doc without the retired model tier names", () => {
+    const input = loadProposalDocumentCoverageLintInput(
+      process.cwd(),
+      classifyProposalDocumentCoverage,
+    );
+    const routingDocText = (input.routingDocText ?? "").replaceAll(
+      /T2-mini|T2-spark|T0-frontier/g,
+      "worker",
+    );
+
+    expect(routingDocText).not.toBe(input.routingDocText);
+    expect(analyzeProposalDocumentCoverage({ ...input, routingDocText }).violations).toEqual([]);
+  });
 });

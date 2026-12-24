@@ -126,19 +126,19 @@ function driveMutationVariants(): Array<{
   return [
     {
       name: "missing_expected_mode",
-      content: replaceExactlyOnce(source, "| Discovery |", "| Unregistered-mode |"),
+      content: replaceExactlyOnce(source, "| Research |", "| Unregistered-mode |"),
       reason: "missing_expected_mode",
-      mode: "Discovery",
+      mode: "Research",
     },
     {
       name: "missing_expected_mode_deleted",
       content: replaceExactlyOnce(
         source,
-        "| Discovery | 起動条件、仮説、S3 検証証拠、S4 判断、Forward 対象、Reverse 昇格要件、残余状態 |\n",
+        "| Research | 判断すべき問い、選択肢、ADR、却下した選択肢、調査メモ、Forward 対象、実現可能性が未確定の場合の Discovery への切替、残余状態 |\n",
         "",
       ),
       reason: "missing_expected_mode",
-      mode: "Discovery",
+      mode: "Research",
     },
     {
       name: "missing_forward_target",
@@ -244,7 +244,7 @@ describe("upstream schedule reader candidate oracles", () => {
       expect(variant.content).toContain("| Scrum |");
       expect(variant.content).toContain("| Version-up |");
       if (variant.name === "missing_expected_mode_deleted")
-        expect(variant.content).not.toContain("| Discovery |");
+        expect(variant.content).not.toContain("| Research |");
     }
     for (const variant of closureVariants) {
       expect(variant.content).toContain(closureHeader);
