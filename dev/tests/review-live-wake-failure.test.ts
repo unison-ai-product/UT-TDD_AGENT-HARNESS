@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { Command } from "commander";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { registerLiveReviewCommands } from "../../src/cli/review-live.ts";
+import { requireProjectMemoryRoot } from "../../src/runtime/project-memory-root.ts";
 import { prepareReviewFixtureRoot, withReviewHome } from "./support/delegation-record-fixture.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
@@ -46,7 +47,6 @@ async function dispatch(root: string, ...extra: string[]) {
     repoRoot: () => root,
     providerAvailable: () => true,
     validateReviewSubject: () => ({ ok: true }),
-    resolveWakeTarget: () => ({ ok: false, reason: "no_live_claude_workspace" }),
   });
   const saved = process.exitCode;
   process.exitCode = undefined;
@@ -74,17 +74,21 @@ async function dispatch(root: string, ...extra: string[]) {
 describe("Claude への通知に失敗した依頼", () => {
   it("CANDIDATE-U-GUIRV-018: 失敗のまま、残った依頼に判定を出す command を示す", async () => {
     const root = fixture();
+    // 通知の置き場を file で塞ぎ、書き込みを失敗させる。
+    const wakeRoot = join(requireProjectMemoryRoot(root).runtimeBusRoot, "claude-memory-wake");
+    mkdirSync(wakeRoot, { recursive: true });
+    writeFileSync(join(wakeRoot, "inbox"), "blocked");
     const command = `ut-tdd review submit --pr 3088 --head ${HEAD}`;
 
     const text = await dispatch(root);
     expect(text.code).toBe(1);
-    expect(text.stdout).toBe("review live-dispatch: no_live_claude_workspace\n");
+    expect(text.stdout).toBe("review live-dispatch: review_wake_publish_failed\n");
     expect(text.stderr).toContain(command);
 
     const json = await dispatch(root, "--json");
     expect(json.code).toBe(1);
     const output = JSON.parse(json.stdout);
-    expect(output).toMatchObject({ ok: false, reason: "no_live_claude_workspace" });
+    expect(output).toMatchObject({ ok: false, reason: "review_wake_publish_failed" });
     expect(output.next).toContain(command);
     // 出し直しは同じ依頼に収束し、未完了の依頼を増やさない。
     expect(readdirSync(join(root, ".ut-tdd", "review", "requests"))).toHaveLength(1);

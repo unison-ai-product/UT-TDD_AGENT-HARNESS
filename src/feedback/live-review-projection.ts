@@ -288,17 +288,14 @@ export function dispatchLiveReview(input: {
       memoryPath,
     });
   } catch (error) {
-    if (error instanceof LiveReviewWakeError) {
-      return {
-        ok: false,
-        reason: error.reason,
-        backlog: {
-          requestDigest: issued.digest,
-          requestPath: issued.path,
-        },
-      };
-    }
-    return { ok: false, reason: "review_wake_publish_failed" };
+    return {
+      ok: false,
+      reason: error instanceof LiveReviewWakeError ? error.reason : "review_wake_publish_failed",
+      backlog: {
+        requestDigest: issued.digest,
+        requestPath: issued.path,
+      },
+    };
   }
   return { ok: true, reviewer, request: issued };
 }
