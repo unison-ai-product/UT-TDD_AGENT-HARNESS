@@ -392,7 +392,7 @@ v2.1 では「4 artifact pair freeze」が実装前後を跨いで曖昧だっ�
 | **design-bottomup** (9-mode 後の追加) | backend 実装事実から FE / 画面要件を後付け導出する | (v3.1 後新規) | aim + uiux | Discovery 合成後 → L1 screen / L2 画面設計 |
 | **Refactor** | 振る舞い維持の構造改善 | (新規) | se + tl | 完了後 → 回帰確認 |
 | **Retrofit** | 依存・基盤・設定の移行/更新 | (新規) | se + tl | upgrade 後 → L4 |
-| **Recovery** | AI の逸脱・暴走・再開不能の収束 | 補助 1 | tl + po (承認必須) | 収束後 → 中断工程 |
+| **Recovery** | AI の逸脱・暴走・再開不能の収束 | 補助 1 | tl + po (停止・暴走系だけ承認必須) | 収束後 → 中断工程 |
 | **Scrum** | 要件を反復で固める | 経路 2 (の Scrum) | po + aim | S4 decide → L1 |
 | **Incident** | 本番稼働中の障害・hotfix 直行 | 補助 1 | オンコール + tl + pm (承認必須) | 収束後 → L12/L13 |
 | **Add-feature** | 既存基盤への機能差分追加 | 経路 3 (add-*) | aim + tl | 既存維持 + L3/L7 差分 |
@@ -420,7 +420,8 @@ mode と工程を「絵」で終わらせず自動で繋ぐ仕組み。V2 の ro
 | `drift` (drift_type=schema/contract) | Reverse | normalization 経路 |
 | `debt_degradation` / `code_smell` / `structural` | Refactor | |
 | `dependency_outdated` / `upgrade` / `config_drift` | Retrofit | upgrade は preflight 要 |
-| `agent_runaway` / `context_exhaustion` / `regression_dev` / `runaway` / `forced_stop` | Recovery | 承認必須。`forced_stop` = ユーザー強制停止 (ESC/Ctrl+C/Stop) = 高 severity 負シグナル (罵倒・強否定・同論点での連続停止を含む。罵倒のみが基準ではない)。専用 hook 不在のため dangling-turn 推定で検出 (PLAN-L6-04/L7-02)。提示まで自動・起票は人間 yes |
+| `context_exhaustion` / `regression_dev` | Recovery | 承認不要 |
+| `agent_runaway` / `runaway` / `forced_stop` | Recovery | 承認必須。`forced_stop` = ユーザー強制停止 (ESC/Ctrl+C/Stop) = 高 severity 負シグナル (罵倒・強否定・同論点での連続停止を含む。罵倒のみが基準ではない)。専用 hook 不在のため dangling-turn 推定で検出 (PLAN-L6-04/L7-02)。提示まで自動・起票は人間 yes |
 | `production_incident` / `hotfix_required` / `regression_prod` | Incident | env=prod、承認必須 |
 | `feature_addition` / `scope_extension` | Add-feature | |
 | `version_deferral` | version-up | capability を将来版へ保全 (今スコープ外・破棄しない、§2.5)。詳細は要件定義書 §7.8.1 |
@@ -444,14 +445,14 @@ mode と工程を「絵」で終わらせず自動で繋ぐ仕組み。V2 の ro
 route 結果は **人間向け表示 (`suggest_command`)** と **機械契約 (`recommended_command`)** を分離する。機械契約は JSON で、`schema_version / command / args / safety` を持つ。`safety` の 3 フラグ:
 
 - `auto_apply`: agent が確認なしに即実行してよいか (default: false)
-- `requires_human_approval`: **人間承認必須** (Recovery / prod Incident / config_drift Retrofit で true)
+- `requires_human_approval`: **人間承認必須** (Recovery の停止・暴走系 (`forced_stop` / `agent_runaway` / `runaway`) / prod Incident / config_drift Retrofit で true)
 - `requires_preflight`: 前段 preflight 必須 (upgrade 高リスク時)
 
 **チーム翻案 (最重要)**: V2 の `requires_human_approval: true` は「止まるシステム」しか示さない。UT-TDD では **「誰がサインオフするか」** を定義しないと形骸化する。
 
 | 引き金 | 承認者 (人間サインオフ) |
 |--------|------------------------|
-| Recovery 起動 | tl がリオープンポイント確認 + po がスコープ承認 |
+| Recovery 起動 (停止・暴走系 (`forced_stop` / `agent_runaway` / `runaway`)) | tl がリオープンポイント確認 + po がスコープ承認 |
 | prod Incident | オンコール担当 + tl + pm の三者確認 |
 | config_drift Retrofit | tl 単独承認 (環境影響限定) |
 
