@@ -80,6 +80,16 @@ node .ut-tdd/bin/ut-tdd.mjs setup --dry-run --team --tl-team @org/tl --qa-team @
 > フラグなしの doctor は、設計文書・PLAN・テスト設計がそろってから使うガバナンスの一括検証です。
 > 導入の判定には `--setup-smoke` を使ってください。
 
+### PR の審査を GUI セッションで記録する (hybrid)
+
+作成者と別の family (Claude と Codex) の開いている GUI セッションが、自分の審査の判定を記録できます。別の審査 process は起動しません。審査に使えるモデルは、Claude は Opus 以上、Codex は sol 以上です。`ut-tdd.project.json` を commit し、remote `origin` を設定してから始めてください。以下の `ut-tdd` は `node .ut-tdd/bin/ut-tdd.mjs` です。
+
+1. 依頼の内容を記録します。`ut-tdd memory add --kind feedback --title <題> --body <依頼の内容>`
+2. 依頼を出します。`ut-tdd review live-dispatch --memory-id <id> --memory-path <file> --pr <番号> --head <40 桁の SHA> --revision <任意の識別子> --author-family <claude|codex>` (`<id>` と `<file>` は 1 で作った file の `memory_id` と path)。Claude が作成した PR では、表示される `review submit` を Codex のセッションで実行してください。
+3. 審査側のセッションで `ut-tdd review submit --pr <番号> --head <SHA>` を実行すると、判定の書き方と次のコマンドが表示されます。
+4. 判定を file に書き、表示されたコマンド (`--verdict-file` 付き) を実行します。
+5. `ut-tdd pr merge --pr <番号>` で合流します。
+
 ## 3. 新しい版への対応
 
 新しい版は Pack の [Releases](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases) で公開します。
