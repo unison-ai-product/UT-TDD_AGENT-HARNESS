@@ -1,0 +1,381 @@
+# 試験用。合流しない。v0.3.0-canary.1 の公開前の受入の Linux 側を前倒しで確かめる (#2868)。
+# 手順は control の release-runbook.md の A1〜A5。runbook の script の実物を dev/trial/rel-linux/ へそのまま写した。
+# 外へは何も出さない (push / PR / tag / Release の step を置かない)。権限は contents: read だけ、secret は使わない。
+# trigger は push。この tree は main と衝突するため、pull_request では workflow が起動しない。
+name: trial-release-linux
+
+on:
+  push:
+    branches: ["local/rel-linux-*", "trial/rel-linux-*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trial-release-linux-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TAG: v0.3.0-canary.1
+  PACK_REPO: unison-ai-product/UT-TDD_AGENT-HARNESS-Pack
+  KIT: ${{ github.workspace }}/dev/trial/rel-linux
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # A1 / A2 / A4: source の固定、Pack の C1 と C2、5 asset、2 つ目の checkout での再現。
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+
+      - name: setup node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .node-version
+
+      - name: A1 source の版と clean の確認
+        run: |
+          git config core.autocrlf false
+          node -v
+          [ "v$(node -p 'require("./package.json").version')" = "$TAG" ]
+          npm ci --ignore-scripts --no-audit --no-fund
+          [ -z "$(git status --short)" ]
+          echo "source $(git rev-parse HEAD)"
+
+      - name: 合成の privacy denylist (release-upgrade.yml と同じ helper)
+        env:
+          HOME: ${{ runner.temp }}/privacy-home
+          USERPROFILE: ${{ runner.temp }}/privacy-home
+        run: |
+          mkdir -p "$HOME"
+          node dev/tests/support/release-upgrade-ci-home.ts "$HOME"
+
+      - name: A2 Pack の C1、照合、C2、手元の tag
+        env:
+          HOME: ${{ runner.temp }}/privacy-home
+          USERPROFILE: ${{ runner.temp }}/privacy-home
+        run: |
+          W="$RUNNER_TEMP/rel"; mkdir -p "$W"
+          bash "$KIT/make-pack.sh" "$GITHUB_WORKSPACE" "$W/pack" "$TAG" "$W/log" 2>&1 | tee "$W/make-pack.log"
+
+      - name: A4 5 asset と再現
+        env:
+          HOME: ${{ runner.temp }}/privacy-home
+          USERPROFILE: ${{ runner.temp }}/privacy-home
+        run: |
+          W="$RUNNER_TEMP/rel"
+          node "$KIT/package-asset.mjs" "$GITHUB_WORKSPACE" "$W/pack" "$TAG" "$W/out" "$W/pkg1" || { cat "$W/pkg1.err"; exit 1; }
+          git -c core.autocrlf=false clone -q "$W/pack" "$W/pack2"; git -C "$W/pack2" config core.autocrlf false
+          node "$KIT/package-asset.mjs" "$GITHUB_WORKSPACE" "$W/pack2" "$TAG" "$W/out2" "$W/pkg2" || { cat "$W/pkg2.err"; exit 1; }
+          (cd "$W/out" && sha256sum * | tee "$W/sha1.txt")
+          (cd "$W/out2" && sha256sum *) | diff "$W/sha1.txt" - && echo "再現OK"
+          [ "$(ls "$W/out" | wc -l)" = 5 ]
+          git -C "$W/pack" bundle create "$W/pack.bundle" --all
+
+      - name: A5 旧 path の一覧 (参考。判定は人が読む。表は tree にある凍結済みの r3)
+        continue-on-error: true
+        run: |
+          W="$RUNNER_TEMP/rel"
+          git -C "$W/pack" ls-tree -r --name-only HEAD > "$W/pack.lst"
+          git ls-tree -r --name-only HEAD > "$W/src.lst"
+          node "$KIT/oldpath-links.mjs" "$W/pack" "$W/pack.lst" "$W/src.lst" docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r3.json > "$W/oldpath.json"
+          cat "$W/oldpath.json"
+
+      - name: asset と Pack を後続の job へ渡す
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-build
+          path: |
+            ${{ runner.temp }}/rel/out
+            ${{ runner.temp }}/rel/pack.bundle
+          if-no-files-found: error
+
+      - name: 結果の記録
+        if: ${{ always() }}
+        env:
+          STATUS: ${{ job.status }}
+        run: |
+          W="$RUNNER_TEMP/rel"; mkdir -p "$RUNNER_TEMP/result" "$W"
+          {
+            echo "| build (A1/A2/A4 配布物と再現) | $STATUS |"
+          } > "$RUNNER_TEMP/result/1-build.md"
+          {
+            echo "### asset の sha256 (source $(git rev-parse HEAD))"
+            echo '```'
+            cat "$W/sha1.txt" 2>/dev/null || echo "なし"
+            grep -E 'sync ok|build inputs|^C[12]=' "$W/make-pack.log" 2>/dev/null || true
+            echo '```'
+          } > "$RUNNER_TEMP/result/9-build-detail.md"
+          cp "$W/oldpath.json" "$W/make-pack.log" "$W"/pkg*.err "$RUNNER_TEMP/result/" 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: result-build
+          path: ${{ runner.temp }}/result
+          if-no-files-found: ignore
+
+  # A3: Pack の CI と同じ検査。CI では lock の順番待ちが無いので、pack-test-one.mjs の代わりに同じ runner を直接呼ぶ。
+  pack-ci:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: checkout (node の版の指定だけに使う)
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: setup node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .node-version
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-build
+          path: ${{ runner.temp }}/rel
+
+      - name: Pack の checkout と install
+        run: |
+          W="$RUNNER_TEMP/rel"
+          git -c core.autocrlf=false clone -q -b "release/$TAG" "$W/pack.bundle" "$W/ci"; cd "$W/ci"
+          git config core.autocrlf false
+          git remote set-url origin "https://github.com/$PACK_REPO.git"; git remote set-url --push origin no-push
+          npm ci --no-audit --no-fund
+
+      - name: lint
+        run: cd "$RUNNER_TEMP/rel/ci" && npm run lint
+
+      - name: typecheck
+        if: ${{ !cancelled() }}
+        run: cd "$RUNNER_TEMP/rel/ci" && NODE_OPTIONS=--max-old-space-size=2048 npm run typecheck
+
+      - name: 試験 7 file (1 file ずつ、worker 2)
+        if: ${{ !cancelled() }}
+        run: |
+          cd "$RUNNER_TEMP/rel/ci"; bad=0
+          for f in toolchain-pin skill-recommend skill-scaffold readability dependency-drift distribution-acceptance setup; do
+            if node scripts/run-vitest-snapshot.ts "tests/$f.test.ts" --maxWorkers=2 --reporter=verbose; then
+              echo "- $f: ok" >> "$RUNNER_TEMP/tests.md"
+            else
+              echo "- $f: FAIL" >> "$RUNNER_TEMP/tests.md"; bad=1
+            fi
+          done
+          exit $bad
+
+      - name: setup --solo と doctor --setup-smoke (Pack の checkout)
+        if: ${{ !cancelled() }}
+        run: |
+          cd "$RUNNER_TEMP/rel/ci"
+          node src/cli.ts setup --solo
+          node src/cli.ts doctor --setup-smoke | tee "$RUNNER_TEMP/smoke.txt"
+          grep -q 'failed=0' "$RUNNER_TEMP/smoke.txt"
+
+      - name: 結果の記録
+        if: ${{ always() }}
+        env:
+          STATUS: ${{ job.status }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/result"
+          echo "| pack-ci (A3 lint / tsc / 試験 7 file / smoke) | $STATUS |" > "$RUNNER_TEMP/result/2-pack-ci.md"
+          { echo "### pack-ci の試験"; cat "$RUNNER_TEMP/tests.md" 2>/dev/null || echo "未実行"; } > "$RUNNER_TEMP/result/9-pack-ci-detail.md"
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: result-pack-ci
+          path: ${{ runner.temp }}/result
+
+  # 新規導入。使い捨て consumer に、組み立てた 5 asset の setup を流す (upgrade-rollback-v2.sh の inst と同じ command)。
+  fresh-install:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: checkout (node の版の指定だけに使う)
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: setup node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .node-version
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-build
+          path: ${{ runner.temp }}/rel
+
+      - name: 新規導入、doctor、最小の動作確認
+        run: |
+          W="$RUNNER_TEMP/rel"; export HOME="$W/home"; mkdir -p "$HOME" "$W/consumer"; cd "$W/consumer"
+          git init -q --initial-branch=main; git config user.name acceptance; git config user.email acceptance@example.invalid; git config core.autocrlf false
+          git remote add origin https://github.com/ut-tdd-fixture/fresh-install.git
+          echo '# disposable' > README.md; git add README.md; git commit -qm "test: init"
+          printf '\n.ut-tdd/\n' >> .git/info/exclude
+          anchor="sha256:$(sha256sum "$W/out/$TAG.consumer.sha256" | cut -d' ' -f1)"
+          node "$W/out/$TAG.ut-tdd.mjs" setup --solo --consumer-runtime-release "$W/out" --expected-consumer-digest "$anchor"
+          node .ut-tdd/bin/ut-tdd.mjs --version | tee "$W/version.txt"
+          node .ut-tdd/bin/ut-tdd.mjs status
+          node .ut-tdd/bin/ut-tdd.mjs doctor --setup-smoke | tee "$W/smoke.txt"
+          grep -q 'failed=0' "$W/smoke.txt"
+          grep -qF "${TAG#v}" "$W/version.txt"
+
+      - name: 結果の記録
+        if: ${{ always() }}
+        env:
+          STATUS: ${{ job.status }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/result"
+          smoke=$(grep -o 'checked=[0-9]*, failed=[0-9]*' "$RUNNER_TEMP/rel/smoke.txt" 2>/dev/null | head -1 || true)
+          echo "| fresh-install (新規導入 / status / smoke ${smoke:-未実行}) | $STATUS |" > "$RUNNER_TEMP/result/3-fresh.md"
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: result-fresh
+          path: ${{ runner.temp }}/result
+
+  # A5: 公開する asset そのものでの更新と復旧。起点ごとに独立。16 は DB と linked worktree も見る。
+  upgrade:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        origin: ["14", "15", "16"]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: setup node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .node-version
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-build
+          path: ${{ runner.temp }}/rel
+
+      # release-upgrade.yml と同じ照合。pin があるのは 14 と 15。asset の digest は script が照合する。
+      - name: 起点の tag が pin の commit を指すことを確かめる
+        if: ${{ matrix.origin != '16' }}
+        run: |
+          pin="dev/tests/fixtures/release-upgrade/canary${{ matrix.origin }}-pin.json"
+          field() { node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))[process.argv[2]])' "$pin" "$1"; }
+          remote=$(git ls-remote "https://github.com/$(field repository).git" "refs/tags/$(field tag)" | cut -f1)
+          [ "$remote" = "$(field tag_commit_sha)" ] || { echo "tag commit differs from pin: $remote" >&2; exit 3; }
+
+      - name: 更新と復旧 (upgrade-rollback-v2.sh)
+        run: |
+          W="$RUNNER_TEMP/upg"
+          bash "$KIT/upgrade-rollback-v2.sh" "${{ matrix.origin }}" "$RUNNER_TEMP/rel/out" "$TAG" "$W" | tee "$RUNNER_TEMP/upg.log"
+
+      - name: harness.db と linked worktree (db-and-worktree.sh、runbook の期待値と照合)
+        if: ${{ !cancelled() && matrix.origin == '16' }}
+        run: |
+          bash "$KIT/db-and-worktree.sh" "$RUNNER_TEMP/upg" 16 "$RUNNER_TEMP/rel/out" "$TAG" | tee "$RUNNER_TEMP/db.log"
+          # script は結果を表示するだけなので、A5 の期待 (許可 0 / 拒否 2 / smoke failed=0) をここで読む。
+          [ "$(grep -cE '許可を期待.*: exit=0' "$RUNNER_TEMP/db.log")" = 1 ]
+          [ "$(grep -cE '拒否を期待.*: exit=2' "$RUNNER_TEMP/db.log")" = 2 ]
+          grep -qE 'work-guard 新規 file: exit=0' "$RUNNER_TEMP/db.log"
+          grep -qE 'work-guard 他者の変更がある file: exit=2' "$RUNNER_TEMP/db.log"
+          grep -qE 'smoke: .*failed=0' "$RUNNER_TEMP/db.log"
+
+      - name: 結果の記録
+        if: ${{ always() }}
+        env:
+          STATUS: ${{ job.status }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/result"
+          n="${{ matrix.origin }}"
+          echo "| upgrade canary.$n (更新 / 失敗の拒否 / 復旧 / 再更新) | $STATUS |" > "$RUNNER_TEMP/result/4-upgrade-$n.md"
+          {
+            echo "### upgrade canary.$n"
+            echo '```'
+            grep -E '^(FAIL|PASS)|^     ' "$RUNNER_TEMP/upg.log" 2>/dev/null || echo "未実行"
+            cat "$RUNNER_TEMP/db.log" 2>/dev/null || true
+            echo '```'
+          } > "$RUNNER_TEMP/result/9-upgrade-$n-detail.md"
+          cp -r "$RUNNER_TEMP/upg/log" "$RUNNER_TEMP/result/upg-$n-log" 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: result-upgrade-${{ matrix.origin }}
+          path: ${{ runner.temp }}/result
+
+  # #2421 の受入本体 (AC-083 (c)(e))。既存の script を呼ぶだけ。asset は script が自分で作る (canary.99)。
+  # 合格は両起点を 1 回で流したときだけなので matrix に分けない。
+  at083:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+
+      - name: setup node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .node-version
+
+      - name: install deps (frozen)
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: at-restructure-upgrade-083 (canary.14 と canary.15)
+        run: |
+          node dev/scripts/at-restructure-upgrade-083.mjs --source-dir . --work "$RUNNER_TEMP/at083" --origin both \
+            --evidence "$RUNNER_TEMP/at083-evidence.json" | tee "$RUNNER_TEMP/at083.log"
+
+      - name: 結果の記録
+        if: ${{ always() }}
+        env:
+          STATUS: ${{ job.status }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/result"
+          echo "| at083 (#2421、canary.14 / 15) | $STATUS |" > "$RUNNER_TEMP/result/5-at083.md"
+          { echo "### at083"; echo '```'; tail -n 15 "$RUNNER_TEMP/at083.log" 2>/dev/null || echo "未実行"; echo '```'; } > "$RUNNER_TEMP/result/9-at083-detail.md"
+          cp "$RUNNER_TEMP/at083-evidence.json" "$RUNNER_TEMP/at083.log" "$RUNNER_TEMP/result/" 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: result-at083
+          path: ${{ runner.temp }}/result
+
+  summary:
+    needs: [build, pack-ci, fresh-install, upgrade, at083]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: result-*
+          path: ${{ runner.temp }}/all
+          merge-multiple: true
+
+      - name: 1 画面の要約
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          cd "$RUNNER_TEMP/all" 2>/dev/null || { echo "結果の file が無い" >> "$GITHUB_STEP_SUMMARY"; exit 1; }
+          {
+            echo "## trial-release-linux ($TAG、$GITHUB_SHA)"
+            echo "| 確認 | 結果 |"
+            echo "|---|---|"
+            cat [1-5]-*.md
+            echo
+            echo "行が無い確認は、実行されていない (前段の失敗)。job の結果: $(node -e 'console.log(Object.entries(JSON.parse(process.env.NEEDS)).map(([k,v])=>k+"="+v.result).join(" "))')"
+            echo
+            cat 9-*.md
+          } >> "$GITHUB_STEP_SUMMARY"
+          node -e 'process.exit(Object.values(JSON.parse(process.env.NEEDS)).every(v=>v.result==="success")?0:1)'
