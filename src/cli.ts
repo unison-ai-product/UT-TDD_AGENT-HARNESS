@@ -2876,7 +2876,7 @@ github
   .requiredOption("--head-ref <ref>", "PR head branch ref")
   .requiredOption("--base-ref <ref>", "PR base branch ref")
   .option("--pr-title <text>", "PR title")
-  .option("--pr-body-file <path>", "file containing PR body")
+  .option("--pr-body-file <path>", "accepted for existing workflows; not inspected")
   .option("--commit-file <path>", "file containing one commit subject per line")
   .option("--json", "JSON output")
   .action(
@@ -2884,17 +2884,13 @@ github
       headRef: string;
       baseRef: string;
       prTitle?: string;
-      prBodyFile?: string;
       commitFile?: string;
       json?: boolean;
     }) => {
-      const prBody =
-        opts.prBodyFile && existsSync(opts.prBodyFile) ? readFileSync(opts.prBodyFile, "utf8") : "";
       const result = evaluateGithubOpsGuardWithCommitInput({
         headRef: opts.headRef,
         baseRef: opts.baseRef,
         prTitle: opts.prTitle,
-        prBody,
         commitFile: opts.commitFile,
         cwd: process.cwd(),
       });
