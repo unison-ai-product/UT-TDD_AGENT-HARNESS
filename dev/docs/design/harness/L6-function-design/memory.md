@@ -94,7 +94,8 @@ SessionStart handoffは `initiator: session-start` と受け取った外部 `sou
 initiatorが異なるためStop起因にはならず、unknownとして拒否する。`clear`、空文字、未知値、source欠落は旧Stopを拒否する。
 SessionStartの `compact` は許可する。compactが同じsession IDを再登録する場合は自己handoffなので旧sessionの置換として
 扱わず、異なるsession IDを置換した場合は最新sourceとして許可する。initiator fieldがない既存handoffは、sourceが
-`startup` / `resume` / `compact` の場合だけSessionStart sourceとして扱い、内部Stop印を持つ場合はStop起因と推測しない。
+`startup` / `resume` / `compact` の場合だけlegacy SessionStart sourceとして扱う。legacy handoffにinternal Stop印がある場合は
+Stop起因と推測せずunknownとして拒否する。
 
 次の実行順を個別fixtureで固定する。
 
@@ -106,22 +107,16 @@ SessionStartの `compact` は許可する。compactが同じsession IDを再登�
 - 窓を閉じる順序2: S開始 → T startup → T Stopを開始 → Stop hook完了前にTの窓を閉じる → S Stop。Sは再登録できる。
 - compact: S開始 → T compact → S Stop。compact sourceは拒否せず、Sは再登録できる。T自身のsame-session compactは自己handoffとして除外する。
 
-同一session IDをresumeで再利用した後に届いた旧Stopとresume後のStopは、Stop inputにsession IDしかないため個別に識別できない。
-既に待機中でgenerationが変わった旧Stopのclaimは拒否し、明示resume後の新Stopは許可する。同一IDの遅延Stopを識別できる
-generation tokenを追加配線したかのような保証はしない。`source: clear` だけでは旧sessionと同じ窓/別窓の `/clear` を識別
-できないため、clear SessionStartが置き換えた直前のgenerationを旧sessionとして拒否する。
-
-Stop hook inputにはsession IDはあるがSessionStart generation tokenは無い。同じsession IDをresumeで再利用した後に
-届いた旧Stopとresume後のStopは、既存入力だけでは個別に識別できない。本契約が拒否を保証するのは、clearで異なる
-session IDへ置き換えられた旧session、および既に待機中でgenerationが変わった旧Stopである。同一IDの遅延Stopへ
-generation tokenを追加配線したかのような保証はしない。明示resume後の新しいStopと通常のclear拒否は維持する。
-`source: clear` だけでは、旧 session と同じ窓で実行された `/clear` か、別の窓で実行された `/clear` かを
-識別できない。同一 project/workspace で clear の SessionStart が置き換えた直前の generation は、窓の同一性を
-推測せず旧 session として拒否する。
+Stop hook inputにはsession IDしかなくSessionStart generation tokenは無いため、同じsession IDをresumeで再利用した後に
+届いた旧Stopとresume後のStopは個別に識別できない。既に待機中でgenerationが変わった旧Stopのclaimは拒否し、明示resume後の
+新Stopは許可するが、同一IDの遅延Stopを識別できるtokenがあるかのような保証はしない。`source: clear` だけでは旧sessionと
+同じ窓/別窓の `/clear` を識別できないため、同一project/workspaceでclear SessionStartが置き換えた直前のgenerationを
+窓の同一性を推測せず旧sessionとして拒否する。
 
 受信先 routing は marker の経過時間だけで reject しない。explicit session targetは
-`waitForClaudeMemory` の `validateProviderBinding` でprovider/project/workspace/session bindingを検査し、claim時に
-active generation authorityを再検証する。`resolveLiveClaudeWorkspace` はshared markerの一意なworkspace IDを返すだけで
+`waitForClaudeMemory` は `targetWorkspaceId === workspaceId` のentryだけを候補に選び、`validateProviderBinding` で
+provider/project/session bindingを検査し、claim時にactive generation authorityを再検証する。`validateProviderBinding` 自身は
+workspace IDを検査しない。`resolveLiveClaudeWorkspace` はshared markerの一意なworkspace IDを返すだけで
 呼出元repoRootとの比較やauthority検証はしない。`resolveLiveClaudeTarget` はそのworkspaceのgeneration/capability/authorityを
 検査するhelperだが、現行production routingからは呼ばない。15分の `CLAUDE_INBOX_BACKLOG_WARN_AGE_MS` は inbox 滞留警告だけに使う。
 暗黙に宛先を選ぶ review dispatch と
@@ -152,7 +147,7 @@ entry は再配送しない。新しい ledger、hook、利用者操作は追加
 | 後続 SessionStart が登録済み、lane action は未claim | 新 Stop waiter が既存 claim CAS で一度だけ受領 |
 | action に既存 claim / terminal がある | 再配送しない |
 | 未claim action が明示session targetで旧sessionに束縛 | 別sessionへretargetしない。監査logへmismatchを書き、当該entryのbytes/claimを変えずに次のinbox entryへ進む。callerへtyped mismatchは返さず、1件の不一致で後続の自宛entryを止めない |
-| foreign workspace/project、複数候補、壊れた marker/authority | `resolveLiveClaudeWorkspace` / `resolveLiveClaudeTarget` のtyped failure、または `validateProviderBinding` のtyped mismatchでdeny。別workspaceへ配送しない |
+| foreign workspace/project、複数候補、壊れた marker/authority | `resolveLiveClaudeWorkspace` / `resolveLiveClaudeTarget` のtyped failure、`targetWorkspaceId` 候補filter、または `validateProviderBinding` のproject/provider/session typed mismatchでdeny。別workspaceへ配送しない |
 | status entry | 既存 `noticeKind=status` の SessionStart 提示だけを使い、action の claim 状態へ影響させない |
 
 ## §3 失敗方針
