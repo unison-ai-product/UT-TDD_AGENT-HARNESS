@@ -8,6 +8,9 @@ typed_spec_phase_owner: L6
 
 # Vモデル upgrade schedule authoring source
 
+> **過去の記録 (2026-12-24)**: 廃止した PLAN の表である (V4D-078)。現在の工程の正本は `dev/docs/governance/roadmap.json` (V4D-111)。
+> doctor も投影も本書を読まない。以下の「authoring source」「正本」の記述は当時のものである。
+
 ## 0. 役割
 
 本書は `Vモデル設計ドキュメント_checked.zip` から始まった HARNESS バージョンアップの工程管理表である。

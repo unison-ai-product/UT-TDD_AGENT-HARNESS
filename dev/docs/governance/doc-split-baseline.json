@@ -3,7 +3,7 @@
   "dev/docs/design/harness/L6-function-design/agent-guard-delegation-boundary.md": { "lines": 244, "responsibilities": 28 },
   "dev/docs/design/harness/L6-function-design/consumer-trace-gates.md": { "lines": 465, "responsibilities": 46 },
   "dev/docs/design/harness/L6-function-design/design-protection-diff-gate.md": { "lines": 268, "responsibilities": 17 },
-  "dev/docs/design/harness/L6-function-design/function-spec.md": { "lines": 2780, "responsibilities": 108 },
+  "dev/docs/design/harness/L6-function-design/function-spec.md": { "lines": 2773, "responsibilities": 108 },
   "dev/docs/design/harness/L6-function-design/memory.md": { "lines": 462, "responsibilities": 21 },
   "dev/docs/design/harness/L6-function-design/provider-invocation-input-validation.md": { "lines": 200, "responsibilities": 21 },
   "dev/docs/design/harness/L6-function-design/release-channel-manifest.md": { "lines": 203, "responsibilities": 20 },
@@ -13,6 +13,6 @@
   "dev/docs/test-design/harness/L7-unit/L7-agent-guard-delegation-boundary-test-design.md": { "lines": 173, "responsibilities": 15 },
   "dev/docs/test-design/harness/L7-unit/L7-release-consumer-dev-start-test-design.md": { "lines": 223, "responsibilities": 5 },
   "dev/docs/test-design/harness/L7-unit/L7-session-start-order-test-design.md": { "lines": 74, "responsibilities": 6 },
-  "dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md": { "lines": 2852, "responsibilities": 126 },
+  "dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md": { "lines": 2850, "responsibilities": 125 },
   "dev/docs/test-design/harness/L7-unit/L7-vmodel-pair-map-test-design.md": { "lines": 114, "responsibilities": 19 }
 }

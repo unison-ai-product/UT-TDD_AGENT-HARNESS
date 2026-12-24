@@ -16,7 +16,7 @@ Claude Code、Codex、人間レビュアーは通常作業で以下を読む:
 V-model 機構の正本 (中核 5 点への追加読み。repository-structure.md §1 の中核定義
 には含まれないが、V-model 作業時は正本として読む):
 
-6. `vmodel-upgrade-schedule.md`
+6. `roadmap.json` (現在の工程の正本。`vmodel-upgrade-schedule.md` は過去の記録)
 7. `vmodel-activation-profiles.md`
 8. `vmodel-document-catalog.md`
 9. `vmodel-typed-spec-definitions.md`

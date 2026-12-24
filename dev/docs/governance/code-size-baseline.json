@@ -60,7 +60,7 @@
   "dev/tests/ddd-tdd-rules.test.ts": { "lines": 506, "functionExcess": null },
   "dev/tests/design-protection.test.ts": { "lines": 806, "functionExcess": null },
   "dev/tests/distribution-acceptance.test.ts": { "lines": 900, "functionExcess": null },
-  "dev/tests/doctor.test.ts": { "lines": 2073, "functionExcess": null },
+  "dev/tests/doctor.test.ts": { "lines": 2070, "functionExcess": null },
   "dev/tests/forward-escape-issue-contract.test.ts": { "lines": 816, "functionExcess": null },
   "dev/tests/forward/evidence-policy.test.ts": { "lines": 570, "functionExcess": null },
   "dev/tests/github-ci-policy.test.ts": { "lines": 1562, "functionExcess": null },
