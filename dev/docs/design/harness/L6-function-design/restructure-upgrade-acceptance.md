@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_restructure_upgrade_acceptance
 pair_artifact: dev/docs/test-design/harness/L7-unit/L7-restructure-upgrade-acceptance-test-design.md
@@ -10,7 +10,7 @@ next_pair_freeze: L7
 issue: 2421
 ---
 
-> pair-freeze 済み (r5 PASS-WEAK、2026-12-09、Issue #2421)。対の L7 と組で凍結した。
+> Issue #2421 r6 改訂中。非著者 family の closing review で合意するまで draft とする。
 
 > **L6 contract marker**: 本書は UTV4-AC-083 (UTV4-FR-070) の (c) と (e) の実機受入、すなわち旧構成の consumer を再編後の版へ Pack 経由で更新しても記録と設定が失われないことと、更新した consumer を前の版へ rollback できることを、canary.14 と canary.15 の 2 起点で確かめる受入 script の契約である。対応 oracle は対の L7 の `CANDIDATE-U-RSTUP-001`〜`007`。
 
@@ -20,6 +20,7 @@ issue: 2421
 
 | 日付 | 改訂 | 理由 |
 |---|---|---|
+| 2026-12-24 | r6 (draft) | P0 が正本の移動表digestを検証せず旧表のみでも通過し得る点を修正し、旧hook入口を正しい2本に限定する契約を追加する |
 | 2026-12-08 | 初版 (草案) | #2339 は AC-083 の (a)(b)(d)(f) だけを扱い、(c)(e) は「canary.16 の受入で扱う」とだけ書かれていた。12/10 の切り替えの後に実行できる受入 script を、切り替えの前に main へ置くため、契約を先に定める |
 
 ## 1. 範囲と所有境界
@@ -39,7 +40,7 @@ issue: 2421
 
 ## 3. 手順と判定
 
-1. **前提の確認 (P0)**: 更新先の source に、本番の移動表 (`docs/governance/candidates/v4-roadmap/migration/issue*-move-table-production*.json`) があり、その `moves[].from` のどれもが source の tree に存在しないこと。さらに、その移動表が正本 (T0 で再生成した移動表) と digest が一致すること (旧表だけの source は、`from` が全て消えていても不合格)。満たさなければ「再編後の版が無い」として **exit 4** で止め、以降の手順を実行しない。再編の前の main ではこの exit 4 が期待どおりの Red である。
+1. **前提の確認 (P0)**: 更新先の source に、正本の移動表 `docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r5.json` があり、SHA-256 が `1237aef0b1e19a36bf3e5568ee56810766c5234101ec0527264f7d854b8cdb03` と一致し、その `moves[].from` のどれもが source tree に存在しないこと。旧表だけの source、正本名を使った別内容の表、正本表が欠落した source は、`from` が全て消えていても不合格とする。また、旧 root に残る hook は `scripts/git-hooks/commit-msg` と `scripts/git-hooks/pre-push` の2本だけで、各 file のGit blob IDが `deb9c0df70a1d9301226902a8278941042109bff` / `5b380910e6fb2ed76cd32aa3318bafacaa71fb35`、Git modeが `100755` であり、各移動先 `dev/scripts/git-hooks/<name>` が追跡済みの regular executable file として存在することを確認する。旧側に余分なfile、片側欠落、未追跡file、歴史的な旧hook実体、内容やmodeの異なるwrapper、転送先の欠落・未追跡・非実行fileがある場合は不合格とする。満たさなければ「再編後の版が無い」として **exit 4** で止め、起点の取得・導入や版上げを始めない。再編前のmainではこのexit 4が期待どおりのRedである。
 2. **起点の導入**: 起点の asset を pin と照合し (不一致は exit 3、取得物の不在は exit 2)、使い捨て consumer に起点の launcher で `setup --solo` を実行する。起点の `status` と `doctor --setup-smoke` が通ることを確かめる。
 3. **記録と設定の種まき**: consumer に、(a) 追跡される記録の file (`.ut-tdd/` の runtime 以外の記録と、consumer 自身の file) を最低 1 件ずつ、(b) `.claude/settings.json` の利用者の設定 (起点が書いた hook 以外の key) を 1 件置き、前の状態として相対 path・mode・sha256 の一覧と、`active.json` と `settings.json` の bytes を保存する。
 4. **版上げ**: 同じ consumer root で、削除も clone のやり直しもせず、更新先の asset で `setup --solo` を再実行する。
@@ -62,7 +63,7 @@ issue: 2421
 
 | 手順 | oracle |
 |---|---|
-| 1 前提の確認 | `CANDIDATE-U-RSTUP-001`、`CANDIDATE-U-RSTUP-007`、`CANDIDATE-U-RSTUP-011` |
+| 1 前提の確認 | `CANDIDATE-U-RSTUP-001`、`CANDIDATE-U-RSTUP-007`、`CANDIDATE-U-RSTUP-011`、`CANDIDATE-U-RSTUP-012` |
 | 2 起点の導入 | `CANDIDATE-U-RSTUP-002` |
 | 3〜5 種まき・版上げ・更新の検査 | `CANDIDATE-U-RSTUP-003`、`CANDIDATE-U-RSTUP-004` |
 | 6〜7 rollback と検査 | `CANDIDATE-U-RSTUP-005` |
