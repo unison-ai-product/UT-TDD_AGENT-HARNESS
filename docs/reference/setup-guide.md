@@ -38,18 +38,15 @@
 2. 入れたい repository で、次を実行します (Windows の PowerShell でもそのまま使えるように、1 行で書いています)。`<consumer anchor>` には、その版の release notes にある consumer anchor (`sha256:...`) を入れてください。
 
 ```sh
-echo ".ut-tdd/" >> .git/info/exclude   # runtime の状態を git の差分に出さない
 node <フォルダ>/<版>.ut-tdd.mjs setup --solo --consumer-runtime-release <フォルダ> --expected-consumer-digest <consumer anchor>
 ```
-
-Windows PowerShell では、1 行目の代わりに `Add-Content -Encoding ascii .git/info/exclude ".ut-tdd/"` を使ってください (`>>` だと UTF-16 で書き込まれ、git が読めません)。
 
 setup は、asset の SHA-256 が consumer anchor と一致することを最初に確かめます。一致しない場合は
 `consumer_runtime_anchor_mismatch` を出して exit 1 で止まり、ファイルを 1 つも書きません。
 
 setup が作るもの:
 
-- `.ut-tdd/` — runtime と、ハーネスの状態 (`.git/info/exclude` に入れておけば、git の差分には出ません)
+- `.ut-tdd/` — runtime と、ハーネスの状態 (setup が `.gitignore` に `.ut-tdd/` を足すので、git の差分には出ません)
 - `.ut-tdd/bin/ut-tdd.mjs` — 以後の入口になる launcher
 - `.claude/settings.json` / `.codex/hooks.json` — Claude / Codex の hook の配線
 - `AGENTS.md` / `CLAUDE.md` — Codex / Claude 向けの規約 (managed block の中だけをハーネスが管理します)
@@ -139,15 +136,14 @@ setup は、次の順で進みます。
 その場での版上げを使えないときの代わりの手順です (canary.6 以前の版から移るとき、または「その場で新しい版へ上げる手順」が失敗したとき)。プロジェクトの新しい clone を作り、そこへ新しい版を入れ直します。
 
 1. プロジェクトの新しい clone を作ります。commit 済みのファイル (設計文書など) は、clone にそのまま付いてきます (origin から clone する場合は、元の clone の commit を先に push してください)。origin remote が必要な点は §0 と同じです。
-2. 新しい clone で、§1 と同じく `.ut-tdd/` を Git の対象から外します (`echo ".ut-tdd/" >> .git/info/exclude`。Windows PowerShell では §1 の `Add-Content` を使います)。
-3. 新しい版の asset 5 つだけを、新しく作った専用のフォルダに置きます (§1 の手順 1 と同じ表の 5 つです)。
-4. 新しい clone の中で、そのフォルダを指定して setup を実行します。`<consumer anchor>` は、**新しい版の** release notes にあるものを使ってください。
+2. 新しい版の asset 5 つだけを、新しく作った専用のフォルダに置きます (§1 の手順 1 と同じ表の 5 つです)。
+3. 新しい clone の中で、そのフォルダを指定して setup を実行します。`<consumer anchor>` は、**新しい版の** release notes にあるものを使ってください。
 
    ```sh
    node <フォルダ>/<版>.ut-tdd.mjs setup --solo --consumer-runtime-release <フォルダ> --expected-consumer-digest <consumer anchor>
    ```
 
-5. §2 の動作確認チェックリストを実行します (最低限、`node .ut-tdd/bin/ut-tdd.mjs doctor --setup-smoke` が `OK (checked=23, failed=0)` になること)。
+4. §2 の動作確認チェックリストを実行します (最低限、`node .ut-tdd/bin/ut-tdd.mjs doctor --setup-smoke` が `OK (checked=23, failed=0)` になること)。
 
 動作確認が通るまで、元の clone は消さずに残してください。
 
