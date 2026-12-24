@@ -49,6 +49,7 @@ export type ConsumerRuntimeReleaseInstallResult =
   | { readonly status: "installed"; readonly setup: SetupResult }
   | {
       readonly status: "already-installed";
+      readonly written?: readonly string[];
       readonly cacheCreated?: boolean;
       readonly cacheWarning?: string;
     };
