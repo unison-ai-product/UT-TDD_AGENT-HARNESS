@@ -59,14 +59,14 @@ issue: 930
 
 | ID | 対象 | 入力・期待・反例 |
 |---|---|---|
-| `U-RTRECOV-001` | 死んだ持ち主の lock の引き継ぎ | 入力: 終了した pid の記録が 1 件、または引き継いだ側も終了して 2 件ある lock。期待: 取得でき、取得中は 2 本目を拒否し、解放で directory が消える。反例: 1 回しか引き継げない |
-| `U-RTRECOV-002` | 確かめられない lock を残す | 入力: 生きた pid、別の host、壊れた記録、記録の無い lock。期待: busy で拒否し、lock の中身は不変。記録が無いときは確認と削除の案内を出す。反例: 記録の無い lock を奪う |
-| `U-RTRECOV-003` | 中断した版上げの再実行 | 入力: 死んだ持ち主の lock、書きかけの staging、pointer の一時ファイル、書き込み可能な `active.json`。期待: 同じ Release の再実行が成功し、残骸が無く、history は 2 件。反例: 残骸で `consumer_runtime_permission` になる |
-| `U-RTRECOV-004` | 取れない lock では何も変えない | 入力: 生きた持ち主、または記録の無い lock。期待: `consumer_runtime_lock_busy` に path が入り、tree は実行前と同一。反例: 復元処理が持ち主の書き込みを消す |
-| `U-RTRECOV-005` | 移動した導入先の作り直し | 入力: 導入後に directory を改名し、同じ Release を流す。期待: 成功し、新しい attempt の bundle と sequence 0 の history になり、旧 bundle は byte 同一。2 回目は `already-installed`。反例: 元の path へ書く |
-| `U-RTRECOV-006` | 複製先の作り直し | 入力: 導入済みの directory を複製し、複製先で流す。期待: 複製先だけが変わり、元の tree は不変 |
-| `U-RTRECOV-007` | 確かめられない runtime は作り直さない | 入力: manifest が読めない、または別の product。期待: 従来の符号で拒否し、tree は不変 |
-| `U-RTRECOV-008` | 記録の版の検査を通す | 入力: 置き換えられる世代の snapshot を壊してから移動する。期待: 記録の版の不整合で拒否し、tree は不変。反例: 世代を不明として検査を素通りする |
+| `CANDIDATE-U-RTRECOV-001` | 死んだ持ち主の lock の引き継ぎ | 入力: 終了した pid の記録が 1 件、または引き継いだ側も終了して 2 件ある lock。期待: 取得でき、取得中は 2 本目を拒否し、解放で directory が消える。反例: 1 回しか引き継げない |
+| `CANDIDATE-U-RTRECOV-002` | 確かめられない lock を残す | 入力: 生きた pid、別の host、壊れた記録、記録の無い lock。期待: busy で拒否し、lock の中身は不変。記録が無いときは確認と削除の案内を出す。反例: 記録の無い lock を奪う |
+| `CANDIDATE-U-RTRECOV-003` | 中断した版上げの再実行 | 入力: 死んだ持ち主の lock、書きかけの staging、pointer の一時ファイル、書き込み可能な `active.json`。期待: 同じ Release の再実行が成功し、残骸が無く、history は 2 件。反例: 残骸で `consumer_runtime_permission` になる |
+| `CANDIDATE-U-RTRECOV-004` | 取れない lock では何も変えない | 入力: 生きた持ち主、または記録の無い lock。期待: `consumer_runtime_lock_busy` に path が入り、tree は実行前と同一。反例: 復元処理が持ち主の書き込みを消す |
+| `CANDIDATE-U-RTRECOV-005` | 移動した導入先の作り直し | 入力: 導入後に directory を改名し、同じ Release を流す。期待: 成功し、新しい attempt の bundle と sequence 0 の history になり、旧 bundle は byte 同一。2 回目は `already-installed`。反例: 元の path へ書く |
+| `CANDIDATE-U-RTRECOV-006` | 複製先の作り直し | 入力: 導入済みの directory を複製し、複製先で流す。期待: 複製先だけが変わり、元の tree は不変 |
+| `CANDIDATE-U-RTRECOV-007` | 確かめられない runtime は作り直さない | 入力: manifest が読めない、または別の product。期待: 従来の符号で拒否し、tree は不変 |
+| `CANDIDATE-U-RTRECOV-008` | 記録の版の検査を通す | 入力: 置き換えられる世代の snapshot を壊してから移動する。期待: 記録の版の不整合で拒否し、tree は不変。反例: 世代を不明として検査を素通りする |
 
 ## 4. 実測の結果と前提
 
