@@ -235,7 +235,9 @@ describe("Resource Kernel fixture manifest lint (U-RGKFIX, PLAN-L5-25 §7)", () 
     const rows = [{ case: "IT-RGK-PHYS-001", lane: "mock", fixtureId: "fx-rgk-frame-split" }];
     const r = analyzeFixtureManifest({
       rows,
-      manifest: manifestOf([{ ...baseEntry, status: "assumed-green", path: "dev/tests/elsewhere/x" }]),
+      manifest: manifestOf([
+        { ...baseEntry, status: "assumed-green", path: "dev/tests/elsewhere/x" },
+      ]),
       contractSections: new Set(["2"]),
       pathExists: () => false,
     });

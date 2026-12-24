@@ -121,7 +121,9 @@ export function matchesZone(path: string, zone: RepositoryDocumentZone): boolean
     );
   }
   if (zone === "skills") {
-    return logicalName(path).startsWith(logicalName("product/parts/skills/")) && path.endsWith(".md");
+    return (
+      logicalName(path).startsWith(logicalName("product/parts/skills/")) && path.endsWith(".md")
+    );
   }
   return path.startsWith(".github/") && path.endsWith(".md");
 }

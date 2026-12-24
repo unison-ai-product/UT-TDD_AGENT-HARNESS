@@ -32,7 +32,8 @@ const MOVED_FIELDS = [
   "evidence_manifest",
 ] as const;
 
-export const DSR_PATH = "dev/docs/test-design/harness/L7-unit/L7-l8-discrepancy-register-test-design.md";
+export const DSR_PATH =
+  "dev/docs/test-design/harness/L7-unit/L7-l8-discrepancy-register-test-design.md";
 
 export function layerOf(contract: RightLungContract, id: string): Entry {
   const found = contract.layers.find((entry) => entry.layer === id);
