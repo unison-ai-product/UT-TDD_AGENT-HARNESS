@@ -46,7 +46,7 @@ describe("runtime-portability findings", () => {
     ["test:node-fallback", "package-missing-node-fallback-smoke"],
   ])("requires the runner and every named file in %s", (lane, rule) => {
     const command = VALID_SCRIPTS[lane] ?? "";
-    const files = command.match(/tests\/\S+/g) ?? [];
+    const files = command.match(/(?:dev\/)?tests\/\S+/g) ?? [];
     expect(files).toHaveLength(2);
     const broken = [
       command.replace("vitest run", "echo"),
