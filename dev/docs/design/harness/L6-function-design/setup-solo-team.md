@@ -210,6 +210,11 @@ GitHub の合成 merge commit 1 件だけになり、guard が `Merge` で始ま
    既定値を書く。env block 以外の consumer 編集は保持しない。
    `--consumer-runtime-release` で導入・版上げしたときは、導入した Release の version / digest を env block に書く
    (値だけを替える)。既存の CI がより新しい version を指していれば残す。
+   **利用者が消した任意の生成物は作り直さない**。`ut-tdd.project.json` が HEAD に commit 済みで、生成 workflow が既にある
+   (= 導入結果を commit 済みの) repo では、setup は無い生成物を作らず、notice に一覧を出す。最初の commit に含めなかった
+   場合も同じ扱いにする。作り直すのは、`doctor --setup-smoke` が必須とする file、生成 workflow、team 用 (category B) だけで、
+   必須の file が消えていれば 2 の差分検査が fail する (検査は緩めない)。版上げと同版再実行は
+   `consumer-runtime-update.md` §3.3 に従う。
 4. **checkout は `fetch-depth: 0`**。生成 workflow の `actions/checkout` に指定する。
 5. **branch-type guard の範囲導出** (guard 仕様の正本は本節。L4 `architecture.md` の github 行は責務の要約のみ)。
    `github guard` は `--base-ref` から自分で `git log --format=%s <base>..HEAD` を実行して commit subject を得る。
@@ -222,4 +227,4 @@ GitHub の合成 merge commit 1 件だけになり、guard が `Merge` で始ま
    `src/lint/github-ci-policy.ts` が固定している。本体の checkout は `fetch-depth: 0` だが、`-n 20` は PR の範囲ではなく直近 20 件を見るので、
    PR の commit が 20 件を超えると漏れ、main 側の commit を混ぜる。実装 PR は本体の workflow と CI policy も同じ呼び方 (`--base-ref` から範囲を導出し、`--commit-file` を渡さない) に揃える。
 
-正式な L7 test oracle (`U-CICONS-001..018`) は `dev/docs/test-design/harness/L7-unit/L7-consumer-ci-workflow-test-design.md` に定義する。
+正式な L7 test oracle (`U-CICONS-001..019`) は `dev/docs/test-design/harness/L7-unit/L7-consumer-ci-workflow-test-design.md` に定義する。
