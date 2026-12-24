@@ -90,7 +90,7 @@ granularity is `docs/design/harness/L10-ux/visual-design.md` §6 G10-WORKFLOW.
 
 注: G8 は discrepancy register の照合、G9-G11 は minimum workflow lint + evidence manifest (元の gate ID は G8-G10) で機械化済み。G12-G14 の判定条件は `dev/docs/process/vmodel-contract.yaml` を正本とする。残機械化は将来の個別 PLAN で詳細設計する (§2.2 末尾)。全 Reverse は confirmed 化済 (2026-06-04) で、G8-G14 機械化 route は `right-arm-gate-planning` で PLAN 参照を維持する。G1-G7 は §2.2 段階 A/B で機械化済み (または計画済み)。
 
-> **正規式モデル (PLAN-RECOVERY-02、2026-06-04、非破壊)**: 各 gate の V-pair は対応する検証本質を凍結/検証する — L6 単体 / L5 結合 / L4 総合 / L3 本番受入 / L2 実データ検証 / L1 運用 / **L0 価値検証 (G0.5 + L14→L0 feedback、従来ペア無しの穴埋め)**。右腕 = データ実在性エスカレーション (合成→本番→運用→価値)。番号・既存ゲートは据え置き。正本 = gate-design.md / concept §2.3 / overview §4。
+> **正規式モデル (PLAN-RECOVERY-02、2026-06-04、非破壊)**: 各 gate の V-pair は対応する検証本質を凍結/検証する — L6 単体 / L5 結合 / L4 総合 / L3 本番受入 / L2 実データ検証 / L1 運用 / **L0 価値検証 (G0.5 + L14→L0 feedback、従来ペア無しの穴埋め)**。右腕 = データ実在性エスカレーション (合成→本番→運用→価値)。この整理をした 2026-06-04 の時点では、番号と既存ゲートを据え置いた。現行の番号は上の一覧表のとおりで、G8 は新設の設計差分の突合、旧 G8〜G10 は G9〜G11 へ繰り下げ、G12 は受入・デプロイと旧 G11 の両方の義務を持つ。正本 = gate-design.md / concept §2.3 / overview §4。
 
 ---
 
