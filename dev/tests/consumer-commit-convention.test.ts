@@ -54,7 +54,7 @@ function guard(input: { prTitle?: string; commitSubjects?: string[] }) {
 }
 
 describe("commit 題の規約は commit-msg hook と CI で同じ (B10)", () => {
-  it("U-CICONS-019: the guard and the commit-msg hook agree on every subject", () => {
+  it("U-CICONS-020: the guard and the commit-msg hook agree on every subject", () => {
     for (const [subjects, accepted] of [
       [ACCEPTED_SUBJECTS, true],
       [REJECTED_SUBJECTS, false],
@@ -66,7 +66,7 @@ describe("commit 題の規約は commit-msg hook と CI で同じ (B10)", () => 
     }
   }, 60_000);
 
-  it("U-CICONS-020: a PR title may be a Revert but not another git-generated message", () => {
+  it("U-CICONS-021: a PR title may be a Revert but not another git-generated message", () => {
     for (const prTitle of ['Revert "feat: add x"', "fix(CI): retry the job", "docs(設計): 節"]) {
       expect(guard({ prTitle }).ok, prTitle).toBe(true);
     }
