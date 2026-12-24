@@ -157,6 +157,7 @@ export function ports(
     readPolicyFacts: noPolicyFacts,
     readPocAdmissionFacts: noPocFacts,
     getPullRequest: input.getFacts ?? (() => facts()),
+    getPullRequestChanges: () => [],
     mergePullRequest: input.merge ?? (() => undefined),
     checkBaselineConflict: () => null,
   };
@@ -208,7 +209,7 @@ export function refactorPorts(
   return {
     ...ports(input),
     getPullRequestChanges: input.changes ?? (() => [{ kind: "modified", path: "src/a.ts" }]),
-  } as never;
+  };
 }
 
 export function receipt(root: string): Record<string, unknown> {
