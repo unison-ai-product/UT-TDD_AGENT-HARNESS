@@ -119,9 +119,9 @@ export function selectPackBuildInputs(
 
 - **写像の契約**: 選択 (§3) の結果は、`{ sourcePath, c1Name }` の組の列 (以下 写像) として返す。`paths` (§4) は写像の `c1Name` の昇順の一覧とする。`sync-pack` は `sourcePath` の bytes を `c1Name` へ copy し、§5.1 の照合は `c1Name` を期待 entry の path とする。
 - **前方解決**: `c1Name` を source path の接頭辞から**逆算しない**。TPR-071 (`L11-` → `L12-`) と TPR-072 (`L12-` → `L12-`) は、どちらも新しい層番号が L12 になるので、新 path から旧名は一意に戻せない。
-  解決は前方に行う。出発点は既存の consumer が持つ C1 名 (`src/setup/vmodel-template-assets.ts` が `require` する `L11-trace-uat.md`・`L12-acceptance-test-design.md` など) である。
+  解決は前方に行う。出発点は既存の consumer が持つ C1 名 (v3.1 の番号のままの名前。`src/setup/vmodel-template-assets.ts` が `require` する `L11-trace-uat.md`・`L12-acceptance-test-design.md` など) である。
   それぞれを `target-placement-registry.md` の TPR の行 (配置規則。vmodel の雛形は TPR-060〜078) に通して `sourcePath` を求め、全ての名前を 1 件ずつ確かめる。
-  例: source `L12-trace-uat.md` は C1 の旧 L11 名 `L11-trace-uat.md` に、source `L12-acceptance-test-design.md` は C1 の旧 L12 名 `L12-acceptance-test-design.md` に対応する。
+  例: source `L12-trace-uat.md` は C1 の v3.1 の L11 名 `L11-trace-uat.md` に、source `L12-acceptance-test-design.md` は C1 の v3.1 の L12 名 `L12-acceptance-test-design.md` に対応する。
 - **fail-closed**: 次のどれかは写像を作らず `ok: false` とし、書き出し前に止める。理由は `reasons` に全て並べる (§4)。
   - **重複**: 2 つ以上の `sourcePath` が同じ `c1Name` に解決される、または 1 つの `sourcePath` が 2 つ以上の `c1Name` に解決される (`pack_build_input_mapping_duplicate`。多対 1 と 1 対多の両方を独立に検査する)。
   - **欠落**: consumer が持つ C1 名のうち、配置規則を通した `sourcePath` が tree に無い、または解決先が無い (`pack_build_input_mapping_missing`)。欠落した名前を黙って落とさない。

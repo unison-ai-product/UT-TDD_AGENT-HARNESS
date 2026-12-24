@@ -52,7 +52,7 @@
 | 2. 要件追補 (A) / 後送 (B) | A=先に L1/L3 追補。**B=ここでは飛ばし Step 6 の Reverse で back-fill** | L1/L3 差分 (A のみ) |
 | 3. add-design | 機能設計 (L6) 中心 (B) / L4-L6 (A)。`dependencies.parent` に親 PLAN 必須 | add-design PLAN + ① |
 | 4. add-impl | L7 実装。`dependencies.parent` に親 add-design PLAN 必須 | add-impl PLAN + ②④ |
-| 5. 既存テスト確認 + 追加テスト | L8/L9 で既存テスト影響確認、追加テスト起票 | ③ + ④ 差分 |
+| 5. 既存テスト確認 + 追加テスト | L9/L10 で既存テスト影響確認、追加テスト起票 | ③ + ④ 差分 |
 | 6. V-model 整合 | **B: Reverse (R0-R4, fullback, forward_routing=L3) で L3 要件を back-fill → G3 凍結**。A: 追補を該当工程ファイルへ反映 | trace 更新 / L3 要件復元 |
 
 ---
@@ -63,7 +63,7 @@
 |------|---------|
 | 追補が該当工程ファイルに反映済 | docs/design/ + docs/test-design/ の差分確認 |
 | 双方向 trace 更新完了 | G7 8 directed edge に孤児が無いこと |
-| 既存テスト緑維持 | L8/L9 CI pass |
+| 既存テスト緑維持 | L9/L10 CI pass |
 | `dependencies.parent` 設定済 | validator (§1.10 E) が fail-close 検証 |
 
 ---
@@ -73,7 +73,7 @@
 - **既存 L1-L14 を維持しつつ L3/L7 差分を追補**。削除・上書きでなく追加記述。
 - **最頻 (経路 B)**: L6/L7 を先に作り、**後段 Reverse (fullback, forward_routing=L3) で L3 要件を back-fill** → G3 で ①⇔③ 凍結。要件は後追い正本化。
 - 影響範囲に応じて L1 / L3 / L4-L7 に直接接続 (経路 A)。
-- L8/L9 で既存テストへの影響を確認する。
+- L9/L10 で既存テストへの影響を確認する。
 - L12 受入 (UAT) フィードバックの巻き取りは **add-design** で起票 (既存 doc を直接変更しない)。
 
 ---
