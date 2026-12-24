@@ -1,7 +1,7 @@
 /**
  * The tagged-source build inputs of a Pack: files the producer (`distribution package`) reads from
  * the C1 snapshot but that are not Pack artifacts. The one place that selects them
- * (dev/docs/design/harness/L6-function-design/pack-build-inputs.md §3-§4).
+ * (docs/design/harness/L6-function-design/pack-build-inputs.md §3-§4).
  */
 
 import { PRODUCTION_ROW_IDS, TARGET_PLACEMENT_ROWS } from "../schema/file-placement.ts";

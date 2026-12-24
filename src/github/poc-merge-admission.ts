@@ -1,6 +1,6 @@
 /**
  * PoC の成果物を main へ merge する条件 (issue #2470、UTV4-FR-018 / UTV4-AC-027 (a)(b))。
- * 契約: dev/docs/design/harness/L6-function-design/poc-merge-admission.md。
+ * 契約: docs/design/harness/L6-function-design/poc-merge-admission.md。
  * oracle: CANDIDATE-U-POCADM-001〜044。
  *
  * 判定は純粋関数。入力の取得は adapter (`readPocAdmissionFacts`) に閉じ込め、

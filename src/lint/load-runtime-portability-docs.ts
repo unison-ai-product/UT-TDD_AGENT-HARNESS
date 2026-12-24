@@ -35,7 +35,7 @@ function assertHarnessRoots(docs: { path: string; logical: string }[]): void {
       throw new Error(`logical_root_duplicate: ${logical} (${first}, ${path})`);
     byLogical.set(logical, path);
   }
-  for (const prefix of ["dev/scripts/", "dev/tests/"].map(logicalName)) {
+  for (const prefix of ["scripts/", "tests/"].map(logicalName)) {
     if (!docs.some(({ logical }) => logical.startsWith(prefix)))
       throw new Error(`logical_root_empty: ${prefix}`);
   }
@@ -58,7 +58,7 @@ export function loadRuntimePortabilityDocs(
     // 縮退させない = 配布物でも src/scripts/hooks を被覆する)。
     files = walkRuntimeFiles(repoRoot);
   }
-  const scanned = ["src/", ".claude/hooks/", "dev/scripts/", "dev/tests/"].map(logicalName);
+  const scanned = ["src/", ".claude/hooks/", "scripts/", "tests/"].map(logicalName);
   const docs = files
     .map(normalizePath)
     .map((path) => ({ path, logical: toLogicalPath(path, harness) }))

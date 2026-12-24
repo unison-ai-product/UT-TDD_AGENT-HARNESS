@@ -1,6 +1,6 @@
 /**
  * code-size gate の I/O adapter (issue #1310)。
- * 契約: dev/docs/design/harness/L6-function-design/code-size-gate.md §5 / §6 / §8。
+ * 契約: docs/design/harness/L6-function-design/code-size-gate.md §5 / §6 / §8。
  * 読み取りだけを行い、harness.db にも `.ut-tdd/` にも書かない。読めない入力は fail-close の finding にする。
  */
 

@@ -1,6 +1,6 @@
 /**
  * Privacy scan adapters (issue #1391): git, Pack artifact, and denylist-file reading.
- * Contract: dev/docs/design/harness/L6-function-design/privacy-scan.md §2, §4, §6, §10.
+ * Contract: docs/design/harness/L6-function-design/privacy-scan.md §2, §4, §6, §10.
  * Unreadable inputs never collapse into "no hits" (fail-close). The denylist is read only
  * from `<home>/.ut-tdd/privacy-denylist.txt`; its contents never leave the parsed regexes.
  */

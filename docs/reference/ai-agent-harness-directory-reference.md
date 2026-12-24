@@ -37,7 +37,7 @@ your-project/
 │   ├── settings.json      # permissions / hooks / env / model 既定
 │   ├── settings.local.json# 個人上書き（自動 gitignore）
 │   ├── rules/*.md         # トピック別・パスゲート可能な指示
-│   ├── product/parts/skills/<name>/SKILL.md # /name 呼び出し or 自動起動の再利用ワークフロー
+│   ├── skills/<name>/SKILL.md # /name 呼び出し or 自動起動の再利用ワークフロー
 │   ├── commands/*.md      # 単一ファイルのプロンプト（skills と同機構）
 │   ├── agents/*.md        # サブエージェント定義（独自プロンプト・ツール）
 │   ├── agent-memory/<name>/  # サブエージェントの永続メモリ
@@ -122,7 +122,7 @@ your-project/
 | MCP | `.mcp.json` | `[mcp_servers]` | `settings.json` / extension | `config.toml` / `grok mcp` |
 | サブエージェント | `agents/*.md` | `[agents]` | （extensions） | subagents（worktree 並列） |
 | ルール | `rules/*.md` | `~/.codex/rules/*.md` | `GEMINI.md` 階層 | （AGENTS.md 系） |
-| スキル | `product/parts/skills/<>/SKILL.md` | skills | （extensions） | skills（`/skillify`） |
+| スキル | `skills/<>/SKILL.md` | skills | （extensions） | skills（`/skillify`） |
 | 計画 | plan mode | `PLANS.md` | checkpointing / `/restore` | plan mode（`/plan`） |
 | 組織強制 | `managed-settings.json` | `requirements.toml` | system `settings.json` | （未確認） |
 
@@ -155,7 +155,7 @@ your-project/
 │   # ── Layer B-local：ツール別ネイティブ設定（形式が割れるため非共通）──
 ├── .claude/
 │   ├── settings.json           #   hooks / permissions / model
-│   ├── rules/  product/parts/skills/  agents/  output-styles/
+│   ├── rules/  skills/  agents/  output-styles/
 ├── .codex/
 │   ├── config.toml             #   [hooks] [agents] [mcp_servers] sandbox/approval
 │   └── hooks/

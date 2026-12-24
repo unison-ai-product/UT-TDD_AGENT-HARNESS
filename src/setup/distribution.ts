@@ -314,7 +314,7 @@ export function buildCleanDistributionPlan(input: {
   // (excludedPaths) — 全 denied 入力を fail にすると full repo walk (.ut-tdd/ 等常在) と
   // 意図的 carve-out (src/web/ は tracked .gitkeep を持つ) で plan が恒常 blocked になる
   // (PR #42 の過剰 fail-close、cli-surface 実 repo 回帰で検出)。「denied 入力が出荷されない」
-  // 側の fence は dev/tests/distribution-acceptance.test.ts の D-2 テストが固定する。
+  // 側の fence は tests/distribution-acceptance.test.ts の D-2 テストが固定する。
   const denylistViolations = artifactPaths.filter(isDeniedCleanPath);
   const artifactSet = new Set(artifactPaths);
   const missingRequired = [...CLEAN_REQUIRED_PATHS, ...AUTHORING_TEMPLATE_ARTIFACT_PATHS].filter(

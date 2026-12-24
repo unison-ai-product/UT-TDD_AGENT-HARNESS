@@ -1,9 +1,9 @@
 /**
  * oracle 宣言 ⇔ 実テスト citation の突合 (IMP-128、PLAN-REVERSE-41 塊B、FR-L1-18 descent)。
  *
- * l6-fr-coverage は FR→oracle ID の接続のみで、その oracle に対応する**実テストが dev/tests/ に
+ * l6-fr-coverage は FR→oracle ID の接続のみで、その oracle に対応する**実テストが tests/ に
  * 実在するか**を見ない (coverage≠substance の穴、[[feedback_coverage_not_substance]])。本 lint は
- * test-design で宣言された oracle ID が dev/tests/ 内に citation を持つことを検査する。
+ * test-design で宣言された oracle ID が tests/ 内に citation を持つことを検査する。
  *
  * forward-citation 規律: NEW oracle は tests に ID 明記必須 (未 citation = fail-close)。既存の
  * 未 citation 89 件は baseline (known-debt、縮小のみ可)。素朴 ID マッチは「テスト実在・ID 未記載」
@@ -55,7 +55,7 @@ export { collectOracleCitationSites, ORACLE_ID, ORACLE_ID_DUPLICATE_BASELINE };
 export interface OracleTestTraceInput {
   /** test-design doc で宣言された oracle ID。 */
   declared: string[];
-  /** dev/tests/ 内で citation された oracle ID。 */
+  /** tests/ 内で citation された oracle ID。 */
   referenced: Set<string>;
   /** known-debt allowlist (既存未 citation、2026-06-10 凍結の 89 件)。 */
   baseline: ReadonlySet<string>;
@@ -73,7 +73,7 @@ export interface OracleTestTraceInput {
   layerMirror?: OracleLayerMirrorInput;
 }
 
-const BASELINE_JSON_PATH = "dev/docs/governance/oracle-test-trace-baseline.json" as const;
+const BASELINE_JSON_PATH = "docs/governance/oracle-test-trace-baseline.json" as const;
 
 export type OracleTraceFailureReason =
   | "authority_read_failed"
