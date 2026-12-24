@@ -17,7 +17,6 @@ import {
   registerLiveReviewCommands,
   resolveLiveReviewTaskFile,
 } from "../../src/cli/review-live.ts";
-import { resolveRepositoryRoot } from "../../src/feedback/repository-root.ts";
 import {
   canonicalProjectIdentityBytes,
   loadProjectIdentityFromHead,
@@ -32,7 +31,6 @@ import {
   resolveProjectMemoryRoot,
   resolveProjectMemoryRootWithPorts,
 } from "../../src/runtime/project-memory-root.ts";
-import { seedAuthorDelegationRecord } from "./support/delegation-record-fixture.ts";
 import { gitTextTrimmed as git } from "./support/git.ts";
 import { heavyAfterEach } from "./support/hook-bounds.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
@@ -193,11 +191,6 @@ describe("project-scoped Memory routing integration (PLAN-L7-512 Slice 2)", () =
       realpathSync.native(join(primary, memory.source_path)),
     );
 
-    seedAuthorDelegationRecord(resolveRepositoryRoot(linked), {
-      provider: "codex",
-      model: "gpt-6-luna",
-      head: "a".repeat(40),
-    });
     const program = new Command().exitOverride();
     registerLiveReviewCommands(program.command("review"), {
       repoRoot: () => linked,

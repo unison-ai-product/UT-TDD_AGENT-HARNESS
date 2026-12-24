@@ -16,7 +16,6 @@ import {
   buildCleanDistributionPlan,
   validateAuthoringArtifactSet,
 } from "../../src/setup/index.ts";
-import { gatedDispatch } from "./helpers/canary-delegation-record.ts";
 import {
   CANARY_ASSET_NAMES,
   CANARY_FIXTURE_TAG,
@@ -465,7 +464,8 @@ describe("#418 Pack-only internal canary boundary (PR-1 / first layer)", () => {
       expect(memoryRegistration.content_digest).toMatch(/^sha256:[a-f0-9]{64}$/);
       expect(existsSync(join(fixture.consumerRoot, memoryRegistration.source_path))).toBe(true);
 
-      gatedDispatch(wrapperRun, fixture.consumerRoot, consumerHead, [
+      // L7 CANDIDATE-U-AMREC-010: 委譲の記録が無い consumer でも request を書く。
+      const dispatched = wrapperRun([
         "review",
         "live-dispatch",
         "--memory-id",
@@ -481,6 +481,8 @@ describe("#418 Pack-only internal canary boundary (PR-1 / first layer)", () => {
         "--author-family=codex",
         "--author-model=gpt-6-luna",
       ]);
+      expect(dispatched.status).toBe(1);
+      expect(dispatched.stdout.trim()).toBe("review live-dispatch: no_live_claude_workspace");
       const requestDir = join(fixture.consumerRoot, ".ut-tdd", "review", "requests");
       const requestFiles = readdirSync(requestDir).filter((name) =>
         /^[a-f0-9]{64}\.json$/.test(name),

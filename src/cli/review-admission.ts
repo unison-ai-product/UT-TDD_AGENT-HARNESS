@@ -75,14 +75,9 @@ export function reviewAdmissionDenial(input: {
   provider: "codex" | "claude";
   model: string;
   authorModel?: string;
-  lane?: string;
 }): string | undefined {
   const shape = reviewShapeDenial(input.revision, input.extraArgs);
   if (shape) return shape;
-  // blind-review は author model を request に束縛するため、不在は fail-close (#2480)。
-  if (input.lane === "blind-review" && !input.authorModel?.trim()) {
-    return "review_author_model_required: blind-review requires --review-author-model";
-  }
   return reviewerAdmissionDenial({
     authorFamily: input.authorFamily,
     provider: input.provider,

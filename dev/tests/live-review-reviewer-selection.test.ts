@@ -234,18 +234,19 @@ describe("live review reviewer selection (CANDIDATE-U-BLPKT-010..015)", () => {
     expect(args).toContain(`--model=${opus}`);
   });
 
-  it("CANDIDATE-U-BLPKT-012: 委譲 CLI は Astra 著・Sol 著の review を opus で起動する", () => {
+  it("CANDIDATE-U-BLPKT-012: 委譲 CLI は Astra 著・Sol 著・申告なしの review を opus で起動する", () => {
     for (const authorModel of ["astra", "gpt-6.3-astra", sol]) {
       const result = delegate(["--review-author-model", authorModel, "--model", opus]);
-      expect(result.stderr, authorModel).not.toContain("reviewer_tier_below_author");
-      expect(result.spawns, authorModel).toBe(1);
+      expect(result.spawns, result.stderr).toBe(1);
       expect(result.made, authorModel).toBe(true);
     }
+    const undeclared = delegate(["--model", opus]);
+    expect(undeclared.spawns, undeclared.stderr).toBe(1);
+    expect(undeclared.made).toBe(true);
   });
 
-  it("CANDIDATE-U-BLPKT-012: 委譲 CLI は authorModel 不在・未知・同じ family を拒否し、spawn も request 作成もしない", () => {
+  it("CANDIDATE-U-BLPKT-012: 委譲 CLI は未知の authorModel と同じ family を拒否し、spawn も request 作成もしない", () => {
     const cases: Array<[string[], string, Family]> = [
-      [["--model", fable], "review_author_model_required", "codex"],
       [
         ["--review-author-model", "toString", "--model", fable],
         "review_author_model_unknown",

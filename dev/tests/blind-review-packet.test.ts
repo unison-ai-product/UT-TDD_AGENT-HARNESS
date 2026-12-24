@@ -180,14 +180,13 @@ describe("blind review packet (CANDIDATE-U-BLPKT)", () => {
     expect(reviewerAdmissionDenial(base)).toBeUndefined();
   });
 
-  it("CANDIDATE-U-BLPKT-007: blind-review の入口は authorModel の不在と未知の authorModel を拒否する", () => {
+  it("CANDIDATE-U-BLPKT-007: 入口は authorModel の不在を通し、下限未満の reviewer と未知の authorModel を拒否する", () => {
     const entry = {
       revision: "rv1-x",
       extraArgs: [],
       authorFamily: "codex" as const,
       provider: "claude" as const,
       model: MODEL_IDS.claude.opus,
-      lane: "blind-review",
     };
     expect(
       reviewAdmissionDenial({
@@ -203,7 +202,7 @@ describe("blind review packet (CANDIDATE-U-BLPKT)", () => {
         authorModel: MODEL_IDS.codex.frontier,
       }),
     ).toBeUndefined();
-    expect(reviewAdmissionDenial(entry)).toContain("review_author_model_required");
+    expect(reviewAdmissionDenial(entry)).toBeUndefined();
     expect(reviewAdmissionDenial({ ...entry, authorModel: "toString" })).toBe(
       "review_author_model_unknown",
     );
