@@ -580,12 +580,6 @@ export function buildEvidence({ rehearse, exit, precondition, post, results, sec
         }
       : null,
     post: post && { sourceSha: post.sourceSha, c1: post.c1 },
-    originPins: results.flatMap((result) =>
-      result.pin ? [{ origin: result.origin, ...result.pin }] : [],
-    ),
-    recordLists: results.flatMap((result) =>
-      result.records ? [{ origin: result.origin, ...result.records }] : [],
-    ),
     results,
     seconds,
   };
