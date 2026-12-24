@@ -36,13 +36,13 @@ export type {
 } from "./design-protection-restructure-move.ts";
 export const RESTRUCTURE_MOVE_PIN: RestructureMovePin | null = {
   moveTablePath:
-    "docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r4.json",
-  moveTableSha256: "854f77316ec1b3ba799c02f25bf2324feac1854189b5e964f6e64ddcd672b26c",
+    "docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r5.json",
+  moveTableSha256: "1237aef0b1e19a36bf3e5568ee56810766c5234101ec0527264f7d854b8cdb03",
   handEditsPath:
-    "docs/governance/candidates/v4-roadmap/migration/issue2868-move-hand-edits-production-r4.json",
-  handEditsSha256: "007dcc623eb0d604f4b393bf2ac1654c978b6c50648cf54f72917261b60d6666",
+    "docs/governance/candidates/v4-roadmap/migration/issue2868-move-hand-edits-production-r5.json",
+  handEditsSha256: "f8966ec427f77028681e69fa5fb2071ddd886e2441b356c96447325494e15190",
   codemodEntryPath: "scripts/codemod-restructure-internal.mjs",
-  resolutionsSha256: "144d54712dec24435534a4b8073efcdfe65db2c76f7bbb7477470143433fa0c8",
+  resolutionsSha256: "08b3e6349ae2647944b6e09917f95a134f65924c67ecabc96f90dccf11817d7e",
 };
 export const IMPLEMENTATION_PATH_PREFIXES = ["src/", `${LEGACY_SCRIPT_ROOT}/`] as const;
 export const PROTECTED_PATH_PREFIXES = ["docs/design/", "docs/test-design/"] as const;
