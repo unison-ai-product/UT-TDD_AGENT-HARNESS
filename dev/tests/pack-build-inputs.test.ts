@@ -28,6 +28,7 @@ import {
 // 契約は dev/docs/design/harness/L6-function-design/pack-build-inputs.md、oracle は
 // dev/docs/test-design/harness/L7-unit/L7-pack-build-inputs-test-design.md。
 
+const TRACE_C1_NAME = "docs/templates/vmodel/L11-trace-uat.md"; // v3.1 の番号の C1 名 (Pack の契約で固定)
 const FIXED = [
   "docs/governance/node-toolchain-provenance.json",
   "docs/governance/vmodel-document-catalog.md",
@@ -111,7 +112,7 @@ describe("U-PKBIN selectPackBuildInputs (pure)", () => {
   });
 
   it("rejects a consumer C1 name when both the legacy and moved source exist", () => {
-    const c1Name = "docs/templates/vmodel/L11-trace-uat.md";
+    const c1Name = TRACE_C1_NAME;
     const movedSource = forwardPackName(c1Name);
     const rows = TARGET_PLACEMENT_ROWS.filter((row) => row.id === "TPR-071");
     expect(
@@ -173,10 +174,7 @@ describe("U-PKBIN selectPackBuildInputs (pure)", () => {
   });
 
   it("moved L12 sources resolve to their old L11/L12 C1 names", () => {
-    const c1Names = [
-      "docs/templates/vmodel/L11-trace-uat.md",
-      "docs/templates/vmodel/L12-acceptance-test-design.md",
-    ];
+    const c1Names = [TRACE_C1_NAME, "docs/templates/vmodel/L12-acceptance-test-design.md"];
     const rows = TARGET_PLACEMENT_ROWS.filter((row) => ["TPR-071", "TPR-072"].includes(row.id));
     const treePaths = [
       "product/parts/templates/test-design/L12-trace-uat.md",
@@ -199,7 +197,7 @@ describe("U-PKBIN selectPackBuildInputs (pure)", () => {
   });
 
   it("U-PKBIN-021: moved consumer source absence is a mapping_missing reason", () => {
-    const c1Names = ["docs/templates/vmodel/L11-trace-uat.md"];
+    const c1Names = [TRACE_C1_NAME];
     const rows = TARGET_PLACEMENT_ROWS.filter((row) => row.id === "TPR-071");
     expect(resolvePackBuildInputMappings({ c1Names, treePaths: [], rows })).toEqual({
       ok: false,

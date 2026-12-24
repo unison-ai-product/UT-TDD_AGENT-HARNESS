@@ -318,12 +318,13 @@ describe("U-PKBIN sync-pack / package wiring", () => {
     "U-PKBIN-021: 1件の moved template mapping が欠けたら他の入力を含め Pack repoDir を変更しない",
     ["pack", 75_000],
     () => {
+      const TRACE_C1_BASENAME = "L11-trace-uat.md"; // v3.1 の番号の C1 名 (Pack の契約で固定)
       const missing = seedBuildInputMappings.find(({ c1Name }) =>
-        c1Name.endsWith("L11-trace-uat.md"),
+        c1Name.endsWith(TRACE_C1_BASENAME),
       );
       if (!missing) throw new Error("fixture has no moved trace template mapping");
       // seed は Pack の名前で置くので、移動の書き換えに掛からない形で C1 名を作る (#2868)。
-      const l12C1Name = missing.c1Name.replace("L11-trace-uat.md", "L12-acceptance-test-design.md");
+      const l12C1Name = missing.c1Name.replace(TRACE_C1_BASENAME, "L12-acceptance-test-design.md");
       const movedL11 = "product/parts/templates/test-design/L12-trace-uat.md";
       const movedL12 = "product/parts/templates/test-design/L12-acceptance-test-design.md";
       const source = cloneSource("c021", (root) => {

@@ -65,7 +65,7 @@ const ROUTING_TEST_DESIGN = [
   "",
 ].join("\n");
 
-const UX_LEFTOVER = "docs/design/harness/L10-ux/visual-design.md";
+const UX_LEFTOVER = "docs/design/harness/L10-ux/visual-design.md"; // v3.1 の番号のまま残す経過措置の path (O-08)
 const ROUTING_LEFTOVER = "docs/test-design/harness/proposal-document-coverage-routing.md";
 
 /** 移動前の配置 (旧 root だけ)。 */

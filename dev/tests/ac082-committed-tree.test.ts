@@ -23,7 +23,7 @@ function fixture(withRegistry = true): { root: string; commit: string } {
   const { registry, contract } = lrgOk();
   if (withRegistry) put("docs/process/vmodel-layer-registry.yaml", YAML.stringify(registry));
   put("docs/process/vmodel-contract.yaml", YAML.stringify(contract));
-  put("product/guide.md", "L8 結合テスト\n");
+  put("product/guide.md", "L8 結合テスト\n"); // v3.1 の語 (検査器への入力)
   put("product/parts/templates/design/L6-function-spec.md", "retained L6 template\n");
   put("product/opaque.bin", Buffer.from([0, 1, 2]));
   put("product/invalid-utf8.txt", Buffer.from([0xc3, 0x28]));
