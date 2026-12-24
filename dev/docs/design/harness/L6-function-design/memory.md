@@ -78,7 +78,8 @@ Claude の受信先は `waitForClaudeMemory` の Stop 待機開始だけで登�
 `session_id`、runtime source revision を既存 `activateClaudeWakeGeneration` に渡し、generation marker・
 capability・authority を一組として更新する。`/clear` で session ID が変わった場合、新しい SessionStart
 registration が旧 generation を supersede し、旧 Stop waiter は次の authority check で `superseded` として
-終了する。登録失敗は SessionStart hook を止めず、canonical request と inbox entry は既存の保持規則に従う。
+終了する。新しい SessionStart 後に遅れて開始した旧 Stop も、新登録済みの別 session generation を置換しない。
+登録失敗は SessionStart hook を止めず、canonical request と inbox entry は既存の保持規則に従う。
 
 受信先 routing は marker の経過時間だけで reject しない。explicit session targetは `resolveLiveClaudeTarget`
 でauthorityまで検証する。15分の
