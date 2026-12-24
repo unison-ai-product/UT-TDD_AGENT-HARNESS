@@ -14,7 +14,7 @@ owner: PM
 
 ## 1. 位置付け
 
-対になる設計文書は `docs/design/harness/L6-function-design/gui-review-submit.md` の §3 方式、§4 不変条件、§6 単体契約である。本書は候補の oracle `CANDIDATE-U-GUIRV-001`〜`018` を定める。正式 ID への昇格は、citing test が main に入った後の docs PR で行う。実装テストは、001〜014 と 017 の `tests/gui-review-submit.test.ts`、015・016 の `tests/gui-review-journey.test.ts`、018 の `tests/review-live-wake-failure.test.ts` である。015・016 は L6 §7 の前提 (#2480 と #3088 の変更) が入った tree で通る。
+対になる設計文書は `docs/design/harness/L6-function-design/gui-review-submit.md` の §3 方式、§4 不変条件、§6 単体契約である。本書は候補の oracle `CANDIDATE-U-GUIRV-001`〜`017` を定める。正式 ID への昇格は、citing test が main に入った後の docs PR で行う。実装テストは、001〜014 と 017 の `tests/gui-review-submit.test.ts`、015・016 の `tests/gui-review-journey.test.ts` である。015・016 は L6 §7 の前提 (#2480 と #3088 の変更) が入った tree で通る。
 
 ## 2. fixture
 
@@ -28,7 +28,6 @@ owner: PM
 |---|---|---|
 | `CANDIDATE-U-GUIRV-001` | Codex 著 → Claude GUI が 1 回で完結 | 入力: Codex 著の request、Claude の環境変数と transcript、PASS の判定 file。期待: receipt 1 件 (`reviewerFamily` は claude)、`evaluateMergeGate` が ok、`runReview` の呼び出し 0 回。反例: 委譲を起動する実装、receipt の形が gate に合わない実装。レベル: integration。 |
 | `CANDIDATE-U-GUIRV-002` | Claude 著 → Codex GUI が 1 回で完結 | 入力: Claude 著の request を `live-dispatch` で発行し、Codex の環境変数と rollout で提出する。期待: dispatch は exit 0 で、`published` と表示せず `review submit` を示す (`--request` は依頼の digest の 64 桁)。JSON は `ok: false` のまま。提出後は 001 と同じで `reviewerFamily` は codex。反例: 片方向だけの実装、wake が無いのに発行済みと表示する実装。レベル: integration。 |
-| `CANDIDATE-U-GUIRV-018` | Claude への通知の失敗から先へ進める | 入力: Claude への通知の置き場に書けない状態で、Codex 著の PR を `live-dispatch` する。続けて同じ引数に `--json` を付けて出し直す。期待: どちらも exit 1 で理由は `review_wake_publish_failed`。stdout の文は変わらず、`review submit` の command (`--request` は digest の 64 桁) が stderr と JSON の `next` に出る。request は 1 件のまま。反例: 残った request の扱い方を示さない実装、失敗を成功と表示する実装。レベル: integration。 |
 | `CANDIDATE-U-GUIRV-003` | 同 family の拒否 | 入力: Claude 著の request を Claude のセッションで、Codex 著を Codex のセッションで提出する。期待: `same_family_reviewer_denied`。attempt・receipt・audit は増えない。反例: attempt を消費してから拒否する実装。レベル: integration。 |
 | `CANDIDATE-U-GUIRV-004` | 古い head の拒否 | 入力: request の後に PR の head が進んだ状態で、古い head を提出する。期待: `pull_request_head_mismatch`、custody への書き込みなし。反例: request との一致だけを見る実装。レベル: integration。 |
 | `CANDIDATE-U-GUIRV-005` | 依頼の無い判定の拒否 | 入力: request が無い PR と head の組。期待: `review_request_not_found`、request を作らない。反例: 提出の時に request を作る実装。レベル: integration。 |
