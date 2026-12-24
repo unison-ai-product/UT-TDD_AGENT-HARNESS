@@ -27,8 +27,8 @@ workflow 修正を意味しない。対応する `it.fails` は候補引用か�
 
 | ID | 対象・入力 | 期待 |
 | --- | --- | --- |
-| `U-CIPOL-040` | source profile で load した `attestation_runtime` (`.github/workflows/review-attestation.yml`) の `actions/setup-node` pin を読む | Node pin は審査済みの `24.22.3` と一致する。現在の Red は実 workflow の `24.13.0` で不一致となる |
-| `U-CIPOL-041` | Pack policy fixture (`dev/tests/github-ci-policy.test.ts`) と load 済み Pack template (`product/parts/templates/github/common/pack-harness-check.yml`) の `actions/setup-node` pin を読む | template と fixture の両方が `24.22.3` で一致する。現在の Red は fixture `24.13.0` と template `24.22.3` の不一致となる |
+| `U-CIPOL-040` | source profile で load した `attestation_runtime` (`.github/workflows/review-attestation.yml`) の `actions/setup-node` pin を読む | `node-version` の literal を持たず、`node-version-file: .node-version` を指す (Issue #1873 で読み替え)。版の値は `toolchain-pin` の `U-TOOLPIN-001` が `.node-version` について確かめる |
+| `U-CIPOL-041` | Pack policy fixture (`dev/tests/github-ci-policy.test.ts`) と load 済み Pack template (`product/parts/templates/github/common/pack-harness-check.yml`) の `actions/setup-node` pin を読む | template と fixture の両方が `node-version-file: .node-version` で一致する (Issue #1873 で読み替え) |
 
 いずれの oracle も pin 値の比較だけを行う。trigger、permissions、job、required-check
 の判定規則や workflow の他の内容はこの Issue で変更しない。

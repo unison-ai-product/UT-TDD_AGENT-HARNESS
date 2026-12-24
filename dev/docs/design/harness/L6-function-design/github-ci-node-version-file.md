@@ -21,7 +21,8 @@ L5 `internal-processing.md` の「Node toolchain authority」節の項目 2 (sou
    持ち方だけを改める。審査済みの 1 点（版）の正本は `.node-version` であり、`NODE_TOOLCHAIN_POLICY.nodeVersion` との完全一致は
    `toolchain-pin` が引き続き検査する。Node の封印（版・archive digest・`dev/docs/governance/node-toolchain-provenance.json`・
    executable receipt）は変えない。新しい機構・rule は足さない。
-   - **source workflow（実測 2026-11-20: `harness-check.yml` に 5 か所、`review-attestation.yml` に 1 か所の `node-version` リテラル）**:
+   - **source workflow（実測 2026-11-20: `harness-check.yml` に 5 か所、`review-attestation.yml` に 1 か所の `node-version` リテラル。
+     その後に増えた `merge-hold.yml` と `release-upgrade.yml` も同じ形にする）**:
      `actions/setup-node` の `with` は `node-version-file: .node-version` を持ち、`node-version` キーを持たない。`cache: npm` など
      他のキーは変えない。`node-version-file` は checkout 済みの作業ツリーから読むので、各 setup-node は同じ job 内で先行する
      `actions/checkout` の後ろに置く（現状の全 job で成立済み）。`review-attestation.yml` は default branch を checkout するため、
