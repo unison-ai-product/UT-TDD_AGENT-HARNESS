@@ -1,9 +1,23 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ensureDir, readRegularFileSync, writeFileIfAbsentSync } from "../../src/shared/fs.ts";
+import {
+  ensureDir,
+  readRegularFileSync,
+  replaceFileSync,
+  writeFileIfAbsentSync,
+} from "../../src/shared/fs.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 describe("shared fs", () => {
@@ -30,6 +44,39 @@ describe("shared fs", () => {
     const target = join(root, "file.txt");
     writeFileSync(target, "x");
     expect(() => ensureDir(target)).toThrow();
+    removeTestTree(root);
+  });
+
+  it("replaceFileSync waits out a reader that blocks the rename", () => {
+    const root = mkRoot();
+    const file = join(root, "f.json");
+    writeFileSync(file, "old");
+    let calls = 0;
+    const rename = (from: string, to: string): void => {
+      calls += 1;
+      if (calls < 3) throw Object.assign(new Error("busy"), { code: "EPERM" });
+      renameSync(from, to);
+    };
+    replaceFileSync(file, "new", { rename });
+    expect(calls).toBe(3);
+    expect(readFileSync(file, "utf8")).toBe("new");
+    expect(readdirSync(root)).toEqual(["f.json"]);
+    removeTestTree(root);
+  });
+
+  it.each([
+    "EPERM",
+    "ENOSPC",
+  ])("replaceFileSync keeps the old file when the rename fails (%s)", (code) => {
+    const root = mkRoot();
+    const file = join(root, "f.json");
+    writeFileSync(file, "old");
+    const rename = (): void => {
+      throw Object.assign(new Error("rename failed"), { code });
+    };
+    expect(() => replaceFileSync(file, "new", { rename })).toThrow("rename failed");
+    expect(readFileSync(file, "utf8")).toBe("old");
+    expect(readdirSync(root)).toEqual(["f.json"]);
     removeTestTree(root);
   });
 

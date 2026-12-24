@@ -104,7 +104,7 @@ export function reviewOutputContract(
   return [
     "レビュー完了時は、行頭の verdict 行を必ず 1 件出力してください。再掲する場合も値を一致させてください。",
     "使用できる verdict は `VERDICT: PASS`、`VERDICT: PASS-WEAK`、`VERDICT: FLAG` の 3 種だけです。",
-    "finding は行頭に型付きで 1 行ずつ出力してください。型は `FINDING[correctness]:` (正しさ・契約・安全性の欠陥。blocking) と `FINDING[preference]:` (好み・命名・書き方の提案。blocking に数えない) の 2 種だけです。型の無い finding は拒否されます。",
+    "finding は行頭に型付きで 1 行ずつ出力してください。型は `FINDING[correctness]:` (正しさ・契約・安全性の欠陥。blocking) と `FINDING[preference]:` (好み・命名・書き方の提案。blocking に数えない) の 2 種だけです。型の無い finding は `FINDING[correctness]:` として扱います。",
     "FLAG の場合は、`FINDING[correctness]:` を 1 件以上出力してください。",
     "PASS または PASS-WEAK の場合は `FINDING[correctness]:` を出力しないでください (`FINDING[preference]:` は出力してよい)。",
     "最終の行頭 `VERDICT:` を出力した後に、行頭で `REFACTOR:` を 1 件出力してください。値は `commit-ok`、`none-ok`、`not-applicable`、`commit-tests-changed`、`none-rejected` のいずれかです。",
@@ -178,14 +178,13 @@ export function extractVerdict(logText: string): Outcome<VerdictExtraction> {
   for (const line of lines.slice(lastVerdictLine + 1)) {
     const match = /^FINDING(?:\[([^\]]*)\])?:(.*)$/.exec(line);
     if (!match) continue;
-    // 型の無い・未知の型の finding は、本文の空非空によらず受理しない (空本文でも型検査を先に行う)。
-    if (match[1] !== "correctness" && match[1] !== "preference") {
-      return failure("finding_type_invalid");
-    }
     const body = match[2].trim();
+    // 型の書き忘れは、止める側の correctness として読む。未知の型と、型も本文も無い行は受理しない。
+    const type = match[1] ?? (body ? "correctness" : undefined);
+    if (type !== "correctness" && type !== "preference") return failure("finding_type_invalid");
     // 正規型の空本文は数えない (U-RVCON-010)。
     if (!body) continue;
-    if (match[1] === "correctness") blockingFindings.push(body);
+    if (type === "correctness") blockingFindings.push(body);
   }
 
   if (verdict === "FLAG" && blockingFindings.length === 0) {

@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { ReviewReceipt, ReviewRequest } from "./review-dispatch.ts";
-import { reviewInputRoots } from "./review-input-roots.ts";
+import { reviewInputRoots, unreadableReviewFile } from "./review-input-roots.ts";
 import {
   isReceiptAcceptedForRequest,
   parseZonedTimestamp,
@@ -20,8 +20,9 @@ export type ReviewRequestSplitVerdict = { ok: true } | { ok: false; reason: stri
 /** 判定不能 (読めない・復元できない request) を示す内部の目印。 */
 const UNREADABLE = Symbol("unreadable");
 
-function unreadable(name: string): ReviewRequestSplitVerdict {
-  return { ok: false, reason: `review_request_split_unreadable:${name}` };
+function unreadable(directory: string, name: string): ReviewRequestSplitVerdict {
+  const detail = unreadableReviewFile(join(directory, name));
+  return { ok: false, reason: `review_request_split_unreadable:${name}: ${detail}` };
 }
 
 function restoreCustodyRequest(value: Record<string, unknown>): ReviewCustodyRequest | undefined {
@@ -93,12 +94,12 @@ function collectOtherMemoryRequests(
       .filter((entry) => entry.endsWith(".json"))
       .sort()) {
       const value = readRequestFile(join(directory, name));
-      if (value === UNREADABLE) return unreadable(name);
+      if (value === UNREADABLE) return unreadable(directory, name);
       if (value.pr !== input.pr || value.exactHead !== input.exactHead) continue;
-      if (typeof value.memoryId !== "string") return unreadable(name);
+      if (typeof value.memoryId !== "string") return unreadable(directory, name);
       if (value.memoryId === input.memoryId) continue;
       const restored = restoreCustodyRequest(value);
-      if (restored === undefined) return unreadable(name);
+      if (restored === undefined) return unreadable(directory, name);
       others.push(restored);
     }
   }

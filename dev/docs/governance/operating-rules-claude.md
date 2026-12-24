@@ -101,6 +101,10 @@ node -e "const fs=require('fs'),d='.ut-tdd/logs/session';let n=0;for(const f of 
 `cross_agent` を称してはならない — 上限で別 family を使えなかった場合は
 `intra_runtime_subagent` として記録し、上限解除後に cross review を取り直す。
 
+回避できるのは実装などの作業を続けることだけである。判断 gate と merge には別 family の review が要り、
+`intra_runtime_subagent` の記録では通らない。上限の解除を待って review を取り、その間も実装と、review を
+待たない作業は続ける。
+
 
 ## Doctor Invocation Discipline (PLAN-L7-442) の本文
 

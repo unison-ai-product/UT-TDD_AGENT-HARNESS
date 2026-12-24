@@ -9,11 +9,10 @@ import {
   readFileSync,
   rmSync,
   unlinkSync,
-  writeFileSync,
   writeSync,
 } from "node:fs";
 import { join } from "node:path";
-import { ensureDir } from "../shared/fs.ts";
+import { ensureDir, replaceFileSync } from "../shared/fs.ts";
 import { type ReviewContextNamespaces, strictReviewerDenial } from "./review-context-namespace.ts";
 import type { ReviewReceipt } from "./review-dispatch.ts";
 import {
@@ -145,7 +144,7 @@ function persist(input: { repoRoot: string; category: "requests" | "receipts"; v
   const directory = join(repoRoot, ".ut-tdd", "review", category);
   ensureDir(directory, { recursive: true });
   const path = join(directory, `${valueDigest}.json`);
-  writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`, "utf8");
+  replaceFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
   return { path, digest: valueDigest };
 }
 

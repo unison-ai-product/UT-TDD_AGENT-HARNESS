@@ -386,12 +386,12 @@ describe("W2 review request split guard (issue #421, UTV4-AC-010)", () => {
       writeRequestFile(repo, "broken.json", "{not json");
       expect(splitVerdict(repo)).toEqual({
         ok: false,
-        reason: "review_request_split_unreadable:broken.json",
+        reason: expect.stringContaining("review_request_split_unreadable:broken.json: "),
       });
       const live = liveAttempt(repo);
       expect(live.result).toMatchObject({
         ok: false,
-        reason: "review_request_split_unreadable:broken.json",
+        reason: expect.stringContaining("review_request_split_unreadable:broken.json: "),
       });
       expect(live.issueRequest).not.toHaveBeenCalled();
       expect(live.publishReviewWake).not.toHaveBeenCalled();
@@ -447,7 +447,7 @@ describe("W2 review request split guard (issue #421, UTV4-AC-010)", () => {
       );
       expect(splitVerdict(repo)).toEqual({
         ok: false,
-        reason: "review_request_split_unreadable:numeric.json",
+        reason: expect.stringContaining("review_request_split_unreadable:numeric.json: "),
       });
       const live = liveAttempt(repo);
       expect(live.result).toMatchObject({ ok: false });
