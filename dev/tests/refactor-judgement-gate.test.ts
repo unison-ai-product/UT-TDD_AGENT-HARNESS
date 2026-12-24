@@ -62,7 +62,7 @@ describe("refactor judgement gate oracles", () => {
     let observed: unknown[] = [];
     const runGh = ((...args: unknown[]) => {
       observed = args;
-      return JSON.stringify(files);
+      return `${JSON.stringify(files.slice(0, 2))}\n${JSON.stringify(files.slice(2))}`;
     }) as never;
     expect(readPullRequestChanges(465, runGh)).toEqual([
       { kind: "added", path: "src/a.ts" },
@@ -74,6 +74,8 @@ describe("refactor judgement gate oracles", () => {
     expect(observed[1]).toContain("api");
     expect(observed[1]).toContain("repos/{owner}/{repo}/pulls/465/files");
     expect(observed[1]).toContain("--paginate");
+    expect(observed[1]).toContain("[.[] | {filename, previous_filename, status}] | @json");
+    expect((observed[2] as { maxBuffer: number }).maxBuffer).toBeGreaterThan(1024 * 1024);
   });
 
   it("U-REFACTORGATE-065: 3000 件で打ち切り一覧を拒否する", () => {
