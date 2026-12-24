@@ -102,9 +102,10 @@ issue: 1300
 | `U-REFACTORGATE-076` | `getPullRequestChanges` が `HTTP 502` で throw / `getPullRequest` が throw (別ケース) | 前者は DENY `refactor_target_unavailable:gh_failed:HTTP 502` で merge port 0 回。後者は既存どおり `gh_fetch_failed:*` で、`getPullRequestChanges` 0 回 | 例外を握りつぶして対象外にする / `getPullRequest` 失敗の後に本 gate を呼ぶ |
 | `U-REFACTORGATE-077` | CLI (`registerPrMergeCommands`) を fake port で実行、判定欄なし | 標準出力が `pr merge — DENY pr=#<n> head=<sha> reason=refactor_judgement_missing`、exit code 1 | 出力形式を変える |
 | `U-REFACTORGATE-078` | 対象の PR。旧 HEAD A に判定欄なしの `merge_ready` receipt、新 HEAD B に `commit-ok` の `merge_ready` receipt があり、facts の HEAD は B (L6 §6 の回復手順) | MERGED。`entriesForHead` は B の entry だけで、A の receipt は custody に残り内容も変わらない | `entriesForHead` に他 HEAD の entry を混ぜる / 回復で旧 receipt を書き換える |
-| `U-REFACTORGATE-079` | Pack 導入先 (source marker なし) の `src/` 変更 PR、旧形式で判定欄のない exact-HEAD verdict receipt。changes port は呼ばれたら `HTTP 502` を throw する | changes port は 0 回、本 gate の `refactor_target_unavailable` / `refactor_judgement_missing` は出ない。既存 review / 必須 check / hold が ok なら MERGED | 開発元判定より前に changes を読む / 導入先へ本 gate を適用する / 既存 gate を飛ばす |
+| `U-REFACTORGATE-079` | Pack 導入先 (source marker なし) の `src/` 変更 PR、旧形式で判定欄のない exact-HEAD verdict receipt。changes port は呼ばれたら `src/a.ts` を返す | changes port は 0 回、本 gate の `refactor_judgement_missing` は出ない。既存 review / 必須 check / hold が ok なら MERGED | 開発元判定より前に changes を読む / 導入先へ本 gate を適用する / 既存 gate を飛ばす |
+| `U-REFACTORGATE-080` | Pack 導入先 (source marker なし) で changes port は呼ばれたら `HTTP 502` を throw する | changes port は 0 回、本 gate の `refactor_target_unavailable` は出ない。既存 review / 必須 check / hold が ok なら MERGED | 導入先で変更一覧を取得する / 取得不能を本 gate の拒否理由にする |
 
-`U-REFACTORGATE-073` と `U-REFACTORGATE-079` は適用範囲の対である。前者は source marker のある harness 開発元で判定欄欠落を拒否し、後者は導入先の source path・旧 receipt・変更一覧取得不能を与えて本 gate を呼ばない。導入先でも review、必須 check、hold は既存の oracle で継続して検証する。
+`U-REFACTORGATE-073` と `U-REFACTORGATE-079`〜`080` は適用範囲の対である。前者は source marker のある harness 開発元で判定欄欠落を拒否し、後者は導入先の source path / 旧 receipt と変更一覧取得不能を別々に与えて本 gate を呼ばない。導入先でも review、必須 check、hold は既存の oracle で継続して検証する。
 
 ## 4. 既存 oracle との関係
 
