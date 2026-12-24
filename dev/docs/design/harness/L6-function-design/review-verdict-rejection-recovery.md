@@ -185,7 +185,7 @@ oracle は L7 pair で固定する。正式 ID への昇格は src を含まな�
 | CANDIDATE-U-RVREJ-010 | 再試行を経ても、拒否された verdict の本文と `attempt_verdict_rejected` event が audit に残る |
 | CANDIDATE-U-RVREJ-011〜024 | 正本: L7 |
 
-## 7. 実装順序 (別 PR、1 PR = 1 論点)
+実装順序 (別 PR、1 PR = 1 論点) は次のとおり。
 
 1. §3.3 末尾の未確認事項の確認 (旧 request の audit)。Issue へ記録。
 2. L7 oracle の Red (`it.fails`)。
