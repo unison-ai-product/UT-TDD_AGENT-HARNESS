@@ -30,6 +30,7 @@ fail-close 化と guard 範囲導出」節。本書はその契約を検証す�
 - テスト実装: `dev/tests/consumer-ci-workflow-red.test.ts`, `U-CICONS-001..005` / `U-CICONS-011..014`;
   `dev/tests/consumer-ci-guard-red.test.ts`, `U-CICONS-006..010` / `U-CICONS-015..018`;
   `dev/tests/consumer-removed-generated-files.test.ts`, `CANDIDATE-U-CICONS-019`。
+- `.gitignore` の管理範囲: `dev/tests/consumer-setup-concurrency.test.ts`, `CANDIDATE-U-CICONS-020`。
 
 ## 3. Formal oracle matrix
 
@@ -54,3 +55,4 @@ fail-close 化と guard 範囲導出」節。本書はその契約を検証す�
 | `U-CICONS-017` | `origin/<base>` 優先 | 入力: `origin/<base>` と local `<base>` を異なる commit に置く。local `<base>` を古い位置に、`origin/<base>` を新しい位置に進め、両者の差分に当たる commit に違反を置く (どちらを基点にするかで判定が変わる構成)。期待: `origin/<base>` を基点にした範囲で判定する。反例: local `<base>` を優先して判定が逆になる |
 | `U-CICONS-018` | `--commit-file` は上書き | 入力: 有効な (Conventional な) subject だけを書いた `--commit-file` を渡し、導出範囲には違反 commit がある。期待: `--commit-file` の内容だけで判定して pass する (範囲の違反は見ない)。反例: `--commit-file` と導出範囲を合算して fail する |
 | `CANDIDATE-U-CICONS-019` | 利用者が消した生成物 | 入力: setup の結果を commit した一時 repo の新しい clone で setup を再実行する。(a) `.github/ISSUE_TEMPLATE/` を後から消して commit、(b) 最初から commit しない、(c) `.codex/hooks.json` (必須) を commit しない、(d) `ut-tdd.project.json` だけを commit、(e) 導入済みの repo で team 用 setup。期待: (a)(b) は `git status --porcelain` が空で、(a) は notice に消えた path が出る。(c) は作り直して差分に出る。(d) は全 file を作る。(e) は CODEOWNERS を作る。反例: 消した file を作り直して差分検査を落とす、必須 file の欠落を黙って通す、初回導入や team 用の file を作らない |
+| `CANDIDATE-U-CICONS-020` | `.gitignore` の管理範囲 | 入力: canary.14〜16 の管理範囲 (`.ut-tdd/assets/`) と利用者の行を持つ導入先で setup を流し、`.ut-tdd/` の下の差し替え・memory・runtime・状態に file を置く。同じ Release の再実行の前に管理範囲を旧形へ戻して流し直す。期待: 範囲が `.ut-tdd/*`・`!.ut-tdd/overrides/`・`!.ut-tdd/memory/` に置き換わり、利用者の行は残る。`git status` に出るのは差し替えと memory だけ。反例: `.ut-tdd/` の除外で差し替えが git から見えない |

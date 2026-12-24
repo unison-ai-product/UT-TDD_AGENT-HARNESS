@@ -55,7 +55,7 @@ issue: 930
 
 ### 中断・破損からの復旧の oracle (L6 §4.1)
 
-テストは `dev/tests/directory-lock.test.ts` (001・002) と `dev/tests/consumer-runtime-recovery.test.ts` (003〜008) に置く。
+テストは `dev/tests/directory-lock.test.ts` (001・002)、`dev/tests/consumer-runtime-recovery.test.ts` (003〜008) と `dev/tests/consumer-setup-concurrency.test.ts` (009・010) に置く。
 
 | ID | 対象 | 入力・期待・反例 |
 |---|---|---|
@@ -67,6 +67,8 @@ issue: 930
 | `CANDIDATE-U-RTRECOV-006` | 複製先の作り直し | 入力: 導入済みの directory を複製し、複製先で流す。期待: 複製先だけが変わり、元の tree は不変 |
 | `CANDIDATE-U-RTRECOV-007` | 確かめられない runtime は作り直さない | 入力: manifest が読めない、または別の product。期待: 従来の符号で拒否し、tree は不変 |
 | `CANDIDATE-U-RTRECOV-008` | 記録の版の検査を通す | 入力: 置き換えられる世代の snapshot を壊してから移動する。期待: 記録の版の不整合で拒否し、tree は不変。反例: 世代を不明として検査を素通りする |
+| `CANDIDATE-U-RTRECOV-009` | 並んだ setup の後の側は何も消さない | 入力: 後の setup が復元用の写しを取った後、lock を取る前に、別の setup が同じ導入先で完了する。期待: 後の setup は `consumer_runtime_identity_mismatch` で終わり、先の setup が書いた `active.json`、launcher、`AGENTS.md` が残る。反例: 古い写しへ戻して file を消す |
+| `CANDIDATE-U-RTRECOV-010` | 初回導入での hook の移行 | 入力: canary.7 が生成した `.claude/settings.json` と `.codex/hooks.json` を持ち、runtime の無い導入先で setup を 1 回流す。期待: 記録 hook の timeout が現行の予算になり、`doctor --setup-smoke` が通る。反例: 2 回目の setup まで赤のまま |
 
 ## 4. 実測の結果と前提
 
