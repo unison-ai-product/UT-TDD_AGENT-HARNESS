@@ -8,8 +8,8 @@ export type GenerationInputSelection =
   | { ok: false; reason: "missing" | "ambiguous" };
 
 const INPUT_PATHS: Readonly<Record<GenerationInputName, string>> = {
-  provenance: "docs/governance/node-toolchain-provenance.json",
-  builder: "scripts/build-node.mjs",
+  provenance: "dev/docs/governance/node-toolchain-provenance.json",
+  builder: "dev/scripts/build-node.mjs",
 };
 
 /**
