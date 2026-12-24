@@ -352,6 +352,8 @@ if (executable === "gh" || executable === "gh.exe") {
   if (exact("pr", "view", "418", "--json", "headRefOid,state,statusCheckRollup,isDraft,mergeable") || exact("pr", "view", "418", "--json", "labels,body,closingIssuesReferences") || exact("pr", "view", "418", "--json", "headRefName,baseRefName,body")) record(JSON.stringify(argv[4].startsWith("labels") ? { labels: [], body: "", closingIssuesReferences: [] } : argv[4].startsWith("headRefName") ? { headRefName: "feat/canary-418", baseRefName: "main", body: "" } : { headRefOid: expectedHead, state: "OPEN", isDraft: false, mergeable: "MERGEABLE", statusCheckRollup: [{ __typename: "CheckRun", conclusion: "SUCCESS" }] }) + "\\n");
   // Harness Policy Guard 段 B の事実: 変更 path 無し (対象外) と status 無し。
   if (exact("api", "--paginate", "repos/{owner}/{repo}/pulls/418/files", "--jq", ".[] | .filename, (.previous_filename // empty)")) record();
+  // #1337 refactor gate: an empty changed-file list keeps the Pack canary outside source-only scope.
+  if (exact("api", "repos/{owner}/{repo}/pulls/418/files", "--paginate", "--jq", "[.[] | {filename, previous_filename, status}] | @json")) record("[]\\n");
   if (exact("api", "repos/{owner}/{repo}/commits/" + expectedHead + "/status", "--jq", "[.statuses[] | {context, state}]")) record("[]\\n");
   if (argv.length === 5 && argv[0] === "pr" && argv[1] === "comment" && argv[2] === "418" && argv[3] === "--body" && new RegExp("^PR #418 exact HEAD " + expectedHead + " のcanonical review receipt。\\\\nverdict=PASS blocking=0\\\\nreviewRevision=rv1-[a-f0-9]{64}\\\\nreviewerFamily=claude\\\\nreceiptDigest=[a-f0-9]{64}$").test(argv[4])) record();
   if (exact("pr", "merge", "418", "--merge", "--match-head-commit", expectedHead)) record();
