@@ -65,6 +65,17 @@ describe("AC-082 committed-tree and CLI behavior", () => {
     });
   }, 90_000);
 
+  it.fails("U-TPREG-022: excludes the real transitional placement paths from the commit audit", () => {
+    const { root } = fixture();
+    const path = "docs/design/harness/L10-ux/visual-design.md"; // v3.1 の番号のまま残す経過措置の path (O-08)
+    writeFileSync(join(root, "product/guide.md"), `See ${path}\n`);
+    execFileSync("git", ["commit", "-qam", "refer to a transitional path"], { cwd: root });
+    const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" });
+    const report = analyzeAc082Commit(root, commit.trim());
+    expect(report.findings).toEqual([]);
+    expect(report.oldVocabulary?.allowed?.transitional_path).toBe(1);
+  });
+
   it("rejects a committed tree with a missing registry", () => {
     const { root, commit } = fixture(false);
     const report = analyzeAc082Commit(root, commit);

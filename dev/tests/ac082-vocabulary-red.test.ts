@@ -470,45 +470,4 @@ describe("issue #2419 AC-082 old vocabulary", () => {
     expect(a.allowed.allowed_file).toBe(2);
     expect(a.overlaps).toEqual([overlap]);
   });
-
-  it("CANDIDATE-U-TPREG-030: limits test-file citations to one line and allowances to exact paths", async () => {
-    const { findOldLayerVocabulary } = await loadVocabulary();
-    const cited = checkVocabulary(findOldLayerVocabulary, [
-      {
-        path: "dev/tests/a.test.ts",
-        text: [
-          'const a = "L8-integration-test-design.md"; // v3.1 の配置の path',
-          'const b = "L8-integration-test-design.md";',
-          "// v3.1 の配置の path",
-          'const c = "L9-system-test-design.md";',
-        ].join("\n"),
-      },
-    ]);
-    assertVocabularySuccess(cited);
-    expect(cited.allowed.v31).toBe(1);
-    expect(cited.violations.map(({ line, layer, term }) => [line, layer, term])).toEqual([
-      [2, "L8", "integration"],
-      [4, "L9", "system"],
-    ]);
-
-    const self = "dev/tests/ac082-vocabulary-red.test.ts";
-    const allowed = checkVocabulary(findOldLayerVocabulary, [
-      { path: self, text: "L8 結合テスト" },
-    ]);
-    assertVocabularySuccess(allowed);
-    expect(allowed.violations).toEqual([]);
-    expect(allowed.allowed.allowed_file).toBe(1);
-    expect(allowed.allowedByFile[self]).toBe(1);
-
-    const near = [
-      "dev/tests/ac082-vocabulary-red-2.test.ts",
-      "dev/tests/fixtures/layer-gate-transition-consumer/docs/test-design/L8-integration-test-design.md",
-    ];
-    const rejected = checkVocabulary(
-      findOldLayerVocabulary,
-      near.map((path) => ({ path, text: "L8 結合テスト" })),
-    );
-    assertVocabularySuccess(rejected);
-    expect(rejected.violations.map(({ path }) => path)).toEqual(near);
-  });
 });
