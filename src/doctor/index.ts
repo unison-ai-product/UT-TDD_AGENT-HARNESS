@@ -44,7 +44,6 @@ export { checkDependencyDrift, checkRegressionExpansion } from "./dependency-reg
 export { checkDocConsistency, checkEntityCoverage, checkFrRegistryAudit } from "./doc-registry.ts";
 export {
   checkAssetDrift,
-  checkBranchKind,
   checkChangeImpact,
   checkChangeSetIntegrity,
   checkDescentObligation,

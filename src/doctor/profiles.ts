@@ -74,7 +74,6 @@ export const FULL_DOCTOR_OUTPUT_IDS = [
   "change-impact",
   "change-set-integrity",
   "verification-profile",
-  "branch-kind-check",
   "coding-rules",
   "design-language",
   "design-doc-owner",
