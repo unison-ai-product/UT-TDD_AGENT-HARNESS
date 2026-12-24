@@ -5,7 +5,10 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { executeAdapterPlanForCli } from "../../src/cli/delegation.ts";
 import { beginRuntimeRecord } from "../../src/cli/delegation-support.ts";
 import { buildAdapterPlan } from "../../src/runtime/adapter.ts";
-import { DELEGATION_CHILD_TIMEOUT_MS, delegationRecordDir } from "../../src/team/delegation-record.ts";
+import {
+  DELEGATION_CHILD_TIMEOUT_MS,
+  delegationRecordDir,
+} from "../../src/team/delegation-record.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 // 契約: dev/docs/design/harness/L6-function-design/author-model-delegation-record.md §3.1
