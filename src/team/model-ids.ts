@@ -28,6 +28,8 @@ export const MODEL_IDS = {
     spark: CODEX_WORKER_MODEL_ID,
     mini: CODEX_WORKER_MODEL_ID,
     codex: CODEX_WORKER_MODEL_ID,
+    /** frontier でも浅いときの相談先 (L6 codex-model-series-resolution §3.2)。 */
+    escalation: "astra",
   },
 } as const;
 

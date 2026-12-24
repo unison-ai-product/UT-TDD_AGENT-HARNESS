@@ -20,14 +20,10 @@ import {
 
 // Keep the memory verifier in the low-level memory layer. Importing the team policy here would
 // create a cycle (memory → team → workflow/state-db → graph/vmodel → runtime → memory) while the
-// reviewer record only needs the two immutable frontier identities for the blind-review lane.
-// codex は系列 sol の世代付き ID とし、過去の世代で記録した ledger も検証可能に保つ (#2939)。
-const BLIND_REVIEW_FRONTIER_MODELS: Readonly<
-  Record<CurationReviewer["family"], readonly string[]>
-> = {
-  claude: ["claude-opus-5"],
-  codex: [],
-};
+// blind-review lane only needs the frontier series of each reviewer family.
+// family ごとの下限は世代を固定しない: codex は系列 sol の世代付き ID、claude は Opus の alias か世代付き ID。
+// 過去の世代で記録した ledger も検証可能に保つ (#2939)。
+const CLAUDE_BLIND_REVIEWER = /^(?:opus|claude-opus-\d+(?:-\d+)?)$/;
 
 export const CURATION_LEDGER_PATH = "docs/governance/memory-curation-ledger-2026-09.md";
 export const CURATION_LEDGER_SCHEMA = "ut-tdd.memory-curation-ledger/v1";
@@ -358,11 +354,10 @@ export function verifyCurationReviewer(ledger: CurationLedger): CurationFinding[
   const findings: CurationFinding[] = [];
   if (reviewer.family === ledger.author.family)
     findings.push({ kind: "reviewer-same-family", subject: reviewer.model });
-  const frontier = BLIND_REVIEW_FRONTIER_MODELS[reviewer.family];
   const isFrontier =
     reviewer.family === "codex"
       ? parseCodexModelId(reviewer.model)?.series === "sol"
-      : frontier.includes(reviewer.model);
+      : CLAUDE_BLIND_REVIEWER.test(reviewer.model);
   if (!isFrontier) findings.push({ kind: "reviewer-not-frontier", subject: reviewer.model });
   if (!HEX40.test(reviewer.exact_head) || ALL_ZERO_HEAD.test(reviewer.exact_head))
     findings.push({ kind: "reviewer-head-invalid", subject: reviewer.exact_head });

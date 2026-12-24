@@ -1,5 +1,9 @@
 import type { AdapterProvider } from "../runtime/adapter.ts";
-import { CODEX_MODEL_SERIES, CODEX_MODEL_SERIES_NAMES } from "../shared/codex-model-series.ts";
+import {
+  CODEX_MODEL_SERIES,
+  CODEX_MODEL_SERIES_NAMES,
+  type CodexModelSeries,
+} from "../shared/codex-model-series.ts";
 import { recommendModelEffort } from "../workflow/contracts.ts";
 import { modelTierKey } from "./canonical-model-id.ts";
 import { MODEL_IDS, providerModelIds } from "./model-ids.ts";
@@ -105,14 +109,8 @@ export const PLAN_AGENT_MODELS = {
  * と orchestrator が判断した時の引き上げ先。escalate は shallow でもなお浅い時の
  * モデル乗り換え先。基準は実モデル ID ごとに一件だけ定義する。
  *
- * base: Sol / Fable = low、Opus / Sonnet = middle、luna = high。
- * haiku は未指定のため Claude 既定 (high)。
- *
- * **`xhigh` はラダーの基準値・shallow 値として使わない** (PO 2026-07-28:
- * 「xhigh 以上はモデル上げたほうがいい」)。改定前は mini の base と Opus の shallow が
- * `xhigh` で、深さを effort で買おうとしていた。現在は行き止まりを作らず全帯に escalate
- * (モデル上げ) を持たせている。明示 `--effort xhigh` は引き続き有効 (UI/UX 例外、
- * PO 2026-07-08) — 禁止するのは既定としての採用のみ。
+ * base は両 family の全モデルで middle、浅ければ high、その次は上位モデルの middle
+ * (PO 指示 2026-12-22、L6 codex-model-series-resolution §6.1)。xhigh は既定にも引き上げ先にもしない。
  */
 export const MODEL_EFFORT_LADDER: Record<
   string,
@@ -122,35 +120,33 @@ export const MODEL_EFFORT_LADDER: Record<
     escalate?: { model: string; effort: ReasoningEffort };
   }
 > = {
-  [MODEL_IDS.codex.frontier]: { base: "low", shallow: "middle" },
-  // worker / luna / spark / mini / codex aliases share this one real model key.
-  [MODEL_IDS.codex.luna]: {
-    base: "high",
-    escalate: { model: MODEL_IDS.codex.frontier, effort: "low" },
-  },
-  [MODEL_IDS.claude.fable]: {
-    base: "low",
-    shallow: "middle",
-    escalate: { model: MODEL_IDS.codex.frontier, effort: "low" },
-  },
-  [MODEL_IDS.claude.opus]: {
-    base: "middle",
-    shallow: "high",
-    escalate: { model: MODEL_IDS.codex.frontier, effort: "low" },
-  },
-  [MODEL_IDS.claude.sonnet]: {
-    base: "middle",
-    shallow: "high",
-    escalate: { model: MODEL_IDS.claude.opus, effort: "middle" },
-  },
+  // Codex の行は系列の表から導く。引き上げ先は rank で決まる (L6 §3.1)。
+  ...Object.fromEntries(CODEX_MODEL_SERIES_NAMES.map((name) => [name, codexLadder(name)])),
+  [MODEL_IDS.claude.fable]: ladderTo(MODEL_IDS.codex.frontier),
+  [MODEL_IDS.claude.opus]: ladderTo(MODEL_IDS.codex.frontier),
+  [MODEL_IDS.claude.sonnet]: ladderTo(MODEL_IDS.claude.opus),
+  [MODEL_IDS.claude.haiku]: ladderTo(MODEL_IDS.claude.sonnet),
 };
+
+function ladderTo(model?: string): {
+  base: ReasoningEffort;
+  shallow: ReasoningEffort;
+  escalate?: { model: string; effort: ReasoningEffort };
+} {
+  const escalate = model ? { escalate: { model, effort: "middle" as const } } : {};
+  return { base: "middle", shallow: "high", ...escalate };
+}
+
+function codexLadder(series: CodexModelSeries) {
+  const { rank } = CODEX_MODEL_SERIES[series];
+  const frontier = CODEX_MODEL_SERIES[MODEL_IDS.codex.frontier].rank;
+  if (rank < frontier) return ladderTo(MODEL_IDS.codex.frontier);
+  return ladderTo(rank === frontier ? MODEL_IDS.codex.escalation : undefined);
+}
 
 /**
  * 「回答が浅い」時の次段。まず同モデルで shallow effort へ、それでも浅ければ escalate
  * (モデル乗り換え) へ。次段が無ければ null (それ以上は advisor / 人間判断)。
- *
- * base=high 帯 (luna) は shallow を持たない — そこから深さを買うなら
- * `xhigh` ではなくモデル上げが PO 方針 (2026-07-28) なので、base から直接 escalate する。
  */
 export function escalateShallowResponse(input: {
   model: string;
@@ -470,33 +466,11 @@ export function inferTaskIntent(input: {
   return "general";
 }
 
-function policyEffort(input: {
-  provider: AdapterProvider | "local";
-  model: string;
-  difficulty: TaskDifficulty;
-  intent: TaskIntent;
-  fallback: ReasoningEffort;
-}): ReasoningEffort {
+function policyEffort(input: { model: string; intent: TaskIntent }): ReasoningEffort {
   // UI/UX は xhigh (PO 指示 2026-07-08、ラダー未改定の task-kind 例外)。
   if (input.intent === "uiux") return "xhigh";
-  // モデル別 effort 基準ラダー (PO 指示 2026-07-14) が最優先の既定。
-  const ladder = MODEL_EFFORT_LADDER[modelTierKey(input.model)];
-  if (ladder) return ladder.base;
-  // ラダー外 (haiku / local / custom) は従来既定。
-  if (input.intent === "review") return "high";
-  if (input.intent === "design") return "high";
-  if (input.difficulty === "critical") return "high";
-  if (
-    input.intent === "implementation" ||
-    input.intent === "test" ||
-    input.intent === "lightweight"
-  ) {
-    return "middle";
-  }
-  if (input.difficulty === "complex") return input.provider === "codex" ? "high" : "high";
-  if (input.provider === "codex") return "middle";
-  if (input.provider === "claude") return "high";
-  return input.fallback;
+  // 全モデルの base は同じ (L6 §6.1)。ラダー外 (local / custom) も middle に揃える。
+  return MODEL_EFFORT_LADDER[modelTierKey(input.model)]?.base ?? "middle";
 }
 
 export function selectTeamModel(input: {
@@ -542,15 +516,7 @@ export function selectTeamModel(input: {
     model_family: recommendation.model_family,
     model,
     model_source: input.model ? "explicit" : selectedModel.source,
-    reasoning_effort:
-      input.effort ??
-      policyEffort({
-        provider: input.provider,
-        model,
-        difficulty: difficulty.difficulty,
-        intent: taskIntent,
-        fallback: recommendation.reasoning_effort,
-      }),
+    reasoning_effort: input.effort ?? policyEffort({ model, intent: taskIntent }),
     effort_source: input.effort ? "explicit" : "policy",
     task_intent: taskIntent,
     evidence_path: recommendation.evidence_path,

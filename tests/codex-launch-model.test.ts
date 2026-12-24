@@ -8,7 +8,11 @@ import { modelOverrideSchema } from "../src/schema/team.ts";
 import { CODEX_MODEL_SERIES_NAMES } from "../src/shared/codex-model-series.ts";
 import { authorModelDenial } from "../src/team/author-model.ts";
 import { resolveDelegationRouting } from "../src/team/delegation-routing.ts";
-import { isReviewFloorModel, MODEL_IDS } from "../src/team/model-policy.ts";
+import {
+  escalateShallowResponse,
+  isReviewFloorModel,
+  MODEL_IDS,
+} from "../src/team/model-policy.ts";
 import { reviewerTierAtLeastAuthor, selectReviewerModel } from "../src/team/reviewer-tier.ts";
 import {
   bundledOutput,
@@ -113,6 +117,29 @@ describe("U-CXSER: CLI の起動経路の解決 (#2939)", () => {
     expect(selectReviewerModel("claude", "fable")).toBe("sol");
   });
 
+  it("CANDIDATE-U-CXSER-018: 既定はすべて middle、次は high、その次は上位モデルの middle", () => {
+    const next: Record<string, string | null> = {
+      astra: null,
+      sol: "astra",
+      terra: "sol",
+      luna: "sol",
+      fable: "sol",
+      opus: "sol",
+      sonnet: "opus",
+      haiku: "sonnet",
+    };
+    for (const [model, target] of Object.entries(next)) {
+      expect(escalateShallowResponse({ model, currentEffort: "middle" }), model).toEqual({
+        model,
+        effort: "high",
+      });
+      expect(escalateShallowResponse({ model, currentEffort: "high" }), model).toEqual(
+        target ? { model: target, effort: "middle" } : null,
+      );
+    }
+  });
+
+  // 011、013、016、019 は codex-launch-model-records.test.ts。
   it("CANDIDATE-U-CXSER-020: 選択箇所に世代を固定した ID が無い", () => {
     const under = (dir: string): string[] =>
       readdirSync(join(repoRoot, dir), { recursive: true, encoding: "utf8" })
@@ -123,6 +150,9 @@ describe("U-CXSER: CLI の起動経路の解決 (#2939)", () => {
       "src/setup/templates.ts",
       "src/memory/curation-ledger.ts",
       "src/shared/codex-model-series.ts",
+      "CLAUDE.md",
+      "AGENTS.md",
+      ...under("docs/governance").filter((path) => /\/operating-rules-[^/]+\.md$/.test(path)),
     ];
     const pinned = /gpt-\d+(?:\.\d+)*-(?:astra|sol|terra|luna)\b/;
     expect(pinned.test("gpt-6.2-sol")).toBe(true);

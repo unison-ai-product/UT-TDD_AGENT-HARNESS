@@ -16,7 +16,7 @@ This project uses UT-TDD Agent Harness commands as the local orchestration surfa
 
 - Implementation lanes default to worker-class models (`luna`); lightweight parallel lanes use spark-class (`luna`) with no closing authority.
 - Frontier judgement (`sol`) is gated: use it only for final review or high-risk decisions with explicit authorization.
-- Codex worker reasoning effort defaults to `high`; frontier effort follows its model ladder, and `xhigh` is reserved for review or critical judgement.
+- Codex worker reasoning effort defaults to `middle`; raise to `high` when shallow, then move up the model ladder, and `xhigh` is reserved for review or critical judgement.
 - State the full task, intent, and constraints up front in one turn; avoid drip-fed instructions.
 
 ## Discipline

@@ -82,8 +82,8 @@ export interface AdvisorInput {
   execute?: boolean;
 }
 
-/** advisor もモデル別標準 effort に従う。Sol / Fable は low。 */
-const ADVISOR_EFFORT: ReasoningEffort = "low";
+/** advisor もモデル別標準 effort に従う (全モデル middle、PO 指示 2026-12-22)。 */
+const ADVISOR_EFFORT: ReasoningEffort = "middle";
 
 type OrchestratorFamily = "sonnet" | "opus" | "other";
 
