@@ -74,12 +74,15 @@ function jsonValueEnd(text: string, start: number): number {
   throw new Error("canary7-settings-json-value-incomplete");
 }
 
-function preToolUseRanges(raw: string): Array<{
+function preToolUseRanges(
+  raw: string,
+  event = "PreToolUse",
+): Array<{
   start: number;
   end: number;
   value: ClaudeSettings["hooks"]["PreToolUse"][number];
 }> {
-  const key = '"PreToolUse"';
+  const key = `"${event}"`;
   const keyIndex = raw.indexOf(key);
   const arrayStart = raw.indexOf("[", keyIndex + key.length);
   if (keyIndex < 0 || arrayStart < 0) throw new Error("canary7-pretooluse-array-missing");
@@ -159,10 +162,29 @@ function maskStockGuardBytes(raw: string, timeoutFor: (id: string) => number): s
   return masked;
 }
 
+// The canary.7 recording hooks move in the same upgrade (CANDIDATE-U-RECHOOKMIG-011 fixes their
+// result), so U-RTUPD-012/013 leave their two matcher objects out of the byte comparison.
+function maskRecordingHookBytes(raw: string): string {
+  let masked = raw;
+  for (const [event, statusMessage] of [
+    ["PostToolUse", "session-log: post tool use (fail-open)"],
+    ["Stop", "session-log: PLAN digest summary (fail-open)"],
+  ] as const) {
+    const range = preToolUseRanges(masked, event).find(
+      ({ value }) => value.hooks[0]?.statusMessage === statusMessage,
+    );
+    if (!range) throw new Error(`recording-hook-${event}-missing`);
+    masked = `${masked.slice(0, range.start)}"<recording-hook>"${masked.slice(range.end)}`;
+  }
+  return masked;
+}
+
 function assertMigratedSettings(beforeRaw: string, afterRaw: string): void {
   expect(
-    maskStockGuardBytes(afterRaw, (id) => hookTimeoutSeconds(id as "agent-guard" | "work-guard")),
-  ).toBe(maskStockGuardBytes(beforeRaw, () => 5));
+    maskStockGuardBytes(maskRecordingHookBytes(afterRaw), (id) =>
+      hookTimeoutSeconds(id as "agent-guard" | "work-guard"),
+    ),
+  ).toBe(maskStockGuardBytes(maskRecordingHookBytes(beforeRaw), () => 5));
   const before = parseSettings(beforeRaw);
   const after = parseSettings(afterRaw);
   for (const { matcher, id } of STOCK_GUARDS) {
