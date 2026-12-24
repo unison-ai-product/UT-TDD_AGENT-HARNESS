@@ -29,7 +29,7 @@ decision_points:
   - when: "Wiring a new projection into `ut-tdd doctor`"
     choose: "fail-close when the projection row is missing or empty"
     over: "treating an absent row as \"not yet applicable\" and passing silently"
-    because: "silent pass-on-absence is exactly the absence-blindness failure mode this skill's L8 checklist exists to prevent"
+    because: "silent pass-on-absence is exactly the absence-blindness failure mode this skill's L9 checklist exists to prevent"
   - when: "Adding a new agent call path (Claude/Codex/team invocation)"
     choose: "route it through `ut-tdd claude` / `ut-tdd codex`"
     over: "spawning the provider CLI/API directly from new code"
@@ -107,7 +107,7 @@ verbatim prompt/response text. If a capture point could include these, add a
 redaction step before the `projection-writer.ts` insert and a unit test
 asserting the field is absent.
 
-## L8 integration test for an observability gate
+## L9 integration test for an observability gate
 
 - [ ] Projection writes the correct row given valid input state.
 - [ ] Doctor gate passes when the row is present.

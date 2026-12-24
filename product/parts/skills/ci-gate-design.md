@@ -97,11 +97,11 @@ content is correct. When designing a gate, ask: can it detect an *absent* or
   with status null; verify with `ut-tdd doctor` before treating it as a code
   regression.
 
-## L8 integration test design for a new gate
+## L9 integration test design for a new gate
 
 - [ ] Gate fires and records its result row in `harness.db`.
 - [ ] Gate exits 1 on a seeded violation fixture.
 - [ ] Gate exits 0 on a clean fixture.
 
-Record the L8 design under `docs/test-design/` paired with the L5/L6 design doc;
+Record the L9 design under `docs/test-design/` paired with the L5 design doc;
 these are distinct from the L7 Vitest unit tests.

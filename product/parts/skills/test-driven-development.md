@@ -13,7 +13,7 @@ applies_to:
     - Reverse
     - Refactor
 decision_points:
-  - when: "crossing pair-freeze into L7 implementation"
+  - when: "crossing pair-freeze to start coding at L7"
     choose: "write the failing test first and commit it as standalone Red evidence"
     over: "implementing the source first and back-filling the test"
     because: "a test written after its implementation provides zero design signal and forfeits Red evidence required by FR-L1-02"
@@ -48,7 +48,7 @@ implementation it exercises provides zero design signal and weaker oracle value
 
 ## When to load this skill
 
-- Crossing pair-freeze into L7 implementation for any Forward or Add-feature Issue.
+- Crossing pair-freeze to start coding at L7 for any Forward or Add-feature Issue.
 - A Refactor Issue (with its design document) must re-confirm regression coverage before touching source.
 - A Reverse back-fill requires test-first evidence for an existing code path.
 - `ut-tdd doctor` or `ut-tdd review --uncommitted` flags a missing test or a
