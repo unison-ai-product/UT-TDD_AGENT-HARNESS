@@ -14,7 +14,7 @@ owner: PM
 
 ## 1. 位置付け
 
-対になる設計文書は `dev/docs/design/harness/L6-function-design/gui-review-submit.md` の §3 方式、§4 不変条件、§6 単体契約である。本書は候補の oracle `CANDIDATE-U-GUIRV-001`〜`012` を定める。正式 ID への昇格は、citing test が main に入った後の docs PR で行う。実装テストは `dev/tests/gui-review-submit.test.ts` である。
+対になる設計文書は `dev/docs/design/harness/L6-function-design/gui-review-submit.md` の §3 方式、§4 不変条件、§6 単体契約である。本書は候補の oracle `CANDIDATE-U-GUIRV-001`〜`017` を定める。正式 ID への昇格は、citing test が main に入った後の docs PR で行う。実装テストは `dev/tests/gui-review-submit.test.ts` と、015・016 の `dev/tests/gui-review-journey.test.ts` である。015・016 は L6 §7 の前提 (#2480 と #3088 の変更) が入った tree で通る。
 
 ## 2. fixture
 
@@ -37,4 +37,9 @@ owner: PM
 | `CANDIDATE-U-GUIRV-009` | model の下限 | 入力: 記録の最後の model が下限未満 (haiku)。期待: `reviewer_model_below_floor`、書き込みなし。対照: 著者の model の順位が審査者より上でも、下限を満たせば通る。反例: 順位を比較する実装。レベル: integration。 |
 | `CANDIDATE-U-GUIRV-010` | 契約の表示 | 入力: `--verdict-file` なし。期待: 出力契約と提出の command を表示し、custody へ何も書かない。反例: 表示だけで attempt を始める実装。レベル: integration。 |
 | `CANDIDATE-U-GUIRV-011` | FLAG は合流を止める | 入力: `FINDING[correctness]:` を持つ FLAG。期待: receipt は 1 件で、`evaluateMergeGate` は拒否する。反例: 提出できた判定を合格とみなす実装。レベル: integration。 |
-| `CANDIDATE-U-GUIRV-012` | 別 worktree の request と、曖昧な request | 入力: (a) request は linked worktree にあり、main の checkout から提出する。(b) 同じ PR と head に未終端の request が 2 種類ある。(c) 読めない request file がある。期待: (a) は通り、request のある root に receipt が 1 件。(b) は `review_request_ambiguous`、(c) は `review_request_unreadable`。反例: 実行した checkout だけを見る実装、どれかを勝手に選ぶ実装。レベル: integration。 |
+| `CANDIDATE-U-GUIRV-012` | 別 worktree の request と、曖昧な request | 入力: (a) request は linked worktree にあり、main の checkout から提出する。(b) 同じ PR と head に、審査できる未終端の request が 2 種類ある。(c) 読めない request file がある。期待: (a) は通り、request のある root に receipt が 1 件。(b) は `review_request_ambiguous`、(c) は `review_request_unreadable`。反例: 実行した checkout だけを見る実装、どれかを勝手に選ぶ実装。レベル: integration。 |
+| `CANDIDATE-U-GUIRV-013` | 誤った著者 family の依頼が残っていても提出できる | 入力: 同じ PR・head・memoryId に、Claude 著 (誤り) と Codex 著の依頼があり、Claude のセッションが提出する。期待: Codex 著の依頼に receipt が 1 件。再送は `review_receipt_already_exists` で、誤った依頼へ流れない。反例: 未終端が 2 件あるだけで拒否する実装。レベル: integration。 |
+| `CANDIDATE-U-GUIRV-014` | 決まらないときは選べる | 入力: 審査できる依頼が 2 種類と、同じ family の著者の依頼が 1 種類。期待: `review_request_ambiguous` と、審査できる 2 件だけの `--request` の値。`--request` で選んだ依頼に receipt が付く。同じ family の依頼を選ぶと `same_family_reviewer_denied`、形の誤りは `review_request_id_invalid`、該当なしは `review_request_not_found`。反例: 勝手に選ぶ実装、選択で family の検査を飛ばす実装。レベル: integration。 |
+| `CANDIDATE-U-GUIRV-015` | 利用者の手順が両方向で通る | 入力: 委譲の記録が無い repo で、`live-dispatch` (著者 model の申告なし)、契約の表示、PASS の提出。Codex 著 → Claude と Claude 著 → Codex。期待: 各 command が exit 0 で、`evaluateMergeGate` が ok。`runReview` は 0 回。反例: 著者 model の記録や申告を求める実装。レベル: integration。 |
+| `CANDIDATE-U-GUIRV-016` | 誤った依頼の後の出し直しで合流できる | 入力: 著者 family を誤った依頼の後に、同じ memoryId で正しい依頼を出し、PASS を提出する。両方向。期待: `evaluateMergeGate` が ok。反例: 誤った依頼が pending のまま残る実装。レベル: integration。 |
+| `CANDIDATE-U-GUIRV-017` | Claude の保存先の名前 | 入力: `_` と `.` を含む path。期待: どちらも `-` になる。反例: 区切り文字だけを置き換える実装。レベル: unit。 |
