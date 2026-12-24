@@ -161,6 +161,11 @@ function restoreRuntimeLauncher(snapshot: RuntimeLauncherSnapshot, writtenConten
 /** Internal-only test seam; never exposed as a CLI / Pack API option. */
 export type ConsumerWorktreeSetupFault = (barrier: "afterRuntimePublishBeforeLauncher") => void;
 export type ConsumerRuntimeUpdateFault = NonNullable<SetupConsumerRuntimeInput["fault"]>;
+interface ConsumerRuntimeUpdateOptions {
+  readonly fault?: ConsumerRuntimeUpdateFault;
+  /** 版上げの後に生成物を書き、書いた path を返す。 */
+  readonly refreshFiles?: () => readonly string[];
+}
 
 export function createConsumerRuntimeOnlyInstaller<TSnapshot>(ports: {
   readonly assertSetupRuntimeRoot: (
@@ -182,8 +187,7 @@ export function createConsumerRuntimeOnlyInstaller<TSnapshot>(ports: {
   readonly update: (
     input: SetupConsumerRuntimeInput,
     repoRoot: string,
-    fault?: ConsumerRuntimeUpdateFault,
-    refreshFiles?: () => readonly string[],
+    options?: ConsumerRuntimeUpdateOptions,
   ) => Promise<SetupResult>;
 } {
   const ensureLauncher = (repoRoot: string): void => {
@@ -254,8 +258,7 @@ export function createConsumerRuntimeOnlyInstaller<TSnapshot>(ports: {
   const update = async (
     input: SetupConsumerRuntimeInput,
     repoRoot: string,
-    fault: ConsumerRuntimeUpdateFault | undefined = input.fault,
-    refreshFiles?: () => readonly string[],
+    { fault = input.fault, refreshFiles }: ConsumerRuntimeUpdateOptions = {},
   ): Promise<SetupResult> => {
     ports.assertSetupRuntimeRoot(input.identity, repoRoot);
     const launcher = captureRuntimeLauncher(repoRoot).launcher;
