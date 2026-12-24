@@ -341,9 +341,26 @@ export async function runClaudeGuardSameVersionRecoveryOracle(
 
       await assertNoOpSettingsReplay(migratedRaw);
 
-      const noTargetRaw = '{\n  "hooks": {\n    "SessionStart": []\n  }\n}\n';
+      // harness の hook はあるが移行の対象が無い設定は、利用者が調整したものとして書き換えない。
+      const noTargetRaw =
+        '{\n  "hooks": {\n    "Stop": [{ "hooks": [{ "type": "command", "command": "node .ut-tdd/bin/ut-tdd.mjs session summary" }] }]\n  }\n}\n';
       writeFileSync(path, noTargetRaw);
       await assertNoOpSettingsReplay(noTargetRaw);
+
+      // harness の hook が 1 つも無い設定には 1 度だけ追記し、その後は書かない (consumer-runtime-update.md §3.3)。
+      const ownHook = { hooks: [{ type: "command", command: "npm run lint" }] };
+      writeFileSync(path, JSON.stringify({ hooks: { SessionStart: [ownHook] } }));
+      expect(
+        await setupApi.installConsumerRuntimeRelease(
+          installOptions(consumerRoot, nextFixture, true),
+        ),
+      ).toMatchObject({ status: "already-installed" });
+      const appendedRaw = readFileSync(path, "utf8");
+      const appended = parseSettings(appendedRaw);
+      expect(JSON.parse(appendedRaw).hooks.SessionStart[0]).toEqual(ownHook);
+      for (const { matcher } of STOCK_GUARDS)
+        expect(appended.hooks.PreToolUse.some((entry) => entry.matcher === matcher)).toBe(true);
+      await assertNoOpSettingsReplay(appendedRaw);
     },
   });
   return noOpStatuses;
@@ -363,7 +380,7 @@ export function registerClaudeGuardMigrationOracles(input: {
   });
   it("U-RTUPD-013: a same-version rerun migrates stock settings without changing runtime", async () => {
     const statuses = await runClaudeGuardSameVersionRecoveryOracle(input.runOracle);
-    expect(statuses).toEqual(["already-installed", "already-installed"]);
+    expect(statuses).toEqual(["already-installed", "already-installed", "already-installed"]);
   });
   registerConsumerRuntimeClaudeSettingsFailureOracle(input);
 }
