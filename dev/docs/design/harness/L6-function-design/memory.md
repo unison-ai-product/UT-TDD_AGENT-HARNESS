@@ -49,7 +49,8 @@ git common dir配下のruntime inboxへexclusive createする。Claude CodeのSt
 | --- | --- | --- |
 | `buildClaudeInboxEntry` | parse済み`MemoryEntry`と非空operation IDから配送DTOを作る。本文の権威昇格は禁止 | U-MEMWAKE-001〜003 |
 | `publishClaudeInboxEntry` | git common dirへ`wx`で保存。解決不能rootはfail-closeし、同一内容retryは冪等、同一ID異内容は拒否 | U-MEMWAKE-001〜002 / 004 |
-| `resolveLiveClaudeWorkspace` | shared runtime generationからschema-compatibleな登録を列挙し、workspace/generation authorityを検証したexact-oneだけ`ok:true`。時間経過だけではdenyしない。0/複数/別workspace/schema非互換/破損はtyped deny | `U-MEMWAKE-007` / CANDIDATE-MEMWAKE-LIVENESS-010 / 014 |
+| `resolveLiveClaudeWorkspace` | shared runtime generationからschema-compatibleなmarkerを列挙し、workspace IDがexact-oneなら`ok:true`。marker ageではdenyしない。0/複数/別workspace/schema非互換/破損はtyped deny | `U-MEMWAKE-007` / CANDIDATE-MEMWAKE-LIVENESS-010 / 014 |
+| `resolveLiveClaudeTarget` | `resolveLiveClaudeWorkspace` の結果に加え、generation / capability / authorityの完全一致を検証してtarget sessionを返す | U-MEMWAKE-007 |
 | `waitForClaudeMemory` | 正の有限待機値だけを受理し、未claim entryを選ぶ。generation identity検証後だけmarkerをrenewし、generationで旧watcherを停止し、claim成功時だけ配送済みinboxを除去する | U-MEMWAKE-001 / 005 / CANDIDATE-MEMWAKE-LIVENESS-001 |
 | `renderClaudeWakeMessage` | 本文を長さ上限付きJSON dataとしてescapeし、閉じmarkerを一つに保つ | U-MEMWAKE-003 |
 
@@ -79,7 +80,8 @@ capability・authority を一組として更新する。`/clear` で session ID 
 registration が旧 generation を supersede し、旧 Stop waiter は次の authority check で `superseded` として
 終了する。登録失敗は SessionStart hook を止めず、canonical request と inbox entry は既存の保持規則に従う。
 
-受信先 routing は marker の経過時間だけで reject しない。15分の
+受信先 routing は marker の経過時間だけで reject しない。explicit session targetは `resolveLiveClaudeTarget`
+でauthorityまで検証する。15分の
 `CLAUDE_INBOX_BACKLOG_WARN_AGE_MS` は inbox 滞留警告だけに使う。live workspace の候補は marker schema、
 workspace identity、generation authority が検証できるものに限る。暗黙に宛先を選ぶ review dispatch と
 `memory add --notify-claude` action は、現在 session の登録が無い場合でも project root から確定できる
