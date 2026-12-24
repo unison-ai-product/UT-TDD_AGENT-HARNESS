@@ -7,7 +7,7 @@ import {
   type HMoveT0File,
   type HMoveTestDesignLayerSets,
 } from "./hmove-doctor-check.ts";
-import { adaptHMoveDoctorFindings } from "./hmove-finding-adapter.ts";
+import { adaptHMoveDoctorFindings, NAMING_CHECK } from "./hmove-finding-adapter.ts";
 import type {
   DoctorCheckLines,
   IsolatedDoctorPort,
@@ -98,10 +98,10 @@ function parseMessages(lines: readonly string[], checks: readonly DoctorCheckLin
     byLine[index] = parsed;
   }
   // 期待した違反が別の check にあっても隠れないように、失敗した check ごとに診断を求める。
-  const failed = checks
-    .filter(({ ok }) => !ok)
-    .map(({ id, start, end }) => ({ id, findings: byLine.slice(start, end).flat() }));
-  const silent = failed.find(({ findings }) => findings.length === 0);
+  const failed = checks.filter(({ ok }) => !ok);
+  const silent = failed.find(({ start, end }) =>
+    byLine.slice(start, end).every((own) => own.length === 0),
+  );
   if (silent) {
     return {
       ok: false as const,
@@ -112,7 +112,7 @@ function parseMessages(lines: readonly string[], checks: readonly DoctorCheckLin
   return {
     ok: true as const,
     findings: byLine.flat(),
-    failed,
+    failed: failed.map(({ id }) => id),
     nonErrors: lines.filter((_, i) => nonErrors.has(i)),
   };
 }
@@ -132,23 +132,17 @@ async function runHead(port: IsolatedDoctorPort, request: IsolatedDoctorRunInput
   return parsed;
 }
 
-interface DoctorFindings {
-  findings: readonly DoctorLineFinding[];
-  failed: readonly { id: string; findings: readonly DoctorLineFinding[] }[];
-}
-
 /**
- * T0 で失敗していないのに head で失敗し、T0 に無い診断を 1 件も出していない check。
- * 診断が T0 と同じ行だけだと、差分を取るときに相殺されて新しい失敗が消えるので、比較の前に見つける。
+ * T0 で失敗していないのに head で失敗した check のうち、D で説明できないもの。
+ * 行の文面で見ると、T0 と同じ行や空白だけが違う行の失敗が差分を取るときに相殺されるので、check の判定だけで見る。
+ * D が説明するのは、H_move での test-design-naming の失敗だけ。
  */
-function hiddenNewFailure(base: DoctorFindings, head: DoctorFindings): string | null {
-  const key = ({ check, message }: DoctorLineFinding) => JSON.stringify([check, message]);
-  const known = new Set(base.findings.map(key));
-  const failedAtBase = new Set(base.failed.map(({ id }) => id));
-  const hidden = head.failed.find(
-    ({ id, findings }) => !failedAtBase.has(id) && findings.every((own) => known.has(key(own))),
-  );
-  return hidden?.id ?? null;
+function unexpectedFailures(
+  base: readonly string[],
+  head: readonly string[],
+  namingExpected: boolean,
+): string[] {
+  return head.filter((id) => !base.includes(id) && !(namingExpected && id === NAMING_CHECK));
 }
 
 /** 検査 4 の入力の渡し漏れ・別 head への流用を、doctor を動かす前に拒否する。 */
@@ -183,14 +177,6 @@ export async function checkHMoveDoctorNaming(
     ...(input.hMoveInput ? { hMoveInput: input.hMoveInput } : {}),
   });
   if (!head.ok) return { ok: false, code: head.code, detail: head.detail };
-  const hidden = hiddenNewFailure(base, head);
-  if (hidden) {
-    return {
-      ok: false,
-      code: "unparseable_doctor_output",
-      detail: `newly failed doctor check adds no findings: ${hidden}`,
-    };
-  }
   const candidates = derived.findings
     .filter((finding) => finding.kind === "test-design-naming")
     .map(({ sourcePath, targetPath }) => ({ sourcePath, targetPath }));
@@ -204,13 +190,15 @@ export async function checkHMoveDoctorNaming(
     t0Findings: baseAdapted.findings,
     headFindings: headAdapted.findings,
   });
-  const nonErrors = { base: base.nonErrors, head: head.nonErrors };
-  return comparison.ok
-    ? { ok: true, newFindings: comparison.newFindings, nonErrors }
-    : {
-        ok: false,
-        code: comparison.code ?? "doctor_findings_mismatch",
-        newFindings: comparison.newFindings,
-        nonErrors,
-      };
+  const record = {
+    newFindings: comparison.newFindings,
+    nonErrors: { base: base.nonErrors, head: head.nonErrors },
+  };
+  if (!comparison.ok)
+    return { ok: false, code: comparison.code ?? "doctor_findings_mismatch", ...record };
+  const namingExpected = input.phase === "H_move" && derived.findings.length > 0;
+  const unexpected = unexpectedFailures(base.failed, head.failed, namingExpected);
+  return unexpected.length === 0
+    ? { ok: true, ...record }
+    : { ok: false, code: "unexpected_failed_check", detail: unexpected.join(", "), ...record };
 }
