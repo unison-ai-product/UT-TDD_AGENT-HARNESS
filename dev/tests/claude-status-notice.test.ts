@@ -202,6 +202,7 @@ describe("noticeKind=status: CLI 発行口 (session の生存に依存しない)
       noticeKind: "action",
     });
     const action = decodeClaudeInboxEntry(readFileSync(actionPath, "utf8"));
+    if (!action) throw new Error("published implicit action did not decode");
     expect(action).toMatchObject({
       purpose: "memory",
       targetWorkspaceId: expect.any(String),

@@ -33,6 +33,7 @@ import {
   registerClaudeWakeGenerationForSessionStart,
   summarizeUnclaimedInbox,
   resolveLiveClaudeTarget,
+  terminalIds,
   validateClaudeProviderEnvelope,
   waitForClaudeMemory,
 } from "../../src/runtime/claude-memory-wake.ts";
@@ -716,6 +717,7 @@ describe("Claude HARNESS memory async wake", () => {
         noticeKind: "action",
       });
       const action = decodeClaudeInboxEntry(readFileSync(actionPath, "utf8"));
+      if (!action) throw new Error("published implicit action did not decode");
       expect(action).toMatchObject({
         targetWorkspaceId: localWorkspaceId,
         target: { scope: "lane", provider: "claude" },
