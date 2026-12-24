@@ -105,12 +105,12 @@ export function loadG9SystemWorkflowInput(repoRoot = process.cwd()): G9SystemWor
     l9TestDesign: readFileSync(
       resolve(
         repoRoot,
-        logicalDocPath(repoRoot, "docs/test-design/harness/L9-system-test-design.md"),
+        logicalDocPath(repoRoot, "dev/docs/test-design/harness/L10-system/L10-system-test-design.md"),
       ),
       "utf8",
     ),
     gatesMd: readFileSync(
-      resolve(repoRoot, logicalDocPath(repoRoot, "docs/process/gates.md")),
+      resolve(repoRoot, logicalDocPath(repoRoot, "dev/docs/process/gates.md")),
       "utf8",
     ),
     evidenceManifests: loadG9SystemEvidenceManifests(repoRoot),
@@ -408,7 +408,7 @@ export function g9SystemWorkflowMessages(result: G9SystemWorkflowResult): string
 
 export function canLoadG9SystemWorkflowInput(repoRoot: string): boolean {
   return (
-    logicalDocFile(repoRoot, "docs/test-design/harness/L9-system-test-design.md") !== null &&
-    logicalDocFile(repoRoot, "docs/process/gates.md") !== null
+    logicalDocFile(repoRoot, "dev/docs/test-design/harness/L10-system/L10-system-test-design.md") !== null &&
+    logicalDocFile(repoRoot, "dev/docs/process/gates.md") !== null
   );
 }
