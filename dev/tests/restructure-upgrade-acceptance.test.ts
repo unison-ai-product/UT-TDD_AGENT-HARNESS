@@ -17,7 +17,15 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "./support/hook-bounds.ts";
-import { changeFirstGuard, type GuardSettings } from "./support/restructure-upgrade-assertions.ts";
+import {
+  changeFirstGuard,
+  consumerBefore,
+  consumerUpgraded,
+  type FreshInstall,
+  freshInstalls,
+  type GuardSettings,
+  RECORD_DAMAGES,
+} from "./support/restructure-upgrade-assertions.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
@@ -207,10 +215,7 @@ describe("restructure upgrade acceptance (#2421)", () => {
 
   // State of a consumer as the judges see it (captureState の形)。否定は、この値を 1 か所ずつ壊して与える。
   const baseState = (over: Record<string, unknown> = {}) => ({
-    records: new Map([
-      ["docs/a.md", "644 aa"],
-      ["docs/b.md", "644 bb"],
-    ]),
+    ...consumerBefore(),
     settings: {
       acceptanceSeed: "kept",
       permissions: { allow: ["a"] },
@@ -264,19 +269,29 @@ describe("restructure upgrade acceptance (#2421)", () => {
       mod.judgeUpgrade({
         origin,
         before: baseState(),
-        after: baseState({ esm: "sha256:post", ...over }),
+        after: baseState({ esm: "sha256:post", ...consumerUpgraded(), ...over }),
+        expectedFromFreshInstall: freshInstalls(),
         expectedEsm: "sha256:post",
         ...extra,
       }),
     );
-  const rollback = (over: Record<string, unknown>) =>
-    failedIds(mod.judgeRollback({ before: baseState(), after: baseState(over) }));
-  it("CANDIDATE-U-RSTUP-003: 版上げの判定は記録と設定の欠落を捕まえる (n1〜n6) と陽性対照", () => {
-    // 陽性対照: 記録の追加、canary.14 の既定設定不変は通る。
-    const records = baseState().records;
-    expect(
-      upgrade("canary15", { records: new Map([...records, ["docs/c.md", "644 cc"]]) }),
-    ).toEqual([]);
+  const rollback = (over: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+    failedIds(
+      mod.judgeRollback({
+        before: baseState(),
+        after: baseState({ ...consumerUpgraded(), ...over }),
+        expectedFromFreshInstall: freshInstalls(),
+        ...extra,
+      }),
+    );
+  const damaged = (damage: (state: FreshInstall) => void) => {
+    const state = consumerUpgraded();
+    damage(state);
+    return state;
+  };
+  it("CANDIDATE-U-RSTUP-003: 版上げの判定は記録と設定の欠落を捕まえる (n1〜n15) と陽性対照", () => {
+    // 陽性対照: 生成物の更新、利用者の記録の保持、canary.14 の既定設定不変は通る。
+    expect(upgrade("canary15", {})).toEqual([]);
     expect(upgrade("canary14", {})).toEqual([]);
     const priorSettings = baseState().settings as GuardSettings;
     priorSettings.hooks.PreToolUse = [
@@ -308,26 +323,22 @@ describe("restructure upgrade acceptance (#2421)", () => {
       },
     ];
     expect(upgrade("canary14", {}, { before: baseState({ settings: priorSettings }) })).toEqual([]);
-    // n1 削除、n2 1 byte 違い、n3 mode 違い
-    expect(upgrade("canary15", { records: new Map([["docs/a.md", "644 aa"]]) })).toEqual([
-      "003-records-kept",
-    ]);
-    expect(
-      upgrade("canary15", {
-        records: new Map([
-          ["docs/a.md", "644 aa"],
-          ["docs/b.md", "644 bX"],
-        ]),
-      }),
-    ).toEqual(["003-records-kept"]);
-    expect(
-      upgrade("canary15", {
-        records: new Map([
-          ["docs/a.md", "644 aa"],
-          ["docs/b.md", "600 bb"],
-        ]),
-      }),
-    ).toEqual(["003-records-kept"]);
+    // 記録の壊し方 (n1〜n3、n7〜n15) は、両起点とも記録の判定だけを落とす。
+    for (const origin of ["canary14", "canary15"])
+      for (const [name, damage] of RECORD_DAMAGES)
+        expect([origin, name, upgrade(origin, damaged(damage))]).toEqual([
+          origin,
+          name,
+          ["003-records-kept"],
+        ]);
+    // 期待値が無い、または片方だけなら、分類できないので落ちる。
+    const { origin: freshOrigin, post: freshPost } = freshInstalls();
+    for (const expectedFromFreshInstall of [
+      undefined,
+      { origin: freshOrigin },
+      { post: freshPost },
+    ])
+      expect(upgrade("canary15", {}, { expectedFromFreshInstall })).toEqual(["003-records-kept"]);
     // n4 利用者の key の消失、n5 許可外の key の変更、n6 canary.15 起点での hook 登録の変更
     const base = baseState().settings as GuardSettings;
     expect(upgrade("canary14", { settings: { ...base, acceptanceSeed: undefined } })).toEqual([
@@ -379,23 +390,13 @@ describe("restructure upgrade acceptance (#2421)", () => {
     expect(upgrade("canary15", {})).toEqual([]);
   });
 
-  it("CANDIDATE-U-RSTUP-005: rollback の判定は戻りの不一致を捕まえる (n1〜n6) と陽性対照", () => {
+  it("CANDIDATE-U-RSTUP-005: rollback の判定は戻りの不一致を捕まえる (n1〜n13) と陽性対照", () => {
     expect(rollback({})).toEqual([]);
     expect(rollback({ esm: "sha256:post" })).toEqual(["005-active-is-origin"]);
     expect(rollback({ settingsText: '{"acceptanceSeed":"kept" }' })).toEqual(["005-settings-cmp"]);
-    expect(rollback({ records: new Map([["docs/a.md", "644 aa"]]) })).toEqual(["005-records-kept"]);
-    const originalRecords = baseState().records;
-    expect(
-      rollback({ records: new Map([...originalRecords, ["docs/extra.md", "644 cc"]]) }),
-    ).toEqual(["005-records-kept"]);
-    expect(
-      rollback({
-        records: new Map([
-          ["docs/a.md", "644 aa"],
-          ["docs/b.md", "644 XX"],
-        ]),
-      }),
-    ).toEqual(["005-records-kept"]);
+    for (const [name, damage] of RECORD_DAMAGES)
+      expect([name, rollback(damaged(damage))]).toEqual([name, ["005-records-kept"]]);
+    expect(rollback({}, { expectedFromFreshInstall: undefined })).toEqual(["005-records-kept"]);
     expect(rollback({ smoke: { exit: 0, checked: 22, failed: 0 } })).toEqual([
       "005-origin-works-again",
     ]);
@@ -404,6 +405,7 @@ describe("restructure upgrade acceptance (#2421)", () => {
     ]);
     expect(rollback({ status: 1 })).toEqual(["005-origin-works-again"]);
   });
+
   it("CANDIDATE-U-RSTUP-009: sync-pack は sourceDir を cwd に実行し、その後 Pack の version を tag に揃える", () => {
     const pack = mkdtempSync(join(tmpdir(), "rstup-pack-"));
     const source = mkdtempSync(join(tmpdir(), "rstup-sync-src-"));

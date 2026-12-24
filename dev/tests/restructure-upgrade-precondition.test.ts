@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, heavyIt, it } from "./support/hook-bounds.ts";
+import { consumerBefore, freshInstalls } from "./support/restructure-upgrade-assertions.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
@@ -22,12 +23,24 @@ const TABLE_DIR = "docs/governance/candidates/v4-roadmap/migration";
 type FixtureMutation =
   | { kind: "edit"; path: string; contents: string }
   | { kind: "stage-restore"; path: string; stagedContents: string; restoredContents: string }
-  | { kind: "skip-worktree-remove"; path: string; directory?: string };
+  | { kind: "skip-worktree-remove"; path: string; directory?: string }
+  | { kind: "untracked"; path: string; contents: Buffer };
+
+type FixtureFile = { path: string; contents: Buffer; mode: "100644" | "100755" | "120000" };
+
+function gitBlobId(root: string, path: string): string {
+  const result = spawnSync("git", ["hash-object", "--no-filters", join(root, ...path.split("/"))], {
+    encoding: "utf8",
+    windowsHide: true,
+  });
+  if (result.status !== 0) throw new Error(`fixture git hash-object failed: ${result.stderr}`);
+  return result.stdout.trim();
+}
 
 function fixtureSource(
   tablePath: string | undefined,
   tableBytes: Buffer | undefined,
-  existing: string[],
+  existing: Array<string | FixtureFile>,
   mutation?: FixtureMutation,
 ) {
   const root = mkdtempSync(join(tmpdir(), "rstup-p0-"));
@@ -47,11 +60,23 @@ function fixtureSource(
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, tableBytes);
   }
-  for (const rel of existing) {
-    const target = join(root, ...rel.split("/"));
+  const files = existing.map(
+    (file): FixtureFile =>
+      typeof file === "string" ? { path: file, contents: Buffer.from("x"), mode: "100644" } : file,
+  );
+  for (const { path, contents, mode } of files) {
+    const target = join(root, ...path.split("/"));
     mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, "x");
+    writeFileSync(target, contents, { mode: mode === "100755" ? 0o755 : 0o644 });
   }
+  // Windows でも同じ mode を記録するため、index に直接書く。symlink は本文が link 先の通常 file として置く。
+  const modeSteps = files
+    .filter(({ mode }) => mode !== "100644")
+    .map(({ path, mode }) =>
+      mode === "100755"
+        ? ["update-index", "--chmod=+x", "--", path]
+        : ["update-index", "--cacheinfo", `120000,${gitBlobId(root, path)},${path}`],
+    );
   try {
     for (const args of [
       ["init", "--quiet", "--initial-branch=main"],
@@ -59,7 +84,9 @@ function fixtureSource(
       ["config", "user.email", "test@example.invalid"],
       ["config", "core.autocrlf", "false"],
       ["config", "core.hooksPath", isolatedHooks],
+      ["config", "core.symlinks", "false"],
       ["add", "-A"],
+      ...modeSteps,
       ["commit", "--quiet", "-m", "fixture"],
     ]) {
       const result = spawnSync("git", args, {
@@ -73,7 +100,11 @@ function fixtureSource(
   } finally {
     rmSync(globalConfigRoot, { recursive: true, force: true });
   }
-  if (mutation?.kind === "edit") {
+  if (mutation?.kind === "untracked") {
+    const target = join(root, ...mutation.path.split("/"));
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, mutation.contents);
+  } else if (mutation?.kind === "edit") {
     writeFileSync(join(root, ...mutation.path.split("/")), mutation.contents);
   } else if (mutation?.kind === "stage-restore") {
     const target = join(root, ...mutation.path.split("/"));
@@ -146,6 +177,23 @@ describe("restructure upgrade P0 precondition (#2421)", () => {
     expect(evidence.results[0].records).toEqual(records);
   });
 
+  it("§3 旧版の内容のまま残った生成物を証跡の一覧に出す", () => {
+    expect(mod.keptOldOutputs(consumerBefore().records, freshInstalls())).toEqual([
+      ".codex/hooks.json",
+      ".ut-tdd/harness.db",
+      ".ut-tdd/state/setup.json",
+    ]);
+  });
+
+  it("§4 使い捨て consumer の HOME は作業場所の下に置く", () => {
+    const env = mod.isolatedEnv(join("w", "work"));
+    expect([env.HOME, env.USERPROFILE]).toEqual([
+      join("w", "work", "consumer-home"),
+      join("w", "work", "consumer-home"),
+    ]);
+    expect(env.PATH ?? env.Path).toBe(process.env.PATH ?? process.env.Path);
+  });
+
   heavyIt(
     "CANDIDATE-U-RSTUP-001: only the verifier-frozen T0 table passes after all from paths are gone",
     "git",
@@ -186,7 +234,7 @@ describe("restructure upgrade P0 precondition (#2421)", () => {
     },
   );
 
-  it("CANDIDATE-U-RSTUP-012: tracked source edits stop before P0 with exit 2", async () => {
+  it("CANDIDATE-U-RSTUP-013: tracked source edits stop before P0 with exit 2", async () => {
     const pin = mod.readFrozenMoveTablePin(headSnapshotRoot());
     if (!pin) throw new Error("verification-side frozen move table row missing");
     const canonicalBytes = readFileSync(join(headSnapshotRoot(), ...pin.tablePath.split("/")));
@@ -235,6 +283,99 @@ describe("restructure upgrade P0 precondition (#2421)", () => {
       removeTestTree(nonRepoWorkParent);
     }
   });
+
+  heavyIt(
+    "CANDIDATE-U-RSTUP-012: only the exact tracked old hook entries are excused from the moved sources",
+    "git",
+    () => {
+      const pin = mod.readFrozenMoveTablePin(headSnapshotRoot());
+      if (!pin) throw new Error("verification-side frozen move table row missing");
+      const read = (path: string) => readFileSync(join(headSnapshotRoot(), ...path.split("/")));
+      const table = read(pin.tablePath);
+      const movedFrom = JSON.parse(table.toString("utf8")).moves.find(
+        (move: { kind: string }) => move.kind === "file",
+      ).from;
+      const executable = (path: string, contents = read(path)): FixtureFile => ({
+        path,
+        contents,
+        mode: "100755",
+      });
+      const [oldCommit, oldPush] = ["commit-msg", "pre-push"].map((n) => `scripts/git-hooks/${n}`);
+      const [newCommit, newPush] = ["commit-msg", "pre-push"].map(
+        (n) => `dev/scripts/git-hooks/${n}`,
+      );
+      const entries = [executable(oldCommit), executable(oldPush)];
+      const targets = [executable(newCommit), executable(newPush)];
+      const plain = (file: FixtureFile): FixtureFile => ({ ...file, mode: "100644" });
+      const untracked = (path: string): FixtureMutation => ({
+        kind: "untracked",
+        path,
+        contents: Buffer.from("x"),
+      });
+      const edited = Buffer.concat([read(oldPush), Buffer.from("#")]);
+      const cases: Array<[string, string[], Array<string | FixtureFile>, FixtureMutation?]> = [
+        ["正しい組", [], [...entries, ...targets]],
+        [
+          "移動先の directory の他 file は妨げない",
+          [],
+          [...entries, ...targets, "dev/scripts/git-hooks/x.ts"],
+        ],
+        ["別の移動元が残る", [movedFrom], [...entries, ...targets, movedFrom]],
+        ["旧側の片方が無い", ["scripts"], [entries[0], ...targets]],
+        ["旧側に余分な追跡 file", ["scripts"], [...entries, ...targets, "scripts/extra.ts"]],
+        [
+          "旧側に余分な未追跡 file",
+          ["scripts"],
+          [...entries, ...targets],
+          untracked("scripts/git-hooks/x"),
+        ],
+        [
+          "旧側の片方が未追跡",
+          ["scripts"],
+          [entries[0], ...targets],
+          { kind: "untracked", path: oldPush, contents: read(oldPush) },
+        ],
+        [
+          "旧側が hook の実装本体",
+          ["scripts"],
+          [entries[0], executable(oldPush, read(newPush)), ...targets],
+        ],
+        [
+          "旧側の内容が 1 byte 違う",
+          ["scripts"],
+          [entries[0], executable(oldPush, edited), ...targets],
+        ],
+        ["旧側の mode が違う", ["scripts"], [entries[0], plain(entries[1]), ...targets]],
+        ["移動先の片方が無い", ["scripts"], [...entries, targets[0]]],
+        ["移動先の片方が未追跡", ["scripts"], [...entries, targets[0]], untracked(newPush)],
+        [
+          "移動先が symlink",
+          ["scripts"],
+          [
+            ...entries,
+            targets[0],
+            { path: newPush, contents: Buffer.from("commit-msg"), mode: "120000" },
+          ],
+        ],
+        ["移動先の mode が違う", ["scripts"], [...entries, targets[0], plain(targets[1])]],
+        [
+          "移動先が working tree に無い",
+          ["scripts"],
+          [...entries, ...targets],
+          { kind: "skip-worktree-remove", path: newPush },
+        ],
+      ];
+      for (const [name, remainingFrom, files, mutation] of cases) {
+        const root = fixtureSource(pin.tablePath, table, files, mutation);
+        try {
+          const { ok, remainingFrom: actual } = mod.checkRestructurePrecondition(root);
+          expect([name, ok, actual]).toEqual([name, remainingFrom.length === 0, remainingFrom]);
+        } finally {
+          removeTestTree(root);
+        }
+      }
+    },
+  );
 
   heavyIt(
     "CANDIDATE-U-RSTUP-011: old table alone or copied over the canonical path fails the frozen digest check",
