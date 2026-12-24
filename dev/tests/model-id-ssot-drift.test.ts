@@ -190,12 +190,26 @@ describe("U-MODELID-SSOT: model ID single source of truth", () => {
         expect(resultOf(id), id).toEqual(resultOf(family));
       }
     }
+    // effort の次段は入力の文字列を返すので、接尾語の付いた ID は tier と受理だけを比べる。
+    for (const [suffixed, family] of [
+      ["claude-opus-5-6[1m]", "opus"],
+      ["opus[1m]", "opus"],
+      ["claude-sonnet-5-6[1m]", "sonnet"],
+    ] as const) {
+      expect(canonicalModelId(suffixed), suffixed).toBe(family);
+      expect(authorModelDenial("claude", suffixed), suffixed).toBeUndefined();
+      expect(isReviewFloorModel("claude", suffixed), suffixed).toBe(family === "opus");
+    }
     for (const id of [
       "claude-opus",
       "claude-opus-next",
       "claude-opus-5-6-mini",
-      "claude-opus-5-6[1m]",
+      "claude-opus-5-6[2m]",
+      "claude-opus-5-6[1m][1m]",
       "claude-mythos-5",
+      "claude-mythos-5[1m]",
+      "gpt-6.1-sol[1m]",
+      "best",
       "gpt-opus-5",
       "toString",
     ]) {
