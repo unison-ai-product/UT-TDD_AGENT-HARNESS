@@ -95,7 +95,6 @@ export { collectFinalRetirementFindings };
 import { registerClaudeWakeForSessionStart } from "./cli/claude-session-start-wake.ts";
 import { attemptSessionStartEscalationBlock } from "./cli/session-start-escalation.ts";
 import { reportSetupProjectIdentity } from "./cli/setup-identity-report.ts";
-import { PROJECT_IDENTITY_ORIGIN_RECOVERY_COMMANDS } from "./kernel/project-identity.ts";
 import { computeOutstandingWork, outstandingSummaryLine } from "./lint/outstanding.ts";
 import {
   analyzeRelationImpact,
@@ -3151,14 +3150,7 @@ program
             `branch-protection: ${r.branchProtection.applied ? "applied" : `skipped (${r.branchProtection.reason})`}\n`,
           );
           for (const notice of r.notices ?? []) process.stdout.write(`${notice}\n`);
-          if (r.projectIdentity && !r.projectIdentity.ok) {
-            process.stderr.write(
-              `identity: denied (${r.projectIdentity.error.ruleId}): ${r.projectIdentity.error.message}\n`,
-            );
-            for (const command of PROJECT_IDENTITY_ORIGIN_RECOVERY_COMMANDS)
-              process.stderr.write(`recovery: ${command}\n`);
-            process.exitCode = 2;
-          }
+          if (!r.projectIdentity?.ok) reportSetupProjectIdentity(r.projectIdentity);
           return;
         } catch (error) {
           process.stderr.write(`--consumer-runtime-release invalid: ${String(error)}\n`);

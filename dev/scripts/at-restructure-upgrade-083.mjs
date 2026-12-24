@@ -8,6 +8,7 @@ import "../../src/runtime/windows-hide.ts";
 // Exit: 0 pass, 1 check failed, 2 input/fetch error, 3 pin mismatch, 4 no post-restructure version (P0).
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import {
   closeSync,
   cpSync,
@@ -21,12 +22,18 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+  guardBootstrapHookArgs,
+  hookTimeoutSeconds,
+  previousGuardBootstrapHookArgs,
+} from "../../src/lint/project-hook.ts";
 
 export const EXIT = Object.freeze({ PASS: 0, CHECK: 1, INPUT: 2, PIN: 3, NO_POST: 4 });
 export const ORIGINS = Object.freeze(["canary14", "canary15"]);
 const MOVE_TABLE_DIR = "docs/governance/candidates/v4-roadmap/migration";
-const MOVE_TABLE_RE = /^issue\d+-move-table-production.*\.json$/;
+const REPOSITORY_PLACEMENT = "dev/docs/design/harness/L4-basic-design/repository-placement.md";
+const VERIFIER_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const SEED_KEY = "acceptanceSeed";
 const CURRENT_TAG = "v0.2.0-canary.99";
 const sha = (buf) => createHash("sha256").update(buf).digest("hex");
@@ -38,25 +45,132 @@ class Stop extends Error {
   }
 }
 
-// P0 (CANDIDATE-U-RSTUP-001): the production move table exists and none of its moved sources remain in the tree.
-export function checkRestructurePrecondition(sourceRoot) {
-  const dir = join(sourceRoot, MOVE_TABLE_DIR);
-  let names = [];
+// The verification-side L4 frozen-table row is the durable T0 authority; post-cutover pins may retire.
+export function readFrozenMoveTablePin(verifierRoot = VERIFIER_ROOT) {
+  let text;
   try {
-    names = readdirSync(dir);
-  } catch (error) {
-    if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
+    text = readFileSync(join(verifierRoot, REPOSITORY_PLACEMENT), "utf8");
+  } catch {
+    return undefined;
   }
-  const tables = names.filter((n) => MOVE_TABLE_RE.test(n));
-  if (tables.length === 0) return { present: false, remainingFrom: [], ok: false, tables };
+  const sections = text.split("**凍結した表の一覧**");
+  if (sections.length !== 2) return undefined;
+  const lines = (sections[1] ?? "").split(/\r?\n/);
+  const header = lines.indexOf(
+    "| 版 (表の file) | digest (git blob の sha256) | `base_commit` | 用途 | 凍結 |",
+  );
+  if (header < 0 || lines[header + 1]?.trim() !== "|---|---|---|---|---|") return undefined;
+  const rows = [];
+  for (let index = header + 2; lines[index]?.trim().startsWith("|"); index += 1) {
+    const row = lines[index].trim();
+    if (/superseded/i.test(row)) continue;
+    const cells = row
+      .split("|")
+      .slice(1, -1)
+      .map((cell) => cell.trim().replace(/^`|`$/g, ""));
+    if (cells.length !== 5) continue;
+    const [tablePath, digest, baseCommit] = cells;
+    if (
+      !tablePath ||
+      !new RegExp(`^${MOVE_TABLE_DIR}/issue\\d+-move-table-production(?:-[A-Za-z0-9._-]+)?\\.json$`).test(tablePath) ||
+      !digest ||
+      !/^[0-9a-f]{64}$/.test(digest) ||
+      !baseCommit ||
+      !/^[0-9a-f]{40}$/.test(baseCommit)
+    )
+      continue;
+    rows.push({ tablePath, digest, baseCommit });
+  }
+  return rows.length === 1 ? rows[0] : undefined;
+}
+
+function gitBlobAtHead(root, rel) {
+  const result = spawnSync("git", ["-C", root, "cat-file", "blob", `HEAD:${rel}`], {
+    encoding: null,
+    windowsHide: true,
+  });
+  return result.status === 0 && Buffer.isBuffer(result.stdout) ? result.stdout : undefined;
+}
+
+// P0 (CANDIDATE-U-RSTUP-001/011): only the verifier-side, non-superseded T0 table is eligible.
+export function checkRestructurePrecondition(sourceRoot) {
+  const pin = readFrozenMoveTablePin();
+  if (!pin)
+    return {
+      present: false,
+      remainingFrom: [],
+      ok: false,
+      tables: [],
+      reason: "verification-side frozen production table row is missing or ambiguous",
+    };
+  const tablePath = join(sourceRoot, ...pin.tablePath.split("/"));
+  if (!existsSync(tablePath))
+    return {
+      present: false,
+      remainingFrom: [],
+      ok: false,
+      tables: [],
+      reason: "verification-side frozen T0 table is missing from source",
+    };
+  const workingBytes = readFileSync(tablePath);
+  const blobBytes = gitBlobAtHead(sourceRoot, pin.tablePath);
+  const blobDigest = blobBytes ? sha(blobBytes) : undefined;
+  const tables = [pin.tablePath];
+  if (!blobBytes || !workingBytes.equals(blobBytes) || blobDigest !== pin.digest) {
+    return {
+      present: true,
+      remainingFrom: [],
+      ok: false,
+      tables,
+      tablePath: pin.tablePath,
+      tableSha256: blobDigest,
+      expectedTableSha256: pin.digest,
+      baseCommit: pin.baseCommit,
+      reason: "source table Git blob does not match the verification-side frozen digest",
+    };
+  }
+  let table;
+  try {
+    table = JSON.parse(blobBytes.toString("utf8"));
+  } catch {
+    return {
+      present: true,
+      remainingFrom: [],
+      ok: false,
+      tables,
+      tablePath: pin.tablePath,
+      tableSha256: blobDigest,
+      baseCommit: pin.baseCommit,
+      reason: "frozen source table is not valid JSON",
+    };
+  }
+  if (table.base_commit !== pin.baseCommit || !Array.isArray(table.moves)) {
+    return {
+      present: true,
+      remainingFrom: [],
+      ok: false,
+      tables,
+      tablePath: pin.tablePath,
+      tableSha256: blobDigest,
+      baseCommit: pin.baseCommit,
+      reason: "frozen source table base_commit or moves is invalid",
+    };
+  }
   const remainingFrom = [];
-  for (const name of tables) {
-    const table = JSON.parse(readFileSync(join(dir, name), "utf8"));
-    for (const move of table.moves ?? []) {
-      if (existsSync(join(sourceRoot, move.from))) remainingFrom.push(move.from);
-    }
+  for (const move of table.moves) {
+    if (typeof move?.from !== "string" || existsSync(join(sourceRoot, ...move.from.split("/"))))
+      remainingFrom.push(move?.from ?? "<invalid move.from>");
   }
-  return { present: true, remainingFrom, ok: remainingFrom.length === 0, tables };
+  return {
+    present: true,
+    remainingFrom,
+    ok: remainingFrom.length === 0,
+    tables,
+    tablePath: pin.tablePath,
+    tableSha256: blobDigest,
+    baseCommit: pin.baseCommit,
+    reason: remainingFrom.length ? "moved sources remain in source tree" : undefined,
+  };
 }
 
 // 同じ fd で内容と mode を取る (stat と read を二度パスで開かない)。
@@ -95,24 +209,60 @@ export function missingOrChanged(before, after) {
   return bad;
 }
 
-// canary.15 origin: settings may not change at all except additions. canary.14 origin: only PreToolUse hook registration may change.
-export function settingsProblems(origin, before, after) {
-  const problems = [];
-  if (after[SEED_KEY] !== before[SEED_KEY]) problems.push(`user setting ${SEED_KEY} not kept`);
-  const strip = (s) => {
-    const copy = JSON.parse(JSON.stringify(s));
-    if (origin === "canary14" && copy.hooks) delete copy.hooks.PreToolUse;
-    return copy;
+const STOCK_GUARD_TRANSITIONS = [
+  {
+    id: "agent-guard",
+    matcher: "Agent|Task",
+    statusMessage: "agent-guard: generic subagent type and model check",
+  },
+  {
+    id: "work-guard",
+    matcher: "Edit|Write|MultiEdit",
+    statusMessage: "work-guard: foreign edit protection",
+  },
+];
+
+function guardEntry({ id, matcher, statusMessage }, args) {
+  return {
+    matcher,
+    hooks: [
+      {
+        type: "command",
+        command: "node",
+        args: [...args],
+        timeout: hookTimeoutSeconds(id),
+        onFailure: "block",
+        statusMessage,
+      },
+    ],
   };
-  const b = strip(before);
-  const a = strip(after);
-  for (const key of Object.keys(b)) {
-    if (JSON.stringify(b[key]) !== JSON.stringify(a[key])) problems.push(`settings key changed: ${key}`);
-  }
-  if (origin === "canary14") {
-    const matchers = (s) => (s.hooks?.PreToolUse ?? []).map((e) => e.matcher).sort().join(",");
-    if (matchers(before) !== matchers(after)) problems.push("PreToolUse matchers changed");
-  }
+}
+
+function expectedCanary14Settings(before) {
+  const expected = JSON.parse(JSON.stringify(before));
+  const entries = expected.hooks?.PreToolUse;
+  if (!Array.isArray(entries)) return expected;
+  expected.hooks.PreToolUse = entries.map((entry) => {
+    const transition = STOCK_GUARD_TRANSITIONS.find(
+      (candidate) => candidate.matcher === entry?.matcher,
+    );
+    if (!transition) return entry;
+    const prior = guardEntry(transition, previousGuardBootstrapHookArgs(transition.id));
+    // canary.14's known prior differs only by the published bootstrap argv; every field is exact.
+    prior.hooks[0].timeout = 60;
+    return isDeepStrictEqual(entry, prior)
+      ? guardEntry(transition, guardBootstrapHookArgs(transition.id))
+      : entry;
+  });
+  return expected;
+}
+
+// canary15 is byte-value stable; canary14 permits only the exact known stock guard migration.
+export function settingsProblems(origin, before, after) {
+  const expected = origin === "canary14" ? expectedCanary14Settings(before) : before;
+  const problems = [];
+  if (after?.[SEED_KEY] !== before?.[SEED_KEY]) problems.push(`user setting ${SEED_KEY} not kept`);
+  if (!isDeepStrictEqual(expected, after)) problems.push("settings changed outside the fixed allowlist");
   return problems;
 }
 
@@ -301,10 +451,15 @@ export function judgeUpgrade({ origin, before, after, originBundleAfter, expecte
 // Step 7: the rolled-back consumer equals the pre-upgrade one.
 export function judgeRollback({ before, after }) {
   const lost = missingOrChanged(before.records, after.records);
+  const extra = [...after.records.keys()].filter((rel) => !before.records.has(rel));
   return [
     verdict("005-active-is-origin", after.esm === before.esm, `esm=${after.esm}`),
     verdict("005-settings-cmp", after.settingsText === before.settingsText, "settings.json byte-identical to the pre-upgrade copy"),
-    verdict("005-records-kept", lost.length === 0, lost.slice(0, 5).join(", ")),
+    verdict(
+      "005-records-kept",
+      lost.length === 0 && extra.length === 0,
+      [...lost, ...extra].slice(0, 5).join(", "),
+    ),
     verdict("005-origin-works-again", works(after, before.smoke.checked, true), `status=${after.status} checked=${after.smoke.checked} failed=${after.smoke.failed}`),
   ];
 }
@@ -313,6 +468,8 @@ export function judgeRollback({ before, after }) {
 export async function runOrigin({ origin, work, post, pinPath, log }) {
   const steps = [];
   const t0 = Date.now();
+  let verifiedPin;
+  const recordEvidence = {};
   const mark = (id, ok, detail) => {
     steps.push({ id, ok, detail, seconds: Math.round((Date.now() - t0) / 1000) });
     log(`${origin} ${id}: ${ok ? "ok" : "FAIL"}${detail ? ` - ${detail}` : ""}`);
@@ -327,6 +484,7 @@ export async function runOrigin({ origin, work, post, pinPath, log }) {
   try {
     const originDir = join(work, `${origin}-assets`);
     const pin = await fetchOrigin(pinPath, originDir, log);
+    verifiedPin = pin;
     const consumer = join(work, `${origin}-consumer`);
     mkdirSync(consumer);
     const g = (...a) => must("git", "git", a, { cwd: consumer });
@@ -354,6 +512,7 @@ export async function runOrigin({ origin, work, post, pinPath, log }) {
     const skip = [".git", ".ut-tdd/runtime", ".ut-tdd/bin", ".claude/settings.json"];
     const originBundlePath = activeIdentity(consumer).bundlePath;
     const before = captureState(consumer, originBundlePath, skip);
+    recordEvidence.before = [...before.records.entries()].sort(([a], [b]) => a.localeCompare(b));
     mark("002-origin-works", works(before, 0, false), `status=${before.status} checked=${before.smoke.checked} failed=${before.smoke.failed}`);
     const saved = join(work, `${origin}-saved`);
     mkdirSync(saved);
@@ -363,6 +522,7 @@ export async function runOrigin({ origin, work, post, pinPath, log }) {
     // Step 4: in-place upgrade (same root, no clone).
     must("upgrade setup", "node", [join(post.out, `${CURRENT_TAG}.ut-tdd.mjs`), "setup", "--solo", "--consumer-runtime-release", post.out, "--expected-consumer-digest", post.anchor], { cwd: consumer });
     const afterUp = captureState(consumer, originBundlePath, skip);
+    recordEvidence.afterUpgrade = [...afterUp.records.entries()].sort(([a], [b]) => a.localeCompare(b));
     markAll(judgeUpgrade({ origin, before, after: afterUp, expectedEsm: post.expectedEsm }));
 
     // Step 6: rollback (the documented pointer restore; active.json is read-only).
@@ -370,11 +530,27 @@ export async function runOrigin({ origin, work, post, pinPath, log }) {
     rmSync(active, { force: true });
     cpSync(join(saved, "active.json"), active);
     cpSync(join(saved, "settings.json"), settingsPath);
-    markAll(judgeRollback({ before, after: captureState(consumer, originBundlePath, skip) }));
-    return { origin, exit: EXIT.PASS, steps, smoke: { origin: before.smoke, post: afterUp.smoke } };
+    const afterRollback = captureState(consumer, originBundlePath, skip);
+    recordEvidence.afterRollback = [...afterRollback.records.entries()].sort(([a], [b]) => a.localeCompare(b));
+    markAll(judgeRollback({ before, after: afterRollback }));
+    return {
+      origin,
+      exit: EXIT.PASS,
+      pin: verifiedPin,
+      records: recordEvidence,
+      steps,
+      smoke: { origin: before.smoke, post: afterUp.smoke },
+    };
   } catch (error) {
     if (!(error instanceof Stop)) throw error;
-    return { origin, exit: error.code, error: error.message, steps };
+    return {
+      origin,
+      exit: error.code,
+      ...(verifiedPin ? { pin: verifiedPin } : {}),
+      ...(Object.keys(recordEvidence).length ? { records: recordEvidence } : {}),
+      error: error.message,
+      steps,
+    };
   }
 }
 
@@ -387,6 +563,26 @@ function parseArgs(argv) {
     else throw new Stop(EXIT.INPUT, `unknown argument: ${a}`);
   }
   return args;
+}
+
+export function buildEvidence({ rehearse, exit, precondition, post, results, seconds }) {
+  return {
+    schema: "ut-tdd.at-restructure-upgrade-083/v1",
+    rehearsal: rehearse && !precondition.ok,
+    acceptance: exit === EXIT.PASS && precondition.ok,
+    exit,
+    precondition,
+    frozenMoveTable: precondition.tablePath
+      ? {
+          path: precondition.tablePath,
+          sha256: precondition.tableSha256,
+          baseCommit: precondition.baseCommit,
+        }
+      : null,
+    post: post && { sourceSha: post.sourceSha, c1: post.c1 },
+    results,
+    seconds,
+  };
 }
 
 export async function main(argv) {
@@ -406,9 +602,15 @@ export async function main(argv) {
     // 入力エラーは P0 の成否より先に判定する (既存の work は P0 が未達でも exit 2)。作成は下の mkdir で排他的に行う。
     if (existsSync(work)) throw new Stop(EXIT.INPUT, `work directory already exists: ${work}`);
     const pre = checkRestructurePrecondition(sourceDir);
-    log(`P0: table=${pre.present} remainingFrom=${pre.remainingFrom.length}`);
+    log(
+      `P0: table=${pre.present} path=${pre.tablePath ?? "<none>"} sha256=${pre.tableSha256 ?? "<unverified>"} remainingFrom=${pre.remainingFrom.length}`,
+    );
     if (!pre.ok && !args.rehearse) {
-      results = origins.map((origin) => ({ origin, exit: EXIT.NO_POST, error: pre.present ? `moved sources remain: ${pre.remainingFrom.slice(0, 5).join(", ")}` : "no production move table: post-restructure version does not exist" }));
+      results = origins.map((origin) => ({
+        origin,
+        exit: EXIT.NO_POST,
+        error: pre.reason ?? `moved sources remain: ${pre.remainingFrom.slice(0, 5).join(", ")}`,
+      }));
       exit = combineOrigins(results);
     } else {
       // 入力の不足は work を作る前に exit 2 で止める (L6 §4: 2 = 取得・入力の誤り)。
@@ -435,7 +637,14 @@ export async function main(argv) {
       }
       exit = combineOrigins(results);
     }
-    const evidence = { schema: "ut-tdd.at-restructure-upgrade-083/v1", rehearsal: args.rehearse && !pre.ok, acceptance: exit === EXIT.PASS && pre.ok, exit, precondition: pre, post: post && { sourceSha: post.sourceSha, c1: post.c1 }, results, seconds: Math.round((Date.now() - started) / 1000) };
+    const evidence = buildEvidence({
+      rehearse: args.rehearse,
+      exit,
+      precondition: pre,
+      post,
+      results,
+      seconds: Math.round((Date.now() - started) / 1000),
+    });
     if (args.evidence) {
       mkdirSync(dirname(resolve(args.evidence)), { recursive: true });
       writeFileSync(args.evidence, `${JSON.stringify(evidence, null, 2)}\n`);

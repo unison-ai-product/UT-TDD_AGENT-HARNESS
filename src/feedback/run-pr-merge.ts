@@ -137,15 +137,34 @@ function readRefactorChanges(
   }
 }
 
-function denyPrMerge(
-  pr: number,
+function readSourceRefactorChanges(
   repoRoot: string,
-  timestamp: string,
-  reason: string,
-  from: Partial<Pick<MergeGateDecision, "headSha" | "verdict" | "authorizedEntry">> & {
+  ports: GhPrMergePorts,
+  pr: number,
+): ReturnType<typeof readRefactorChanges> | null {
+  return isHarnessSourceCheckout(repoRoot) ? readRefactorChanges(ports, pr) : null;
+}
+
+function evaluateRefactorChanges(
+  changes: ReturnType<typeof readRefactorChanges> | null,
+  entries: MergeGateDecision["entriesForHead"],
+) {
+  if (changes === null) return { target: false, ok: true, reasons: [] };
+  return changes.failure === null
+    ? evaluateRefactorJudgementGate(changes.changes, entries)
+    : { target: true, ok: false, reasons: [changes.failure] };
+}
+
+function denyPrMerge(input: {
+  pr: number;
+  repoRoot: string;
+  timestamp: string;
+  reason: string;
+  from?: Partial<Pick<MergeGateDecision, "headSha" | "verdict" | "authorizedEntry">> & {
     preview?: MergeResultPreview;
-  } = {},
-): PrMergeResult {
+  };
+}): PrMergeResult {
+  const { pr, repoRoot, timestamp, reason, from = {} } = input;
   const { headSha = null, verdict = null, authorizedEntry = null, preview } = from;
   const result = { ok: false, pr, headSha, verdict, decision: "deny", reason } as const;
   return makeResult({
@@ -170,7 +189,7 @@ export function runPrMerge(input: {
     from?: Partial<Pick<MergeGateDecision, "headSha" | "verdict" | "authorizedEntry">> & {
       preview?: MergeResultPreview;
     },
-  ): PrMergeResult => denyPrMerge(input.pr, repoRoot, timestamp, reason, from);
+  ): PrMergeResult => denyPrMerge({ pr: input.pr, repoRoot, timestamp, reason, from });
   try {
     repoRoot = resolveRepositoryRoot(input.repoRoot);
   } catch (error) {
@@ -185,7 +204,7 @@ export function runPrMerge(input: {
   if (!gateFacts.ok) return deny(gateFacts.reason);
   const { config, facts } = gateFacts;
 
-  const { changes, failure: changesFailure } = readRefactorChanges(input.ports, input.pr);
+  const refactorChanges = readSourceRefactorChanges(repoRoot, input.ports, input.pr);
 
   const holdReason = holdDenyReason(input.ports.readHoldFacts, input.pr);
   if (holdReason !== null) return deny(holdReason, { headSha: facts.headSha });
@@ -200,10 +219,7 @@ export function runPrMerge(input: {
       headSha: facts.headSha,
     });
   }
-  const refactorDecision =
-    changesFailure === null
-      ? evaluateRefactorJudgementGate(changes, decision.entriesForHead)
-      : { target: true, ok: false, reasons: [changesFailure] };
+  const refactorDecision = evaluateRefactorChanges(refactorChanges, decision.entriesForHead);
   const allDenyReasons = unionReasons(poc, [...decision.reasons, ...refactorDecision.reasons]);
   if (!decision.ok || !refactorDecision.ok || poc.length > 0) {
     return deny(allDenyReasons || "merge_not_ready", decision);

@@ -1,7 +1,17 @@
 import { join } from "node:path";
-import { SETUP_SMOKE_REQUIRED_FILES } from "../doctor/setup-smoke.ts";
 import type { SetupDeps, SetupPlan } from "./index.ts";
 import type { ProjectIdentityBootstrapResult } from "./project-identity-bootstrap.ts";
+
+/** 導入先に必ず要る file。doctor の consumer-setup-smoke も同じ一覧を使う。 */
+export const SETUP_SMOKE_REQUIRED_FILES = [
+  ".ut-tdd/bin/ut-tdd.mjs",
+  "AGENTS.md",
+  "CLAUDE.md",
+  ".claude/CLAUDE.md",
+  ".claude/settings.json",
+  ".codex/config.toml",
+  ".codex/hooks.json",
+] as const;
 
 const WORKFLOW_PATH = ".github/workflows/harness-check.yml";
 const REQUIRED_PATHS: ReadonlySet<string> = new Set([...SETUP_SMOKE_REQUIRED_FILES, WORKFLOW_PATH]);

@@ -167,6 +167,7 @@ export function ports(
 export function seedRefactorReview(
   root: string,
   input: {
+    sourceCheckout?: boolean;
     headSha?: string;
     memoryId?: string;
     reviewRevision?: string;
@@ -174,6 +175,13 @@ export function seedRefactorReview(
     refactorJudgement?: string;
   } = {},
 ): void {
+  if (input.sourceCheckout !== false) {
+    writeFileSync(
+      join(root, "package.json"),
+      JSON.stringify({ utTdd: { artifactProfile: "source" } }),
+      "utf8",
+    );
+  }
   const reviewHead = input.headSha ?? head;
   const memoryId = input.memoryId ?? "review:465:refactor";
   const reviewRevision = input.reviewRevision ?? "review-refactor";
