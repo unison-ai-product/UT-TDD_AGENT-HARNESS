@@ -47,7 +47,8 @@ GUI セッション (Claude の VS Code session、Codex の GUI root lane) が P
 - `--verdict-file` があるときは、その file の判定を custody へ入れる。
 - どちらも §3.2 の準備を先に行い、拒否なら理由を stderr へ出して exit 1 で終える。reviewer の process は起動しない。
 
-- `--request` は、候補が複数のときに依頼の digest の先頭 (8 桁以上) で 1 つを選ぶ。それ以外では要らない。
+- `--request` は、依頼の digest の先頭 (8 桁以上) で依頼を 1 つ指定する。候補が複数のときの選択に使う。
+- 表示する次の command には、§3.2 で決めた依頼の digest の先頭を `--request` で必ず付ける。同じ command の再送が、別の未終端の依頼へ届かないようにするためである。
 
 family、model、session の指定は option に置かない。手入力の宣言を根拠にしないためである。
 
@@ -61,7 +62,7 @@ family、model、session の指定は option に置かない。手入力の宣�
    - 候補が 1 種類なら、それを使う。以後の custody の読み書きは、request が保存されている root で行う。
    - 2 種類以上なら `review_request_ambiguous` とし、候補ごとに `--request` の値、著者 family、著者 model、memoryId、依頼の時刻を表示する。どれが正しいかは推測しない。
    - 候補が無く、別 family の著者の依頼が終端なら `review_receipt_already_exists`。同じ family の著者の依頼しか無ければ `same_family_reviewer_denied`。依頼が無ければ `review_request_not_found`。
-   - `--request` があれば、終端でない全ての request から digest の先頭で選ぶ。選んだ依頼が同じ family の著者なら、入場の検査で拒否する。
+   - `--request` があれば、終端でない全ての request から digest の先頭で選ぶ。選んだ依頼が同じ family の著者なら、入場の検査で拒否する。終端でない request に無く、終端の request にあれば `review_receipt_already_exists`、どちらにも無ければ `review_request_not_found` とする。ほかに未終端の request が残っていても変わらない。
    - 最後に、既存の `validateLiveReviewSubject` で PR の現在の head が `--head` と一致することを確かめる。不一致は `pull_request_head_mismatch`。
 4. **入場**: 既存の `reviewerAdmissionDenial` (同 family の拒否と model の下限)。`authorModel` は渡さない (順位を比較しない)。
 5. **private memory の分離**: 既存の `resolveReviewContextNamespaces` と `strictReviewerDenial`。command を実行した checkout の root から導く。
@@ -91,7 +92,7 @@ Claude 宛ての review の wake の本文に、判定の提出に使う command
 ## 4. 不変条件
 
 1. 1 回の提出で reviewer の process を起動しない。
-2. 同じ request に receipt は 1 件だけである。再送は `review_receipt_already_exists` で、receipt と request の bytes を変えない。
+2. 同じ request に receipt は 1 件だけである。`--request` を付けた再送は `review_receipt_already_exists` で、receipt と request の bytes を変えない。`--request` を省くと §3.2 の候補の規則で依頼を選び直すので、審査できる別の未終端の依頼があれば、その依頼への提出になる。
 3. 同じ family、古い head、依頼の無い判定は、custody に何も書かずに拒否される。
 4. 審査者の family と model は session 記録から導き、手入力を受け付けない。
 5. 委譲 CLI と `live-consume` の挙動は変わらない。
