@@ -20,6 +20,7 @@ import {
   writeFakeClaude,
 } from "./support/planret-s4-runtime-oracle.ts";
 import { ensureTrackedProjectIdentity } from "./support/project-identity-fixture.ts";
+import { resolveLiveClaudeTarget } from "../../src/runtime/claude-memory-wake.ts";
 
 const sessionStartProbe = vi.hoisted(() => ({
   materializeCallback: null as null | ((repoRoot: string) => void),
@@ -305,6 +306,50 @@ describe("runtime hook entrypoints", () => {
       expect(existsSync(join(cwd, ".ut-tdd", "logs", "plan", "PLAN-L4-13.digest.json"))).toBe(
         false,
       );
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it("CANDIDATE-MEMWAKE-LIVENESS-011: Claude SessionStart registers and replaces the wake generation", () => {
+    const cwd = mkdtempSync(join(tmpdir(), "ut-tdd-session-start-wake-registration-"));
+    try {
+      ensureTrackedProjectIdentity(cwd, "fixture/session-start-wake-registration");
+      const nonClaude = runCli(
+        cwd,
+        ["session", "start"],
+        { hook_event_name: "SessionStart", session_id: "codex-session" },
+        { CLAUDE_CODE_ENTRYPOINT: "" },
+      );
+      expect(nonClaude.status).toBe(0);
+      expect(resolveLiveClaudeTarget(cwd)).toMatchObject({
+        ok: false,
+        reason: "no_live_claude_workspace",
+      });
+
+      const first = runCli(
+        cwd,
+        ["session", "start"],
+        { hook_event_name: "SessionStart", session_id: "claude-before-clear" },
+        { CLAUDE_CODE_ENTRYPOINT: "claude-vscode", UT_TDD_DISABLE_CLAUDE_MEMORY_WAKE: "0" },
+      );
+      expect(first.status).toBe(0);
+      expect(resolveLiveClaudeTarget(cwd)).toMatchObject({
+        ok: true,
+        sessionId: "claude-before-clear",
+      });
+
+      const afterClear = runCli(
+        cwd,
+        ["session", "start"],
+        { hook_event_name: "SessionStart", session_id: "claude-after-clear" },
+        { CLAUDE_CODE_ENTRYPOINT: "claude-vscode", UT_TDD_DISABLE_CLAUDE_MEMORY_WAKE: "0" },
+      );
+      expect(afterClear.status).toBe(0);
+      expect(resolveLiveClaudeTarget(cwd)).toMatchObject({
+        ok: true,
+        sessionId: "claude-after-clear",
+      });
     } finally {
       rmSync(cwd, { recursive: true, force: true });
     }

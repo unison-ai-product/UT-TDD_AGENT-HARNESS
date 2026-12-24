@@ -215,9 +215,10 @@ export function validateClaudeProviderConsumerEnvelope(input: {
   if (entry.producer.sessionId !== input.expectedProducer.sessionId) {
     return { ok: false, reason: "producer_session_mismatch" };
   }
+  if (entry.target.provider !== input.provider) {
+    return { ok: false, reason: "target_provider_mismatch" };
+  }
   if (entry.target.scope === "session") {
-    if (entry.target.provider !== input.provider)
-      return { ok: false, reason: "target_provider_mismatch" };
     if (entry.target.sessionId !== input.sessionId)
       return { ok: false, reason: "target_session_mismatch" };
   }

@@ -145,6 +145,7 @@ import {
   isClaudeMemoryWakeTarget,
   parseClaudeInboxPullRequestObservation,
   recoverAndSummarizeClaudeInboxForSessionStart,
+  registerClaudeWakeGenerationForSessionStart,
   resolveClaudeWakeDelay,
   waitForClaudeMemory,
 } from "./runtime/claude-memory-wake.ts";
@@ -361,6 +362,22 @@ function runSessionStartSideEffects({
     sweepStaleGuardSlots(nodeAgentSlotsDeps(repoRoot));
   } catch {
     // fail-open: lifecycle maintenance must not block the runtime.
+  }
+  if (isClaudeMemoryWakeTarget(process.env) && input.session_id) {
+    try {
+      const registration = registerClaudeWakeGenerationForSessionStart({
+        repoRoot,
+        sessionId: input.session_id,
+      });
+      if (!registration.ok) {
+        process.stderr.write(
+          `claude-memory-wake: SessionStart registration failed (${registration.reason})\n`,
+        );
+      }
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      process.stderr.write(`claude-memory-wake: SessionStart registration failed (${reason})\n`);
+    }
   }
   // JSON は機械可読な実行結果だけを stdout に返す契約。人間向け digest は
   // 並列 provider ごとに DB / memory を再読する必要がなく、lifecycle dispatch
