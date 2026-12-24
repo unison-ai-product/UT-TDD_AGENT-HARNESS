@@ -100,13 +100,14 @@ interface RestructureMovePin {
   - **信頼する移動表**: 同じ tree で定数の `moveTablePath` にある blob とし、その sha256 が定数の `moveTableSha256` と一致しなければならない。移動先の名前を固定の文字列で組み立てる方法は使わない。
   - **失敗とするもの**: 移動後の配置で行に移動前の名前が残っている、移動表が読めない、digest が違う、定数の `codemodEntryPath` に対応する move が無い、2 つ以上の対応があり移動先が 1 つに決まらない。どれも一致とみなさない。
   - これは一覧と定数を照合するテストの規則である。gate の評価は `B` の一覧だけを読む (§3) ので変わらない。期待 tree、三者の一致、理由 code も変えない。
-- 現時点の一覧は 0 行で、定数は `null` である。したがって `main` では本書の分類は発火しない。④-1 の本番の表が RP §4.1 の「凍結した表の一覧」に載った後に、(1) 本書の一覧に 1 行を足す契約 PR (src を含まない。凍結の PR と同じ文書 PR にまとめてよい)、(2) 定数をその値にする実装 PR、の順で有効にする (上の「有効にする順序」。3 つの PR が触るのは記帳の path だけである)。#2323 のリハーサルでは、使い捨ての branch の `B` にだけ、例示の表 (digest `5326d96660f1bd51c36f330e5ea7e2d68ee38525c2932c4033fa17b6261be0ca`) の行と定数を置く。`main` には置かない。
+- 現時点の一覧は 1 行である。定数は、下の (2) の実装 PR が merge されるまで `null` で、merge の後はこの行と全 field が一致する値をとる。`null` の間は、`main` で本書の分類は発火しない。④-1 の本番の表が RP §4.1 の「凍結した表の一覧」に載った後に、(1) 本書の一覧に 1 行を足す契約 PR (src を含まない。凍結の PR と同じ文書 PR にまとめてよい)、(2) 定数をその値にする実装 PR、の順で有効にする (上の「有効にする順序」。3 つの PR が触るのは記帳の path だけである)。#2323 のリハーサルでは、使い捨ての branch の `B` にだけ、例示の表 (digest `5326d96660f1bd51c36f330e5ea7e2d68ee38525c2932c4033fa17b6261be0ca`) の行と定数を置く。`main` には置かない。
 - 切り替えの PR の merge 後は、(1) 定数を `null` に戻し、本書の評価の実装を削除する実装 PR、(2) 本書の一覧の行を消し、本書と本体の再編移動 PR の節を廃止する契約 PR、で分類そのものを削除する (#2344 の条件 6)。削除までの間も、§7 の main の先行の検査で、同じ pin は 2 度目の PR に当たらない。
 
-許可した pin の一覧 (0 行):
+許可した pin の一覧 (1 行):
 
 | moveTablePath | moveTableSha256 | handEditsPath | handEditsSha256 | codemodEntryPath | resolutionsSha256 | 用途 |
 |---|---|---|---|---|---|---|
+| docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r3.json | 023c681df926e51042b76ca1b43e750190d2dffbe4a66eb154c0e6aeede15344 | docs/governance/candidates/v4-roadmap/migration/issue2868-move-hand-edits-production-r3.json | 9871e2d52fbafcc59ce93c6350d980ed0ccfb2076d9090b08485d19d24c8afac | scripts/codemod-restructure-internal.mjs | 098412a1520e2fdcc9997b866ee5ff54c37b2b267455581b407186e3c190af75 | 移動 PR #2975 (Issue #2868) |
 
 **記帳の path** (閉じた一覧)。次の 3 path だけを記帳の path と呼ぶ。契約に固定した一覧で、label・環境変数・marker・CLI option では足せず、足すときは本書を改訂する。
 
