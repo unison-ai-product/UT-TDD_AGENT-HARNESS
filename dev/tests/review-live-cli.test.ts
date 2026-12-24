@@ -244,17 +244,12 @@ describe("review live CLI composition", () => {
       process.stdout.write = originalWrite;
       process.exitCode = originalExitCode;
     }
-    const requests = readdirSync(join(root, ".ut-tdd", "review", "requests"));
+    const requestRoot = join(realpathSync.native(root), ".ut-tdd", "review", "requests");
+    const requests = readdirSync(requestRoot);
     expect(requests).toHaveLength(1);
     const [requestName] = requests;
     if (!requestName) throw new Error("review_request_missing_after_publish");
-    const expectedRequestPath = join(
-      realpathSync.native(root),
-      ".ut-tdd",
-      "review",
-      "requests",
-      requestName,
-    );
+    const expectedRequestPath = join(requestRoot, requestName);
     const inbox = wakeInboxRoot(root);
     const entries = readdirSync(inbox).filter((name) => name.endsWith(".json"));
     expect(entries).toHaveLength(1);
