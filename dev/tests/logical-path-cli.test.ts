@@ -6,7 +6,11 @@ import { afterEach, expect, it } from "vitest";
 import { buildRepoCatalog } from "../../src/cli/roadmap.ts";
 import { loadDocIndex } from "../../src/context/doc-router.ts";
 import { planRegenerate } from "../../src/derive/regenerate.ts";
-import { buildRegenerateInput, loadRegistry, REGISTRY_PATH } from "../../src/derive/regenerate-io.ts";
+import {
+  buildRegenerateInput,
+  loadRegistry,
+  REGISTRY_PATH,
+} from "../../src/derive/regenerate-io.ts";
 import { ROADMAP_RELATIVE_PATH } from "../../src/roadmap/schema.ts";
 import { resolveLogicalRootDoc } from "../../src/shared/dual-root-docs.ts";
 import { singleLogicalRoot } from "../../src/shared/logical-roots.ts";

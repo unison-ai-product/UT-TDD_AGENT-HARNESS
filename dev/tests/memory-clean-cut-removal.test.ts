@@ -4,7 +4,10 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { analyzeTestRepositoryIsolation } from "../../src/doctor/analyze-test-repository-isolation.ts";
 import { REPOSITORY_READ_CONTRACTS } from "../../src/doctor/test-repository-isolation.ts";
-import { analyzeOracleTestTrace, loadOracleTestTraceInput } from "../../src/lint/oracle-test-trace.ts";
+import {
+  analyzeOracleTestTrace,
+  loadOracleTestTraceInput,
+} from "../../src/lint/oracle-test-trace.ts";
 
 // PLAN-L6-104 §5 PR-1 / L7-memory-clean-cut-replacement-test-design §4.2。
 // 削除対象の名前は実行時に組み立てる (本 file 自身が U-MEMCUT-016 の「出現 0」に数えられないため)。

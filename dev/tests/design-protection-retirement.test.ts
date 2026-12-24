@@ -22,7 +22,8 @@ const L7 = "docs/test-design/harness/L7-featx.md";
 const SEED: Record<string, string> = {
   "src/feature-x.ts": "export const x = 1;\n",
   "src/keep.ts": "export const keep = 1;\n",
-  "dev/tests/feature-x.test.ts": 'it("U-FEATX-001: a", () => {});\nit("U-FEATX-002: b", () => {});\n',
+  "dev/tests/feature-x.test.ts":
+    'it("U-FEATX-001: a", () => {});\nit("U-FEATX-002: b", () => {});\n',
   "dev/tests/other.test.ts": 'it("U-OTHER-001: c", () => {});\n',
   [L7]: "| U-FEATX-001 | a |\n| U-FEATX-002 | b |\n| U-OTHER-001 | c |\n",
   [L6]: "# featx\nkeep line\nfeatx contract A\nfeatx contract B\nfeatx contract C\n",
@@ -278,7 +279,9 @@ describe("design-protection retirement contract Red", { timeout: 180_000 }, () =
   it("CANDIDATE-U-DPROT-071: dual-root new test ID remains and blocks retirement", () => {
     const { result, root } = check({
       ...STANDARD,
-      seedExtras: { "dev/tests/feature-x-extra.test.ts": SEED["dev/tests/feature-x.test.ts"] ?? "" },
+      seedExtras: {
+        "dev/tests/feature-x-extra.test.ts": SEED["dev/tests/feature-x.test.ts"] ?? "",
+      },
     });
     try {
       expect(reasons(result).map((r) => r.code)).toEqual(["retire-id-mismatch"]);
