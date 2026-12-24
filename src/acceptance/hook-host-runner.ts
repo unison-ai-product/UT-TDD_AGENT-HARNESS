@@ -88,15 +88,21 @@ export function killProcessTree(pid: number): void {
   }
 }
 
-/** 一覧 1 回の上限、回収を繰り返す回数の上限、回収した process の消滅を待つ上限。 */
-export const PROCESS_LIST_TIMEOUT_MS = 20000;
+/**
+ * 一覧の取得元の準備 (PowerShell の起動と CIM の最初の応答) を `list()` が待つ上限と、準備後の一覧 1 回の上限。
+ * 準備は負荷時の Windows CI で、一覧と合わせて 20 秒を超えることがある (#3066)。どちらの超過も reject する。
+ */
+export const PROCESS_LIST_LIMITS = { prepareMs: 30000, listMs: 20000 };
+/** 回収を繰り返す回数の上限、回収した process の消滅を待つ上限。 */
 const REAP_MAX_ROUNDS = 20;
 const REAP_GONE_TIMEOUT_MS = 5000;
 // stdin に `list` が来るたびに、Win32_Process の一覧 (pid,親 pid,起動時刻の epoch ms) と END を書く。
-// 起動時に CIM を一度呼んで温めておく。CIM の失敗は終了 (非 0) になり、呼び出し側は失敗として扱う。
+// 起動時に CIM を一度呼んで温めておき、その前後に STARTED と READY を書く。CIM の失敗は終了 (非 0) になり、呼び出し側は失敗として扱う。
 const LISTER_SCRIPT = [
   "$ErrorActionPreference = 'Stop'",
+  "[Console]::Out.WriteLine('STARTED'); [Console]::Out.Flush()",
   "$null = Get-CimInstance Win32_Process -Filter 'ProcessId = 0'",
+  "[Console]::Out.WriteLine('READY'); [Console]::Out.Flush()",
   "while ([Console]::In.ReadLine() -eq 'list') { foreach ($p in Get-CimInstance Win32_Process) { if ($p.CreationDate) { [Console]::Out.WriteLine(('{0},{1},{2}' -f $p.ProcessId, $p.ParentProcessId, ([DateTimeOffset]$p.CreationDate).ToUnixTimeMilliseconds())) } }; [Console]::Out.WriteLine('END'); [Console]::Out.Flush() }",
 ].join("; ");
 
@@ -128,11 +134,57 @@ interface PendingList {
   rows: ProcessRow[];
   resolve: (rows: ProcessRow[]) => void;
   reject: (error: Error) => void;
-  timer: NodeJS.Timeout;
+}
+
+/** 一覧 1 回の待ち時間。`start` から数え、準備が終わった時点で一覧の上限に数え直す。timer は常に 1 つ。 */
+export interface ListingDeadline {
+  start(): void;
+  stop(): void;
+  /** 準備中の行を読む。準備が終わる前の行なら true (一覧の行ではない)。 */
+  readPreparation(line: string): boolean;
+}
+
+/** 取得元の段階を追い、上限を超えたら段階を示した Error を `onTimeout` に渡す。 */
+export function createListingDeadline(
+  limits: typeof PROCESS_LIST_LIMITS,
+  onTimeout: (error: Error) => void,
+): ListingDeadline {
+  const startedAt = Date.now();
+  let phase: "shell start" | "first CIM query" | "listing" = "shell start";
+  let timer: NodeJS.Timeout | undefined;
+  const stop = (): void => {
+    clearTimeout(timer);
+    timer = undefined;
+  };
+  const start = (): void => {
+    stop();
+    const limitMs = phase === "listing" ? limits.listMs : limits.prepareMs;
+    timer = setTimeout(() => {
+      const detail = `phase: ${phase}, limit ${limitMs}ms, ${Date.now() - startedAt}ms since start`;
+      onTimeout(new Error(`process listing timed out (${detail})`));
+    }, limitMs);
+  };
+  return {
+    start,
+    stop,
+    readPreparation: (line) => {
+      if (phase === "listing") return false;
+      if (line.trim() === "STARTED") phase = "first CIM query";
+      if (line.trim() === "READY") {
+        phase = "listing";
+        // 準備を待っていた一覧は、ここから一覧の上限で数え直す。
+        if (timer) start();
+      }
+      return true;
+    },
+  };
 }
 
 /** hook の起動と同時に起動し、時間切れの時点で PowerShell の起動を待たずに列挙できるようにする。 */
-export function startProcessLister(shell = "powershell.exe"): ProcessLister {
+export function startProcessLister(
+  shell = "powershell.exe",
+  limits = PROCESS_LIST_LIMITS,
+): ProcessLister {
   const ps = spawn(shell, ["-NoProfile", "-NonInteractive", "-Command", LISTER_SCRIPT], {
     stdio: ["pipe", "pipe", "ignore"],
     windowsHide: true,
@@ -144,7 +196,7 @@ export function startProcessLister(shell = "powershell.exe"): ProcessLister {
     const current = pending;
     if (!current) return;
     pending = undefined;
-    clearTimeout(current.timer);
+    deadline.stop();
     if (error) current.reject(error);
     else if (current.rows.length === 0) current.reject(new Error("process listing was empty"));
     else current.resolve(current.rows);
@@ -153,6 +205,7 @@ export function startProcessLister(shell = "powershell.exe"): ProcessLister {
     failure ??= error;
     settle(failure);
   };
+  const deadline = createListingDeadline(limits, fail);
   ps.on("error", fail);
   ps.stdin?.on("error", () => undefined);
   ps.on("exit", (code) => fail(new Error(`process lister exited (code ${code})`)));
@@ -161,7 +214,7 @@ export function startProcessLister(shell = "powershell.exe"): ProcessLister {
     const lines = buffer.split(/\r?\n/);
     buffer = lines.pop() ?? "";
     for (const line of lines) {
-      if (!pending) continue;
+      if (deadline.readPreparation(line) || !pending) continue;
       if (line.trim() === "END") {
         settle();
         continue;
@@ -176,11 +229,8 @@ export function startProcessLister(shell = "powershell.exe"): ProcessLister {
     list: () =>
       new Promise((resolve, reject) => {
         if (failure) return reject(failure);
-        const timer = setTimeout(
-          () => fail(new Error("process listing timed out")),
-          PROCESS_LIST_TIMEOUT_MS,
-        );
-        pending = { rows: [], resolve, reject, timer };
+        pending = { rows: [], resolve, reject };
+        deadline.start();
         ps.stdin?.write("list\n");
       }),
     close: () => {

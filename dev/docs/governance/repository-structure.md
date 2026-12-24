@@ -129,7 +129,7 @@ UT-TDD-agent-harness/
 | 判定 path (どれか 1 つを変える PR が実装 PR) | 対応する置き場 |
 |----------|--------|
 | `src/` | §3 の ② 実装コード |
-| `dev/scripts/` | §2 の OS entrypoint |
+| `scripts/` | §2 の OS entrypoint |
 
 | 保護 path (実装 PR では既存ファイルの変更・削除・rename を拒否) | 対応する置き場 |
 |----------|--------|

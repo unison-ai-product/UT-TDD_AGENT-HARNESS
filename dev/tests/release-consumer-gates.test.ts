@@ -22,8 +22,10 @@ import { loadGateConfirmDocs, parseGateStatuses } from "../../src/lint/gate-conf
 import { buildNodeGeneration } from "../../src/runtime/node-bootstrap.ts";
 import type { PairDoc } from "../../src/vmodel/lint.ts";
 import { describe, expect, heavyAfterAll, it } from "./support/hook-bounds.ts";
+import { writeIntegrationOverride } from "./support/integration-contract-override.ts";
 import * as placement from "./support/placed-repo-path.ts";
 import { rightArmGate, rightArmObligation } from "./support/right-arm-gate.ts";
+import { finalV2Contract, v1Contract } from "./support/right-lung-v2-fixture.ts";
 
 const CONSUMER_TEMPLATE_SLOTS = [
   [
@@ -241,29 +243,8 @@ function consumerG8Manifest(evidenceDirectory = "g8-integration"): ConsumerG8Man
   };
 }
 
-/**
- * 導入先の契約の上書きを、正本の `ST-` の行だけを変えて置く。`IT-` と `AT-` の行は、
- * schema v2 の契約が値を固定する (layer-gate-transition.md §3) ので、上書きの確認には使えない。
- */
-function writeContractOverride(root: string, edits: readonly (readonly [string, string])[]): void {
-  const contract = readFileSync(
-    join(process.cwd(), "dev/docs/process/vmodel-contract.yaml"),
-    "utf8",
-  );
-  const start = contract.indexOf(`  - layer: ${rightArmObligation("ST-").layer}\n`);
-  const end = contract.indexOf("  - layer: ", start + 1);
-  let row = contract.slice(start, end);
-  for (const [from, to] of edits) {
-    expect(row).toContain(from);
-    row = row.replace(from, to);
-  }
-  const override = [contract.slice(0, start), row, contract.slice(end)].join("");
-  writeFixtureDoc(root, "docs/process/vmodel-contract.yaml", override);
-}
-
-function writeConsumerG8Fixture(root: string): void {
+function writeConsumerG8Fixture(root: string, evidenceDirectory = "g8-integration"): void {
   const repositoryRoot = process.cwd();
-  const evidenceDirectory = "g8-integration";
   const l8Template = readFileSync(
     join(repositoryRoot, "product/parts/templates/test-design/L9-integration-test-design.md"),
     "utf8",
@@ -405,11 +386,10 @@ function consumerG9Manifest(evidenceDirectory: string): ConsumerG9Manifest {
   };
 }
 
-function writeConsumerG9Fixture(root: string, overrideDirectory?: string): void {
+function writeConsumerG9Fixture(root: string): void {
   const repositoryRoot = process.cwd();
   const obligation = g9ContractObligation();
-  const evidenceDirectory =
-    overrideDirectory ?? obligation.evidenceManifest.replaceAll("\\", "/").split("/").at(-2);
+  const evidenceDirectory = obligation.evidenceManifest.replaceAll("\\", "/").split("/").at(-2);
   if (!evidenceDirectory) throw new Error("consumer G9 contract has no evidence directory");
   const families = obligation.evidenceFamilies;
   const caseRows = G9_CONSUMER_CASE_IDS.map((caseId, index) => {
@@ -1420,20 +1400,36 @@ describe("PR-GR consumer G8 predicates", () => {
     expect(messages).toContain("未判定 (review): QA/TL");
   });
 
-  it("U-RCDEV-029: prefers a consumer contract override for the manifest location and role", () => {
+  it("U-RCDEV-029: prefers a consumer contract override for G8 manifest location", () => {
     const root = fixtureRoot();
-    writeContractOverride(root, [
-      ["/g9-system/", "/g9-consumer-override/"],
-      ["approval_role: QA/TL", "approval_role: TL"],
-    ]);
-    writeConsumerG9Fixture(root, "g9-consumer-override");
+    writeConsumerG8Fixture(root, "g8-consumer-override");
+    const gate = writeIntegrationOverride(root, v1Contract(), {
+      evidence_manifest: ".ut-tdd/evidence/g8-consumer-override/engine-swap.json",
+    });
 
-    const result = evaluateStaticGate({ gate: rightArmGate("ST-"), repoRoot: root });
+    const result = evaluateStaticGate({ gate, repoRoot: root });
 
     expect(result.applicable).toBe(true);
     expect(result.passed).toBe(true);
-    expect(result.messages).toContain("未判定 (review): TL");
-    expect(result.messages).not.toContain("未判定 (review): QA/TL");
+    expect(result.messages.join("\n")).toContain("未判定 (review): QA/TL");
+  });
+
+  // schema v2 は旧 G8 から移した L9 の値を固定する (layer-gate-transition.md §3)。
+  it.each([
+    ["evidence_manifest", ".ut-tdd/evidence/g8-consumer-override/engine-swap.json"],
+    ["approval_role", "TL"],
+  ])("U-RCDEV-029: rejects a schema v2 override of L9 %s by name", (field, value) => {
+    const root = fixtureRoot();
+    writeConsumerG8Fixture(root);
+    const gate = writeIntegrationOverride(root, finalV2Contract());
+    expect(evaluateStaticGate({ gate, repoRoot: root }).passed).toBe(true);
+
+    writeIntegrationOverride(root, finalV2Contract(), { [field]: value });
+    const rejected = evaluateStaticGate({ gate, repoRoot: root });
+    expect(rejected.passed).toBe(false);
+    const messages = rejected.messages.join("\n");
+    expect(messages).toContain(`L9.${field} must stay `);
+    expect(messages).toContain(`actual=${value}`);
   });
 
   it("U-RCDEV-029: rejects a missing required case-table column (S)", () => {
@@ -1700,6 +1696,12 @@ describe("PR-GR consumer G8 predicates", () => {
     expect(messages).toContain("selected IT coverage missing IT-MODULE- family");
     expect(messages).toContain("mandatory IT coverage missing IT-STATE- family");
     expect(messages).toContain("未判定 (review): QA/TL");
+
+    const gate = writeIntegrationOverride(root, v1Contract(), { approval_role: "TL" });
+    const changedRole = evaluateStaticGate({ gate, repoRoot: root });
+    expect(changedRole.passed).toBe(false);
+    expect(changedRole.messages).toContain("未判定 (review): TL");
+    expect(changedRole.messages).not.toContain("未判定 (review): QA/TL");
   });
 });
 

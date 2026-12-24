@@ -21,8 +21,8 @@ import {
   resolveTemplateSourcePath,
   selectTemplateSourcePath,
 } from "../../src/shared/design-root.ts";
-import { logicalName } from "../../src/shared/logical-scan.ts";
 import { gitTextRaw } from "./support/git.ts";
+import { pathBeforeMove } from "./support/path-before-move.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
@@ -129,7 +129,7 @@ describe("template-governance dual root (#2876 A5)", () => {
 
   it("CANDIDATE-U-TGROOT-003: build の入力は旧配置と移動後の tree で C1 名の集合と件数が同じ", () => {
     // 移動後の checkout でも旧配置と比べられるように、追跡 path は移動前の名前に戻してから使う。
-    const tree = snapshotTrackedPaths().map(logicalName);
+    const tree = snapshotTrackedPaths().map(pathBeforeMove);
     const movedTree = tree.map(movedTrackedPath);
     const before = resolvePackBuildInputMappings({ c1Names: C1_NAMES, treePaths: tree });
     const after = resolvePackBuildInputMappings({ c1Names: C1_NAMES, treePaths: movedTree });
@@ -137,6 +137,9 @@ describe("template-governance dual root (#2876 A5)", () => {
     const names = (mappings: readonly { c1Name: string }[]) => mappings.map((m) => m.c1Name);
     expect(before.mappings).toHaveLength(C1_NAMES.length);
     expect(names(after.mappings)).toEqual(names(before.mappings));
+    // 旧側と新側が同じ配置どうしになっていないこと。
+    for (const { c1Name, sourcePath } of before.mappings) expect(sourcePath).toBe(c1Name);
+    for (const { c1Name, sourcePath } of after.mappings) expect(sourcePath).toBe(moved(c1Name));
     expect(after.mappings.filter((m) => m.sourcePath.startsWith("docs/templates/vmodel/"))).toEqual(
       [],
     );
@@ -167,12 +170,13 @@ describe("template-governance dual root (#2876 A5)", () => {
   });
 
   it("CANDIDATE-U-TGROOT-004: pack の入力は旧配置と移動後の tree で同じ件数、両方あれば止める", () => {
-    const tree = snapshotTrackedPaths().map(logicalName);
+    const tree = snapshotTrackedPaths().map(pathBeforeMove);
     const movedTree = tree.map(moved);
     const before = selectPackBuildInputs(tree);
     const after = selectPackBuildInputs(movedTree);
     if (!before.ok || !after.ok) throw new Error(JSON.stringify({ before, after }));
     expect(after.paths).toHaveLength(before.paths.length);
+    for (const { c1Name, sourcePath } of before.mappings) expect(sourcePath).toBe(c1Name);
     const templates = after.mappings.filter((m) => m.c1Name.startsWith("docs/templates/vmodel/"));
     expect(templates.length).toBeGreaterThan(0);
     for (const { c1Name, sourcePath } of templates) expect(sourcePath).toBe(moved(c1Name));

@@ -8,29 +8,40 @@ export type Contract = {
   };
 };
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import YAML from "yaml";
+import { dualRootDirs } from "../../../src/shared/dual-root-docs.ts";
 import { logicalName } from "../../../src/shared/logical-scan.ts";
+import { headSnapshotRoot } from "./workspace-roots.ts";
+
+export const movedDocPath = (path: string): string => dualRootDirs(path)[1];
+export const logicalDocPath = (path: string): string => logicalName(path);
 
 // production-r2 表で test-design 5件が移る先 (L6 §2 step 3 の測定値)。G11/G13 evidence 2件は据置。
 export const R2_MOVES: Record<string, string> = {
-  L8: "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md",
-  L9: "dev/docs/test-design/harness/L10-system/L10-system-test-design.md",
-  L10: "dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md",
-  L12: "dev/docs/test-design/harness/L12-acceptance/L12-acceptance-test-design.md",
-  L14: "dev/docs/test-design/harness/L14-operational/L14-vmodel-engine-swap-operational-test-design.md",
+  L8: movedDocPath("docs/test-design/harness/L9-integration/L9-integration-test-design.md"),
+  L9: movedDocPath("docs/test-design/harness/L10-system/L10-system-test-design.md"),
+  L10: movedDocPath("docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md"),
+  L12: movedDocPath("docs/test-design/harness/L12-acceptance/L12-acceptance-test-design.md"),
+  L14: movedDocPath(
+    "docs/test-design/harness/L14-operational/L14-vmodel-engine-swap-operational-test-design.md",
+  ),
 };
 
 export function v1(): Contract {
-  // 移動後の正本は v2 なので、移動前の契約の写しを使う。v1 の governance_artifact は配布名 (docs/ 配下)。
-  const path = join(process.cwd(), "dev/tests/fixtures/vmodel-contract-v1.yaml");
-  const contract = YAML.parse(readFileSync(path, "utf8")) as Contract | null;
+  const root = headSnapshotRoot();
+  const [oldFixture, movedFixture] = dualRootDirs("dev/tests/fixtures/vmodel-contract-v1.yaml");
+  const oldPath = join(root, oldFixture);
+  const movedPath = join(root, movedFixture);
+  const oldExists = existsSync(oldPath);
+  const movedExists = existsSync(movedPath);
+  if (oldExists === movedExists)
+    throw new Error("expected exactly one frozen v1 fixture placement in the HEAD snapshot");
+  const path = movedExists ? movedPath : oldPath;
+  const contract: unknown = YAML.parse(readFileSync(path, "utf8"));
   if (!contract || typeof contract !== "object") throw new Error("v1 source contract unavailable");
-  for (const entry of contract.layers)
-    if (typeof entry.governance_artifact === "string")
-      entry.governance_artifact = logicalName(entry.governance_artifact);
-  return contract;
+  return contract as Contract;
 }
 
 export function layer(contract: Contract, id: string): Layer {
@@ -81,8 +92,9 @@ export function finalV2(): Contract {
     defect_routing: "fix_implementation_or_backfill_design_or_escalate_design_decision",
     approval_role: "TL/reviewer",
     verification_issue: "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/2481",
-    governance_artifact:
-      "dev/docs/test-design/harness/L7-unit/L7-l8-discrepancy-register-test-design.md",
+    governance_artifact: movedDocPath(
+      "docs/test-design/harness/L7-unit/L7-l8-discrepancy-register-test-design.md",
+    ),
     case_id_prefix: "DSR-",
     evidence_manifest: ".ut-tdd/evidence/l8-discrepancy/engine-swap.json",
   });

@@ -171,18 +171,14 @@ layers:
     legacy_obligations:
       - source_gate: G11
         source_layer: L11
-        required_artifacts:
-          - end_to_end_trace_review
-          - po_uat_decision
-        evidence_families:
-          - TRACE
-          - UAT
-        defect_routing: reverse_to_owning_layer
-        approval_role: PO/TL
         verification_issue: https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1582
         governance_artifact: dev/docs/process/evidence/g11-uat-review-design.md
-        case_id_prefix: UAT-
         evidence_manifest: .ut-tdd/evidence/g11-uat/engine-swap.json
+        case_id_prefix: UAT-
+        required_artifacts: [end_to_end_trace_review, po_uat_decision]
+        evidence_families: [TRACE, UAT]
+        approval_role: PO/TL
+        defect_routing: reverse_to_owning_layer
   - layer: L13
     gate: G13
     role: production_observation

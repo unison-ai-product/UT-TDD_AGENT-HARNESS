@@ -13,9 +13,6 @@ import { readRegularFileSync } from "../../../src/shared/fs.ts";
  * Copies Pack artifact paths of `sourceRoot` into a fixture repository (the layout `sync-pack`
  * reads). After the restructure move the sources sit deeper than their Pack (C1) names, so the
  * references inside each file are projected by the same renderer the real Pack uses (#2868).
- * A fixture may copy only part of the Pack: references are resolved against the whole Pack plan, so a
- * reference to a distributed file outside the copied part is projected, and one to a file the Pack
- * does not distribute still fails.
  * `transformPackageJson` rewrites `package.json`; true applies the real Pack transform.
  */
 export function copyPackFiles(

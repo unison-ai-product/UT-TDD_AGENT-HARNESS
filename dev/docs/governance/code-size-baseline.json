@@ -106,7 +106,7 @@
   "dev/tests/token-tracker.test.ts": { "lines": 869, "functionExcess": null },
   "dev/tests/update-check.test.ts": { "lines": 567, "functionExcess": null },
   "dev/tests/vitest-snapshot-runner.test.ts": { "lines": 540, "functionExcess": null },
-  "dev/tests/vmodel-source-assets.test.ts": { "lines": 594, "functionExcess": null },
+  "dev/tests/vmodel-source-assets.test.ts": { "lines": 592, "functionExcess": null },
   "dev/tests/windows-hide-default.test.ts": { "lines": 672, "functionExcess": null },
   "dev/tests/workflow-contracts.test.ts": { "lines": 640, "functionExcess": null },
   "dev/tests/worktree-lifecycle-domain.test.ts": { "lines": 501, "functionExcess": null }

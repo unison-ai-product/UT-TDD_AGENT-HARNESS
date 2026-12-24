@@ -360,7 +360,7 @@ describe("code size gate candidate oracles", () => {
     expect(reasons(kept, "code-size-stale-baseline")).toContain("missing-file");
     for (const [from, to] of [
       ["src/big.ts", logicalTest("big.ts")],
-      ["src/big.ts", "scripts/big.ts"],
+      ["src/big.ts", "dev/scripts/big.ts"],
       [logicalTest("a.test.ts"), logicalTest("fixtures/a.ts")],
     ] as const) {
       const changed = analyze([], {}, { [from]: row(1300) }, null, [{ from, to }]);

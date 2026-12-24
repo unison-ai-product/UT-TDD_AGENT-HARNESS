@@ -12,7 +12,7 @@ import {
 
 function source(): string {
   const root = process.cwd();
-  const path = logicalDocPath(root, "docs/process/vmodel-contract.yaml");
+  const path = logicalDocPath(root, "dev/docs/process/vmodel-contract.yaml");
   return readFileSync(resolve(root, path), "utf8");
 }
 

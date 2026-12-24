@@ -126,8 +126,8 @@ describe("right-lung doc governance lint", () => {
 
   it("U-RLG-003: keeps the live repository right-lung docs green", () => {
     const contractPath =
-      resolveGateAssetOverride(process.cwd(), "docs/process/vmodel-contract.yaml") ??
-      "docs/process/vmodel-contract.yaml";
+      resolveGateAssetOverride(process.cwd(), "dev/docs/process/vmodel-contract.yaml") ??
+      "dev/docs/process/vmodel-contract.yaml";
     const contract = YAML.parse(readFileSync(contractPath, "utf8")) as {
       schema_version?: string;
       layers?: Array<{ layer?: string; legacy_obligations?: unknown }>;

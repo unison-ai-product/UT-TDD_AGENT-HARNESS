@@ -74,7 +74,7 @@ function fixture(): string {
   // 導入先は配布名 (移動前の名前) の置き場だけを読む。再編の変換が書き換えても論理名で置く。
   write(
     root,
-    `${dualRootDirs("docs/process/evidence")[0]}/g13-post-deploy-verification-design.md`,
+    `${dualRootDirs("dev/docs/process/evidence")[0]}/g13-post-deploy-verification-design.md`,
     design,
   );
   write(root, `${EVIDENCE_DIR}/smoke.txt`, "passed\n");

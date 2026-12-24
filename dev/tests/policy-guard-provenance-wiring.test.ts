@@ -85,7 +85,7 @@ describe("段 A の配線: digest は PR head の blob から取る (CANDIDATE-U
 });
 
 describe("段 A の配線: baseline を新配置へ移す変更も merge-base の移動元と比べる (#2868)", () => {
-  const [OLD, NEW] = dualRootDirs("docs/governance/code-size-baseline.json");
+  const [OLD, NEW] = dualRootDirs("dev/docs/governance/code-size-baseline.json");
   const run = async (diff: string, blobs: Record<string, string>) => {
     const lines: string[] = [];
     const git = fakeGit(blobs, []);

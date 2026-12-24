@@ -22,8 +22,8 @@ function gitShow(path: string): string {
 }
 
 // 一時 repo は導入先の形 (本体の印が無い) なので、移動の前後とも論理名の置き場に書く。
-const CONTRACT = logicalName("docs/process/vmodel-contract.yaml");
-const REGISTRY = logicalName("docs/process/vmodel-layer-registry.yaml");
+const CONTRACT = logicalName("dev/docs/process/vmodel-contract.yaml");
+const REGISTRY = logicalName("dev/docs/process/vmodel-layer-registry.yaml");
 
 function repoWith(registryText?: string): string {
   const root = mkdtempSync(join(tmpdir(), "lrg-"));

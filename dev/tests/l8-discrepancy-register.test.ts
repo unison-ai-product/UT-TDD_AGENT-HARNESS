@@ -23,7 +23,7 @@ function run(mutate: (reg: DsrRegister) => void) {
 }
 
 // 一時 repo は導入先の形なので、台帳は論理名で置く。
-const REGISTER = logicalName("docs/process/l8-discrepancy-register.yaml");
+const REGISTER = logicalName("dev/docs/process/l8-discrepancy-register.yaml");
 
 function repoWith(text?: string): string {
   const root = mkdtempSync(join(tmpdir(), "dsr-"));
