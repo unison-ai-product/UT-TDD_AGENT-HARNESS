@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 owner: PM
 sub_doc: function-spec
 artifact_role: topic_logical_path_roots
@@ -52,6 +52,7 @@ issue: 2868
 - **単一の文書**: `resolveUniqueDualRootDoc(repoRoot, path)` は `src/shared/dual-root-docs.ts` に置く。契約は `gate-asset-override-placement.md` が定め、本書は使うだけとする。導入先と Pack ではこの関数を呼ばず、論理名をそのまま読む。無いときの扱いは、読み手ごとの今までの契約に従う。
 - **走査での重複**: 和集合の中に、論理名が同じ file が旧・新の両方にあれば、内容が同じでも例外にする。片方の古い copy を黙って数えないためである。
 - **本体での 0 件**: 本体で、root がどちらの配置にも無い、または走査の結果が 0 件なら例外にする。移動で対象が消えたことを合格と取り違えないためである。導入先では 0 件を許し、今までの結果を変えない。
+- **hook の互換の入口** (Issue #2868): 本体の `scripts/` の下の file が `scripts/git-hooks/commit-msg` と `scripts/git-hooks/pre-push` のちょうど 2 本で、移動先の root もあるときは、`scripts/` を旧 root に数えない。`logicalRootDirs` は移動先だけを返し、走査・書き込み・設定はこの 2 本を対象にしない。Git の file 一覧から走査する読み手 (runtime-portability) と、配布のコピー元の解決も、同じ判定でこの 2 本を外す。2 本以外の file がある、または 1 本だけのときは、今までどおり旧 root に数える (書き込み・設定は `logical_root_ambiguous`)。判定と 2 path の定数は 1 か所に置く。
 - **例外を握りつぶさない**: 走査の失敗を空の結果に変えている読み手 (`src/graph/loader.ts` の fail-open など) は、上の例外だけは伝搬させる。
 - **表示**: finding、案内、DB の行に出す path は実際の path とする。照合に使う key は論理名とする。
 
@@ -83,6 +84,7 @@ issue: 2868
 ### 5.5 hook の位置と skill の出力先
 
 - `core.hooksPath` に書く値は、§4 の「書き込む・設定する」で決めた root に `git-hooks` を続けた path とする。両方にあるときは設定せず、理由を付けて `skipped` を返す。
+- 移動の前に設定した `core.hooksPath=scripts/git-hooks` は `.git/config` に残り、移動はこの値を変えない。そのため移動後の tree は、旧 path に `commit-msg` と `pre-push` の入口を 2 本だけ置く。入口は mode 100755、LF、Bash の shebang とし、repo の root を基準に移動先の同名 file を `exec` して、引数 (`"$@"`)・stdin・終了コードをそのまま渡すだけとする。
 - `skill new` の出力先は、導入先では `skills/`、本体では実在する root とする。
 
 ### 5.6 過去の commit から比較元を読む
