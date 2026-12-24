@@ -4,6 +4,8 @@ import {
   isLayerNamePosition,
   isPastRecordPath,
   maskTransitionalPaths,
+  sourceNameRanges,
+  type TextRange,
 } from "./ac082-boundaries.ts";
 
 export { OLD_VOCAB_ALLOWED_FILES, type OldVocabAllowedFile } from "./ac082-allowed-files.ts";
@@ -328,6 +330,8 @@ interface TextUnitHits {
   /** 経過措置の path の文字列の中で当たった件数 (照合から外した分)。 */
   transitionalPath: number;
   citesV31: boolean;
+  /** その行の移植元の名前の範囲。 */
+  sourceNames: readonly TextRange[];
 }
 
 function findTextHits(
@@ -341,8 +345,14 @@ function findTextHits(
     const raw = lines[lineIndex];
     const isTableRow = raw.startsWith("|");
     const units = isTableRow ? raw.split("|").slice(1, raw.endsWith("|") ? -1 : undefined) : [raw];
-    let offset = isTableRow ? 1 : 0;
-    for (const unit of units) {
+    let nextOffset = isTableRow ? 1 : 0;
+    const cells = units.map((unit) => {
+      const cell = { text: unit, offset: nextOffset };
+      nextOffset += unit.length + 1;
+      return cell;
+    });
+    const sourceNames = sourceNameRanges(raw, isTableRow ? cells : undefined);
+    for (const { text: unit, offset } of cells) {
       const scan = (value: string) =>
         findUnitHits({ path, line: lineIndex + 1, offset, text: value, ...terms });
       const { text: visible, masked } = maskTransitionalPaths(unit, transitional);
@@ -350,11 +360,20 @@ function findTextHits(
         hits: scan(visible),
         transitionalPath: masked.reduce((sum, value) => sum + scan(value).length, 0),
         citesV31: /v3\.1/i.test(unit),
+        sourceNames,
       });
-      offset += unit.length + (isTableRow ? 1 : 0);
     }
   }
   return groups;
+}
+
+/** 番号との組は、名前の範囲の中でも許容にしない (§2.4 の 3)。 */
+function isSourceName(hit: Ac082VocabularyHit, ranges: readonly TextRange[]): boolean {
+  const start = hit.column - 1;
+  return (
+    hit.kind === "standalone" &&
+    ranges.some((range) => range.start <= start && start + hit.term.length <= range.end)
+  );
 }
 
 function resolveAuditPath(path: string, aliases: readonly { from: string; to: string }[]): string {
@@ -443,7 +462,11 @@ export function findOldLayerVocabulary(input: {
         allowed.allowed_file += hits.length;
         allowedByFile[path] += hits.length;
       } else if (src) srcCount += hits.length;
-      else violations.push(...hits);
+      else {
+        const named = hits.filter((hit) => isSourceName(hit, group.sourceNames));
+        allowed.source_name += named.length;
+        violations.push(...hits.filter((hit) => !named.includes(hit)));
+      }
     }
   }
   violations.sort((a, b) => byteCompare(a.path, b.path) || a.line - b.line || a.column - b.column);

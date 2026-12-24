@@ -60,3 +60,45 @@ const RECORD_FILES = new Set([
 export function isPastRecordPath(path: string): boolean {
   return RECORD_FILES.has(path) || RECORD_DIRS.some((dir) => path.startsWith(dir));
 }
+
+/** 行の中の半開区間 (0 始まり)。 */
+export interface TextRange {
+  start: number;
+  end: number;
+}
+
+const trimmedRange = (text: string, offset: number): TextRange => {
+  const start = offset + text.length - text.trimStart().length;
+  return { start, end: start + text.trim().length };
+};
+
+/** `ZIP-DOC-<数字>` の直後の半角空白 1 つの後から、次の空白までの 1 語。 */
+function wordsAfterZipDoc(text: string, offset: number): TextRange[] {
+  return [...text.matchAll(/(?<![A-Za-z0-9_-])(ZIP-DOC-\d+ )(\S+)/g)].map((match) => {
+    const start = offset + match.index + match[1].length;
+    return { start, end: start + match[2].length };
+  });
+}
+
+/** 外部の移植元の文書名が入る範囲 (§2.4 の 3)。行の全体は許容にしない。 */
+export function sourceNameRanges(
+  line: string,
+  cells: readonly { text: string; offset: number }[] | undefined,
+): TextRange[] {
+  if (cells) {
+    return cells.flatMap(({ text, offset }, index) => {
+      if (!/^ZIP-DOC-\d+$/.test(text.trim())) return wordsAfterZipDoc(text, offset);
+      const next = cells[index + 1];
+      return next ? [trimmedRange(next.text, next.offset)] : [];
+    });
+  }
+  const entry = /(?<![A-Za-z0-9_-])zip_entry:\s*/.exec(line);
+  if (!entry) return wordsAfterZipDoc(line, 0);
+  const start = entry.index + entry[0].length;
+  const quote = line[start];
+  if (quote === '"' || quote === "'") {
+    const end = line.indexOf(quote, start + 1);
+    return end < 0 ? [] : [{ start: start + 1, end }];
+  }
+  return [{ start, end: start + (/^\S*/.exec(line.slice(start))?.[0].length ?? 0) }];
+}

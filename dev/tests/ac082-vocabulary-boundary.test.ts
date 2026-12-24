@@ -154,7 +154,7 @@ describe("issue #2419 AC-082 old vocabulary boundary (OVB r4/r5)", () => {
     expect(rejected.recordCount).toBe(0);
   });
 
-  it.fails("U-TPREG-024: 移植元の名前の範囲の中の単独の語だけを許容する", async () => {
+  it("U-TPREG-024: 移植元の名前の範囲の中の単独の語だけを許容する", async () => {
     const at = (row: string) => check(lines("dev/docs/z.md", [row]));
     const allowed = [
       "| ZIP-DOC-008 | 総合テスト設計書 | merge |", // v3.1 の語
