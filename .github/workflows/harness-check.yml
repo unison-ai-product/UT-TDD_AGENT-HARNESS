@@ -65,7 +65,7 @@ jobs:
       - name: setup node (harness 実行系の正式 runtime、PLAN-L7-462 step 2)
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: "24.22.3"
+          node-version-file: .node-version
           cache: npm
 
       - name: install deps (frozen)
@@ -100,7 +100,7 @@ jobs:
       - name: setup node (harness 実行系の正式 runtime、PLAN-L7-462 step 2)
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: "24.22.3"
+          node-version-file: .node-version
           cache: npm
 
       - name: install deps (frozen)
@@ -186,7 +186,7 @@ jobs:
       - name: setup node (harness 実行系の正式 runtime、PLAN-L7-462 step 2)
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: "24.22.3"
+          node-version-file: .node-version
           cache: npm
 
       - name: install deps (frozen)
@@ -281,7 +281,7 @@ jobs:
       - name: setup node (harness 実行系の正式 runtime、PLAN-L7-462 step 2)
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: "24.22.3"
+          node-version-file: .node-version
           cache: npm
 
       - name: install deps (frozen)
@@ -397,7 +397,7 @@ jobs:
       - name: setup node (harness 実行系の正式 runtime、PLAN-L7-462 step 2)
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: "24.22.3"
+          node-version-file: .node-version
           cache: npm
 
       - name: install deps (frozen)
@@ -546,7 +546,7 @@ jobs:
       - name: setup node (sealed generation runtime)
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: "24.22.3"
+          node-version-file: .node-version
           cache: npm
 
       - name: install deps (frozen)
@@ -609,7 +609,7 @@ jobs:
       - name: setup node (sealed generation runtime)
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: "24.22.3"
+          node-version-file: .node-version
           cache: npm
 
       - name: install deps (frozen)
@@ -676,7 +676,7 @@ jobs:
       - name: setup node (aggregate admission runtime)
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: "24.22.3"
+          node-version-file: .node-version
 
       - name: download Node generation evidence
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
