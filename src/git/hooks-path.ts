@@ -2,7 +2,11 @@ import { execFileSync } from "node:child_process";
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { isHarnessSourceCheckout } from "./harness-source-checkout.ts";
-import { hasHookCompatPair, singleLogicalRoot } from "./logical-root-placement.ts";
+import {
+  HOOK_COMPAT_PATHS,
+  hasHookCompatPair,
+  singleLogicalRoot,
+} from "./logical-root-placement.ts";
 
 export { isHarnessSourceCheckout } from "./harness-source-checkout.ts";
 
@@ -103,6 +107,15 @@ function untrustedReason(repoRoot: string, hooksPath: string): string | null {
   return null;
 }
 
+/** 互換の入口と転送先の hook が、すべて git に追跡されているか。 */
+function hookCompatTracked(repoRoot: string): boolean {
+  const moved = trackedHooksPath(repoRoot);
+  const targets = HOOK_COMPAT_PATHS.map((path) => path.replace(TRACKED_HOOKS_PATH, moved));
+  return (
+    gitOutput(repoRoot, ["ls-files", "--error-unmatch", ...HOOK_COMPAT_PATHS, ...targets]) !== null
+  );
+}
+
 /**
  * tracked hook を有効にする。明示的な有効化 (`explicit`、setup の --enable-git-hooks) か、harness
  * 自身の checkout の印 (`isHarnessSourceCheckout`) があり、かつ信頼済みの checkout (`untrustedReason`) だけが対象で、
@@ -143,6 +156,8 @@ export function ensureTrackedHooksPath(
       reason: `既存の core.hooksPath=${configured} を保持しました (上書きしません)`,
     };
   }
+  if (viaCompat && !hookCompatTracked(repoRoot))
+    return { status: "skipped", reason: "互換の入口か転送先が git に追跡されていません" };
   try {
     const value = viaCompat ? TRACKED_HOOKS_PATH : hooksPath;
     execFileSync("git", ["config", "--local", "core.hooksPath", value], {
