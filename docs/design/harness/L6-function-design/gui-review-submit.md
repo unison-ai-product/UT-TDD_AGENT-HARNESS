@@ -48,7 +48,8 @@ GUI セッション (Claude の VS Code session、Codex の GUI root lane) が P
 - どちらも §3.2 の準備を先に行い、拒否なら理由を stderr へ出して exit 1 で終える。reviewer の process は起動しない。
 
 - `--request` は、依頼の digest の先頭 (8 桁以上) で依頼を 1 つ指定する。候補が複数のときの選択に使う。
-- 表示する次の command には、§3.2 で決めた依頼の digest の先頭を `--request` で必ず付ける。同じ command の再送が、別の未終端の依頼へ届かないようにするためである。
+- 表示する次の command には、§3.2 で決めた依頼の digest を `--request` で必ず付ける。同じ command の再送が、別の未終端の依頼へ届かないようにするためである。
+- command や候補の一覧が自動で示す `--request` の値は、digest の 64 桁をそのまま使う。先頭が同じ別の依頼があると、短い値での再送はその未終端の依頼を選ぶ。手入力の短い指定は受け付ける。
 
 family、model、session の指定は option に置かない。手入力の宣言を根拠にしないためである。
 
@@ -85,14 +86,14 @@ family、model、session の指定は option に置かない。手入力の宣�
 
 ### 3.5 依頼側の表示
 
-`review live-dispatch` は、理由が `codex_review_wake_unavailable` で request が保存済みのときだけ、exit 0 とし、request を保存したこと、wake は無いこと、Codex のセッションで打つ `review submit` を表示する (依頼の digest を `--request` で付ける)。JSON は `ok: false` と理由をそのまま残し、`next` を足す。`published` とは表示しない。他の失敗は exit 1 のままである。
+`review live-dispatch` は、理由が `codex_review_wake_unavailable` で request が保存済みのときだけ、exit 0 とし、request を保存したこと、wake は無いこと、Codex のセッションで打つ `review submit` を表示する (依頼の digest の 64 桁を `--request` で付ける)。JSON は `ok: false` と理由をそのまま残し、`next` を足す。`published` とは表示しない。他の失敗は exit 1 のままである。
 
 Claude 宛ての review の wake の本文に、判定の提出に使う command を 1 行で示す。
 
 ## 4. 不変条件
 
 1. 1 回の提出で reviewer の process を起動しない。
-2. 同じ request に receipt は 1 件だけである。`--request` を付けた再送は `review_receipt_already_exists` で、receipt と request の bytes を変えない。`--request` を省くと §3.2 の候補の規則で依頼を選び直すので、審査できる別の未終端の依頼があれば、その依頼への提出になる。
+2. 同じ request に receipt は 1 件だけである。digest の 64 桁を `--request` に付けた再送は `review_receipt_already_exists` で、receipt と request の bytes を変えない。`--request` を省くと §3.2 の候補の規則で依頼を選び直すので、審査できる別の未終端の依頼があれば、その依頼への提出になる。
 3. 同じ family、古い head、依頼の無い判定は、custody に何も書かずに拒否される。
 4. 審査者の family と model は session 記録から導き、手入力を受け付けない。
 5. 委譲 CLI と `live-consume` の挙動は変わらない。
