@@ -141,7 +141,7 @@ B1で変更できるのは旧4 testのtitle文字列、`dev/docs/test-design/har
 - rebuild は `ok=true` で終わる。PLAN 由来の表 (`plan_registry`、`schedule_entries`、`execution_readiness_projection`、`review_evidence_registry`、`roadmap_gate_progress`、`drive_runs`、`model_runs`、`skill_recommendations`、`skill_invocations`、`test_runs`) は 0 件になる。`roadmap_rollups` の `program` は `total_gates=0`、`covered_bands=0` になる。
 - PLAN に依らず残る: `test_cases` 4033 件、`graph_nodes` 1573 件、design-quality の coverage 8 行 (全て `value=0`、`passed`)、`descent_obligations`、`automation_assets`、`document_catalog_entries`、`spec_rag_closure_entries` (VMS-004 は `green`・`closed`)、issue queue と承認 guardrail と improvement log の行。2 回目の rebuild の行数は 1 回目と一致する (hook と feedback の 4 表を除く)。
 - relation graph: `plan` node と `derives-from`・`generates` の edge が 0 件になり、`pairs` 82 件と `covered-by` 950 件、`requirement` node 51 件が残る。stale-edge は 0 件のまま。
-- 通過証明書の loader は L3 の設計文書 1 本を読み、11 mode で `ok=true` になる。
+- 通過証明書の loader は L3 の設計文書 1 本を読み、必須の 9 mode (廃止した Discovery / Scrum を除く) が揃えば `ok=true` になる。
 
 ### 6.2 扱いの決定
 

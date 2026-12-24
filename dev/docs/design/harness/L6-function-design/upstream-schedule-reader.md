@@ -48,7 +48,7 @@ L3 §2.1 と §2.3 は日本語見出し・列見出しを持つ。reader は次
 
 既存の `analyzeDriveModelPassage` 結果 shape (`checked`, `rows`, `violations`, `ok`) と reason enum を維持する。表が欠落すれば `missing_section` / `missing_table` / `malformed_row` を finding とし、各 mode には空でない mode と certificate columns を要求する。現行 source は英語語句のみを signal としているが、日本語化した L3 表を受ける reader 契約では、Forward target signal を有限の同義語集合 (`forward` / `re-entry` / `route` / `target` / `routing` / `対象` / `経路` / `再入`) で、残余状態 signal を (`residual status` / `status` / `gap` / `parked` / `po decision` / `残余状態`) で認識する。これは翻訳された列値で同じ概念を読むための追加であり、任意の非空文言を通すものではない。
 
-11 個の既定 mode (`Discovery`, `Scrum`, `Reverse`, `Recovery`, `Incident`, `Refactor`, `Retrofit`, `Add-feature`, `Research`, `Design-bottomup`, `Version-up`) の欠落は `missing_expected_mode`、mode／certificate cell 欠損は `malformed_row`、Forward 証拠欠損は `missing_forward_target`、残余状態欠損は `missing_residual_status` とする。未読込 (`checked=0`) は既存 message `passage certificate table not found` で fail-close する。対象ファイル名は各 finding の `file` に残し、mode が特定できる finding には `mode` も残す。結果の `ok` は violations が空の場合に限り true とする。
+9 個の必須 mode (`Reverse`, `Recovery`, `Incident`, `Refactor`, `Retrofit`, `Add-feature`, `Research`, `Design-bottomup`, `Version-up`) の欠落は `missing_expected_mode`、mode／certificate cell 欠損は `malformed_row`、Forward 証拠欠損は `missing_forward_target`、残余状態欠損は `missing_residual_status` とする。廃止した `Discovery` と `Scrum` (V4D-054) は必須にしない (2026-12-24)。L3 の表に行が残っていても、消しても違反にならない。未読込 (`checked=0`) は既存 message `passage certificate table not found` で fail-close する。対象ファイル名は各 finding の `file` に残し、mode が特定できる finding には `mode` も残す。結果の `ok` は violations が空の場合に限り true とする。
 
 この analyzer は現在、mode の重複排除、追加 mode の拒否、§2.2 DB 行の検証を行わない。今回の契約移設を理由にその挙動を追加・変更しない。
 

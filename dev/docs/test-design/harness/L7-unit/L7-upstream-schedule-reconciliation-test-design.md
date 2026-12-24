@@ -26,7 +26,7 @@ updated: 2026-10-26
 | `U-UPSTREAM-SCHEDULE-001` | 両 loader | 有効な L3 topic、PLAN-L3-04 不在、repo-relative read trace | 両 loader は L3 topic を返し、PLAN の存在確認・読取は 0 回。 |
 | `U-UPSTREAM-SCHEDULE-002` | 両 loader と analyzer | L3 topic 固定のまま PLAN を不在／旧版／改変／不正に差し替える | 選択 path と analyzer 結果が同一で、L3 topic に束縛される。 |
 | `U-UPSTREAM-SCHEDULE-003` | 両 loader と analyzer | L3 topic を欠落、または必要節・表を破損し、PLAN には有効な旧表を残す | violation / fail-close。PLAN を fallback に使わない。 |
-| `U-UPSTREAM-SCHEDULE-004` | `analyzeDriveModelPassage` / `analyzeRuleAutomationClosure` | L3 §2.1 / §2.3 の移設表を各 loader 経由で読み、analyzer result と行を比較 | 11 mode の Forward target / residual status と、閉鎖表5行の移設意味が保たれ、既存 fail-close が維持される。§2.2 DB table は L3 の移設内容として保つが、この2 analyzer の検証結果とは扱わない。 |
+| `U-UPSTREAM-SCHEDULE-004` | `analyzeDriveModelPassage` / `analyzeRuleAutomationClosure` | L3 §2.1 / §2.3 の移設表を各 loader 経由で読み、analyzer result と行を比較 | 表の各 mode の Forward target / residual status と、廃止した Discovery / Scrum を除く必須 9 mode の存在と、閉鎖表5行の移設意味が保たれ、既存 fail-close が維持される。§2.2 DB table は L3 の移設内容として保つが、この2 analyzer の検証結果とは扱わない。 |
 
 ### 参照: U-UPSTREAM-SCHEDULE-001 — PLAN 読取件数 0
 
