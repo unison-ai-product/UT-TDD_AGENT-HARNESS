@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type {
+  DoctorCheckLines,
   DoctorRunner,
   DoctorRunnerOutput,
   DoctorRunnerRequest,
@@ -58,10 +59,38 @@ function commandOutput(result: ProcessResult, label: string): string {
   return result.stdout;
 }
 
+/** `doctor --json --timing` の出力を読む。check ごとの ok と行数が messages と合わなければ null。 */
+function parseDoctorJson(
+  stdout: string,
+): { messages: string[]; checks: DoctorCheckLines[] } | null {
+  let parsed: { messages?: unknown; timings?: unknown } | null;
+  try {
+    parsed = JSON.parse(stdout) as typeof parsed;
+  } catch {
+    return null;
+  }
+  const messages = parsed?.messages;
+  const timings = parsed?.timings;
+  if (!Array.isArray(messages)) return null;
+  // 1 件に改行があると、2 行目以降が検査を通らずに隠れるので読まない。
+  if (!messages.every((m) => typeof m === "string" && !/[\r\n]/.test(m))) return null;
+  if (!Array.isArray(timings)) return null;
+  const checks: DoctorCheckLines[] = [];
+  let end = messages.length;
+  for (const timing of [...timings].reverse()) {
+    const { id, ok, message_count: count } = (timing ?? {}) as Record<string, unknown>;
+    if (typeof id !== "string" || typeof ok !== "boolean") return null;
+    if (!Number.isInteger(count) || (count as number) < 0 || (count as number) > end) return null;
+    checks.unshift({ id, ok, start: end - (count as number), end });
+    end -= count as number;
+  }
+  return { messages, checks };
+}
+
 export function createIsolatedDoctorRunner(
   runProcess: IsolatedDoctorProcess = realProcess,
 ): DoctorRunner {
-  return async ({ checkoutPath }: DoctorRunnerRequest): Promise<DoctorRunnerOutput> => {
+  return async ({ checkoutPath, hMoveInput }: DoctorRunnerRequest): Promise<DoctorRunnerOutput> => {
     const root = realpathSync(checkoutPath);
     const env = cleanEnv();
     const gitRootText = commandOutput(
@@ -92,7 +121,9 @@ export function createIsolatedDoctorRunner(
     }
     const doctor = runProcess({
       command: process.execPath,
-      args: [join(root, "src", "cli.ts"), "doctor"],
+      args: hMoveInput
+        ? [join(root, "src", "doctor", "hmove-doctor-command.ts"), JSON.stringify(hMoveInput)]
+        : [join(root, "src", "cli.ts"), "doctor", "--json", "--timing"],
       cwd: root,
       env,
     });
@@ -101,15 +132,22 @@ export function createIsolatedDoctorRunner(
         `isolated doctor failed to start: ${doctor.error ?? doctor.signal ?? "unknown"}`,
       );
     }
-    const stdoutMessages = doctor.stdout.split(/\r?\n/).filter(Boolean);
+    const parsed = parseDoctorJson(doctor.stdout);
     const stderrMessages = doctor.stderr.split(/\r?\n/).filter(Boolean);
-    const hasDoctorDiagnostic = [...stdoutMessages, ...stderrMessages].some((message) =>
+    const messages = [...(parsed?.messages ?? []), ...stderrMessages];
+    const hasDoctorDiagnostic = messages.some((message) =>
       /^(?:doctor: )?[a-z][a-z0-9-]* (?:-|—) violation(?::\s*|\s+)\S.+$/.test(message),
     );
-    if (doctor.status !== 0 && !hasDoctorDiagnostic) {
-      throw new Error(`isolated doctor exited ${doctor.status} without doctor diagnostics`);
+    if (!parsed || (doctor.status !== 0 && !hasDoctorDiagnostic)) {
+      throw new Error(
+        `isolated doctor exited ${doctor.status} without doctor diagnostics: ${doctor.stderr.slice(-2000)}`,
+      );
     }
-    const messages = [...stdoutMessages, ...stderrMessages];
-    return { ok: doctor.status === 0, exitCode: doctor.status, messages };
+    return {
+      ok: doctor.status === 0,
+      exitCode: doctor.status,
+      messages,
+      checks: parsed.checks,
+    };
   };
 }

@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
+import type { HMoveDoctorInputRequest } from "./hmove-contract-input.ts";
 
 /**
  * U-RCODEMOD-045 (CANDIDATE): 検査 4 の doctor を、実 repo ではなく隔離した一時 checkout で実行する port。
@@ -12,17 +13,28 @@ export interface IsolatedDoctorRunInput {
   repoRoot: string;
   /** 40 桁の exact head。 */
   commit: string;
+  /** 検査 4 の H_move のときだけ渡す。 */
+  hMoveInput?: HMoveDoctorInputRequest;
 }
 
 /** runner が受け取る入力。checkoutPath は repoRoot と別の一時 clone。 */
 export interface DoctorRunnerRequest {
   checkoutPath: string;
+  hMoveInput?: HMoveDoctorInputRequest;
+}
+/** doctor の check 1 件の結果と、その check が出した行の範囲 (messages の [start, end))。 */
+export interface DoctorCheckLines {
+  id: string;
+  ok: boolean;
+  start: number;
+  end: number;
 }
 export interface DoctorRunnerOutput {
   ok: boolean;
   exitCode: number;
   /** doctor が出した生の行 (`doctor: ...`)。 */
   messages: readonly string[];
+  checks?: readonly DoctorCheckLines[];
 }
 export type DoctorRunner = (request: DoctorRunnerRequest) => Promise<DoctorRunnerOutput>;
 
@@ -32,6 +44,7 @@ export interface IsolatedDoctorRun {
   ok: boolean;
   exitCode: number;
   rawMessages: readonly string[];
+  checks?: readonly DoctorCheckLines[];
 }
 
 export type IsolatedDoctorRejectionCode =
@@ -150,7 +163,10 @@ export function createIsolatedDoctorPort(options: IsolatedDoctorPortOptions): Is
         const treeOid = git(checkoutPath, "rev-parse", "HEAD^{tree}");
         let out: DoctorRunnerOutput;
         try {
-          out = await options.runner({ checkoutPath });
+          out = await options.runner({
+            checkoutPath,
+            ...(input.hMoveInput ? { hMoveInput: input.hMoveInput } : {}),
+          });
         } catch (error) {
           return { ok: false, code: "runner_failed", detail: String(error) };
         }
@@ -162,6 +178,7 @@ export function createIsolatedDoctorPort(options: IsolatedDoctorPortOptions): Is
             ok: out.ok,
             exitCode: out.exitCode,
             rawMessages: [...out.messages],
+            ...(out.checks ? { checks: [...out.checks] } : {}),
           },
         };
       } finally {

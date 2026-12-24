@@ -311,10 +311,14 @@ export function buildDoctorCheckDefinitionGroups(
       id: "workflow-and-final",
       definitions: [
         full("improvement-backlog", () => checkImprovementBacklog(deps.repoRoot)),
-        full("right-lung-doc-governance", () => checkRightLungDocGovernance(deps.repoRoot)),
-        full("g8-integration-workflow", () => checkG8IntegrationWorkflow(deps.repoRoot)),
-        full("g9-system-workflow", () => checkG9SystemWorkflow(deps.repoRoot)),
-        full("g10-ux-workflow", () => checkG10UxWorkflow(deps.repoRoot)),
+        full("right-lung-doc-governance", () =>
+          checkRightLungDocGovernance(deps.repoRoot, options.hMove),
+        ),
+        full("g8-integration-workflow", () =>
+          checkG8IntegrationWorkflow(deps.repoRoot, options.hMove),
+        ),
+        full("g9-system-workflow", () => checkG9SystemWorkflow(deps.repoRoot, options.hMove)),
+        full("g10-ux-workflow", () => checkG10UxWorkflow(deps.repoRoot, options.hMove)),
         full("lint-wiring", () => checkLintWiring(deps.repoRoot)),
         full("proposal-document-coverage", () => checkProposalDocumentCoverage(deps.repoRoot)),
         full("frontend-design-coverage", () => checkFrontendDesignCoverage(deps.repoRoot)),

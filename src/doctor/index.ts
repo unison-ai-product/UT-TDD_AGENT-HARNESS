@@ -4,6 +4,7 @@
  * gate 判定群を runDoctor.ok に連動させて fail-close する。handover / agent-slots は warning surface。
  */
 
+import { assertHMoveDoctorInput } from "../restructure/hmove-contract-input.ts";
 import { detectMode } from "../runtime/detect.ts";
 import {
   collectDoctorCheckRun,
@@ -21,6 +22,7 @@ import {
   nodeDoctorDeps,
 } from "./runtime-state.ts";
 import { checkSetupSmoke } from "./setup-smoke.ts";
+import { assertHMoveDelivered } from "./workflow-quality.ts";
 import { checkWorktreeTopologyAdvisory } from "./worktree-topology-advisory.ts";
 
 export { checkErasableSyntax } from "../lint/erasable-syntax.ts";
@@ -142,6 +144,10 @@ export function runDoctorMeasured(
   options: DoctorOptions = {},
 ): DoctorMeasurement {
   const profile = resolveDoctorRunProfile(options);
+  if (options.hMove) {
+    assertHMoveDoctorInput(deps.repoRoot, options.hMove);
+    if (profile.id !== "source-full") throw new Error("h_move_input_requires_full_doctor");
+  }
   if (profile.invocation === "setup-smoke") {
     return { result: checkSetupSmoke(deps), checkIds: ["setup-smoke"], profile };
   }
@@ -160,6 +166,7 @@ export function runDoctorMeasured(
     ).messages.map((m) => `doctor: ${m}`),
   ];
   const { checks, checkIds, timings } = collectDoctorCheckRun(deps, options);
+  if (options.hMove) assertHMoveDelivered(options.hMove);
 
   return {
     result: buildDoctorResult({

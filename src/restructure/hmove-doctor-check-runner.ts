@@ -1,3 +1,4 @@
+import type { HMoveDoctorInputRequest } from "./hmove-contract-input.ts";
 import {
   compareHMoveDoctorFindings,
   deriveHMoveNamingD,
@@ -7,7 +8,11 @@ import {
   type HMoveTestDesignLayerSets,
 } from "./hmove-doctor-check.ts";
 import { adaptHMoveDoctorFindings } from "./hmove-finding-adapter.ts";
-import type { IsolatedDoctorPort } from "./isolated-doctor-port.ts";
+import type {
+  DoctorCheckLines,
+  IsolatedDoctorPort,
+  IsolatedDoctorRunInput,
+} from "./isolated-doctor-port.ts";
 import { createIsolatedDoctorPort } from "./isolated-doctor-port.ts";
 import { createIsolatedDoctorRunner } from "./isolated-doctor-runner.ts";
 
@@ -24,17 +29,50 @@ export interface HMoveDoctorCheckInput {
   t0Files: readonly HMoveT0File[];
   moves: readonly HMoveMapping[];
   layers: HMoveTestDesignLayerSets;
+  /** H_move のとき必須、H_partial / H_final では渡せない中間入力の材料。 */
+  hMoveInput?: HMoveDoctorInputRequest;
+}
+/** error に数えなかった warning / advisory の行。件数と内容を記録に残す。 */
+export interface HMoveNonErrors {
+  base: string[];
+  head: string[];
 }
 export type HMoveDoctorCheckResult =
-  | { ok: true; newFindings: HMoveFinding[] }
-  | { ok: false; code: string; detail?: string; newFindings?: HMoveFinding[] };
+  | { ok: true; newFindings: HMoveFinding[]; nonErrors: HMoveNonErrors }
+  | {
+      ok: false;
+      code: string;
+      detail?: string;
+      newFindings?: HMoveFinding[];
+      nonErrors?: HMoveNonErrors;
+    };
 
-function parseMessages(lines: readonly string[]) {
+const NON_ERROR_LINE = /^doctor: [a-z][a-z0-9-]* (?:-|—) (?:warning|advisory)\b/;
+const VIOLATION_LINE = / (?:-|—) violation\b/;
+
+/**
+ * error ではない報告の行。doctor が ok:true と判定し、warning / advisory と明示した行を持ち、violation の行を
+ * 持たない check の行だけを外す。印の無い check、ok:false の check、check に属さない行は外さない。
+ */
+function nonErrorLines(lines: readonly string[], checks: readonly DoctorCheckLines[]): Set<number> {
+  const result = new Set<number>();
+  for (const { ok, start, end } of checks) {
+    const own = lines.slice(start, end);
+    if (!ok || !own.some((line) => NON_ERROR_LINE.test(line))) continue;
+    if (own.some((line) => VIOLATION_LINE.test(line))) continue;
+    for (let index = start; index < end; index += 1) result.add(index);
+  }
+  return result;
+}
+
+function parseMessages(lines: readonly string[], checks: readonly DoctorCheckLines[] = []) {
   const findings: Array<{ check: string; message: string }> = [];
   if (lines.length === 0) {
     return { ok: false as const, code: "empty_doctor_output", detail: "no doctor messages" };
   }
-  for (const line of lines) {
+  const nonErrors = nonErrorLines(lines, checks);
+  for (const [index, line] of lines.entries()) {
+    if (nonErrors.has(index)) continue;
     const checkMessage = line.startsWith("doctor: ") ? line.slice("doctor: ".length) : line;
     if (/^mode=/.test(checkMessage)) continue;
     const okLine = /^[a-z][a-z0-9-]* (?:-|—) OK(?: \(.+\))?$/.test(checkMessage);
@@ -57,13 +95,13 @@ function parseMessages(lines: readonly string[]) {
     }
     return { ok: false as const, code: "unparseable_doctor_output", detail: line };
   }
-  return { ok: true as const, findings };
+  return { ok: true as const, findings, nonErrors: lines.filter((_, i) => nonErrors.has(i)) };
 }
 
-async function runHead(port: IsolatedDoctorPort, repoRoot: string, commit: string) {
-  const result = await port.run({ repoRoot, commit });
+async function runHead(port: IsolatedDoctorPort, request: IsolatedDoctorRunInput) {
+  const result = await port.run(request);
   if (!result.ok) return { ok: false as const, code: result.code, detail: result.detail };
-  const parsed = parseMessages(result.run.rawMessages);
+  const parsed = parseMessages(result.run.rawMessages, result.run.checks);
   if (!parsed.ok) return parsed;
   if (!result.run.ok && !parsed.findings.some((finding) => finding.check !== "doctor-leading")) {
     return {
@@ -72,21 +110,40 @@ async function runHead(port: IsolatedDoctorPort, repoRoot: string, commit: strin
       detail: "nonzero doctor result contains no findings",
     };
   }
-  return { ok: true as const, findings: parsed.findings };
+  return { ok: true as const, findings: parsed.findings, nonErrors: parsed.nonErrors };
+}
+
+/** 検査 4 の入力の渡し漏れ・別 head への流用を、doctor を動かす前に拒否する。 */
+function hMoveInputError(input: HMoveDoctorCheckInput): string | null {
+  const { phase, hMoveInput } = input;
+  if (phase !== "H_move") return hMoveInput ? "h_move_input_not_allowed" : null;
+  if (!hMoveInput) return "h_move_input_missing";
+  return hMoveInput.t0Commit === input.baseCommit && hMoveInput.hMoveCommit === input.headCommit
+    ? null
+    : "h_move_input_commit_mismatch";
 }
 
 export async function checkHMoveDoctorNaming(
   input: HMoveDoctorCheckInput,
 ): Promise<HMoveDoctorCheckResult> {
+  const inputError = hMoveInputError(input);
+  if (inputError) return { ok: false, code: inputError };
   const derived = deriveHMoveNamingD({
     t0Files: input.t0Files,
     moves: input.moves,
     layers: input.layers,
   });
   if (!derived.ok) return { ok: false, code: derived.code };
-  const base = await runHead(input.port, input.repoRoot, input.baseCommit);
+  const base = await runHead(input.port, {
+    repoRoot: input.repoRoot,
+    commit: input.baseCommit,
+  });
   if (!base.ok) return { ok: false, code: base.code, detail: base.detail };
-  const head = await runHead(input.port, input.repoRoot, input.headCommit);
+  const head = await runHead(input.port, {
+    repoRoot: input.repoRoot,
+    commit: input.headCommit,
+    ...(input.hMoveInput ? { hMoveInput: input.hMoveInput } : {}),
+  });
   if (!head.ok) return { ok: false, code: head.code, detail: head.detail };
   const candidates = derived.findings
     .filter((finding) => finding.kind === "test-design-naming")
@@ -101,11 +158,13 @@ export async function checkHMoveDoctorNaming(
     t0Findings: baseAdapted.findings,
     headFindings: headAdapted.findings,
   });
+  const nonErrors = { base: base.nonErrors, head: head.nonErrors };
   return comparison.ok
-    ? { ok: true, newFindings: comparison.newFindings }
+    ? { ok: true, newFindings: comparison.newFindings, nonErrors }
     : {
         ok: false,
         code: comparison.code ?? "doctor_findings_mismatch",
         newFindings: comparison.newFindings,
+        nonErrors,
       };
 }
