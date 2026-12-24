@@ -2137,12 +2137,12 @@ oracle: `dev/tests/elicitation-context.test.ts` (`U-ELICIT-006`、独立した a
   const／destructuring alias、関数内alias、静的path concat、async API、bracket accessを同じcanonical sinkへ正規化する。
 - 各sinkは`head_snapshot`又は`isolated_fixture`のprovenance modeを持つ。modeとfileごとの件数はsourceから導出でき、
   `process.cwd()`と相対path readはwritable execution fixture、`headSnapshotRoot()`起点のreadはread-only HEAD snapshotとして計上する。
-  導出できる値を台帳へ複写しない (#2283)。
-- root取得の裸式、`void`、未使用binding、assertion-only使用は契約callへ算入しない。repository read sinkへ到達したrootだけを
-  台帳へ計上する。HEAD root又はそのalias／静的derived pathをNode/Bunの直接mutation sinkへ渡すことは契約件数と無関係にhard violationとする。
+  件数・mode・理由を手で登録する台帳は持たない (#2280 の PO 指摘「登録系って自動化の余地かなり多くない？てかここで漏れるのが普通にばかばかしい。」、2026-12-24 に撤去)。
+- root取得の裸式、`void`、未使用binding、assertion-only使用はreadへ算入しない。repository read sinkへ到達したrootだけを
+  数える。HEAD root又はそのalias／静的derived pathをNode/Bunの直接mutation sinkへ渡すことはread件数と無関係にhard violationとする。
   `open`／`openSync`はwrite-capable flagをfail-closeし、FD/FileHandleを経る任意dataflowはPLAN-L7-425の独立自己証明対象とする。
-- 契約は台帳の等価ではなく性質で定める (#2283)。(P1) 全test sourceのreadはmodeを導出でき、台帳行が無くても単一modeの`isolated_fixture`又は`head_snapshot`なら許す。(P2) live root由来、HEAD root又は派生pathへのwrite、`process.chdir`等は台帳の有無と件数に無関係にhard violation (`forbidden-live-root-source`) とする。(P3) 1 fileに2 modeが混在する場合は台帳行 (`mode_calls`と固有reason) を必須とし、無ければ`mixed-mode-undeclared:<path>`で失敗する。
-- (P4) 台帳に置くのはsourceから導出できない情報 (固有の理由・件数の限定・mode混在の根拠) を持つ行だけとし、他行と同一文のreasonは`duplicate-reason:<reason>`で失敗する。台帳行はmode別件数をexactに照合し、実測0件の行は`stale-contract`で失敗し、P2を免除しない。(P5) 空の緑を防ぐため、sink種別ごとの合成fixtureでanalyzerが各sinkを検出し、1件も分類できない入力は成功にしない (導出後は合成fixtureが旧台帳の回帰コーパスの役割を持つ)。env alias (`const env = process.env`)・分割代入・bracket access経由の`INIT_CWD`は絶対pathでlive rootを指しうるため、直接参照と同じくlive root源として正規化し、`forbidden-live-root-source`にする (台帳撤去前に既存の検出の穴を閉じる。回帰fixtureはL7 `U-TESTHYGIENE-015`)。分類できるreadと分類できないread sinkが同一fileに共存しても、未分類sinkは`unclassified-read:<path>`で個別に失敗する。ここで「分類できないread sink」は、path引数に宣言の無い自由変数 (変数・parameter・import・関数・classとしてfile内に宣言が無い識別子。`process`等のglobalは除く) を含むreadに限る (`U-TESTHYGIENE-064`)。解決できない変数path全般を対象にすると、tmp配下をfile内宣言の変数で読む通常のread (実repoで140件以上) が全て失敗し、tmp pathとrepo pathを構文だけでは区別できないため、宣言の有無を判定境界とする。実repoでの誤検知は0件である。コメントや文字列は数えず、総数は導出値で固定定数化しない。実repoのU-TESTHYGIENE-015で性質を確認する。
+- 契約は台帳ではなく性質で定める (#2283、#2280)。(P1) 全test sourceのreadはmodeを導出でき、`isolated_fixture`と`head_snapshot`は単独でも混在でも、登録なしで許す。読み方や件数を変えても手書きの更新は要らない。(P2) live root由来、HEAD root又は派生pathへのwrite、`process.chdir`等はhard violation (`forbidden-live-root-source`) とし、免除の手段を置かない。
+- (P3・P4 は台帳の撤去とともに退役。他の設計書・test-designが実装手順に書く「`test-repository-isolation`への登録」「`repositoryReadContracts`の登録行」は、この撤去により不要である。)(P5) 空の緑を防ぐため、sink種別ごとの合成fixtureでanalyzerが各sinkを検出し、1件も分類できない入力は成功にしない (合成fixtureが旧台帳の回帰コーパスの役割を持つ)。env alias (`const env = process.env`)・分割代入・bracket access経由の`INIT_CWD`は絶対pathでlive rootを指しうるため、直接参照と同じくlive root源として正規化し、`forbidden-live-root-source`にする (回帰fixtureはL7 `U-TESTHYGIENE-015`)。分類できるreadと分類できないread sinkが同一fileに共存しても、未分類sinkは`unclassified-read:<path>`で個別に失敗する。ここで「分類できないread sink」は、path引数に宣言の無い自由変数 (変数・parameter・import・関数・classとしてfile内に宣言が無い識別子。`process`等のglobalは除く) を含むreadに限る (`U-TESTHYGIENE-064`)。解決できない変数path全般を対象にすると、tmp配下をfile内宣言の変数で読む通常のread (実repoで140件以上) が全て失敗し、tmp pathとrepo pathを構文だけでは区別できないため、宣言の有無を判定境界とする。実repoでの誤検知は0件である。コメントや文字列は数えず、総数は導出値で固定定数化しない。実repoのU-TESTHYGIENE-015で性質を確認する。
 
 ### 永続DBテストの所有責務
 
@@ -2708,9 +2708,9 @@ after の比較値は3回帰 step の最初の開始から最後の終了まで�
 test-design に触れない。
 
 1. **契約 (本 PR)**: 設計と candidate oracle を凍結する (docs のみ)。
-2. **登録 + Red**: `it.fails` のテストを候補 ID (`CANDIDATE-U-CISHARD-*`) で引用して入れる。テストは実 workflow と
-   `RUNTIME_STEP_MANIFESTS` を読むため、`test-repository-isolation` の `repositoryReadContracts` 登録行だけを同じ PR に足す
-   (§10.3 の 1。src/ は登録行に限る)。
+2. **Red**: `it.fails` のテストを候補 ID (`CANDIDATE-U-CISHARD-*`) で引用して入れる。テストは実 workflow と
+   `RUNTIME_STEP_MANIFESTS` を読むが、`test-repository-isolation` への登録は要らない
+   (§10.3)。この PR は src/ を変えない。
 3. **昇格 (src/ を含まない)**: `CANDIDATE-U-CISHARD-*` を正式 ID へ昇格し、テスト名の引用を書き換える。
 4. **実装 Green**: policy + workflow + aggregate step で `it.fails` を `it` に戻す。Issue #898 の Green
    (`src/lint/github-ci-policy.ts` を変更する) が main に入った後に出す。
