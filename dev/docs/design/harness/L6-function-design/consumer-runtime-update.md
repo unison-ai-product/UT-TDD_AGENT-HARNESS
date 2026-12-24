@@ -61,6 +61,7 @@ issue: 930
 
 - §3.2 の移行の後に、main root の版上げと同版再実行で、新しい版の非対話 setup と同じ規則で生成物を書く。生成 CI は新しい checkout で同じ setup を流して差分を検査するので、書いた結果を commit すれば差分は出ない。
 - 書くのは `AGENTS.md` / `CLAUDE.md` / `.claude/CLAUDE.md` の管理ブロックの中、`.gitignore` の管理範囲、無くなっている生成ファイル、skill assets だけとする。launcher と、既にあるほかのファイルは書き換えない。
+- 新しい版で増えた file と利用者が消した file は区別できないので、無い生成ファイルはどちらも作る。任意の生成物 (`setup-solo-team.md` の再生成規則) は、要らなければ消したまま commit してよく、CI の新しい checkout では作り直されない。
 - 書いた path を出力し、commit を案内する。失敗は §4 の設定の置換の失敗と同じ扱いとし、同じ Release の再実行で完了できる。
 
 ## 4. active pointer の切り替えと失敗時の挙動
