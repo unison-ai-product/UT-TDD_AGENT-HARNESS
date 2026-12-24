@@ -215,6 +215,12 @@ GitHub の合成 merge commit 1 件だけになり、guard が `Merge` で始ま
    場合も同じ扱いにする。作り直すのは、`doctor --setup-smoke` が必須とする file、生成 workflow、team 用 (category B) だけで、
    必須の file が消えていれば 2 の差分検査が fail する (検査は緩めない)。版上げと同版再実行は
    `consumer-runtime-update.md` §3.3 に従う。
+   **`.gitignore` の管理範囲** (`# UT-TDD:skill-assets:start` から `end` まで) は `.ut-tdd/*`、`!.ut-tdd/overrides/`、
+   `!.ut-tdd/memory/` の 3 行とする。runtime と状態は差分に出さず、導入先が書いて共有する 2 つは除外しない。差し替えは
+   `.ut-tdd/overrides/` の file で行う (`consumer-overrides.md` §2)。共有 memory は「共有済み」が origin への到達で
+   (`memory.md` §3)、ignore した file は `memory-sync` の母集団に入らない (`workspace-visibility.md`)。`.ut-tdd/` と
+   親ごと除外すると否定の行で戻せないので `.ut-tdd/*` で書く。canary.14〜16 が書いた管理範囲 (`.ut-tdd/assets/`) は、
+   範囲の中身を置き換える。範囲の外の利用者の行は変えない。
 4. **checkout は `fetch-depth: 0`**。生成 workflow の `actions/checkout` に指定する。
 5. **branch-type guard の範囲導出** (guard 仕様の正本は本節。L4 `architecture.md` の github 行は責務の要約のみ)。
    `github guard` は `--base-ref` から自分で `git log --format=%s <base>..HEAD` を実行して commit subject を得る。
