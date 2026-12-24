@@ -345,6 +345,80 @@ describe("H_move doctor check runner wiring", () => {
     });
   });
 
+  // T0 と head に check x を足す。x の行は両側で相殺される組にし、check の ok だけを変える。
+  async function withFailingCheck(
+    baseOk: boolean,
+    { base: baseLine, head: headLine, id = "x" }: { base: string; head: string; id?: string },
+  ) {
+    const base = [...baselineOk, "doctor: x — OK (n=1)", baseLine];
+    const head = [...namingAndUncovered, "doctor: x — OK (n=1)", headLine];
+    const port = fakePort(base, head, 1);
+    return await checkHMoveDoctorNaming({
+      ...common,
+      phase: "H_move",
+      hMoveInput,
+      port: {
+        async run(request) {
+          const result = await port.run(request);
+          if (!result.ok) return result;
+          const isBase = request.commit === common.baseCommit;
+          const start = (isBase ? baselineOk : namingAndUncovered).length;
+          const checks = [{ id, ok: isBase && baseOk, start, end: start + 2 }];
+          return { ok: true, run: { ...result.run, checks } };
+        },
+      },
+    });
+  }
+
+  it.each([
+    ["the same note", "doctor: x — note: a b", "doctor: x — note: a b"],
+    ["the same warning", "doctor: x — warn: a b", "doctor: x — warn: a b"],
+    ["its own violation with other spaces", "x - violation: a b", "x - violation: a  b"],
+    ["its own error", "doctor: x - error: a", "doctor: x - error: a"],
+    ["a violation of another check", "y - violation: a", "y - violation: a"],
+  ])("rejects a newly failed check that T0 cancels with %s", async (_label, base, head) => {
+    expect(await withFailingCheck(true, { base, head })).toMatchObject({
+      ok: false,
+      code: "unexpected_failed_check",
+      detail: "x",
+    });
+    // T0 から失敗している check の同じ違反は、これまでどおり相殺する。
+    expect(await withFailingCheck(false, { base, head })).toMatchObject({ ok: true });
+    // D が説明する check の失敗だけは、新しくても受け入れる。
+    expect(await withFailingCheck(true, { base, head, id: "test-design-naming" })).toMatchObject({
+      ok: true,
+    });
+  });
+
+  it("does not accept a new naming failure when D is empty or the phase is not H_move", async () => {
+    const line = "test-design-naming - violation: tdn.other: a";
+    const port = (messages: string[]): IsolatedDoctorPort => {
+      const inner = fakePort(messages, messages, 1);
+      return {
+        async run(request) {
+          const result = await inner.run(request);
+          if (!result.ok) return result;
+          const ok = request.commit === common.baseCommit;
+          const checks = [{ id: "test-design-naming", ok, start: 0, end: 1 }];
+          return { ok: true, run: { ...result.run, checks } };
+        },
+      };
+    };
+    const rejected = { ok: false, code: "unexpected_failed_check", detail: "test-design-naming" };
+    expect(
+      await checkHMoveDoctorNaming({
+        ...common,
+        moves: [],
+        phase: "H_move",
+        hMoveInput,
+        port: port([line]),
+      }),
+    ).toMatchObject(rejected);
+    expect(
+      await checkHMoveDoctorNaming({ ...common, phase: "H_partial", port: port([line]) }),
+    ).toMatchObject(rejected);
+  });
+
   it.each([
     ["H_move", undefined, "h_move_input_missing"],
     ["H_move", hMoveInputFor("e".repeat(40), "c".repeat(40)), "h_move_input_commit_mismatch"],
