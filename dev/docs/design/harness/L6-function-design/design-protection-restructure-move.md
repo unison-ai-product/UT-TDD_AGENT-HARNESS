@@ -107,7 +107,7 @@ interface RestructureMovePin {
 
 | moveTablePath | moveTableSha256 | handEditsPath | handEditsSha256 | codemodEntryPath | resolutionsSha256 | 用途 |
 |---|---|---|---|---|---|---|
-| docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r5.json | 1237aef0b1e19a36bf3e5568ee56810766c5234101ec0527264f7d854b8cdb03 | docs/governance/candidates/v4-roadmap/migration/issue2868-move-hand-edits-production-r5.json | f8966ec427f77028681e69fa5fb2071ddd886e2441b356c96447325494e15190 | dev/scripts/codemod-restructure-internal.mjs | 08b3e6349ae2647944b6e09917f95a134f65924c67ecabc96f90dccf11817d7e | 移動 PR #2975 (Issue #2868) |
+| docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r5.json | 05413445744de8f60689489d5f779db8cad5e917bd7fad3a7f65404dd3e5efc4 | docs/governance/candidates/v4-roadmap/migration/issue2868-move-hand-edits-production-r5.json | 4e727752d9234144e4b724879ca665e08ad4a85e68afe813f01bd42b963e55d4 | dev/scripts/codemod-restructure-internal.mjs | 2f5a178b50e9ce04d973a2d59bc4cbebba5da03bb7ad9560f85351d917f7e817 | 移動 PR #2975 (Issue #2868) |
 
 **記帳の path** (閉じた一覧)。次の 3 path だけを記帳の path と呼ぶ。契約に固定した一覧で、label・環境変数・marker・CLI option では足せず、足すときは本書を改訂する。
 

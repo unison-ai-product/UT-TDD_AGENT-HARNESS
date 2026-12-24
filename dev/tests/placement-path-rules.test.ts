@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
+import { reportPlacementDrift } from "../../src/placement/placement-drift.ts";
 import { resolvePlacementRegistry } from "../../src/placement/placement-registry.ts";
 import {
   TARGET_PLACEMENT_ROWS,
@@ -99,7 +100,8 @@ describe("placement path rules (stage 3)", () => {
     });
     const files = out.split("\0").filter((path) => path.length > 0);
     expect(files.length).toBeGreaterThan(0);
-    const { classify } = registry();
-    expect(files.filter((path) => classify(path).status === "unplaced")).toEqual([]);
+    // doctor の file-placement と同じ判定。旧 path に残せるのは hook の入口の 2 本だけ (repository-placement.md §4.1)。
+    const report = reportPlacementDrift({ trackedFiles: files, registry: registry() });
+    expect(report).toEqual({ findings: [], registryAvailable: true });
   });
 });

@@ -152,6 +152,8 @@ function buildFixture(layout: "old" | "moved" | "mixed", invalid?: "missing" | "
   tempRoots.push(root);
   const files = [
     BUILD_SCRIPT,
+    "src/git/harness-source-checkout.ts",
+    "src/git/logical-root-placement.ts",
     "src/runtime/windows-hide.ts",
     "src/setup/pack-build-inputs.ts",
     "src/setup/vmodel-template-assets.ts",

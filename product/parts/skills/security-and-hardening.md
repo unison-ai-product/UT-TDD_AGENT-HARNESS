@@ -36,7 +36,7 @@ decision_points:
     over: "using a realistic-looking key format that a scanner might miss or a human might mistake for real"
     because: "the secret scan (`src/lint/secret-scan.ts`) is tuned around sentinel strings; real-shaped fixture strings risk false secret leaks or false negatives depending on scanner behavior."
   - when: "secret-scan timing must be decided for a working session."
-    choose: "rely on the `pre-push` hook (`dev/scripts/git-hooks/pre-push`; requires `git config core.hooksPath dev/scripts/git-hooks`, warn-only unless `UT_TDD_PRE_PUSH_SECRET_SCAN_MODE=fail-close`), which scans each pushed commit's changed files under `docs/`, `.ut-tdd/audit/`, `.ut-tdd/logs/`, `.ut-tdd/memory/` only"
+    choose: "rely on the `pre-push` hook (`dev/scripts/git-hooks/pre-push`; requires `git config core.hooksPath scripts/git-hooks`, warn-only unless `UT_TDD_PRE_PUSH_SECRET_SCAN_MODE=fail-close`), which scans each pushed commit's changed files under `docs/`, `.ut-tdd/audit/`, `.ut-tdd/logs/`, `.ut-tdd/memory/` only"
     over: "running it only once at the end of a sprint"
     because: "the anti-patterns section identifies end-of-sprint-only scanning as a named failure mode that lets secrets accumulate undetected across many commits."
 ---

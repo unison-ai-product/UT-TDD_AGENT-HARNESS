@@ -37,12 +37,12 @@ export type {
 export const RESTRUCTURE_MOVE_PIN: RestructureMovePin | null = {
   moveTablePath:
     "docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r5.json",
-  moveTableSha256: "1237aef0b1e19a36bf3e5568ee56810766c5234101ec0527264f7d854b8cdb03",
+  moveTableSha256: "05413445744de8f60689489d5f779db8cad5e917bd7fad3a7f65404dd3e5efc4",
   handEditsPath:
     "docs/governance/candidates/v4-roadmap/migration/issue2868-move-hand-edits-production-r5.json",
-  handEditsSha256: "f8966ec427f77028681e69fa5fb2071ddd886e2441b356c96447325494e15190",
+  handEditsSha256: "4e727752d9234144e4b724879ca665e08ad4a85e68afe813f01bd42b963e55d4",
   codemodEntryPath: "scripts/codemod-restructure-internal.mjs",
-  resolutionsSha256: "08b3e6349ae2647944b6e09917f95a134f65924c67ecabc96f90dccf11817d7e",
+  resolutionsSha256: "2f5a178b50e9ce04d973a2d59bc4cbebba5da03bb7ad9560f85351d917f7e817",
 };
 export const IMPLEMENTATION_PATH_PREFIXES = ["src/", `${LEGACY_SCRIPT_ROOT}/`] as const;
 export const PROTECTED_PATH_PREFIXES = ["docs/design/", "docs/test-design/"] as const;

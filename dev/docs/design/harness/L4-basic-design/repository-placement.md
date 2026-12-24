@@ -302,7 +302,7 @@ Green の要件は次のとおりとする。
 | `docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r2.json` | `c7ff1d68e1ec3df7b22808b01cb31b9887dfbd47eeb427950c48e61be18f86af` | `0329f8153bb06b2f3463038fb5bc7a695ed49fed` | ④-1 の本番移動表候補。#2655 merge後の registry 59 production rows から生成 (323 moves: 302 files、21 dirs)。従来の282 movesの表は保持 | superseded (r3 に置き換えた。切り替えには使わない) |
 | `docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r3.json` | `023c681df926e51042b76ca1b43e750190d2dffbe4a66eb154c0e6aeede15344` | `d775f7daab76860c0397bfe12bc0cbd5a92a418a` | ④-1 の切り替えで使う本番の移動表 (Issue #2868、移動 PR #2975) | superseded (r4 に置き換えた。切り替えには使わない) |
 | `docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r4.json` | `854f77316ec1b3ba799c02f25bf2324feac1854189b5e964f6e64ddcd672b26c` | `dc5691c26d03dc080c5f2bdda033c38447e6fb6a` | ④-1 の切り替えで使う本番の移動表 (Issue #2868、r4、移動 PR #2975) | superseded (r5 に置き換えた。切り替えには使わない) |
-| `docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r5.json` | `1237aef0b1e19a36bf3e5568ee56810766c5234101ec0527264f7d854b8cdb03` | `99a5f54dfd4235f6955fded227bbf7e6c0c46898` | ④-1 の切り替えで使う本番の移動表 (Issue #2868、r4、移動 PR #2975) | 本PRが非著者 family の review を通って main に merge された時点で凍結が成立する |
+| `docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r5.json` | `05413445744de8f60689489d5f779db8cad5e917bd7fad3a7f65404dd3e5efc4` | `dae5cb7461cf4169dd7f9c202620bd5b1af10b48` | ④-1 の切り替えで使う本番の移動表 (Issue #2868、r4、移動 PR #2975) | 本PRが非著者 family の review を通って main に merge された時点で凍結が成立する |
 
 - ④-1 の切り替えで使う本番の表は、上の一覧の現行の行 (r5) である。registry から生成し、この行を足す文書 PR の merge で凍結が成立する。
 

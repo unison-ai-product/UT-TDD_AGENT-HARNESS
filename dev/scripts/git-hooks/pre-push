@@ -4,7 +4,7 @@ set -euo pipefail
 # UT-TDD tracked pre-push hook (PLAN-L7-260 §4 pre-push 対象見直し、PO 採択案 A、2026-07-13、
 # blind review 指摘反映 2026-07-13)。
 #
-# 有効化: `git config core.hooksPath dev/scripts/git-hooks`
+# 有効化: `git config core.hooksPath scripts/git-hooks`
 # (docs/plans/PLAN-L7-260-sensitive-scan-boundary.md の運用手順を参照。setup への
 # 自動組込みは別 slice)。
 #

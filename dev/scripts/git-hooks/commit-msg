@@ -3,7 +3,7 @@ set -euo pipefail
 
 # UT-TDD tracked commit-msg hook (FR-084 の配線、Issue #2074 の後続)。
 #
-# 有効化: `git config core.hooksPath dev/scripts/git-hooks` (`ut-tdd setup` が設定する)。
+# 有効化: `git config core.hooksPath scripts/git-hooks` (`ut-tdd setup` が設定する)。
 # CLAUDE.md の Git Rules は Conventional Commits を要求する。1 行目だけを検査し、
 # git が自動で作る次の message は通す (移行前の hook は merge message を拒否していた)。
 #   Merge branch / Merge remote-tracking branch / Merge pull request / Merge tag ...

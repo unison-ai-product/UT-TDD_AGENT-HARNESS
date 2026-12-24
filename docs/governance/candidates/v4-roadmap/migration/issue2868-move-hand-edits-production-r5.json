@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "move_table_sha256": "1237aef0b1e19a36bf3e5568ee56810766c5234101ec0527264f7d854b8cdb03",
+  "move_table_sha256": "05413445744de8f60689489d5f779db8cad5e917bd7fad3a7f65404dd3e5efc4",
   "files": [
     {
       "path": ".ut-tdd/audit/redteam/records/RT-S-001-2975-move.json",

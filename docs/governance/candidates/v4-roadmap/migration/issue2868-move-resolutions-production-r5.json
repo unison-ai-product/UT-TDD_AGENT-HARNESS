@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "move_table_sha256": "1237aef0b1e19a36bf3e5568ee56810766c5234101ec0527264f7d854b8cdb03",
+  "move_table_sha256": "05413445744de8f60689489d5f779db8cad5e917bd7fad3a7f65404dd3e5efc4",
   "supersedes": null,
   "resolutions": [
     {
@@ -1007,6 +1007,13 @@
       "text": "tests",
       "action": "replace",
       "replacement": "dev/tests"
+    },
+    {
+      "file": "docs/design/harness/L6-function-design/autofix-before-fail.md",
+      "blob": "b7faba70bd777284000d20b6d7ffa512bed9dd3c",
+      "offset": 20788,
+      "text": "scripts",
+      "action": "keep"
     },
     {
       "file": "docs/design/harness/L6-function-design/autofix-before-fail.md",
@@ -4547,6 +4554,13 @@
       "blob": "6305c0bb434dc30c190c415d1a390a39d622f831",
       "offset": 618,
       "text": "tests",
+      "action": "keep"
+    },
+    {
+      "file": "docs/design/harness/L6-function-design/secret.md",
+      "blob": "834f7b1ffc561356ce8e8a335933f1595f418f6b",
+      "offset": 3903,
+      "text": "scripts",
       "action": "keep"
     },
     {
@@ -16094,6 +16108,20 @@
       "action": "keep"
     },
     {
+      "file": "scripts/git-hooks/commit-msg",
+      "blob": "9594da809acbf3c6006869a18ef4a7737aa0e97a",
+      "offset": 160,
+      "text": "scripts",
+      "action": "keep"
+    },
+    {
+      "file": "scripts/git-hooks/pre-push",
+      "blob": "6097a2335c45976198fa1cf9f421da3b69d954e3",
+      "offset": 230,
+      "text": "scripts",
+      "action": "keep"
+    },
+    {
       "file": "scripts/pack-canary-acceptance.mjs",
       "blob": "df27f8186d59613d8da435209284488f0a27bd5a",
       "offset": 14653,
@@ -16931,6 +16959,13 @@
       "blob": "4a252cccffca5a7e271e2cdfb45ba6171b16596f",
       "offset": 1341,
       "text": "skills",
+      "action": "keep"
+    },
+    {
+      "file": "skills/security-and-hardening.md",
+      "blob": "4a252cccffca5a7e271e2cdfb45ba6171b16596f",
+      "offset": 2310,
+      "text": "scripts",
       "action": "keep"
     },
     {
@@ -23858,337 +23893,337 @@
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
       "offset": 812,
       "text": "scripts",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
       "offset": 1233,
       "text": "skills",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
       "offset": 1257,
       "text": "skills",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
       "offset": 1430,
       "text": "skills",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
       "offset": 1474,
       "text": "skills",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
       "offset": 1581,
       "text": "skills",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
       "offset": 1601,
       "text": "skills",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
       "offset": 1636,
       "text": "skills",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
       "offset": 1805,
       "text": "docs/governance/node-toolchain-provenance.json",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
       "offset": 1881,
       "text": "docs/governance/vmodel-document-catalog.md",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
       "offset": 2506,
       "text": "docs/governance/vmodel-document-catalog.md",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
       "offset": 2610,
       "text": "docs/governance/gate-design.md",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
       "offset": 2646,
       "text": "docs/process",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
       "offset": 2673,
       "text": "docs/process",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
       "offset": 2712,
       "text": "docs/governance/oracle-test-trace-baseline.json",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
       "offset": 2765,
       "text": "docs/governance/bun-debt-allowlist.json",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
       "offset": 3020,
       "text": "docs/governance/vmodel-document-catalog.md",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
       "offset": 3130,
       "text": "skills",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
       "offset": 3179,
       "text": "skills",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
       "offset": 3647,
       "text": "docs/process",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
       "offset": 3780,
       "text": "skills",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
       "offset": 3815,
       "text": "skills",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
       "offset": 3838,
       "text": "skills",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
       "offset": 4784,
       "text": "docs/process",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
       "offset": 4809,
       "text": "docs/process",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
       "offset": 5034,
       "text": "docs\\/process",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
       "offset": 5264,
       "text": "./src/schema/file-placement-table.ts",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
       "offset": 5462,
       "text": "docs/process",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
-      "offset": 7758,
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
+      "offset": 7841,
       "text": "docs/process",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
-      "offset": 7969,
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
+      "offset": 8052,
       "text": "docs/process",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
-      "offset": 8009,
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
+      "offset": 8092,
       "text": "docs/process",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
-      "offset": 8066,
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
+      "offset": 8149,
       "text": "docs/process",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
-      "offset": 8110,
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
+      "offset": 8193,
       "text": "docs/process",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
-      "offset": 9929,
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
+      "offset": 10012,
       "text": "docs/process",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
-      "offset": 9960,
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
+      "offset": 10043,
       "text": "docs/process",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
-      "offset": 10049,
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
+      "offset": 10132,
       "text": "docs/governance/vmodel-document-catalog.md",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
-      "offset": 10435,
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
+      "offset": 10518,
       "text": "README.md",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
-      "offset": 10955,
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
+      "offset": 11038,
       "text": "README.md",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
-      "offset": 11143,
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
+      "offset": 11226,
       "text": "review-examples",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
-      "offset": 11481,
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
+      "offset": 11564,
       "text": "docs/process",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
-      "offset": 11643,
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
+      "offset": 11726,
       "text": "docs/process",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
-      "offset": 11801,
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
+      "offset": 11884,
       "text": "docs/governance/gate-design.md",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
-      "offset": 13998,
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
+      "offset": 14081,
       "text": "skills",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
-      "offset": 14102,
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
+      "offset": 14185,
       "text": "skills",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
-      "offset": 14649,
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
+      "offset": 14732,
       "text": "docs/governance/vmodel-document-catalog.md",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
-      "offset": 14956,
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
+      "offset": 15039,
       "text": "docs/governance/vmodel-document-catalog.md",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
-      "offset": 15209,
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
+      "offset": 15292,
       "text": "docs/process",
       "action": "keep"
     },
     {
       "file": "tests/build-node-aliases.test.ts",
-      "blob": "ccc5895d8ebba71b9ac8b0b671773d48bc87f852",
-      "offset": 15341,
+      "blob": "d6ef4dcd58e74e581aadfec6a4d0d4c0b783753b",
+      "offset": 15424,
       "text": "docs/process",
       "action": "keep"
     },
