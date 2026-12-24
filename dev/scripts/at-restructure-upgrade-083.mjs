@@ -1,6 +1,6 @@
 import "../../src/runtime/windows-hide.ts";
 // UTV4-AC-083 (c)(e) acceptance (Issue #2421). Contract: dev/docs/design/harness/L6-function-design/restructure-upgrade-acceptance.md,
-// oracles CANDIDATE-U-RSTUP-001..007 (dev/docs/test-design/harness/L7-unit/L7-restructure-upgrade-acceptance-test-design.md).
+// oracles CANDIDATE-U-RSTUP-001..013 (dev/docs/test-design/harness/L7-unit/L7-restructure-upgrade-acceptance-test-design.md).
 // An old-layout consumer installed from canary.14 / canary.15 is upgraded in place to the post-restructure version,
 // must keep its records and settings, and must roll back. Same procedure and pin format as .github/workflows/release-upgrade.yml.
 // Usage: node dev/scripts/at-restructure-upgrade-083.mjs --source-dir <repo> --work <new empty dir> [--origin canary14|canary15|both]
@@ -14,6 +14,7 @@ import {
   cpSync,
   existsSync,
   fstatSync,
+  lstatSync,
   mkdirSync,
   openSync,
   readFileSync,
@@ -23,6 +24,7 @@ import {
 } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { HOOK_COMPAT_PATHS, movedLogicalRoot } from "../../src/git/logical-root-placement.ts";
 import {
   guardBootstrapHookArgs,
   hookTimeoutSeconds,
@@ -34,6 +36,11 @@ export const ORIGINS = Object.freeze(["canary14", "canary15"]);
 const MOVE_TABLE_DIR = "docs/governance/candidates/v4-roadmap/migration";
 const REPOSITORY_PLACEMENT = "dev/docs/design/harness/L4-basic-design/repository-placement.md";
 const VERIFIER_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+// L6 section 3 step 1: Git blob IDs of the two old hook entries. Changing the wrapper bytes needs a contract revision.
+const HOOK_ENTRY_BLOBS = {
+  "scripts/git-hooks/commit-msg": "deb9c0df70a1d9301226902a8278941042109bff",
+  "scripts/git-hooks/pre-push": "5b380910e6fb2ed76cd32aa3318bafacaa71fb35",
+};
 const SEED_KEY = "acceptanceSeed";
 const CURRENT_TAG = "v0.2.0-canary.99";
 const sha = (buf) => createHash("sha256").update(buf).digest("hex");
@@ -93,12 +100,12 @@ function gitBlobAtHead(root, rel) {
 }
 
 function inspectSourceGitState(root) {
-  const tree = spawnSync("git", ["-C", root, "ls-tree", "-rz", "--name-only", "HEAD"], {
+  const tree = spawnSync("git", ["-C", root, "ls-tree", "-rz", "HEAD"], {
     encoding: null,
     windowsHide: true,
   });
   if (tree.status !== 0 || !Buffer.isBuffer(tree.stdout)) {
-    return { error: "source HEAD tree is unavailable", tracked: new Set() };
+    return { error: "source HEAD tree is unavailable", tracked: new Map() };
   }
   const worktreeDiff = spawnSync("git", ["-C", root, "diff", "--quiet", "HEAD", "--"], {
     encoding: "utf8",
@@ -111,19 +118,49 @@ function inspectSourceGitState(root) {
   if (worktreeDiff.status === 1 || indexDiff.status === 1) {
     return {
       error: "source has uncommitted changes to tracked files",
-      tracked: new Set(),
+      tracked: new Map(),
     };
   }
   if (worktreeDiff.status !== 0 || indexDiff.status !== 0) {
     return {
       error: "source tracked-file status is unavailable",
-      tracked: new Set(),
+      tracked: new Map(),
     };
   }
   return {
     error: undefined,
-    tracked: new Set(tree.stdout.toString("utf8").split("\0").filter(Boolean)),
+    // path -> "<mode> <type> <blob id>"
+    tracked: new Map(
+      tree.stdout
+        .toString("utf8")
+        .split("\0")
+        .filter(Boolean)
+        .map((line) => {
+          const tab = line.indexOf("\t");
+          return [line.slice(tab + 1), line.slice(0, tab)];
+        }),
+    ),
   };
+}
+
+// CANDIDATE-U-RSTUP-012: the old side is exactly the two known wrappers, and both forward to tracked executables.
+function hasExactHookEntries(sourceRoot, tracked) {
+  const oldRoot = `${HOOK_COMPAT_PATHS[0].split("/")[0]}/`;
+  const expected = [...HOOK_COMPAT_PATHS].sort();
+  const oldTracked = [...tracked.keys()].filter((path) => path.startsWith(oldRoot)).sort();
+  if (!isDeepStrictEqual(oldTracked, expected)) return false;
+  const oldDir = join(sourceRoot, oldRoot);
+  if (!existsSync(oldDir)) return false;
+  const onDisk = [...listTree(oldDir).keys()].map((rel) => `${oldRoot}${rel}`).sort();
+  if (!isDeepStrictEqual(onDisk, expected)) return false;
+  return HOOK_COMPAT_PATHS.every((path) => {
+    const target = `${movedLogicalRoot("scripts")}/${path.slice(oldRoot.length)}`;
+    return (
+      tracked.get(path) === `100755 blob ${HOOK_ENTRY_BLOBS[path]}` &&
+      tracked.get(target)?.startsWith("100755 blob ") === true &&
+      lstatSync(join(sourceRoot, target), { throwIfNoEntry: false })?.isFile() === true
+    );
+  });
 }
 
 // P0 (CANDIDATE-U-RSTUP-001/011): only the verifier-side, non-superseded T0 table is eligible.
@@ -203,9 +240,15 @@ export function checkRestructurePrecondition(sourceRoot) {
     };
   }
   const remainingFrom = [];
-  const trackedPaths = [...gitState.tracked];
+  const hookEntriesOnly = hasExactHookEntries(sourceRoot, gitState.tracked);
+  const trackedPaths = [...gitState.tracked.keys()];
   for (const move of table.moves) {
     const sourcePath = typeof move?.from === "string" ? move.from.replace(/\/$/, "") : undefined;
+    if (
+      hookEntriesOnly &&
+      HOOK_COMPAT_PATHS.some((path) => path === sourcePath || path.startsWith(`${sourcePath}/`))
+    )
+      continue;
     const fromIsTracked =
       sourcePath !== undefined &&
       trackedPaths.some((path) => path === sourcePath || path.startsWith(`${sourcePath}/`));
@@ -262,6 +305,77 @@ export function missingOrChanged(before, after) {
   const bad = [];
   for (const [rel, value] of before) if (after.get(rel) !== value) bad.push(rel);
   return bad;
+}
+
+const ADAPTER_MARKERS = ["<!-- UT-TDD:managed:start -->", "<!-- UT-TDD:managed:end -->"];
+const BLOCK_FILES = new Map([
+  ["AGENTS.md", ADAPTER_MARKERS],
+  ["CLAUDE.md", ADAPTER_MARKERS],
+  [".claude/CLAUDE.md", ADAPTER_MARKERS],
+  [".gitignore", ["# UT-TDD:skill-assets:start", "# UT-TDD:skill-assets:end"]],
+]);
+// consumer-runtime-update.md section 3.3: the only existing whole files an upgrade rewrites.
+const isRefreshedOutput = (rel) =>
+  rel.startsWith(".ut-tdd/assets/skills/") || rel === ".github/workflows/harness-check.yml";
+
+function splitBlock(text, [start, end]) {
+  const parts = typeof text === "string" ? text.split(start) : [];
+  const rest = parts.length === 2 ? parts[1].split(end) : [];
+  return rest.length === 2 ? { head: parts[0], managed: rest[0], tail: rest[1] } : undefined;
+}
+
+function blockKept(rel, before, after, post) {
+  const [old, now, fresh] = [before, after, post].map((state) =>
+    splitBlock(state.texts?.[rel], BLOCK_FILES.get(rel)),
+  );
+  if (!old || !now || !fresh) return false;
+  // setup ends the file with a newline when the consumer's text did not.
+  const tail = old.tail.endsWith("\n") ? old.tail : `${old.tail}\n`;
+  const mode = (state) => state.records.get(rel)?.split(" ")[0];
+  return (
+    mode(after) !== undefined &&
+    mode(after) === mode(before) &&
+    now.managed === fresh.managed &&
+    now.head === old.head &&
+    now.tail === tail
+  );
+}
+
+// Expected value of one file by owner (L6 section 3 step 3); undefined means nobody owns it.
+function expectedRecord(rel, before, { origin, post }) {
+  const kept = before.records.get(rel);
+  if (kept === undefined) return post.records.get(rel);
+  const inBoth = origin.records.has(rel) && post.records.has(rel);
+  return inBoth && isRefreshedOutput(rel) ? post.records.get(rel) : kept;
+}
+
+// Paths whose state is not the expected one, for both the upgraded and the rolled-back consumer.
+function recordProblems(before, after, fresh) {
+  if (!fresh?.origin?.records || !fresh?.post?.records) return ["fresh-install outputs are missing"];
+  const rels = new Set([
+    ...before.records.keys(),
+    ...after.records.keys(),
+    ...fresh.post.records.keys(),
+  ]);
+  return [...rels].filter((rel) => {
+    if (BLOCK_FILES.has(rel)) return !blockKept(rel, before, after, fresh.post);
+    const expected = expectedRecord(rel, before, fresh);
+    return expected === undefined || after.records.get(rel) !== expected;
+  });
+}
+
+// Existing outputs an upgrade leaves at the old version although a fresh install would differ (evidence only).
+export function keptOldOutputs(beforeRecords, { origin, post }) {
+  return [...post.records.keys()]
+    .filter(
+      (rel) =>
+        beforeRecords.has(rel) &&
+        origin.records.has(rel) &&
+        origin.records.get(rel) !== post.records.get(rel) &&
+        !BLOCK_FILES.has(rel) &&
+        !isRefreshedOutput(rel),
+    )
+    .sort();
 }
 
 const STOCK_GUARD_TRANSITIONS = [
@@ -408,8 +522,14 @@ function activeIdentity(consumer) {
   return { pointer, bundlePath: pointer.bundle_path, esm: manifest.identity.compiled_esm_digest };
 }
 
-function smoke(consumer) {
-  const r = run("node", [".ut-tdd/bin/ut-tdd.mjs", "doctor", "--setup-smoke"], { cwd: consumer });
+// L6 section 4: consumers never see the real HOME.
+export function isolatedEnv(work) {
+  const home = join(work, "consumer-home");
+  return { ...process.env, HOME: home, USERPROFILE: home };
+}
+
+function smoke(consumer, env) {
+  const r = run("node", [".ut-tdd/bin/ut-tdd.mjs", "doctor", "--setup-smoke"], { cwd: consumer, env });
   const m = /checked=(\d+), failed=(\d+)/.exec(r.stdout);
   return { exit: r.status, checked: m ? Number(m[1]) : -1, failed: m ? Number(m[2]) : -1 };
 }
@@ -461,20 +581,72 @@ function buildPostAssets(sourceDir, work, log) {
   const anchor = `sha256:${sha(readFileSync(join(out, `${CURRENT_TAG}.consumer.sha256`)))}`;
   const expectedEsm = readJson(join(out, `${CURRENT_TAG}.consumer-runtime.json`)).generation.compiled_esm_digest;
   log(`post assets built from source ${sourceSha} (C1 ${c1}, esm ${expectedEsm})`);
-  return { out, anchor, sourceSha, c1, expectedEsm, packageKeys: Object.keys(pkg) };
+  const release = { dir: out, tag: CURRENT_TAG, anchor };
+  const fresh = freshInstall(join(work, "post-fresh"), release, isolatedEnv(work));
+  return { release, fresh, sourceSha, c1, expectedEsm, packageKeys: Object.keys(pkg) };
+}
+
+const NOT_RECORDS = [".git", ".ut-tdd/runtime", ".ut-tdd/bin", ".claude/settings.json"];
+
+function captureFiles(consumer) {
+  const texts = {};
+  for (const rel of BLOCK_FILES.keys())
+    if (existsSync(join(consumer, rel))) texts[rel] = readFileSync(join(consumer, rel), "utf8");
+  return { records: listTree(consumer, NOT_RECORDS), texts };
+}
+
+function createConsumer(consumer, env) {
+  mkdirSync(consumer);
+  mkdirSync(env.HOME, { recursive: true });
+  const g = (...a) => must("git", "git", a, { cwd: consumer, env });
+  g("init", "--initial-branch=main");
+  g("config", "user.name", "UT-TDD restructure acceptance");
+  g("config", "user.email", "acceptance@example.invalid");
+  g("config", "core.autocrlf", "false");
+  g("remote", "add", "origin", "https://github.com/ut-tdd-fixture/restructure-upgrade-acceptance.git");
+  writeFileSync(join(consumer, "README.md"), "# Disposable restructure-upgrade consumer\n");
+  g("add", "README.md");
+  g("commit", "-m", "test: initialize disposable consumer");
+  writeFileSync(join(consumer, ".git/info/exclude"), "\n.ut-tdd/\n", { flag: "a" });
+  return g;
+}
+
+function setupConsumer(label, consumer, { dir, tag, anchor }, env) {
+  must(label, "node", [join(dir, `${tag}.ut-tdd.mjs`), "setup", "--solo", "--consumer-runtime-release", dir, "--expected-consumer-digest", anchor], { cwd: consumer, env });
+}
+
+// What a release writes into an empty consumer: the expected values for the judges (files present before setup excluded).
+function freshInstall(consumer, release, env) {
+  createConsumer(consumer, env);
+  const existing = listTree(consumer, NOT_RECORDS);
+  setupConsumer("fresh setup", consumer, release, env);
+  const files = captureFiles(consumer);
+  for (const rel of existing.keys()) files.records.delete(rel);
+  return files;
+}
+
+// Consumer-owned lines outside the managed parts (order, duplicates and negation matter in .gitignore).
+function seedUserLines(consumer) {
+  for (const [rel, [start]] of BLOCK_FILES) {
+    const path = join(consumer, rel);
+    const [head, tail] = start.startsWith("#")
+      ? ["build/\n!build/keep\n", "build/\n*.acceptance-tmp\n"]
+      : ["# Consumer notes\n\n", "\nConsumer rule kept outside the managed block.\n"];
+    writeFileSync(path, `${head}${readFileSync(path, "utf8")}${tail}`);
+  }
 }
 
 // State captured from a real consumer; the judges below take only this, so negatives can be injected (L7 003-005).
-export function captureState(consumer, bundlePath, skip) {
-  const status = run("node", [".ut-tdd/bin/ut-tdd.mjs", "status"], { cwd: consumer });
+export function captureState(consumer, bundlePath, env) {
+  const status = run("node", [".ut-tdd/bin/ut-tdd.mjs", "status"], { cwd: consumer, env });
   const settingsText = readFileSync(join(consumer, ".claude/settings.json"), "utf8");
   return {
-    records: listTree(consumer, skip),
+    ...captureFiles(consumer),
     settingsText,
     settings: JSON.parse(settingsText),
     esm: activeIdentity(consumer).esm,
     status: status.status,
-    smoke: smoke(consumer),
+    smoke: smoke(consumer, env),
     bundle: listTree(bundlePath),
     head: must("git", "git", ["rev-parse", "HEAD"], { cwd: consumer }).trim(),
   };
@@ -485,8 +657,8 @@ const works = (s, minChecked, exactChecked) =>
   s.status === 0 && s.smoke.exit === 0 && s.smoke.failed === 0 && (exactChecked ? s.smoke.checked === minChecked : s.smoke.checked >= minChecked);
 
 // Steps 5 (L6 section 3): records and settings kept, post version active and working, origin bundle and HEAD unchanged.
-export function judgeUpgrade({ origin, before, after, originBundleAfter, expectedEsm }) {
-  const lost = missingOrChanged(before.records, after.records);
+export function judgeUpgrade({ origin, before, after, originBundleAfter, expectedFromFreshInstall, expectedEsm }) {
+  const lost = recordProblems(before, after, expectedFromFreshInstall);
   const sp = settingsProblems(origin, before.settings, after.settings);
   const bundleBad = missingOrChanged(before.bundle, originBundleAfter ?? after.bundle);
   return [
@@ -503,18 +675,13 @@ export function judgeUpgrade({ origin, before, after, originBundleAfter, expecte
   ];
 }
 
-// Step 7: the rolled-back consumer equals the pre-upgrade one.
-export function judgeRollback({ before, after }) {
-  const lost = missingOrChanged(before.records, after.records);
-  const extra = [...after.records.keys()].filter((rel) => !before.records.has(rel));
+// Step 7: pointer and settings are back; the manual rollback leaves the refreshed outputs at the post version.
+export function judgeRollback({ before, after, expectedFromFreshInstall }) {
+  const lost = recordProblems(before, after, expectedFromFreshInstall);
   return [
     verdict("005-active-is-origin", after.esm === before.esm, `esm=${after.esm}`),
     verdict("005-settings-cmp", after.settingsText === before.settingsText, "settings.json byte-identical to the pre-upgrade copy"),
-    verdict(
-      "005-records-kept",
-      lost.length === 0 && extra.length === 0,
-      [...lost, ...extra].slice(0, 5).join(", "),
-    ),
+    verdict("005-records-kept", lost.length === 0, lost.slice(0, 5).join(", ")),
     verdict("005-origin-works-again", works(after, before.smoke.checked, true), `status=${after.status} checked=${after.smoke.checked} failed=${after.smoke.failed}`),
   ];
 }
@@ -525,6 +692,7 @@ export async function runOrigin({ origin, work, post, pinPath, log }) {
   const t0 = Date.now();
   let verifiedPin;
   const recordEvidence = {};
+  const env = isolatedEnv(work);
   const mark = (id, ok, detail) => {
     steps.push({ id, ok, detail, seconds: Math.round((Date.now() - t0) / 1000) });
     log(`${origin} ${id}: ${ok ? "ok" : "FAIL"}${detail ? ` - ${detail}` : ""}`);
@@ -541,18 +709,13 @@ export async function runOrigin({ origin, work, post, pinPath, log }) {
     const pin = await fetchOrigin(pinPath, originDir, log);
     verifiedPin = pin;
     const consumer = join(work, `${origin}-consumer`);
-    mkdirSync(consumer);
-    const g = (...a) => must("git", "git", a, { cwd: consumer });
-    g("init", "--initial-branch=main");
-    g("config", "user.name", "UT-TDD restructure acceptance");
-    g("config", "user.email", "acceptance@example.invalid");
-    g("config", "core.autocrlf", "false");
-    g("remote", "add", "origin", "https://github.com/ut-tdd-fixture/restructure-upgrade-acceptance.git");
-    writeFileSync(join(consumer, "README.md"), "# Disposable restructure-upgrade consumer\n");
-    g("add", "README.md");
-    g("commit", "-m", "test: initialize disposable consumer");
-    writeFileSync(join(consumer, ".git/info/exclude"), "\n.ut-tdd/\n", { flag: "a" });
-    must("origin setup", "node", [join(originDir, `${pin.tag}.ut-tdd.mjs`), "setup", "--solo", "--consumer-runtime-release", originDir, "--expected-consumer-digest", pin.consumer_anchor], { cwd: consumer });
+    const release = { dir: originDir, tag: pin.tag, anchor: pin.consumer_anchor };
+    const fresh = {
+      origin: freshInstall(join(work, `${origin}-fresh`), release, env),
+      post: post.fresh,
+    };
+    const g = createConsumer(consumer, env);
+    setupConsumer("origin setup", consumer, release, env);
     const settingsPath = join(consumer, ".claude/settings.json");
     // Seed: a user setting, a tracked consumer record, an untracked runtime-side record.
     const seeded = readJson(settingsPath);
@@ -562,11 +725,11 @@ export async function runOrigin({ origin, work, post, pinPath, log }) {
     writeFileSync(join(consumer, "docs/records/acceptance-seed.md"), "# seeded consumer record\n");
     mkdirSync(join(consumer, ".ut-tdd/records"), { recursive: true });
     writeFileSync(join(consumer, ".ut-tdd/records/acceptance-seed.json"), '{"seed":"record"}\n');
+    seedUserLines(consumer);
     g("add", "-A");
     g("commit", "-m", "test: record origin setup and seeded records");
-    const skip = [".git", ".ut-tdd/runtime", ".ut-tdd/bin", ".claude/settings.json"];
     const originBundlePath = activeIdentity(consumer).bundlePath;
-    const before = captureState(consumer, originBundlePath, skip);
+    const before = captureState(consumer, originBundlePath, env);
     recordEvidence.before = [...before.records.entries()].sort(([a], [b]) => a.localeCompare(b));
     mark("002-origin-works", works(before, 0, false), `status=${before.status} checked=${before.smoke.checked} failed=${before.smoke.failed}`);
     const saved = join(work, `${origin}-saved`);
@@ -575,19 +738,20 @@ export async function runOrigin({ origin, work, post, pinPath, log }) {
     cpSync(settingsPath, join(saved, "settings.json"));
 
     // Step 4: in-place upgrade (same root, no clone).
-    must("upgrade setup", "node", [join(post.out, `${CURRENT_TAG}.ut-tdd.mjs`), "setup", "--solo", "--consumer-runtime-release", post.out, "--expected-consumer-digest", post.anchor], { cwd: consumer });
-    const afterUp = captureState(consumer, originBundlePath, skip);
+    setupConsumer("upgrade setup", consumer, post.release, env);
+    const afterUp = captureState(consumer, originBundlePath, env);
     recordEvidence.afterUpgrade = [...afterUp.records.entries()].sort(([a], [b]) => a.localeCompare(b));
-    markAll(judgeUpgrade({ origin, before, after: afterUp, expectedEsm: post.expectedEsm }));
+    recordEvidence.keptOldOutputs = keptOldOutputs(before.records, fresh);
+    markAll(judgeUpgrade({ origin, before, after: afterUp, expectedFromFreshInstall: fresh, expectedEsm: post.expectedEsm }));
 
     // Step 6: rollback (the documented pointer restore; active.json is read-only).
     const active = join(consumer, ".ut-tdd/runtime/activation/active.json");
     rmSync(active, { force: true });
     cpSync(join(saved, "active.json"), active);
     cpSync(join(saved, "settings.json"), settingsPath);
-    const afterRollback = captureState(consumer, originBundlePath, skip);
+    const afterRollback = captureState(consumer, originBundlePath, env);
     recordEvidence.afterRollback = [...afterRollback.records.entries()].sort(([a], [b]) => a.localeCompare(b));
-    markAll(judgeRollback({ before, after: afterRollback }));
+    markAll(judgeRollback({ before, after: afterRollback, expectedFromFreshInstall: fresh }));
     return {
       origin,
       exit: EXIT.PASS,
