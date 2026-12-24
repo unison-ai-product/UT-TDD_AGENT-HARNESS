@@ -5,7 +5,7 @@
 
 import { createHash } from "node:crypto";
 
-export const DECISION_LEDGER_PATH = "docs/governance/candidates/v4-decision-ledger.json";
+export const DECISION_LEDGER_PATH = "dev/docs/governance/candidates/v4-decision-ledger.json";
 
 export function sha256Hex(text: string): string {
   return createHash("sha256").update(text, "utf8").digest("hex");
