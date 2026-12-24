@@ -48,6 +48,8 @@ function policyDecision(
   repoRoot: string,
   headSha: string,
 ): PolicyGateDecision {
+  // ポリシー文書は開発元だけの統制で、導入先には配らない (L6 §4)。
+  if (!isHarnessSourceCheckout(repoRoot)) return { ok: true, reasons: [] };
   // port が無い注入・事実を読めない場合は拒否する (hold と同じ fail-close、L6 §7)。
   if (typeof input.ports.readPolicyFacts !== "function")
     return { ok: false, reasons: ["policy_gate_input_failed"] };
