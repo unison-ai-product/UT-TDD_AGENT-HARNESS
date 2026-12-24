@@ -1,6 +1,6 @@
 /**
  * Codex の GUI lane が起動する subagent のモデルの検査 (Issue #2939)。
- * 契約: docs/design/harness/L6-function-design/codex-gui-lane-model-currency.md §5
+ * 契約: dev/docs/design/harness/L6-function-design/codex-gui-lane-model-currency.md §5
  *
  * 最新が分からないことを理由に許可する経路は置かない。
  */

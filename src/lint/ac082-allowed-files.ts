@@ -27,7 +27,7 @@ export const OLD_VOCAB_ALLOWED_FILES: readonly OldVocabAllowedFile[] = [
       "版の付いた v3.1 期の要件書。層の表・gate の表・テストの種類の表を v3.1 の番号で持つ。v4 の要件は candidates/ut-tdd-concept-v4-requirements.md が持つ (r4、control の決定 2026-12-09、#2196 のコメント 7538630400)",
     ownerIssue: 1005,
     retirementCondition:
-      "工程 ⑥ (要件の再整理と凍結。docs/governance/roadmap.json の S06、親 Issue #1005) で本書が置き換わった時点で登録を消す",
+      "工程 ⑥ (要件の再整理と凍結。dev/docs/governance/roadmap.json の S06、親 Issue #1005) で本書が置き換わった時点で登録を消す",
     requiresHeaderNote: true,
   },
   {

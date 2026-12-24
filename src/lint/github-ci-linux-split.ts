@@ -73,7 +73,7 @@ function sourcePrDisciplineSteps(common: readonly object[]): object[] {
         ORACLE_RATCHET_EVENT_NAME: githubExpression("github.event_name"),
         ORACLE_RATCHET_MERGE_SHA: githubExpression("github.sha"),
       },
-      run: "node scripts/oracle-baseline-ratchet.mjs",
+      run: "node dev/scripts/oracle-baseline-ratchet.mjs",
     }),
     step("branch-type guard (commitlint / poc / hotfix)", {
       env: {
@@ -111,7 +111,7 @@ fi`,
         PR_HEAD_SHA: githubExpression("github.event.pull_request.head.sha"),
         PR_NUMBER: githubExpression("github.event.pull_request.number"),
       },
-      run: `node scripts/harness-policy-stage-a.mjs --base "$BASE_SHA" --head "${githubExpression("github.sha")}" --pr "$PR_NUMBER" --pr-head-sha "$PR_HEAD_SHA"`,
+      run: `node dev/scripts/harness-policy-stage-a.mjs --base "$BASE_SHA" --head "${githubExpression("github.sha")}" --pr "$PR_NUMBER" --pr-head-sha "$PR_HEAD_SHA"`,
     }),
     ...unitDoneSteps("harness-check-pr-discipline"),
   ];
