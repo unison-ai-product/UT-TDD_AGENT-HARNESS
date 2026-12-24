@@ -28,6 +28,7 @@ owner: PM
 |---|---|---|
 | `CANDIDATE-U-GUIRV-001` | Codex 著 → Claude GUI が 1 回で完結 | 入力: Codex 著の request、Claude の環境変数と transcript、PASS の判定 file。期待: receipt 1 件 (`reviewerFamily` は claude)、`evaluateMergeGate` が ok、`runReview` の呼び出し 0 回。反例: 委譲を起動する実装、receipt の形が gate に合わない実装。レベル: integration。 |
 | `CANDIDATE-U-GUIRV-002` | Claude 著 → Codex GUI が 1 回で完結 | 入力: Claude 著の request を `live-dispatch` で発行し、Codex の環境変数と rollout で提出する。期待: dispatch は exit 0 で、`published` と表示せず `review submit` を示す。JSON は `ok: false` のまま。提出後は 001 と同じで `reviewerFamily` は codex。反例: 片方向だけの実装、wake が無いのに発行済みと表示する実装。レベル: integration。 |
+| `CANDIDATE-U-GUIRV-018` | Claude への通知の失敗から先へ進める | 入力: 開いている Claude の session が無い状態で、Codex 著の PR を `live-dispatch` する。続けて同じ引数に `--json` を付けて出し直す。期待: どちらも exit 1 で理由は `no_live_claude_workspace`。stdout の文は変わらず、`review submit` の command が stderr と JSON の `next` に出る。request は 1 件のまま。反例: 残った request の扱い方を示さない実装、失敗を成功と表示する実装。レベル: integration。 |
 | `CANDIDATE-U-GUIRV-003` | 同 family の拒否 | 入力: Claude 著の request を Claude のセッションで、Codex 著を Codex のセッションで提出する。期待: `same_family_reviewer_denied`。attempt・receipt・audit は増えない。反例: attempt を消費してから拒否する実装。レベル: integration。 |
 | `CANDIDATE-U-GUIRV-004` | 古い head の拒否 | 入力: request の後に PR の head が進んだ状態で、古い head を提出する。期待: `pull_request_head_mismatch`、custody への書き込みなし。反例: request との一致だけを見る実装。レベル: integration。 |
 | `CANDIDATE-U-GUIRV-005` | 依頼の無い判定の拒否 | 入力: request が無い PR と head の組。期待: `review_request_not_found`、request を作らない。反例: 提出の時に request を作る実装。レベル: integration。 |
