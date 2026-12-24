@@ -48,7 +48,7 @@ export function reviewSubmitCommand(pr: number, head: string, requestId?: string
 function candidateLines(candidates: readonly ReviewRequestCandidate[]): string[] {
   return candidates.map(
     ({ digest, request }) =>
-      `  --request ${digest.slice(0, 12)}  author=${request.authorFamily} author_model=${request.authorModel ?? "-"} memory=${request.memoryId} requested_at=${request.requestedAt}`,
+      `  --request ${digest}  author=${request.authorFamily} author_model=${request.authorModel ?? "-"} memory=${request.memoryId} requested_at=${request.requestedAt}`,
   );
 }
 
@@ -66,7 +66,7 @@ function submissionGuide(
     ...(policy ? [policy.section] : []),
     reviewOutputContract(draft, undefined, SUBMITTED_REVIEW_ROLE),
     // 再送が別の未終端の依頼へ届かないように、選んだ依頼を固定する。
-    `next: ${reviewSubmitCommand(request.pr, request.exactHead, digest.slice(0, 12))} --verdict-file "${draft}"`,
+    `next: ${reviewSubmitCommand(request.pr, request.exactHead, digest)} --verdict-file "${draft}"`,
   ].join("\n\n");
 }
 
