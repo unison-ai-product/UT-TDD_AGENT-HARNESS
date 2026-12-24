@@ -276,10 +276,12 @@ function reconcileActivationJournals(root: string): Result<Record<never, never>>
     const savedMarker = previousMarkerPath
       ? join(root, "superseded", `${value.authorityEpoch}-${value.previousMarkerName}`)
       : undefined;
-    // A crash at journal_planned precedes supersession: the previous marker stays canonical.
+    // A crash at journal_planned happens before supersession. In that window the previous
+    // marker is still canonical, and removing a same-session marker would destroy it.
+    const supersessionStarted = savedMarker ? existsSync(savedMarker) : false;
     if (
       !previousMarkerPath ||
-      (savedMarker && existsSync(savedMarker)) ||
+      supersessionStarted ||
       value.previousMarkerName !== `${value.sessionId}.generation`
     ) {
       removeIfPresent(join(root, `${value.sessionId}.generation`));

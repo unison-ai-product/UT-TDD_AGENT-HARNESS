@@ -1,5 +1,5 @@
-import { basename, join } from "node:path";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import type {
   ClaudeWakeAuthority,
   ClaudeWakeCapability,
@@ -118,21 +118,22 @@ function isWakeRestartHandoff(input: {
   );
 }
 
-function isAllowedWakeRestartSource(value: Record<string, unknown>, internalStopSource: string): boolean {
+function isAllowedWakeRestartSource(
+  value: Record<string, unknown>,
+  internalStopSource: string,
+): boolean {
   if (value.initiator === "stop") return value.source === internalStopSource;
   if (value.initiator !== undefined && value.initiator !== "session-start") return false;
   return value.source === "startup" || value.source === "resume" || value.source === "compact";
 }
 
 /** A current own authority wins; otherwise only the latest numeric non-self handoff may reactivate. */
-export function canReactivateClaudeWakeSessionFromFiles(
-  input: {
-    readonly root: string;
-    readonly sessionId: string;
-    readonly workspaceId: string;
-    readonly dependencies: ReactivationDependencies;
-  },
-): boolean {
+export function canReactivateClaudeWakeSessionFromFiles(input: {
+  readonly root: string;
+  readonly sessionId: string;
+  readonly workspaceId: string;
+  readonly dependencies: ReactivationDependencies;
+}): boolean {
   const { root, sessionId, workspaceId, dependencies } = input;
   const ownSessionId = dependencies.safeName(sessionId);
   try {
