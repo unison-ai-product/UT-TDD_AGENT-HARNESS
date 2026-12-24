@@ -44,7 +44,7 @@ export function harnessLaneEvidenceSteps(
         WINDOWS_CI_LANE: githubExpression(laneSource),
         WINDOWS_CI_EVIDENCE_LEG: leg === "windows" ? shard : leg,
       },
-      run: "node scripts/windows-ci-shard-evidence.mjs lane",
+      run: "node dev/scripts/windows-ci-shard-evidence.mjs lane",
     },
     {
       name: `upload ${legLabel} evidence`,
@@ -86,7 +86,7 @@ export function unitDoneSteps(unit: string, report?: string, sharded = false): r
         ...(sharded ? { UNIT_DONE_JOB_INDEX: githubExpression("strategy.job-index") } : {}),
         ...(report ? { UNIT_DONE_REPORT: `${temp}/${report}` } : {}),
       },
-      run: "node scripts/ci-unit-done.mjs",
+      run: "node dev/scripts/ci-unit-done.mjs",
     },
     {
       name: `upload unit done marker (${label})`,
@@ -125,7 +125,7 @@ export function aggregateSuccessSteps(spec: AggregateSuccessStepSpec): readonly 
         CI_AGGREGATE_EVIDENCE_FILE: `${temp}/${spec.evidenceFile}`,
         CI_AGGREGATE_SUCCESS_FILE: `${temp}/${spec.successFile}`,
       },
-      run: "node scripts/ci-unit-done.mjs",
+      run: "node dev/scripts/ci-unit-done.mjs",
     },
     {
       name: spec.uploadName,
@@ -162,7 +162,7 @@ export const windowsShardAggregateSuccessSteps = () =>
   });
 
 export const isWindowsShardAggregateSuccessStep = (text: string): boolean =>
-  text === "write Windows shard aggregate success marker\nnode scripts/ci-unit-done.mjs" ||
+  text === "write Windows shard aggregate success marker\nnode dev/scripts/ci-unit-done.mjs" ||
   text === "upload Windows shard aggregate success marker\nactions/upload-artifact@v4";
 
 /** node generation の証跡の upload と、その後の完了印 (#2524)。 */
@@ -208,7 +208,7 @@ export const WINDOWS_SHARD_REGRESSION_STEPS = [
       WINDOWS_CI_EVIDENCE_LEG: shard,
       WINDOWS_CI_SHARD_RESULT: githubExpression("steps.windows-full-regression.outcome"),
     },
-    run: "node scripts/windows-ci-shard-evidence.mjs shard",
+    run: "node dev/scripts/windows-ci-shard-evidence.mjs shard",
   },
   {
     name: "upload Windows shard evidence",
@@ -264,7 +264,7 @@ export function harnessAggregateSteps(requiredCommand: string): readonly object[
     { name: "require harness and Node generation success", run: requiredCommand },
     {
       name: "admit exact Node generation run",
-      run: "node scripts/node-generation-ci-aggregate.mjs",
+      run: "node dev/scripts/node-generation-ci-aggregate.mjs",
       env: {
         NODE_GENERATION_EVIDENCE_DIR: evidenceDirectory,
         NEEDS_JSON: githubExpression("toJSON(needs)"),
@@ -273,7 +273,7 @@ export function harnessAggregateSteps(requiredCommand: string): readonly object[
     },
     {
       name: "admit Windows shard evidence",
-      run: 'node scripts/windows-ci-shard-aggregate.mjs --evidence-dir "$RUNNER_TEMP/aggregate-evidence"',
+      run: 'node dev/scripts/windows-ci-shard-aggregate.mjs --evidence-dir "$RUNNER_TEMP/aggregate-evidence"',
       env: { NEEDS_JSON: githubExpression("toJSON(needs)") },
     },
   ];
@@ -358,13 +358,13 @@ export function harnessSelectionSteps(): readonly object[] {
       name: "record unit selection (shadow, never enabled)",
       if: always,
       env: { ...needsJson, ...unitReportEnv },
-      run: 'node scripts/ci-unit-selection.mjs --shadow --out "$RUNNER_TEMP/unit-selection-record.json"',
+      run: 'node dev/scripts/ci-unit-selection.mjs --shadow --out "$RUNNER_TEMP/unit-selection-record.json"',
     },
     {
       name: "admit unit results (exact head, run, attempt)",
       if: always,
       env: { ...needsJson, ...unitReportEnv },
-      run: "node scripts/ci-unit-selection.mjs --admit",
+      run: "node dev/scripts/ci-unit-selection.mjs --admit",
     },
   ];
 }

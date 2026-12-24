@@ -1,5 +1,5 @@
 /**
- * code-size gate の配置の境界 (docs/design/harness/L6-function-design/logical-path-roots.md §5.1)。
+ * code-size gate の配置の境界 (dev/docs/design/harness/L6-function-design/logical-path-roots.md §5.1)。
  * 照合は論理名、表示と書き込みは実際の path にする。読み取りだけを行う。
  */
 import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
