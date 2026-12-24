@@ -274,12 +274,27 @@ describe("snapshot", () => {
     const [first] = valid.facts;
     const withMark = (mark: unknown) =>
       JSON.stringify({ ...valid, facts: [{ ...first, marks: [mark] }] });
+    const withPr = (state: string) =>
+      JSON.stringify({ ...valid, facts: [{ ...first, prs: [{ ...pr, state }] }] });
+    const pr = {
+      number: 1,
+      isDraft: false,
+      createdAt: ago(HOUR),
+      mergedAt: null,
+      mergeCommit: null,
+      lastCommitAt: null,
+    };
     const [evidence] = marks(EVIDENCE, ago(HOUR));
+    const [stop] = marks("po-directive-stop: reason=上流の不具合 resume=", ago(HOUR));
     const broken: Array<[string, string]> = [
       ["{", "snapshot-invalid"],
       [JSON.stringify({ ...valid, facts: [{ ...first, marks: [{}] }] }), "snapshot-invalid"],
       [withMark({ ...evidence, result: undefined }), "snapshot-invalid"],
       [withMark({ ...evidence, result: " " }), "snapshot-invalid"],
+      [withMark({ ...evidence, main: "bad" }), "snapshot-invalid"],
+      [withMark({ ...stop, missing: [] }), "snapshot-invalid"],
+      [withMark({ ...stop, reason: "" }), "snapshot-invalid"],
+      [withPr("DRAFT"), "snapshot-invalid"],
       [JSON.stringify({ ...valid, schema_version: "po-directives.v0" }), "snapshot-version"],
       [JSON.stringify({ ...valid, repository: "other/repo" }), "snapshot-repository"],
     ];
@@ -287,7 +302,12 @@ describe("snapshot", () => {
       writeFileSync(path, text);
       expect(readDirectiveSnapshot(project)).toEqual({ ok: false, reason });
     }
-    for (const text of [JSON.stringify(valid), withMark(evidence)]) {
+    for (const text of [
+      JSON.stringify(valid),
+      withMark(evidence),
+      withMark(stop),
+      withPr("OPEN"),
+    ]) {
       writeFileSync(path, text);
       expect(readDirectiveSnapshot(project).ok).toBe(true);
     }
