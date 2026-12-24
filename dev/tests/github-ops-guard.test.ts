@@ -42,36 +42,20 @@ describe("github ops guard", () => {
       headRef: "refs/remotes/origin/hotfix/prod-regression",
       baseRef: "origin/main",
       prTitle: "fix: patch production regression",
-      prBody: "## Summary\nPatch only.",
       commitSubjects: ["fix: patch production regression"],
     });
     expect(hotfix.branchType).toBe("hotfix");
-    expect(hotfix.findings).toContainEqual(
-      expect.objectContaining({ code: "hotfix-postmortem-missing" }),
-    );
+    expect(hotfix.findings).toEqual([]);
   });
 
-  it("requires postmortem evidence for hotfix branches to main", () => {
-    const blocked = evaluateGithubOpsGuard({
-      headRef: "hotfix/prod-regression",
-      baseRef: "main",
-      prTitle: "fix: patch production regression",
-      prBody: "## Summary\nPatch only.",
-      commitSubjects: ["fix: patch production regression"],
-    });
-    expect(blocked.ok).toBe(false);
-    expect(blocked.findings).toContainEqual(
-      expect.objectContaining({ code: "hotfix-postmortem-missing" }),
-    );
-
-    const allowed = evaluateGithubOpsGuard({
-      headRef: "hotfix/prod-regression",
-      baseRef: "main",
-      prTitle: "fix: patch production regression",
-      prBody: "## Postmortem\nRoot cause and recovery route are documented.",
-      commitSubjects: ["fix: patch production regression"],
-    });
-    expect(allowed.ok).toBe(true);
+  it("applies only the commit rules to hotfix branches, not a word check on the PR body", () => {
+    const hotfix = { headRef: "hotfix/prod-regression", baseRef: "main" };
+    expect(
+      evaluateGithubOpsGuard({ ...hotfix, prTitle: "fix: patch production regression" }).ok,
+    ).toBe(true);
+    expect(
+      evaluateGithubOpsGuard({ ...hotfix, commitSubjects: ["bad commit message"] }).findings,
+    ).toEqual([expect.objectContaining({ code: "commitlint-invalid" })]);
   });
 
   it("enforces Conventional Commits subjects", () => {

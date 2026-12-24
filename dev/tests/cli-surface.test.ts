@@ -1154,11 +1154,8 @@ describe("L7 CLI surface closure", () => {
       ]);
       const payload = JSON.parse(run.stdout);
 
-      expect(run.status).toBe(1);
-      expect(payload.ok).toBe(false);
-      expect(payload.findings).toEqual(
-        expect.arrayContaining([expect.objectContaining({ code: "hotfix-postmortem-missing" })]),
-      );
+      expect(run.status).toBe(0);
+      expect(payload).toMatchObject({ ok: true, branchType: "hotfix", findings: [] });
     } finally {
       removeTestTree(dir);
     }
