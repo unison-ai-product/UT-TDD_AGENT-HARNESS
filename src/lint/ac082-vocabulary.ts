@@ -116,7 +116,7 @@ const byteCompare = (a: string, b: string): number =>
 const isAscii = (value: string): boolean =>
   [...value].every((character) => character.charCodeAt(0) <= 127);
 const norm = (value: string): string => (isAscii(value) ? value.toLowerCase() : value);
-const DELIMITERS = "\\s\\u3000\\-_:：()（）「\\[\\/・";
+const DELIMITERS = "\\s\\u3000\\-_:：(（「\\[\\/・";
 
 function asStringList(value: unknown): string[] | undefined {
   return Array.isArray(value) && value.every((v) => typeof v === "string") ? value : undefined;
