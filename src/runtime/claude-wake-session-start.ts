@@ -9,6 +9,7 @@ import { requireProjectMemoryRoot } from "./project-memory-root.ts";
 export function registerClaudeWakeGenerationForSessionStart(input: {
   repoRoot: string;
   sessionId: string;
+  source?: string;
 }): { readonly ok: true } | { readonly ok: false; readonly reason: string } {
   const project = requireProjectMemoryRoot(input.repoRoot);
   const root = join(project.runtimeBusRoot, "claude-memory-wake");
@@ -16,6 +17,7 @@ export function registerClaudeWakeGenerationForSessionStart(input: {
   const activation = activateClaudeWakeGeneration({
     root,
     sessionId: input.sessionId,
+    source: input.source,
     workspaceId: project.projectNamespace,
     generation: `${process.pid}:${Date.now()}`,
     runtimeSourceRevision: runtimeSourceRevision(),

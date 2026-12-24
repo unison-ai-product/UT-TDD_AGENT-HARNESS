@@ -398,6 +398,7 @@ export function inspectClaudeWakeGeneration(
 export function activateClaudeWakeGeneration(input: {
   readonly root: string;
   readonly sessionId: string;
+  readonly source?: string;
   readonly workspaceId: string;
   readonly generation: string;
   readonly runtimeSourceRevision: string;
@@ -493,6 +494,7 @@ export function activateClaudeWakeGeneration(input: {
       workspaceId: input.workspaceId,
       previousSessionId: previousSession,
       replacementSessionId: authority.sessionId,
+      source: input.source,
       authorityEpoch: epoch,
     } as const;
     atomicWrite(
