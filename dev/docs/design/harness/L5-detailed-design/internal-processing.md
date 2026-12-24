@@ -127,7 +127,7 @@ requirements §2.3 の ②実装↔④テスト 双方向 trace edge のうち *
  */
 ```
 
-> docstring の `@edge-*` は L12/L8 の AT-* と双方向 trace (孤児 0)。L7 実装時に関数 docstring へ転記し、`ut-tdd vmodel lint` が edge↔AT 照合 (carry)。
+> docstring の `@edge-*` は L12 受入テスト設計の AT-* と双方向 trace (孤児 0)。L7 実装時に関数 docstring へ転記し、`ut-tdd vmodel lint` が edge↔AT 照合 (carry)。
 
 ## §8 carry → L6 機能設計 / L7 単体テスト
 
@@ -236,7 +236,7 @@ routing は signal だけでなく **Forward spine の進行段階** を入力�
 | spine 進行段階 | 起票可能な filing | 説明 |
 |---|---|---|
 | L1-L7 初回降下中 (未閉領域) | 当該未閉層の plain `design`/`impl` + 駆動モデル | spine 本体を降りる正道。**Forward は両肺の設計 doc を書く工程である**: 左肺① (どういうシステムを作るか + 計測・評価点) と右肺③+検証戦略 (どう評価・検証し、いつ L8+ 検証 PLAN を発火するか) を対で書き、pair-freeze (G1-G6) で対凍結する。右肺 doc は右腕層の資産だが、その執筆・凍結は Forward 降下の一部 |
-| **L8-L14 上昇中〜到達後 (現況)** | **検証サイクル (機械発火) + 駆動モデル**: 右腕の検証実行は verification roadmap の機械発火 (V-model layer group の Forward freeze 完了時) で駆動し、変更系は reverse / add-feature (add-design→add-impl) / refactor / retrofit / recovery / incident / discovery / research / scrum / design-bottomup / version-up (拡張 2 mode は C.2 暫定 band) のみ | plain design/impl は成立しない。**Reverse が本体設計修正の主経路になり、右腕上昇以降は Reverse 起票が構造的に増える** (設計と実態の乖離は Reverse でしか正されないため)。右腕層 (L8-L14) は④実行の場であり設計 doc を持たない — その③テスト設計は左腕ペア層の `docs/test-design/harness/*` (L1↔L14 運用 / L3↔L12 受入 / L4↔L9 総合 / L5↔L8 結合 / L6↔L7 単体) が正本。③の欠落・修正も Reverse (fullback) で左腕ペアとして back-fill する。**③を直すタイミングは常に「①を直す同一 PLAN・同一 freeze」であり、③単独の後回しスケジュールは存在しない** (Reverse は R2 ③逆復元→R4 ③状態確定が exit 条件 / add-design は pair_artifact 同時追補 / ④実行で③の誤り発覚時は defect routing でその場修正 or Reverse) |
+| **L8-L14 上昇中〜到達後 (現況)** | **検証サイクル (機械発火) + 駆動モデル**: 右腕の検証実行は verification roadmap の機械発火 (V-model layer group の Forward freeze 完了時) で駆動し、変更系は reverse / add-feature (add-design→add-impl) / refactor / retrofit / recovery / incident / discovery / research / scrum / design-bottomup / version-up (拡張 2 mode は C.2 暫定 band) のみ | plain design/impl は成立しない。**Reverse が本体設計修正の主経路になり、右腕上昇以降は Reverse 起票が構造的に増える** (設計と実態の乖離は Reverse でしか正されないため)。右腕層 (L8-L14) は④実行の場であり設計 doc を持たない — その③テスト設計は左腕ペア層の `docs/test-design/harness/*` (L1↔L14 運用 / L3↔L12 受入 / L4↔L10 system / L5↔L9 integration / L6↔L7 単体) が正本。③の欠落・修正も Reverse (fullback) で左腕ペアとして back-fill する。**③を直すタイミングは常に「①を直す同一 PLAN・同一 freeze」であり、③単独の後回しスケジュールは存在しない** (Reverse は R2 ③逆復元→R4 ③状態確定が exit 条件 / add-design は pair_artifact 同時追補 / ④実行で③の誤り発覚時は defect routing でその場修正 or Reverse) |
 
 - **両肺設計の義務 (PO 2026-07-07)**: 設計は両肺に必要である。左肺 doc = どういうシステムを作るか
   (計測・評価点の同梱義務は上記原理)。**右肺 doc = ③テスト設計 + 検証戦略 + 検証設計** の 3 点 —
@@ -244,8 +244,8 @@ routing は signal だけでなく **Forward spine の進行段階** を入力�
   として起票するか、**検証設計 = その検証を成立させる方法の設計** (検証環境・データ実在性・計測方法・
   評価基準・実行手順 — concept §2.3「検証本質 = その設計が効いているかを、対応する環境・データ実在性で
   検証する」の設計面)。**右肺 3 点の記述粒度は左肺ペア層の設計粒度に一致させる** (設計粒度=テスト設計
-  粒度の原則を検証戦略・検証設計へ拡張: L8 結合テスト = L5 のモジュール間契約粒度 / L9 システムテスト = L4 の方式粒度 /
-  L10 UX = L2 の画面粒度 / L12 受入 = L3 の FR/AC 粒度 / L14 運用 = L1 の業務要求粒度。左肺より粗い
+  粒度の原則を検証戦略・検証設計へ拡張: L9 結合テスト = L5 のモジュール間契約粒度 / L10 システムテスト = L4 の方式粒度 /
+  L11 UX 検証 = L2 の画面粒度 / L12 受入 = L3 の FR/AC 粒度 / L14 運用 = L1 の業務要求粒度。左肺より粗い
   検証設計は評価不能、細かすぎる検証設計は保守不能な過剰指定として design gate で弾く)。
 - **BDD の組み込み (PO 2026-07-07)**: 右肺 3 点は **振る舞い駆動 (BDD)** で書く。
   (1) **記述形式 = Given/When/Then シナリオ**: ③テストケースと検証設計の実行手順は GWT の振る舞い
@@ -343,7 +343,7 @@ escape の根本原因 = draft `add-impl` の `requires_not_ready` × `KIND_BACK
 - `routeFiling` / `routeModeKindLayer` / `assertL7HasDesignAncestor` / `FilingTarget` の **関数 signature + pre/post/invariant + エッジケース** = L6 function-spec 追補 (PLAN-L6-38)。
 - route-map / lint-policy / lint / doctor (`l7-cold-intake`) の**実装** = 後続 add-impl (L7)。
 - `design-bottomup` / `version-up` の L4 §3.1 外部設計 back-fill = L4 add-design carry。
-- 結合テスト設計ペア = L8-integration-test-design (pair_artifact、PLAN-L5-10 Step 4)。
+- 結合テスト設計ペア = L9-integration-test-design (pair_artifact、PLAN-L5-10 Step 4)。
 
 ### C.7 変動点外部化設計 (externalization by design、C.2c の一般化、PO 2026-07-07)
 
