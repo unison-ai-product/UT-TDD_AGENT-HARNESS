@@ -168,7 +168,6 @@ format の一括修正や文字化け修正のように src と docs を同時�
 再利用しないもの:
 
 - `src/github/change-lane.ts` の `GitDiffNamesPort` は `--name-only` で status を持たない。追加と変更を区別できないので使わない。
-- `src/lint/branch-kind.ts` は working tree の `git status` を読むので、CI の PR 差分を見られない。使わない。
 - PLAN admission の receipt 照合 (`diff-fence.ts`) は PLAN 専用で、S7 の退役対象である。
 
 S7 の `src/plan-admission/` 退役後も、設計書保護が import する `src/github/git-diff.ts` を維持する。
