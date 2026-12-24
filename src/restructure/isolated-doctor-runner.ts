@@ -75,6 +75,7 @@ function parseDoctorJson(
   // 1 件に改行があると、2 行目以降が検査を通らずに隠れるので読まない。
   if (!messages.every((m) => typeof m === "string" && !/[\r\n]/.test(m))) return null;
   if (!Array.isArray(timings)) return null;
+  if (new Set(timings.map((timing) => timing?.id)).size !== timings.length) return null;
   const checks: DoctorCheckLines[] = [];
   let end = messages.length;
   for (const timing of [...timings].reverse()) {
