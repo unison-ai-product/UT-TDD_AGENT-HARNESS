@@ -163,110 +163,69 @@ function hasExactHookEntries(sourceRoot, tracked) {
   });
 }
 
-// P0 (CANDIDATE-U-RSTUP-001/011): only the verifier-side, non-superseded T0 table is eligible.
-export function checkRestructurePrecondition(sourceRoot) {
-  const pin = readFrozenMoveTablePin();
-  if (!pin)
-    return {
-      present: false,
-      remainingFrom: [],
-      ok: false,
-      tables: [],
-      reason: "verification-side frozen production table row is missing or ambiguous",
-    };
-  const tablePath = join(sourceRoot, ...pin.tablePath.split("/"));
-  if (!existsSync(tablePath))
-    return {
-      present: false,
-      remainingFrom: [],
-      ok: false,
-      tables: [],
-      reason: "verification-side frozen T0 table is missing from source",
-    };
-  const gitState = inspectSourceGitState(sourceRoot);
-  if (gitState.error) {
-    return {
-      present: true,
-      remainingFrom: [],
-      ok: false,
-      inputError: true,
-      tables: [pin.tablePath],
-      tablePath: pin.tablePath,
-      reason: gitState.error,
-    };
-  }
-  const workingBytes = readFileSync(tablePath);
+function remainingMoves(sourceRoot, moves, tracked) {
+  const hookEntriesOnly = hasExactHookEntries(sourceRoot, tracked);
+  const trackedPaths = [...tracked.keys()];
+  const remains = (from) => {
+    if (typeof from !== "string") return true;
+    const path = from.replace(/\/$/, "");
+    const covers = (candidate) => candidate === path || candidate.startsWith(`${path}/`);
+    if (hookEntriesOnly && HOOK_COMPAT_PATHS.some(covers)) return false;
+    return trackedPaths.some(covers) || existsSync(join(sourceRoot, ...from.split("/")));
+  };
+  return moves.filter((move) => remains(move?.from)).map((move) => move?.from ?? "<invalid move.from>");
+}
+
+// The source's own copy of the frozen table: { table } when it is the pinned one, otherwise { problem }.
+function readPinnedTable(sourceRoot, pin) {
   const blobBytes = gitBlobAtHead(sourceRoot, pin.tablePath);
-  const blobDigest = blobBytes ? sha(blobBytes) : undefined;
-  const tables = [pin.tablePath];
-  if (!blobBytes || !workingBytes.equals(blobBytes) || blobDigest !== pin.digest) {
+  const tableSha256 = blobBytes ? sha(blobBytes) : undefined;
+  const workingBytes = readFileSync(join(sourceRoot, ...pin.tablePath.split("/")));
+  if (!blobBytes || !workingBytes.equals(blobBytes) || tableSha256 !== pin.digest)
     return {
-      present: true,
-      remainingFrom: [],
-      ok: false,
-      tables,
-      tablePath: pin.tablePath,
-      tableSha256: blobDigest,
+      tableSha256,
       expectedTableSha256: pin.digest,
-      baseCommit: pin.baseCommit,
-      reason: "source table Git blob does not match the verification-side frozen digest",
+      problem: "source table Git blob does not match the verification-side frozen digest",
     };
-  }
   let table;
   try {
     table = JSON.parse(blobBytes.toString("utf8"));
   } catch {
-    return {
-      present: true,
-      remainingFrom: [],
-      ok: false,
-      tables,
-      tablePath: pin.tablePath,
-      tableSha256: blobDigest,
-      baseCommit: pin.baseCommit,
-      reason: "frozen source table is not valid JSON",
-    };
+    return { tableSha256, problem: "frozen source table is not valid JSON" };
   }
-  if (table.base_commit !== pin.baseCommit || !Array.isArray(table.moves)) {
-    return {
-      present: true,
-      remainingFrom: [],
-      ok: false,
-      tables,
-      tablePath: pin.tablePath,
-      tableSha256: blobDigest,
-      baseCommit: pin.baseCommit,
-      reason: "frozen source table base_commit or moves is invalid",
-    };
-  }
-  const remainingFrom = [];
-  const hookEntriesOnly = hasExactHookEntries(sourceRoot, gitState.tracked);
-  const trackedPaths = [...gitState.tracked.keys()];
-  for (const move of table.moves) {
-    const sourcePath = typeof move?.from === "string" ? move.from.replace(/\/$/, "") : undefined;
-    if (
-      hookEntriesOnly &&
-      HOOK_COMPAT_PATHS.some((path) => path === sourcePath || path.startsWith(`${sourcePath}/`))
-    )
-      continue;
-    const fromIsTracked =
-      sourcePath !== undefined &&
-      trackedPaths.some((path) => path === sourcePath || path.startsWith(`${sourcePath}/`));
-    if (
-      typeof move?.from !== "string" ||
-      fromIsTracked ||
-      existsSync(join(sourceRoot, ...move.from.split("/")))
-    )
-      remainingFrom.push(move?.from ?? "<invalid move.from>");
-  }
+  if (table.base_commit !== pin.baseCommit || !Array.isArray(table.moves))
+    return { tableSha256, problem: "frozen source table base_commit or moves is invalid" };
+  return { tableSha256, table };
+}
+
+const refused = (reason, known = {}) => ({
+  present: false,
+  remainingFrom: [],
+  ok: false,
+  tables: [],
+  ...known,
+  reason,
+});
+
+// P0 (CANDIDATE-U-RSTUP-001/011): only the verifier-side, non-superseded T0 table is eligible.
+export function checkRestructurePrecondition(sourceRoot) {
+  const pin = readFrozenMoveTablePin();
+  if (!pin) return refused("verification-side frozen production table row is missing or ambiguous");
+  const { tablePath, baseCommit } = pin;
+  if (!existsSync(join(sourceRoot, ...tablePath.split("/"))))
+    return refused("verification-side frozen T0 table is missing from source");
+  const found = { present: true, tables: [tablePath], tablePath };
+  const gitState = inspectSourceGitState(sourceRoot);
+  if (gitState.error) return refused(gitState.error, { ...found, inputError: true });
+  const { table, problem, ...digests } = readPinnedTable(sourceRoot, pin);
+  if (problem) return refused(problem, { ...found, ...digests, baseCommit });
+  const remainingFrom = remainingMoves(sourceRoot, table.moves, gitState.tracked);
   return {
-    present: true,
+    ...found,
+    ...digests,
+    baseCommit,
     remainingFrom,
     ok: remainingFrom.length === 0,
-    tables,
-    tablePath: pin.tablePath,
-    tableSha256: blobDigest,
-    baseCommit: pin.baseCommit,
     reason: remainingFrom.length ? "moved sources remain in source tree" : undefined,
   };
 }
@@ -686,71 +645,88 @@ export function judgeRollback({ before, after, expectedFromFreshInstall }) {
   ];
 }
 
-// One origin: steps 2..7 of L6 section 3.
-export async function runOrigin({ origin, work, post, pinPath, log }) {
+// Collects the verdicts of one origin; the first failing group stops the origin with exit 1.
+function stepRecorder(origin, log) {
   const steps = [];
   const t0 = Date.now();
+  const markAll = (verdicts) => {
+    for (const v of verdicts) {
+      steps.push({ ...v, seconds: Math.round((Date.now() - t0) / 1000) });
+      log(`${origin} ${v.id}: ${v.ok ? "ok" : "FAIL"}${v.detail ? ` - ${v.detail}` : ""}`);
+    }
+    const bad = verdicts.filter((v) => !v.ok);
+    if (bad.length > 0) throw new Stop(EXIT.CHECK, `${origin} ${bad.map((v) => v.id).join(", ")}: ${bad[0].detail}`);
+  };
+  return { steps, markAll };
+}
+
+const settingsOf = (consumer) => join(consumer, ".claude/settings.json");
+const pointerOf = (consumer) => join(consumer, ".ut-tdd/runtime/activation/active.json");
+const recordList = ({ records }) => [...records.entries()].sort(([a], [b]) => a.localeCompare(b));
+
+// Steps 2 and 3: origin setup, then a user setting, a tracked record, an untracked runtime-side record and user lines.
+function installAndSeed(consumer, release, env) {
+  const g = createConsumer(consumer, env);
+  setupConsumer("origin setup", consumer, release, env);
+  const seeded = readJson(settingsOf(consumer));
+  seeded[SEED_KEY] = "kept";
+  writeFileSync(settingsOf(consumer), `${JSON.stringify(seeded, null, 2)}\n`);
+  mkdirSync(join(consumer, "docs/records"), { recursive: true });
+  writeFileSync(join(consumer, "docs/records/acceptance-seed.md"), "# seeded consumer record\n");
+  mkdirSync(join(consumer, ".ut-tdd/records"), { recursive: true });
+  writeFileSync(join(consumer, ".ut-tdd/records/acceptance-seed.json"), '{"seed":"record"}\n');
+  seedUserLines(consumer);
+  g("add", "-A");
+  g("commit", "-m", "test: record origin setup and seeded records");
+}
+
+function savePointer(consumer, saved) {
+  mkdirSync(saved);
+  cpSync(pointerOf(consumer), join(saved, "active.json"));
+  cpSync(settingsOf(consumer), join(saved, "settings.json"));
+}
+
+// Step 6: the documented pointer restore (active.json is read-only, so it is removed first).
+function restorePointer(consumer, saved) {
+  rmSync(pointerOf(consumer), { force: true });
+  cpSync(join(saved, "active.json"), pointerOf(consumer));
+  cpSync(join(saved, "settings.json"), settingsOf(consumer));
+}
+
+// One origin: steps 2..7 of L6 section 3.
+export async function runOrigin({ origin, work, post, pinPath, log }) {
+  const { steps, markAll } = stepRecorder(origin, log);
   let verifiedPin;
   const recordEvidence = {};
   const env = isolatedEnv(work);
-  const mark = (id, ok, detail) => {
-    steps.push({ id, ok, detail, seconds: Math.round((Date.now() - t0) / 1000) });
-    log(`${origin} ${id}: ${ok ? "ok" : "FAIL"}${detail ? ` - ${detail}` : ""}`);
-    if (!ok) throw new Stop(EXIT.CHECK, `${origin} ${id}: ${detail}`);
-  };
-  const markAll = (verdicts) => {
-    for (const v of verdicts) steps.push({ ...v, seconds: Math.round((Date.now() - t0) / 1000) });
-    const bad = verdicts.filter((v) => !v.ok);
-    for (const v of verdicts) log(`${origin} ${v.id}: ${v.ok ? "ok" : "FAIL"}${v.detail ? ` - ${v.detail}` : ""}`);
-    if (bad.length > 0) throw new Stop(EXIT.CHECK, `${origin} ${bad.map((v) => v.id).join(", ")}: ${bad[0].detail}`);
-  };
   try {
     const originDir = join(work, `${origin}-assets`);
     const pin = await fetchOrigin(pinPath, originDir, log);
     verifiedPin = pin;
     const consumer = join(work, `${origin}-consumer`);
+    const saved = join(work, `${origin}-saved`);
     const release = { dir: originDir, tag: pin.tag, anchor: pin.consumer_anchor };
     const fresh = {
       origin: freshInstall(join(work, `${origin}-fresh`), release, env),
       post: post.fresh,
     };
-    const g = createConsumer(consumer, env);
-    setupConsumer("origin setup", consumer, release, env);
-    const settingsPath = join(consumer, ".claude/settings.json");
-    // Seed: a user setting, a tracked consumer record, an untracked runtime-side record.
-    const seeded = readJson(settingsPath);
-    seeded[SEED_KEY] = "kept";
-    writeFileSync(settingsPath, `${JSON.stringify(seeded, null, 2)}\n`);
-    mkdirSync(join(consumer, "docs/records"), { recursive: true });
-    writeFileSync(join(consumer, "docs/records/acceptance-seed.md"), "# seeded consumer record\n");
-    mkdirSync(join(consumer, ".ut-tdd/records"), { recursive: true });
-    writeFileSync(join(consumer, ".ut-tdd/records/acceptance-seed.json"), '{"seed":"record"}\n');
-    seedUserLines(consumer);
-    g("add", "-A");
-    g("commit", "-m", "test: record origin setup and seeded records");
+    installAndSeed(consumer, release, env);
     const originBundlePath = activeIdentity(consumer).bundlePath;
     const before = captureState(consumer, originBundlePath, env);
-    recordEvidence.before = [...before.records.entries()].sort(([a], [b]) => a.localeCompare(b));
-    mark("002-origin-works", works(before, 0, false), `status=${before.status} checked=${before.smoke.checked} failed=${before.smoke.failed}`);
-    const saved = join(work, `${origin}-saved`);
-    mkdirSync(saved);
-    cpSync(join(consumer, ".ut-tdd/runtime/activation/active.json"), join(saved, "active.json"));
-    cpSync(settingsPath, join(saved, "settings.json"));
+    recordEvidence.before = recordList(before);
+    markAll([verdict("002-origin-works", works(before, 0, false), `status=${before.status} checked=${before.smoke.checked} failed=${before.smoke.failed}`)]);
+    savePointer(consumer, saved);
 
     // Step 4: in-place upgrade (same root, no clone).
     setupConsumer("upgrade setup", consumer, post.release, env);
     const afterUp = captureState(consumer, originBundlePath, env);
-    recordEvidence.afterUpgrade = [...afterUp.records.entries()].sort(([a], [b]) => a.localeCompare(b));
+    recordEvidence.afterUpgrade = recordList(afterUp);
     recordEvidence.keptOldOutputs = keptOldOutputs(before.records, fresh);
     markAll(judgeUpgrade({ origin, before, after: afterUp, expectedFromFreshInstall: fresh, expectedEsm: post.expectedEsm }));
 
-    // Step 6: rollback (the documented pointer restore; active.json is read-only).
-    const active = join(consumer, ".ut-tdd/runtime/activation/active.json");
-    rmSync(active, { force: true });
-    cpSync(join(saved, "active.json"), active);
-    cpSync(join(saved, "settings.json"), settingsPath);
+    restorePointer(consumer, saved);
     const afterRollback = captureState(consumer, originBundlePath, env);
-    recordEvidence.afterRollback = [...afterRollback.records.entries()].sort(([a], [b]) => a.localeCompare(b));
+    recordEvidence.afterRollback = recordList(afterRollback);
     markAll(judgeRollback({ before, after: afterRollback, expectedFromFreshInstall: fresh }));
     return {
       origin,
