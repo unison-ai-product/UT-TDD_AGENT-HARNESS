@@ -52,7 +52,7 @@ profile や skip reason を暗黙生成してはいけない。
 | `poc` | `DOC-L4-CODE-VALUE` | `skip` | `lite` | `skipped` | コード値一覧は domain breadth が確定するまで明示 skip する。 |  |
 | `poc` | `DOC-L4-SECURITY` | `adopt` | `lite` | `required` | PoC でも秘密情報混入と配布前検査の境界は未定義にしない。 |  |
 | `standard` | `DOC-L4-DATA` | `adopt` | `standard` | `required` | 標準開発では data contract を標準粒度で維持する。 |  |
-| `standard` | `DOC-L4-UI-STANDARD` | `adopt` | `standard` | `required` | UI 標準は L10 UX validation の上流正本になる。 |  |
+| `standard` | `DOC-L4-UI-STANDARD` | `adopt` | `standard` | `required` | UI 標準は L11 UX validation の上流正本になる。 |  |
 | `standard` | `DOC-L4-REPORT` | `conditional` | `standard` | `profile_controlled` | 帳票機能選択時のみ採用し、未選択時は reason 付き skip にする。 |  |
 | `standard` | `DOC-L4-BATCH` | `conditional` | `standard` | `profile_controlled` | バッチ機能選択時のみ採用し、未選択時は reason 付き skip にする。 |  |
 | `standard` | `DOC-L4-NOTIFICATION` | `conditional` | `standard` | `profile_controlled` | 通知機能選択時のみ採用し、未選択時は reason 付き skip にする。 |  |
@@ -65,7 +65,7 @@ profile や skip reason を暗黙生成してはいけない。
 | `enterprise` | `DOC-L4-NOTIFICATION` | `adopt` | `detailed` | `required` | 通知・監視・運用連絡の設計を採用する。 |  |
 | `enterprise` | `DOC-L4-CODE-VALUE` | `adopt` | `detailed` | `required` | データ辞書・表示名・エラーメッセージ・i18n slot を詳細化する。 |  |
 | `enterprise` | `DOC-L4-SECURITY` | `adopt` | `detailed` | `required` | 監査可能な security boundary と secret-scan / rotation 方針を詳細粒度で要求する。 |  |
-| `web` | `DOC-L4-UI-STANDARD` | `adopt` | `detailed` | `required` | Web clientとL10 browser/visual/a11y検証を有効化する。 |  |
+| `web` | `DOC-L4-UI-STANDARD` | `adopt` | `detailed` | `required` | Web clientとL11 browser/visual/a11y検証を有効化する。 |  |
 | `mobile` | `DOC-L4-UI-STANDARD` | `adopt` | `detailed` | `required` | Mobile clientとdevice/offline/distribution設計を有効化する。 | PLAN-L4-22-vmodel-source-disposition-profile-ssot |
 | `desktop` | `DOC-L4-UI-STANDARD` | `adopt` | `detailed` | `required` | Desktop clientとpackage/update/signing設計を有効化する。 | PLAN-L4-22-vmodel-source-disposition-profile-ssot |
 | `cli` | `DOC-L4-UI-STANDARD` | `skip` | `lite` | `skipped` | CLI productはGUI UX slotを採用せず、external-if/CLI slotを使用する。 | PLAN-L4-22-vmodel-source-disposition-profile-ssot |
