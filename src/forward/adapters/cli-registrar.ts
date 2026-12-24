@@ -16,8 +16,9 @@ export function registerForwardWorkflowCommands(
   deps: ForwardWorkflowCliDeps = {},
 ): void {
   // 台帳の実装が渡されない間は必ず失敗するので、ヘルプに出さない。
+  const unavailable = !deps.application && !deps.createApplication;
   const workflow = program
-    .command("workflow", { hidden: !deps.application && !deps.createApplication })
+    .command("workflow", { hidden: unavailable })
     .description("append-only Forward FSM workflow query and transition");
   workflow
     .command("status")
@@ -55,6 +56,14 @@ export function registerForwardWorkflowCommands(
         evidence: [],
       });
     });
+  // 直接 --help を開いた利用者にも、使えないことと代わりの照会方法を示す。
+  if (unavailable) {
+    for (const command of [workflow, ...workflow.commands]) {
+      command.description(
+        "Forward の台帳は未実装のため使えません。Issue の現在地は gh issue view <number> で確認してください。",
+      );
+    }
+  }
 }
 
 function render(
