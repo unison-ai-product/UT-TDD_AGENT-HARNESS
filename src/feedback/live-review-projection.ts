@@ -8,7 +8,7 @@ import { readRegularFileSync } from "../shared/fs.ts";
 type ClaudeReviewEnvelopeEntry = ClaudeReviewInboxEntry | ClaudeProviderReviewInboxEntry;
 
 import { authorModelDenial } from "../team/author-model.ts";
-import { selectReviewerModel } from "../team/reviewer-tier.ts";
+import { REVIEW_LANE_MODELS } from "../team/model-policy.ts";
 import type {
   ReviewAttestation,
   ReviewAttestationRequest,
@@ -197,9 +197,8 @@ export function consumeLiveReview(input: {
   // 旧 request (authorModel なし) と family 不一致は provider を起動せず止める (再投入させる)。
   const modelDenial = authorModelDenial(request.authorFamily, request.authorModel);
   if (modelDenial) return { ok: false, reason: modelDenial };
-  // author 以上で最小の reviewer model を選び、--model で渡す。利用上限で止まっても降格しない。
-  const reviewerModel = selectReviewerModel(request.authorFamily, request.authorModel ?? "");
-  if (!reviewerModel) return { ok: false, reason: "reviewer_model_unselectable" };
+  // reviewer の model は family だけで決まる。利用上限で止まっても別の model へ替えない。
+  const reviewerModel = REVIEW_LANE_MODELS["blind-review"][reviewer];
   if (!input.ports.providerAvailable(reviewer)) {
     return { ok: false, reason: "opposite_provider_unavailable" };
   }
