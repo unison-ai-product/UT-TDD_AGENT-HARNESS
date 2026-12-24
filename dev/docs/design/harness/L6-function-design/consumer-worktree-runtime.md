@@ -10,7 +10,7 @@ next_pair_freeze: L7
 issue: 1525
 ---
 
-> **L6 contract marker**: 本書は consumer の linked git worktree へ runtime を入れる入口、runtime が無いときの guard 失敗の案内、および新規 install の launcher 公開前失敗に対する transaction rollback を凍結する (未実装の目標契約)。版の更新と別の版へのロールバックは #930 / #481 の範囲であり、本書は扱わない。oracle (`U-CWTRT-001`〜`011`) は `dev/docs/test-design/harness/L7-unit/L7-consumer-worktree-runtime-test-design.md` が固定する (導入途中の rollback 境界の `U-CWTRT-011` は 2026-11-16 に候補 ID から正式 ID へ昇格、Issue #1592)。行番号は 2026-11-04 の `origin/main` で測った。2026-11-27 (Issue #2018) に §3.1 (linked worktree からの `setup --solo --consumer-runtime-release` の入口拒否、oracle は `U-CWTRT-016`〜`018`) を、2026-12-24 に §3.2 (`--update`、oracle は `U-CWTRT-019`) を追加した。
+> **L6 contract marker**: 本書は consumer の linked git worktree へ runtime を入れる入口、runtime が無いときの guard 失敗の案内、および新規 install の launcher 公開前失敗に対する transaction rollback を凍結する (未実装の目標契約)。版の更新と別の版へのロールバックは #930 / #481 の範囲であり、本書は扱わない。oracle (`U-CWTRT-001`〜`011`) は `dev/docs/test-design/harness/L7-unit/L7-consumer-worktree-runtime-test-design.md` が固定する (導入途中の rollback 境界の `U-CWTRT-011` は 2026-11-16 に候補 ID から正式 ID へ昇格、Issue #1592)。行番号は 2026-11-04 の `origin/main` で測った。2026-11-27 (Issue #2018) に §3.1 (linked worktree からの `setup --solo --consumer-runtime-release` の入口拒否、oracle は `U-CWTRT-016`〜`018`) を、2026-12-24 に §3.2 (`--update`、oracle は `CANDIDATE-U-CWTRT-019`) を追加した。
 
 # consumer worktree の runtime 入口 — 関数設計 (issue #1525)
 
