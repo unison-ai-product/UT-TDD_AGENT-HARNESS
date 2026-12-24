@@ -45,14 +45,31 @@ export function readPullRequestChanges(pr: number, runGh: ExecFileSync): PlanCha
   if (!Number.isInteger(pr) || pr <= 0) throw new Error("invalid_pr");
   const raw = runGh(
     "gh",
-    ["api", `repos/{owner}/{repo}/pulls/${pr}/files`, "--paginate", "--slurp"],
-    { encoding: "utf8", timeout: GH_COMMAND_TIMEOUT_MS, env: ghCommandEnv(process.env) },
+    [
+      "api",
+      `repos/{owner}/{repo}/pulls/${pr}/files`,
+      "--paginate",
+      "--jq",
+      "[.[] | {filename, previous_filename, status}] | @json",
+    ],
+    {
+      encoding: "utf8",
+      timeout: GH_COMMAND_TIMEOUT_MS,
+      maxBuffer: 32 * 1024 * 1024,
+      env: ghCommandEnv(process.env),
+    },
   );
+  const output = String(raw).trim();
+  if (output === "") throw new Error("invalid_response");
   let parsed: unknown;
   try {
-    parsed = JSON.parse(String(raw));
+    parsed = JSON.parse(output);
   } catch {
-    throw new Error("invalid_response");
+    try {
+      parsed = output.split(/\r?\n/).map((page) => JSON.parse(page));
+    } catch {
+      throw new Error("invalid_response");
+    }
   }
   if (!Array.isArray(parsed)) throw new Error("invalid_response");
   const files = parsed.flat();
