@@ -1,6 +1,6 @@
 /**
  * `merge-hold` commit status の判定・書き込みと、`ut-tdd pr hold` / `release` (#2793)。
- * 契約は dev/docs/design/harness/L6-function-design/merge-readiness-required-check.md §7。
+ * 契約は docs/design/harness/L6-function-design/merge-readiness-required-check.md §7。
  * gh は port で注入する (実体は merge-hold-status-github.ts)。判定そのものは merge-hold.ts の `evaluateHold`。
  */
 import { mkdirSync, writeFileSync } from "node:fs";

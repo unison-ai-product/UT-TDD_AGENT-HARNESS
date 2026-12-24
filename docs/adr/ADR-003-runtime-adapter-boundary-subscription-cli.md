@@ -3,7 +3,7 @@
 - **Status**: accepted
 - **Date**: 2026-05-29
 - **Deciders**: PM (Opus) + PO (ユーザー)
-- **関連**: `dev/docs/design/harness/L4-basic-design/external-if.md` §6 / `dev/docs/design/harness/L5-detailed-design/if-detail.md` §1・§7 / `docs/adr/ADR-001-ut-tdd-harness-redesign-and-language.md` / `../../CLAUDE.md` (契約プラン方針) / improvement-backlog IMP-030・IMP-031
+- **関連**: `docs/design/harness/L4-basic-design/external-if.md` §6 / `docs/design/harness/L5-detailed-design/if-detail.md` §1・§7 / `docs/adr/ADR-001-ut-tdd-harness-redesign-and-language.md` / `../../CLAUDE.md` (契約プラン方針) / improvement-backlog IMP-030・IMP-031
 
 ## 背景
 

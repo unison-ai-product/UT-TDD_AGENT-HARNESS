@@ -1,6 +1,6 @@
 /**
  * 機械記録の置き場 lint の純粋関数 (issue #2476, UTV4-AC-011)。
- * 契約: dev/docs/design/harness/L6-function-design/machine-record-placement.md §2 / §3 / §4。
+ * 契約: docs/design/harness/L6-function-design/machine-record-placement.md §2 / §3 / §4。
  * ファイルも git も読まない。I/O は record-placement-inputs.ts が担う。
  */
 

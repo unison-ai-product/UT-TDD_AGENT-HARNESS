@@ -98,7 +98,7 @@ export function analyzeBranchKind(input: BranchKindInput): BranchKindResult {
   const findings: BranchKindFinding[] = [];
 
   if (kind === "docs" || kind === "chore") {
-    const skillRoots = ["product/parts/skills/", "docs/skills/"].map(logicalName);
+    const skillRoots = ["skills/", "docs/skills/"].map(logicalName);
     const touchesSkillDocs = changedPaths
       .map(logicalName)
       .some((p) => p.endsWith(".md") && skillRoots.some((root) => p.startsWith(root)));

@@ -13,7 +13,7 @@
  *
  * 到達性: `ut-tdd` CLI (`src/cli.ts`) が唯一の実行ルート。CLI が import する doctor /
  * handover / status / db / 各 lint へ推移的に展開した集合が「live なコード」。テスト
- * (`dev/tests/*.test.ts`) は実行経路ではないので到達性の根拠にしない。
+ * (`tests/*.test.ts`) は実行経路ではないので到達性の根拠にしない。
  *
  * 純関数 (analyzeLintWiring) + I/O loader (loadLintWiringInput: src 走査 + import グラフ BFS) を分離
  * (lint 共通様式、architecture §3.2)。
