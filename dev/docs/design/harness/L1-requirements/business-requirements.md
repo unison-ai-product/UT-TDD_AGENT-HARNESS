@@ -95,9 +95,9 @@ UX 要求 (UX-01〜03):
 L0 企画 → G0.5 → L1 業務要求 → G1 → L2 画面設計 → G2
 → L3 機能要件 → G3 → L4 基本設計 → G4 → L5 詳細設計 → G5
 → L6 機能設計 → G6 → L7 スプリント → G7
-→ L8 結合テスト → G8 → L9 システムテスト → G9
-→ L10 UX → G10 → L11 総合レビュー+UAT → G11
-→ L12 テスト設計 → G12 → L13 リリース → G13 → L14 運用 → G14
+→ L8 乖離確認 → G8 → L9 結合テスト → G9 → L10 システムテスト → G10
+→ L11 UX 検証 → G11 → L12 受入/UAT・デプロイ → G12
+→ L13 デプロイ後検証 → G13 → L14 運用・価値検証 → G14
 ```
 
 Forward フロー: `plan → pair-freeze → implement → trace-freeze → review → accept`
