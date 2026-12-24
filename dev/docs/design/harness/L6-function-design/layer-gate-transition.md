@@ -60,11 +60,10 @@ Final v2 の source evidence identity は runtime dispatch identity と別に保
 `.ut-tdd/audit/` と `.ut-tdd/evidence/` の記録は移動せず、本文も書き換えない。記録が引用する旧 path は、移動後にはそのままでは実在しない。そこで通常経路の実在確認は、`join(repoRoot, path)` を直接調べず、新旧の配置を共通処理で解決してから調べる。
 
 - **解決**: `src/shared/design-root.ts` の `citedPathExists(repoRoot, citedPath)` だけを使う。中身は既存の `resolveTemplateSourcePath` (`template-governance-dual-root.md` §2・§3.1: 写した path が実在すればそれ、無ければ元の path) と実在確認である。検査ごとに独自の写しや判定を足さない。
-- **使う検査**: `fr-roadmap-coverage`、`cycle-p4-verification`、`l14-close-audit`、`g8-integration-workflow`、`g9-system-workflow`、`g10-ux-workflow` の 6 つ。`validateG8IntegrationEvidenceManifest` を通る G11〜G14 の証跡も同じ規則になる。
-- **適用しない例外**: `cycle-p4-verification` が引用する `.ut-tdd/harness.db` は、git で追跡しない再構築可能な生成物なので、本規則の対象にしない。現在の `pathExists` の判定をそのまま保つ。`.ut-tdd/` と `src/state-db/projection-writer.ts` の両方が実在すれば、DB file が無くても実在扱いとし、どちらかが無ければ `missing_evidence_path` とする。例外はこの検査のこの 1 path だけで、`citedPathExists` には入れない。
-- **失敗の条件**: 上の例外を除き、どちらの配置にも無い path は、従来どおり各検査の違反にする。G8/G9/G10 の repo 外 path の拒否は、写す前の元の path で判定する。
+- **使う検査**: `g8-integration-workflow`、`g9-system-workflow`、`g10-ux-workflow` の 3 つ。`validateG8IntegrationEvidenceManifest` を通る G11〜G14 の証跡も同じ規則になる。
+- **失敗の条件**: どちらの配置にも無い path は、従来どおり各検査の違反にする。G8/G9/G10 の repo 外 path の拒否は、写す前の元の path で判定する。
 - **変えないもの**: 許可 prefix は元の path で判定し、移動先 (`dev/docs/` など) の直接記述は許可しない。`evidencePathExists` が渡された検査4では、上の凍結表の resolver だけを使い、本規則を使わない。
-- **変換指示で済むもの (実装しない)**: 記録の原文と比べる文字列は、解決表で `keep` にする。対象は、G8/G9/G10 の許可 prefix の `"dev/tests/"` 3 出現 (上記)、`cycle-p4-verification` と `l14-close-audit` が引用を拾う条件の `"dev/tests/"` 各 1 出現、`l14-close-audit` の `REQUIRED_EVIDENCE_BY_ITEM` にある移動対象の path である。拾う条件を書き換えると、旧 path の引用は違反にならず、黙って照合から外れる。
+- **変換指示で済むもの (実装しない)**: 記録の原文と比べる文字列は、解決表で `keep` にする。対象は、G8/G9/G10 の許可 prefix の `"dev/tests/"` 3 出現 (上記) である。
 
 切替入力は、切替前の契約、FR-066 の凍結 mapping、既存 file/reference inventory、path migration の期待結果、切替後 contract candidate とする。順序は次の通り。
 

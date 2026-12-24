@@ -33,7 +33,7 @@ A4 D5 (#1168、#2040) は `src/lint/backfill-pairing.ts` と `src/lint/forward-c
 | #1379 S7 と `dev/tests/plan-mechanism-retirement-acceptance.test.ts` | PLAN を除いた新規、v29、v30 の移行と保存済みデータの保全。L14 の `workflow-definition` を別の証跡に更新した実例 | S7 は個別の移行事例で、全 mode の合流を立証しない。`drive-model-bookbinding` は S7 の更新対象外 |
 | `improvement-backlog`、version-up routing | backlog の入力欄と version-up の route 形式を検査する | Reverse 免除の理由、用語集への反映、将来版の履行と既済の区別を検査する assertion は未接合 |
 
-現時点の `l14-close-audit` は A-143 の `drive-model-bookbinding` 行で `forward-convergence.ts` と対応テストを要求する。validator と A-143 の両方が要求するパスを持つ間は保持する。A-144-06 は mode の証明書の構造と個別成果の合流を区別している。上表の現行検査は合流証跡の一部として使い、未接合の義務は別の検証で満たす。[A-143](../../../../../.ut-tdd/audit/A-143-l14-close-system-foundation-audit.md) · [A-144-06](../../../../../.ut-tdd/audit/A-144-06-drive-models.md)
+A-143 を照合していた `l14-close-audit` は退役した (#3088)。`forward-convergence.ts` を保持する根拠に、この検査の要求は使わない。A-144-06 は mode の証明書の構造と個別成果の合流を区別している。上表の現行検査は合流証跡の一部として使い、未接合の義務は別の検証で満たす。[A-143](../../../../../.ut-tdd/audit/A-143-l14-close-system-foundation-audit.md) · [A-144-06](../../../../../.ut-tdd/audit/A-144-06-drive-models.md)
 
 個々の合流を証明する場合は、元の Issue と mode、合流先の設計パスと revision、その箇所に対応する PR と main の commit、該当テストの assertion と実行結果を照合する。既存の Issue、PR trace、検収記録、CI を使用する。合流先が存在しない、別の Issue の成果を引用する、変更が必要な箇所に反映がない、または必要な assertion が実行されていない場合は個別合流の証拠を満たさない。Refactor などにより変更不要とされる箇所は、既存の規律に従って不変の証拠を確認する。
 
@@ -56,6 +56,5 @@ A4 D5 (#1168、#2040) は `src/lint/backfill-pairing.ts` と `src/lint/forward-c
 
 | 機能 | Signature | pre | post | invariant | oracle |
 | --- | --- | --- | --- | --- | --- |
-| L14 の監査証跡検証 | `analyzeL14CloseAudit(docs, repoRoot) => L14CloseAuditResult` | A-143 と必須証跡を同じ revision で評価 | 必須パスが無い状態を拒み、証跡を付け替える場合は行と検証が一致 | パス存在の検査は個別合流の成立を保証しない | `CANDIDATE-U-D5-001` |
 | 個別合流の証跡照合 | 既存の Issue、PR trace、CI と成果物の revision を照合 | 元の作業、合流先、該当変更と実行した検証が提示される | 自身に属する成果と検証が揃う場合に限り個別合流を記録 | 別 Issue、欠落、未実行、局所完結や先送りを完了へ昇格させない | `CANDIDATE-U-D5-002`、`CANDIDATE-U-D5-003` |
 | 旧ライブラリの退役を確認 | L7 の棚卸し、trace 検査、Git の差分と CI を照合 | L14 の付け替えと対となる宣言・引用の退役が確定 | 退役対象だけを除去し、維持する保証に実行可能な証跡を残す | 歴史参照を runtime 配線や現在の実証へ戻さない | `CANDIDATE-U-D5-004`、`CANDIDATE-U-D5-005` |

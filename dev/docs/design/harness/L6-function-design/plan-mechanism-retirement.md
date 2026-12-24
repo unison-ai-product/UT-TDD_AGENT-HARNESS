@@ -202,7 +202,7 @@ Pack の PLAN 運用は Issue 参照に置き換える (PO 判断)。**互換性
 
 #1379 の control 判断で、A-136 と A-143 の旧 PLAN 工程表の証跡を、S7 の実装2本目で切り替える。前段ではこの契約を先行させ、現行の監査表と判定コードは切替まで維持する。
 
-- A-136 の `Source isolation current vocabulary` は、現行ロードマップに加え、`src/doctor/roadmap-verification.ts` と `dev/tests/cycle-p4-verification.test.ts` を現在の証跡とする。旧 `src/lint/roadmap-registry.ts` の記録は `plans-archive-20261102:src/lint/roadmap-registry.ts` とする。用語検査の実装対象を旧 module から現役の roadmap doctor に替え、現行ロードマップと A-136 本文の用語検査、現在の証跡の実在検査を維持する。
+- A-136 の用語と証跡を照合していた `cycle-p4-verification` は退役した (#3088、`function-spec.md` §D.5)。A-136 の本文は履歴として残す。
 - A-143 の `workflow-definition` は、既存の Forward 手順文書2件に加え、右腕のロールバック証跡を検証する `src/gate/right-arm-static.ts` と `dev/tests/release-consumer-gates.test.ts` を現物必須の証跡とする。旧実装と旧テストの記録には `plans-archive-20261102:` を付け、現物必須パスから外す。監査表、`REQUIRED_EVIDENCE_BY_ITEM`、テスト fixture を同じ実装差分で同期する。項目の `closed` と、人・外部環境による承認境界を維持する。
 - 同じ実装差分で、PLAN 工程表専用の `src/lint/roadmap-registry.ts`、`src/schema/roadmap.ts`、`dev/tests/roadmap.test.ts` を退役する。
 
@@ -233,7 +233,7 @@ B2はB1 merge後に直ちに実施する。許容pathは旧4 test fileの削除�
 
 - **S1-0 (`src` を含まない前段の PR)**: `dev/tests/merged-plan-status.test.ts` の `U-MPSTATUS-506-001`〜`004` の 4 件の `it`、それらだけを含む `describe`、`dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md` の「PLAN-L7-506 merged-plan-status landing guidance oracle」の節を、同じ PR で消す。実装 PR は `docs/test-design/` を変更できず (`src/github/design-protection.ts` の `protected-modified`)、宣言だけを先に消すと未宣言の citation になり (`undeclaredCitations`)、テストだけを消すと未 citation の宣言になる。`it` だけを消して `describe` を残すと、空の suite を Vitest が失敗にする。`src` を含まない 1 本の PR なら、どの gate にも触れない。baseline は増やさない。この PR が merge されてから S1 に着手する。
 - **S1 本体のテスト**: `dev/tests/{merged-plan-target-evidence,merged-plan-status,green-command-digest,plan-body-substance,plan-completion-drift}.test.ts` をファイルごと退役させる。5 本とも退役する module を import している。`U-TESTHYGIENE-053` は他のテストと baseline にも残るので変えない。
-- **S1 本体の L14 close audit**: `src/lint/l14-close-audit.ts` の `REQUIRED_EVIDENCE_BY_ITEM["green-evidence-integrity"]` から `src/lint/green-command-digest.ts` と `dev/tests/green-command-digest.test.ts` を外す。`.ut-tdd/audit/A-143-l14-close-system-foundation-audit.md` の同じ行の 2 path は `plans-archive-20261102:<path>` の表記に替える (`evidencePaths` の対象外になり、実在検査を受けない。#1356 と同じ表記である)。next action は、`green-command-digest` と strict flag が S1 で退役し、review の green 証跡を custody receipt と merge gate が持つことを書く。項目と `closed` の状態は残し、A-155 / A-156 の参照も残す。`dev/tests/l14-close-audit.test.ts` の fixture は同じ PR で合わせる。
+- **S1 本体の L14 close audit**: A-143 を照合していた `l14-close-audit` は退役した (#3088、`function-spec.md` §D.5)。A-143 の本文は履歴として残す。
 
 **S2・S3 の前段と同期 (#1374・#1375)**: S2 と S3 も、宣言済みの oracle を引用する `it` と宣言を、S1-0 と同じ型で「同じ PR で」直す必要がある。実装 PR は `src` を含むので `docs/design/`・`docs/test-design/` を変更できず (`protected-modified`)、宣言だけ・テストだけを片側で消すと未宣言 citation か未 citation の宣言になる。`it` だけを消して `describe` を残すと空の suite を Vitest が失敗にする。S2・S3 の宣言整理は、**`src` を含まない昇格 PR に同居させてよい** (独立した前段 PR を増やさない)。同居する整理は次のとおり。
 
