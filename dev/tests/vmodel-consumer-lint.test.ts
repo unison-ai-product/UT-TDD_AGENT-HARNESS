@@ -119,6 +119,45 @@ describe("release-consumer vmodel lint (PLAN-L7-676 PR-VL)", () => {
     }
   });
 
+  it("U-RCDEV-036: rejects a missing path and names it instead of linting the whole repository", () => {
+    const root = fixtureRoot();
+    try {
+      writeConsumerTemplateFixture(root);
+
+      expect(() => lintVmodel("./missing-vmodel-probe", root)).toThrow("./missing-vmodel-probe");
+    } finally {
+      removeTestTree(root);
+    }
+  });
+
+  it("U-RCDEV-036: lints only the documents under an existing path", () => {
+    const root = fixtureRoot();
+    try {
+      writeConsumerTemplateFixture(root);
+      writeFixtureDoc(root, "docs/design/L4-basic-design/broken.md", "---\nlayer: L4\n---\n");
+      mkdirSync(join(root, "empty"));
+
+      const l5 = lintVmodel("docs/design/L5-detailed-design", root);
+      expect(l5).toMatchObject({ ok: true, status: "checked", documentCount: 2 });
+      expect(l5.messages.join("\n")).toContain("双方向 2 pair");
+      const l4 = lintVmodel("docs/design/L4-basic-design", root);
+      expect(l4.ok).toBe(false);
+      expect(l4.messages.join("\n")).toContain("broken.md");
+      // test-design 側を指定しても、それを pair に指す設計文書を検査する。
+      const testDesign = lintVmodel(join(root, "docs/test-design"), root);
+      expect(testDesign).toMatchObject({ ok: true, documentCount: 1 });
+      expect(testDesign.messages.join("\n")).toContain(
+        `双方向 ${consumerTemplateSlots.length - 1} pair`,
+      );
+      const empty = lintVmodel("empty", root);
+      expect(empty).toMatchObject({ status: "not-created", documentCount: 0 });
+      expect(empty.messages.join("\n")).toContain("対象 empty");
+      expect(lintVmodel(undefined, root).ok).toBe(false);
+    } finally {
+      removeTestTree(root);
+    }
+  });
+
   it("keeps the existing trace-orphan failure when one reciprocal pair reference is changed", () => {
     const root = fixtureRoot();
     try {
