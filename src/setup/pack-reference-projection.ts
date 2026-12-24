@@ -58,6 +58,9 @@ const loadTypeScriptModule: LoadTypeScript = () =>
   requireFromModule("typescript") as typeof TypeScript;
 const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const encoder = new TextEncoder();
+// Projected references are shorter, so the source formatting no longer matches biome's line fitting and
+// import order. The source CI checks both on the same code; the Pack keeps the lint rules (§5.3).
+const PROJECTED_LINT_SCRIPT = { from: "biome check src tests", to: "biome lint src tests" };
 const CODE_FILE = /\.(?:ts|tsx|js|mjs|cjs)$/;
 const VITEST_KEYS = new Set(["include", "setupFiles", "globalSetup"]);
 const JSON_REFERENCE_KEYS: Readonly<Record<string, readonly string[]>> = {
@@ -307,6 +310,13 @@ function applyEdits(content: string, edits: readonly Edit[]): string {
   return out;
 }
 
+function lintProjectedPack(content: string): string {
+  const parsed = JSON.parse(content) as { scripts?: Record<string, string> };
+  if (parsed.scripts?.lint !== PROJECTED_LINT_SCRIPT.from) return content;
+  parsed.scripts.lint = PROJECTED_LINT_SCRIPT.to;
+  return `${JSON.stringify(parsed, null, 2)}\n`;
+}
+
 export function createPackArtifactRenderer(input: {
   readonly treePaths: readonly string[];
   readonly pairs: readonly PackArtifactPair[];
@@ -344,7 +354,10 @@ export function createPackArtifactRenderer(input: {
           outcomes.filter((item) => item !== null && typeof item !== "string"),
         );
       }
-      if (pair.artifactPath === "package.json") content = transform(pair.artifactPath, content);
+      if (pair.artifactPath === "package.json") {
+        content = transform(pair.artifactPath, content);
+        if (layout !== null) content = lintProjectedPack(content);
+      }
       return { ok: true, bytes: content === source ? bytes : encoder.encode(content) };
     },
   };
