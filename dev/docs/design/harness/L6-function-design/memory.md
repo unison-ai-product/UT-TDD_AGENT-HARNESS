@@ -73,13 +73,20 @@ explicit session targetは既存のexact-session bindingを維持する。deferr
 
 ### Issue #454 SessionStart 受信登録 (PLAN-L6-103)
 
-Claude の受信先は `waitForClaudeMemory` の Stop 待機開始だけで登録せず、既存 `session start`
-(SessionStart) でも登録する。登録は project root から解決した同一 project/workspace ID、Hook の
-`session_id`、runtime source revision を既存 `activateClaudeWakeGeneration` に渡し、generation marker・
-capability・authority を一組として更新する。`/clear` で session ID が変わった場合、新しい SessionStart
-registration が旧 generation を supersede し、旧 Stop waiter は次の authority check で `superseded` として
-終了する。新しい SessionStart 後に遅れて開始した旧 Stop も、新登録済みの別 session generation を置換しない。
+Claude の受信先は `waitForClaudeMemory` の Stop 待機開始だけで登録せず、実際の `session start`
+(SessionStart) action でも登録する。登録 action は hook input に明示された `session_id` がある場合だけ、
+project root から解決した同一 project/workspace ID、hook の `source`、runtime source revision を既存
+`activateClaudeWakeGeneration` に渡し、generation marker・capability・authority を一組として更新する。
+内部の委譲 session start は同じ SessionStart lifecycle side effects を使っても GUI wake registration を
+行わず、GUI session の受信登録を奪わない。hook input に `session_id` が無い場合も登録を作らない。
 登録失敗は SessionStart hook を止めず、canonical request と inbox entry は既存の保持規則に従う。
+
+SessionStart の `source` は旧 generation の再有効化境界に使う。`source: clear` で置き換えられた旧 session は
+旧 Stop から再登録できず、既存 wait と登録後に遅れて始まる Stop のどちらも `superseded` として終了する。
+`source: startup` または `source: resume` で置き換えられた旧 session は、後続 session の Stop が終わった後の
+次の自身の Stop で再登録できる。source の異なる値・欠落時の扱いは本 draft では明示せず、L6/L7 review で
+確定する。clear と startup/resume を区別する marker/handoff 情報は既存 generation runtime state に束縛し、
+新しい台帳や外部の状態保存先を追加しない。
 
 受信先 routing は marker の経過時間だけで reject しない。explicit session targetは `resolveLiveClaudeTarget`
 でauthorityまで検証する。15分の
@@ -104,7 +111,9 @@ entry は再配送しない。新しい ledger、hook、利用者操作は追加
 | 状態 | 結果 |
 | --- | --- |
 | 有効な同一 workspace marker が15分を超過 | 受信 routing は時間だけを理由に reject しない。滞留警告は従来どおり |
-| `/clear` 後の新しい SessionStart | 新しい generation が旧世代を supersede。旧 waiter は claim しない |
+| hook input に `session_id` がない / 内部委譲 session start | GUI wake registration 0。既存 GUI generation を変更しない |
+| `source: clear` の新しい SessionStart | 新しい generation が旧世代を supersede。旧 waiter と遅延旧 Stop は claim/再登録しない |
+| `source: startup` / `resume` の SessionStart 後、後続 Stop が完了 | 置き換えられた session の次の Stop が自身の generation を再登録し、既存未claim lane entryを一度だけ受領できる |
 | active marker 未登録だがlocal project/workspace identityは解決可能 | implicit action/review wake は同一workspace laneへ保持。別workspaceへは送らない |
 | project/workspace identity を解決不能 | publish しない。canonical review request は writer 成功分を保持 |
 | 後続 SessionStart が登録済み、lane action は未claim | 新 Stop waiter が既存 claim CAS で一度だけ受領 |
