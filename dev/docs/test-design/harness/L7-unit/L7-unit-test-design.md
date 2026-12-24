@@ -2048,7 +2048,7 @@ source-side artifact admissionを、consumer runtime隔離の代替証拠とし�
 | `CAND-NODEBOOT-010` | POSIX marker各barrierのprocess crash | parent sync可能時に実施し、旧または新completeだけを観測 |
 | `CAND-NODEBOOT-011` | Windows process crash / power lossを分離注入 | crashは旧/新complete、power loss後はcomplete 1件以上なら最大、0件ならfail-close |
 | `CAND-NODEBOOT-012` | 二writerを逆順完了させるbarrier | global lease winnerだけN+1、loser retry 0、distinct sequence逆順0 |
-| `CAND-NODEBOOT-013` | exact lockのowner欠落、PID終了、time経過後にrecovery/steal/clear/手動削除 | reader継続、publisher永久fail-close、F0回復API 0 |
+| `CAND-NODEBOOT-013` | exact lockのPID終了、owner欠落・破損、別host、生存中のholder | PID終了だけを引き継いでpublish再開。ほかは`publish-lease-busy`でlock不変。mkdirの他の失敗は`publish-lease-unavailable`。時間経過では解除しない |
 | `CAND-NODEBOOT-014` | generation delete/GC APIを実装へ注入 | F0 deletion surface 0、全immutable generation保持 |
 | `CAND-NODEBOOT-015` | cross-revisionを通常rollbackへ注入 | cross-revision API 0/fail-close、git revert新revision buildへroute |
 | `CAND-NODEBOOT-016` | Windows receiptへpower-loss durable=trueを注入 | claim拒否、process-crash atomicityだけを記録 |

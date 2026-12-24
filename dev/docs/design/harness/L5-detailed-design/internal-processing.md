@@ -464,7 +464,7 @@ config・registry 不在→既定 fail-close / 未知キー→fail-close)。
 3. private temporary generationへcompiled ESMとreceiptを生成し、全digest・path containment・symlink境界を再検証する。
 4. generation内fileをflushし、POSIXでは可能な場合parent directoryも同期した後、immutable generation名へrenameする。activation markerはtemporary write→file sync→close後、存在しない一意final名へ同一filesystem renameする。Windows Node-onlyではprocess-crash atomicityを保証するが、power-loss後の最新marker persistenceを保証済みと主張しない。
 5. writerはexact path `dist/node-publish.lock/`をNode標準のatomic `mkdir`だけで取得する。`open("wx")`、別path、OS helper等の代替backendは禁止する。取得後にvalidated markerのmax sequenceを読み、`N+1`を割り当ててpublishし、最後に自分が正常完了した同一process内だけでleaseをreleaseする。同時writerはretryせずfail-closeする。
-6. lock directory内の`owner.json`は診断情報であり、欠落・破損してもlockを保持する。crash残留lockは永久fail-closeで、F0bにrecovery/steal/clear APIを作らず、手動削除もしない。marker rename後にcrashした場合もreaderはcomplete markerを利用できるがpublisher livenessは停止する。後続recovery PLANまでpublishを再開しない。
+6. lock directory内の`owner-<n>.json`が持ち主 (pid・host) を示す。同じhostで持ち主のprocessが死んでいる場合だけ、次のwriterが引き継いでpublishを再開する。記録の欠落・破損、別hostのlockは保持する。引き継いだwriterは、同じcandidateのstagingの残骸を消してから作り直す。marker rename後にcrashした場合もreaderはcomplete markerを利用できる。条件の詳細はL6 `function-spec.md`の`publishActivation`に従う。
 7. readerはtemp、parse不能、digest不一致、generation未完成markerを無視し、検証可能complete markerが1件以上なら最大sequenceを返す。0件ならfail-closeする。power loss後に旧markerが必ず残るとは主張しない。
 
 envの`npm_config_user_agent`は証拠に使用せず、実npm executable/version/digestを測定する。receipt欠落、
