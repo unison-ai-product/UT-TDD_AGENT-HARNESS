@@ -106,6 +106,7 @@ GitHub で Pack リポジトリを **Watch → Custom → Releases** に設定�
 
    成功すると exit 0 で終わり、`.ut-tdd/runtime/activation/active.json` が新しい版を指します。同じ版を指定した場合は `already-installed` で終わり、bundle、`active.json`、履歴は変わりません。ただし、まだ書き換えていない旧い guard 登録が `.claude/settings.json` に残っている場合は、その登録だけを書き換えます。この書き換えを確定できなかった場合は `consumer_runtime_indeterminate` で止まります (下の「Claude の guard 登録の書き換え」)。
 3. §2 の動作確認チェックリストを実行します (最低限、`node .ut-tdd/bin/ut-tdd.mjs doctor --setup-smoke` が `OK (checked=23, failed=0)` になること)。
+4. setup が `+` で表示したファイルを確認して commit します。commit しないと、生成 CI の差分検査で止まります。
 
 setup は、次の順で進みます。
 
@@ -114,6 +115,7 @@ setup は、次の順で進みます。
 - 検証がすべて通った後にだけ、`active.json` を 1 回の rename で新しい版へ切り替えます。
 - `.ut-tdd/bin/ut-tdd.mjs` は書き換えません。
 - `active.json` の切り替えが成功した後に、`.claude/settings.json` の旧い guard 登録を書き換えます (下の「Claude の guard 登録の書き換え」)。
+- 続けて、`AGENTS.md` / `CLAUDE.md` / `.claude/CLAUDE.md` の管理ブロックと `.gitignore` の管理範囲を新しい版の内容にし、無くなっている生成ファイルを作り直します。管理ブロックの外と、既にあるほかのファイルは変えません。
 
 `active.json` の切り替えより前に失敗した場合は、`active.json` は切り替わらず、旧版がそのまま動きます。切り替えの後に失敗した場合 (後始末や fsync の失敗など) と、旧版へ復元できなかった場合は、`consumer_runtime_indeterminate` で止まります。このとき `active.json` が新しい版を指したままのことがあり、どちらの版が動くかは保証しません。下の表のとおり、同じコマンドを繰り返さずに人に渡してください。
 

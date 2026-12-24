@@ -344,7 +344,7 @@ export async function installConsumerRuntimeRelease(
   });
   const ciPins = { version: input.tag, digest: input.expectedConsumerDigest };
   const refreshFiles = (): string[] =>
-    input.setupDeps ? updateConsumerCiPins(input.setupDeps(), ciPins) : [];
+    input.setupDeps ? refreshGeneratedFiles(input.setupDeps(), ciPins) : [];
   const prior = hasActiveConsumerRuntime(runtimeRoot)
     ? readCommittedConsumerRuntimePrior({ consumerRoot, runtimeRoot })
     : undefined;
@@ -754,6 +754,33 @@ export function emitSetup(plan: SetupPlan, templates: TemplateSet, deps: SetupDe
   return written;
 }
 
+/** skill assets を書き、`.gitignore` の管理範囲を更新する。`.gitignore` を書いたら true。 */
+function writeSkillAssets(deps: SetupDeps): boolean {
+  materializeSkillAssets(deps.repoRoot, embeddedSkillAssets());
+  const path = join(deps.repoRoot, GITIGNORE_PATH);
+  const existing = deps.readText(path);
+  const next = ensureRuntimeStateIgnored(existing);
+  if (next === existing) return false;
+  deps.writeText(path, next);
+  return true;
+}
+
+/**
+ * 版上げ後に、同じ版の CI が新しい checkout で行う setup と同じ生成物を main root にも書く。
+ * 利用者のファイルは非対話の setup と同じ規則で残す (管理ブロックの中と、無いファイルだけを書く)。
+ */
+function refreshGeneratedFiles(deps: SetupDeps, ciPins: ConsumerCiPins): string[] {
+  const newWorkflow = deps.readText(join(deps.repoRoot, CONSUMER_CI_WORKFLOW_PATH)) === null;
+  const written = emitSetup(planSetup("0-A", { dryRun: false }), deps.templates, {
+    ...deps,
+    isInteractive: false,
+  });
+  for (const path of updateConsumerCiPins(deps, ciPins, newWorkflow))
+    if (!written.includes(path)) written.push(path);
+  if (writeSkillAssets(deps)) written.push(GITIGNORE_PATH);
+  return written;
+}
+
 /**
  * U-SETUP-005: setup.json を上書き (単一ファイル = 確定値 SSoT、append しない)。
  * signals は 4 フィールドのみ strip (認証情報混入経路を遮断)。
@@ -830,17 +857,7 @@ export function runSetup(args: SetupArgs, deps: SetupDeps): SetupResult {
   if (!args.dryRun && args.consumerCiPins)
     for (const path of updateConsumerCiPins(deps, args.consumerCiPins, newWorkflow))
       if (!emitted.includes(path)) emitted.push(path);
-  const ignoreWritten = !args.dryRun
-    ? (() => {
-        materializeSkillAssets(deps.repoRoot, embeddedSkillAssets());
-        const path = join(deps.repoRoot, GITIGNORE_PATH);
-        const existing = deps.readText(path);
-        const next = ensureRuntimeStateIgnored(existing);
-        if (next === existing) return false;
-        deps.writeText(path, next);
-        return true;
-      })()
-    : false;
+  const ignoreWritten = !args.dryRun && writeSkillAssets(deps);
   const written =
     projectIdentity?.ok && projectIdentity.created ? [projectIdentity.path, ...emitted] : emitted;
   if (ignoreWritten) written.push(GITIGNORE_PATH);
