@@ -1,13 +1,13 @@
 /**
  * import-specifier lint — 相対 import 指定子の拡張子必須 gate (PLAN-L7-462 PR-A、AC-5)。
  *
- * 契約 (PLAN-L7-462 設計判断節): 対象 4 ディレクトリ (src/ tests/ scripts/ .claude/hooks/) の
+ * 契約 (PLAN-L7-462 設計判断節): 対象 4 ディレクトリ (src/ dev/tests/ dev/scripts/ .claude/hooks/) の
  * `.ts` ファイルにおいて、相対 import 指定子は**実在する `.ts` ファイルを指す拡張子付き**で
  * あること。拡張子なし (Node ESM で ERR_MODULE_NOT_FOUND) だけでなく `.js` 指定子
  * (bun は解決するが node は fail する不可視 blocker) も fail-close する。
  *
  * 検出は TypeScript compiler API の AST で行う: 文字列リテラル・template literal・コメント・
- * 正規表現リテラルの中身を code として読まない (tests/ の fixture 文字列に埋まった import 記述を
+ * 正規表現リテラルの中身を code として読まない (dev/tests/ の fixture 文字列に埋まった import 記述を
  * 誤検出しない。初版の手書き mini-scanner は regex literal で desync し 26/634 ファイルの
  * 盲点を作った — blind review BL-1。dependency-drift / ddd-tdd-rules と同じ AST 経路へ統一)。
  *
@@ -19,7 +19,7 @@ import { join, posix } from "node:path";
 import ts from "typescript";
 import { listScopeFiles } from "../shared/logical-scan.ts";
 
-export const IMPORT_SPECIFIER_SCOPES = ["src", "tests", "scripts", ".claude/hooks"] as const;
+export const IMPORT_SPECIFIER_SCOPES = ["src", "dev/tests", "dev/scripts", ".claude/hooks"] as const;
 
 export interface ImportSpecifierDoc {
   /** repo-relative posix path。 */
@@ -156,7 +156,7 @@ export function loadImportSpecifierInput(repoRoot: string): ImportSpecifierInput
   const docs = all
     .filter((p) => p.endsWith(".ts"))
     .map((p) => ({ path: p, text: readFileSync(join(repoRoot, p), "utf8") }));
-  // scope 外 (repo root 等) の実在 target も解決対象に補完する (例: tests/ → ../vitest.config.ts)。
+  // scope 外 (repo root 等) の実在 target も解決対象に補完する (例: dev/tests/ → ../vitest.config.ts)。
   for (const doc of docs) {
     for (const { specifier } of extractImportSpecifiers(doc.text)) {
       if (!specifier.startsWith("./") && !specifier.startsWith("../")) continue;

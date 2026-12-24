@@ -1,0 +1,149 @@
+{
+  "schema_version": "node-toolchain-provenance.v1",
+  "registry_id": "NODE-TOOLCHAIN-PROVENANCE-REGISTRY-v1",
+  "status": "pair_frozen_pending_review",
+  "artifact_role": "design_input_registry",
+  "materialization_boundary": "PLAN-L7-458 may materialize a runtime governance registry from this exact digest; it must not become a second source of provenance values.",
+  "review_scope": "F0b Node generation input only; runtime generation and verification remain owned by PLAN-L7-458",
+  "source_authority": {
+    "archive_index": "https://nodejs.org/download/release/v24.22.3/",
+    "checksums": "https://nodejs.org/download/release/v24.22.3/SHASUMS256.txt",
+    "release_archive": "https://nodejs.org/en/download/archive/v24.22.3",
+    "observed_on": "2026-11-12"
+  },
+  "toolchain": {
+    "node_version": "24.22.3",
+    "npm_version": "11.19.1",
+    "package_manager": "npm@11.19.1+sha512-ztsxKxt/kkIaAs+2i0GU6I+DRmUdrNasxTZKJe9TCdSjKxlhah/4r/hl5ygMD6XAg1qZ9c2TNomR4qgOydp10g==",
+    "engines": {
+      "node": ">=24.22.3 <25",
+      "npm": ">=11.19.1 <12"
+    },
+    "engine_authority": "package.json.engines.node and package.json.engines.npm are semver range declarations, not exact pins; each range must include this registry's reviewed Node/npm version. Exact version custody is established by toolchain.node_version/npm_version, packageManager, and .node-version. package.json.engines.bun was removed under PLAN-L7-488 §2.3. package-lock.json may retain the mirrored engines.bun declaration from npm regeneration as a known residual owned by #134 / PLAN-L7-462; it is neither captured authority nor support or activation authority.",
+    "lock_identity": {
+      "path": "package-lock.json",
+      "lockfile_version": 3,
+      "name": "ut-tdd",
+      "version": "0.2.0-canary.1",
+      "content_sha256": "sha256:b6469e5fa5abc0bfd45000a3bc2b0edef39d02af172560e2a85078e98d9b26cb"
+    },
+    "package_json_identity": {
+      "path": "package.json",
+      "content_sha256": "sha256:9a63196dea76313ffec3d0140e98a915dbdf01ea241d17cf0909c92baceabab3"
+    },
+    "node_version_file": {
+      "path": ".node-version",
+      "value": "24.22.3",
+      "content_sha256": "sha256:584f19ccde29925286e32f566a2aa06c89efb4e2eb2bb2fc9ea5d56e2d190ac4"
+    }
+  },
+  "supported_platforms": [
+    {
+      "platform_id": "linux-x64",
+      "os": "linux",
+      "arch": "x64",
+      "node_version": "24.22.3",
+      "npm_version": "11.19.1",
+      "archive": {
+        "filename": "node-v24.22.3-linux-x64.tar.xz",
+        "sha256": "sha256:4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb"
+      },
+      "members": {
+        "node": {
+          "relative_path": "node-v24.22.3-linux-x64/bin/node",
+          "sha256": "sha256:a7ec1b37e6ff9d187e4198c5b6df9a4eb1c74dd31804fb3bac55cc4ceca1ac01"
+        },
+        "npm_cli": {
+          "relative_path": "node-v24.22.3-linux-x64/lib/node_modules/npm/bin/npm-cli.js",
+          "sha256": "sha256:8e5f6f3429f8cdbe693cdc29904e9d5a7b127a494bd15c804bd54c7403bfcbe7"
+        }
+      }
+    },
+    {
+      "platform_id": "windows-x64",
+      "os": "windows",
+      "arch": "x64",
+      "node_version": "24.22.3",
+      "npm_version": "11.19.1",
+      "archive": {
+        "filename": "node-v24.22.3-win-x64.zip",
+        "sha256": "sha256:e612af99f626ab415ea225af6bce5c971feb448cb5cae250bb1c3fa50c5f7d9f"
+      },
+      "members": {
+        "node": {
+          "relative_path": "node-v24.22.3-win-x64/node.exe",
+          "sha256": "sha256:86fc4785327db5f5c7558dc6156c543b433c313e813a222e088086222ab4afa6"
+        },
+        "npm_cli": {
+          "relative_path": "node-v24.22.3-win-x64/node_modules/npm/bin/npm-cli.js",
+          "sha256": "sha256:3ce7cba6f5128dd5f54c98b6a5036b0f850496878cc2e21044b675fe3c594e3e"
+        }
+      }
+    }
+  ],
+  "unsupported_platforms": [
+    {
+      "platform_id": "darwin-x64",
+      "os": "darwin",
+      "arch": "x64",
+      "reason_code": "unsupported_os",
+      "message": "macOS is outside the reviewed F0b provenance set; do not infer support from the official archive list."
+    },
+    {
+      "platform_id": "darwin-arm64",
+      "os": "darwin",
+      "arch": "arm64",
+      "reason_code": "unsupported_os",
+      "message": "macOS is outside the reviewed F0b provenance set; do not infer support from the official archive list."
+    },
+    {
+      "platform_id": "linux-arm64",
+      "os": "linux",
+      "arch": "arm64",
+      "reason_code": "unreviewed_architecture",
+      "message": "The archive exists, but this registry does not claim its inner-file provenance."
+    },
+    {
+      "platform_id": "windows-arm64",
+      "os": "windows",
+      "arch": "arm64",
+      "reason_code": "unreviewed_architecture",
+      "message": "The archive exists, but this registry does not claim its inner-file provenance."
+    }
+  ],
+  "canonical_digest": {
+    "algorithm": "SHA-256",
+    "canonicalization": "RFC 8785 JCS",
+    "encoding": "UTF-8 without BOM",
+    "preimage": "the registry JSON object with canonical_digest.registry_sha256 omitted",
+    "registry_sha256": "sha256:65018e51a4878472e40686343dfa4186446ae87f05dd50f55f83087a4e2ed7ba"
+  },
+  "git_blob_custody": {
+    "source_revision": "git-sha1:55de01666822a448cc3edd24ad53e283f8c59b8d",
+    "tracked_sources": [
+      {
+        "path": ".node-version",
+        "blob_oid": "229b3ce85a631ccd5991b25f75f414171ccc7942",
+        "content_sha256": "sha256:584f19ccde29925286e32f566a2aa06c89efb4e2eb2bb2fc9ea5d56e2d190ac4"
+      },
+      {
+        "path": "package-lock.json",
+        "blob_oid": "ecc49be05aac965bd5d752ebfb924fe88869e031",
+        "content_sha256": "sha256:b6469e5fa5abc0bfd45000a3bc2b0edef39d02af172560e2a85078e98d9b26cb"
+      },
+      {
+        "path": "package.json",
+        "blob_oid": "c549d12090cedffb4a31a6ba24a43f335617eb16",
+        "content_sha256": "sha256:9a63196dea76313ffec3d0140e98a915dbdf01ea241d17cf0909c92baceabab3"
+      }
+    ],
+    "registry_blob": {
+      "path": "dev/docs/design/harness/L5-detailed-design/node-toolchain-provenance-registry-v1.json",
+      "landing_binding": "consumer_receipt.subject_revision",
+      "expected_blob_oid": "consumer_receipt.registry_blob.blob_oid",
+      "expected_content_sha256": "consumer_receipt.registry_blob.content_sha256",
+      "verification": "resolve this path from the exact landing commit recorded as consumer_receipt.subject_revision, then compare its tracked blob OID and raw-byte content SHA-256 with consumer_receipt.registry_blob.blob_oid and consumer_receipt.registry_blob.content_sha256; source_revision is not a lookup target for this self-reference, and the self-reference remains excluded from registry_sha256"
+    },
+    "fail_close": "missing blob, changed blob OID, changed content SHA-256, source revision mismatch, or registry digest mismatch is typed provenance_unavailable before generation"
+  }
+}

@@ -1,6 +1,6 @@
 /**
  * GUI lane で使う「既知の最新」の決め方 (Issue #2939)。
- * 契約: docs/design/harness/L6-function-design/codex-gui-lane-model-currency.md §5.3
+ * 契約: dev/docs/design/harness/L6-function-design/codex-gui-lane-model-currency.md §5.3
  *
  * 知らせと subagent の検査が共有する。取得は 1 つの lookup につき 1 回だけで、結果を使い回す。
  */
