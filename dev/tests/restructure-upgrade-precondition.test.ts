@@ -1,5 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, heavyIt, it } from "./support/hook-bounds.ts";
@@ -107,19 +115,54 @@ describe("restructure upgrade P0 precondition (#2421)", () => {
       const none = fixtureSource(undefined, undefined, []);
       const remaining = fixtureSource(pin.tablePath, canonicalBytes, [movedFrom]);
       const done = fixtureSource(pin.tablePath, canonicalBytes, []);
+      const headOnly = fixtureSource(pin.tablePath, canonicalBytes, [movedFrom]);
       try {
+        const skipWorktree = spawnSync(
+          "git",
+          ["-C", headOnly, "update-index", "--skip-worktree", "--", movedFrom],
+          { encoding: "utf8", windowsHide: true },
+        );
+        if (skipWorktree.status !== 0)
+          throw new Error(`fixture git update-index failed: ${skipWorktree.stderr}`);
+        rmSync(join(headOnly, ...movedFrom.split("/")));
         expect(mod.checkRestructurePrecondition(none).ok).toBe(false);
         expect(mod.checkRestructurePrecondition(remaining)).toMatchObject({
           present: true,
           ok: false,
           remainingFrom: [movedFrom],
         });
+        expect(mod.checkRestructurePrecondition(headOnly)).toMatchObject({
+          present: true,
+          ok: false,
+          remainingFrom: [movedFrom],
+        });
         expect(mod.checkRestructurePrecondition(done)).toMatchObject({ present: true, ok: true });
       } finally {
-        for (const root of [none, remaining, done]) removeTestTree(root);
+        for (const root of [none, remaining, done, headOnly]) removeTestTree(root);
       }
     },
   );
+
+  it("CANDIDATE-U-RSTUP-012: tracked source edits stop before P0 with exit 2", async () => {
+    const pin = mod.readFrozenMoveTablePin(headSnapshotRoot());
+    if (!pin) throw new Error("verification-side frozen move table row missing");
+    const canonicalBytes = readFileSync(join(headSnapshotRoot(), ...pin.tablePath.split("/")));
+    const canonical = JSON.parse(canonicalBytes.toString("utf8"));
+    const movedFrom = canonical.moves.find((move: { kind: string }) => move.kind === "file").from;
+    const source = fixtureSource(pin.tablePath, canonicalBytes, [movedFrom]);
+    const dirtyTracked = join(source, ...movedFrom.split("/"));
+    const work = join(tmpdir(), `rstup-dirty-work-${process.pid}-${Date.now()}`);
+    try {
+      writeFileSync(dirtyTracked, "uncommitted tracked change\n");
+      await expect(
+        mod.main(["--source-dir", source, "--work", work, "--origin", "canary14"]),
+      ).resolves.toBe(2);
+      expect(readdirSync(source).sort()).toContain("README.md");
+      expect(existsSync(work)).toBe(false);
+    } finally {
+      removeTestTree(source);
+    }
+  });
 
   heavyIt(
     "CANDIDATE-U-RSTUP-011: old table alone or copied over the canonical path fails the frozen digest check",
