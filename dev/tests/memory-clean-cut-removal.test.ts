@@ -3,7 +3,6 @@ import { join, relative } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { analyzeTestRepositoryIsolation } from "../../src/doctor/analyze-test-repository-isolation.ts";
-import { REPOSITORY_READ_CONTRACTS } from "../../src/doctor/test-repository-isolation.ts";
 import {
   analyzeOracleTestTrace,
   loadOracleTestTraceInput,
@@ -95,23 +94,13 @@ describe("memory clean-cut PR-1: migration removal (U-MEMCUT-012..016)", () => {
     expect(migrationImportEdges(mutated, MODULE_STEM)).toHaveLength(1);
   });
 
-  it("U-MEMCUT-013: CONTRACT_ROWS no longer carries the deleted test, and a kept row would be stale", () => {
+  it("U-MEMCUT-013: the deleted migration test is gone and the remaining tests stay isolated", () => {
     const files = walkTs(join(root, "dev/tests")).map((p) => ({
       path: relative(root, p).replaceAll("\\", "/"),
       source: readFileSync(p, "utf8"),
     }));
-    expect(Object.keys(REPOSITORY_READ_CONTRACTS)).not.toContain(TEST_PATH);
+    expect(files.map((file) => file.path)).not.toContain(TEST_PATH);
     expect(analyzeTestRepositoryIsolation({ files }).ok).toBe(true);
-    const kept = analyzeTestRepositoryIsolation({
-      files,
-      contracts: {
-        ...REPOSITORY_READ_CONTRACTS,
-        [TEST_PATH]: { mode: "isolated_fixture", calls: 1, reason: "kept" },
-      },
-    });
-    expect(kept.messages).toContain(
-      `test-repository-isolation - violation: stale-contract:${TEST_PATH}`,
-    );
   }, 120_000);
 
   it("U-MEMCUT-014: the 13 withdrawn oracle declarations have no site and leaving them would orphan", () => {
