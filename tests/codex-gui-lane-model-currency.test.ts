@@ -81,6 +81,15 @@ describe("Codex GUI lane の subagent の検査 (Issue #2939)", () => {
     }
     for (const model of ["gpt-reserve", "luna", "sonnet", "gpt-6-toString"]) {
       expect(check(model, ports).code, model).toBe(2);
+      // guard を通しても同じ。Claude の型と model を渡した spawn_agent は通らない。
+      const input = { tool_name: "spawn_agent", tool_input: { subagent_type: "Plan", model } };
+      const codexSpawn = (toolInput: { model?: string } | null | undefined) =>
+        checkCodexSpawn(toolInput, () => ports);
+      const decision = evaluateAgentGuard(input, { allowRaw: false, codexSpawn });
+      expect(decision.code, model).toBe(2);
+      expect(decision.message, model).toContain(
+        `model=${model} は Codex の世代付き ID ではありません`,
+      );
     }
     expect(checkCodexSpawn(null, () => ports).code).toBe(2);
     expect(ports.calls.fetch).toBe(0);

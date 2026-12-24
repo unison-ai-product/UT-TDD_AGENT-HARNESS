@@ -718,11 +718,11 @@ describe("issue #1002 現行 main で既に成立する境界 (回帰 oracle)", 
     }
   });
 
-  it("U-AGBOUND-003: 4 tool x 汎用の型 4 種 + sonnet の 16 通りは通る", () => {
+  it("U-AGBOUND-003: 汎用の型 4 種 + sonnet は 3 tool で通り、Codex の spawn_agent では拒否", () => {
     for (const tool of AGENT_TOOLS)
       for (const type of GENERIC) {
-        const result = run(tool, { subagent_type: type, model: "sonnet" });
-        expect(result.code, `${tool}/${type}`).toBe(0);
+        const result = run(tool, { subagent_type: type, model: "sonnet" }); // spawn_agent は Codex の系列で判定する (#2939)
+        expect(result.code, `${tool}/${type}`).toBe(tool === "spawn_agent" ? 2 : 0);
         expect(result.bypassed, `${tool}/${type}`).toBeUndefined();
       }
   });

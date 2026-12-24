@@ -1,4 +1,5 @@
 import {
+  constants,
   copyFileSync,
   linkSync,
   mkdirSync,
@@ -193,7 +194,8 @@ export function createCodexSandbox(initRepo: (repo: string) => void): CodexSandb
     try {
       linkSync(process.execPath, path);
     } catch {
-      copyFileSync(process.execPath, path);
+      // 既にある path へは書かない。node への hard link なら、node 本体を上書きしてしまう。
+      copyFileSync(process.execPath, path, constants.COPYFILE_EXCL);
     }
     return path;
   };

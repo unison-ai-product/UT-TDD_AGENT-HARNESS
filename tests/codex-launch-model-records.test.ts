@@ -183,7 +183,10 @@ describe("U-CXSER: 解決した ID の使い回しと記録 (#2939)", () => {
     const box = createCodexSandbox((repo) => ensureTrackedProjectIdentity(repo));
     onTestFinished(() => box.dispose());
     box.setEngine({ refreshed: true, models: LIST_A });
-    const bin = join(box.root, "bin", process.platform === "win32" ? "codex.exe" : "codex");
+    // 1 回だけ置く。起動のたびに置くと、実行中の node への hard link を上書きしようとして ETXTBSY になる。
+    const bin = box.installEngine(
+      join(box.root, "bin", process.platform === "win32" ? "codex.exe" : "codex"),
+    );
     const advisor = (...extra: string[]) =>
       spawnSync(
         process.execPath,
@@ -193,7 +196,7 @@ describe("U-CXSER: 解決した ID の使い回しと記録 (#2939)", () => {
         ],
         {
           cwd: box.repo,
-          env: { ...box.env, UT_TDD_CODEX_BIN: box.installEngine(bin) },
+          env: { ...box.env, UT_TDD_CODEX_BIN: bin },
           encoding: "utf8",
           windowsHide: true,
         },
