@@ -93,35 +93,36 @@ function gitBlobAtHead(root, rel) {
 }
 
 function inspectSourceGitState(root) {
-  const tree = spawnSync("git", ["-C", root, "ls-tree", "-r", "--name-only", "HEAD"], {
-    encoding: "utf8",
+  const tree = spawnSync("git", ["-C", root, "ls-tree", "-rz", "--name-only", "HEAD"], {
+    encoding: null,
     windowsHide: true,
   });
-  if (tree.status !== 0) {
-    return { error: "source HEAD tree is unavailable", notRepository: true, tracked: new Set() };
+  if (tree.status !== 0 || !Buffer.isBuffer(tree.stdout)) {
+    return { error: "source HEAD tree is unavailable", tracked: new Set() };
   }
-  const dirty = spawnSync("git", ["-C", root, "diff", "--quiet", "HEAD", "--"], {
+  const worktreeDiff = spawnSync("git", ["-C", root, "diff", "--quiet", "HEAD", "--"], {
     encoding: "utf8",
     windowsHide: true,
   });
-  if (dirty.status === 1) {
+  const indexDiff = spawnSync("git", ["-C", root, "diff", "--cached", "--quiet", "HEAD", "--"], {
+    encoding: "utf8",
+    windowsHide: true,
+  });
+  if (worktreeDiff.status === 1 || indexDiff.status === 1) {
     return {
       error: "source has uncommitted changes to tracked files",
-      notRepository: false,
       tracked: new Set(),
     };
   }
-  if (dirty.status !== 0) {
+  if (worktreeDiff.status !== 0 || indexDiff.status !== 0) {
     return {
       error: "source tracked-file status is unavailable",
-      notRepository: false,
       tracked: new Set(),
     };
   }
   return {
     error: undefined,
-    notRepository: false,
-    tracked: new Set(tree.stdout.split(/\r?\n/).filter(Boolean)),
+    tracked: new Set(tree.stdout.toString("utf8").split("\0").filter(Boolean)),
   };
 }
 
@@ -136,17 +137,6 @@ export function checkRestructurePrecondition(sourceRoot) {
       tables: [],
       reason: "verification-side frozen production table row is missing or ambiguous",
     };
-  const gitState = inspectSourceGitState(sourceRoot);
-  if (gitState.error && !gitState.notRepository) {
-    return {
-      present: false,
-      remainingFrom: [],
-      ok: false,
-      inputError: true,
-      tables: [],
-      reason: gitState.error,
-    };
-  }
   const tablePath = join(sourceRoot, ...pin.tablePath.split("/"));
   if (!existsSync(tablePath))
     return {
@@ -156,6 +146,18 @@ export function checkRestructurePrecondition(sourceRoot) {
       tables: [],
       reason: "verification-side frozen T0 table is missing from source",
     };
+  const gitState = inspectSourceGitState(sourceRoot);
+  if (gitState.error) {
+    return {
+      present: true,
+      remainingFrom: [],
+      ok: false,
+      inputError: true,
+      tables: [pin.tablePath],
+      tablePath: pin.tablePath,
+      reason: gitState.error,
+    };
+  }
   const workingBytes = readFileSync(tablePath);
   const blobBytes = gitBlobAtHead(sourceRoot, pin.tablePath);
   const blobDigest = blobBytes ? sha(blobBytes) : undefined;
@@ -201,10 +203,15 @@ export function checkRestructurePrecondition(sourceRoot) {
     };
   }
   const remainingFrom = [];
+  const trackedPaths = [...gitState.tracked];
   for (const move of table.moves) {
+    const sourcePath = typeof move?.from === "string" ? move.from.replace(/\/$/, "") : undefined;
+    const fromIsTracked =
+      sourcePath !== undefined &&
+      trackedPaths.some((path) => path === sourcePath || path.startsWith(`${sourcePath}/`));
     if (
       typeof move?.from !== "string" ||
-      gitState.tracked.has(move.from) ||
+      fromIsTracked ||
       existsSync(join(sourceRoot, ...move.from.split("/")))
     )
       remainingFrom.push(move?.from ?? "<invalid move.from>");
