@@ -6,7 +6,7 @@ import { runPrMerge } from "../../src/feedback/review-merge-gate.ts";
 import { now, refactorPorts, seedRefactorReview } from "./support/review-merge-gate-fixture.ts";
 
 describe("refactor judgement consumer scope", () => {
-  it("U-REFACTORGATE-079: consumer skips source changes with an old receipt", () => {
+  it("CANDIDATE-U-REFACTORGATE-079: consumer skips source changes with an old receipt", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-rvmg-refactor-consumer-"));
     let changesCalls = 0;
     let merges = 0;
@@ -32,7 +32,7 @@ describe("refactor judgement consumer scope", () => {
     }
   });
 
-  it("U-REFACTORGATE-080: consumer skips unavailable changes before reading them", () => {
+  it("CANDIDATE-U-REFACTORGATE-080: consumer skips unavailable changes before reading them", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-rvmg-refactor-consumer-unavailable-"));
     let changesCalls = 0;
     let merges = 0;
