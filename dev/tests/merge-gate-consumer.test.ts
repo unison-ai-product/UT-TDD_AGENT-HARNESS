@@ -222,10 +222,22 @@ describe("baseline conflict の既定ブランチと適用外 (L6 merge-gate-con
     });
   }, 60_000);
 
+  it("CANDIDATE-U-MGCONS-012: PR の checkout が baseline を消していても、既定ブランチにあれば判定する", () => {
+    withTrunk(true, (work) => {
+      runGit(work, "rm", "-q", CODE_SIZE_BASELINE_PATH);
+      commitAll(work, "drop the baseline");
+      const head = runGit(work, "rev-parse", "HEAD");
+      const found = checkBaselineConflictWithPreview(work, head, { defaultBranch: "trunk" });
+      expect(found.reason).toBe("baseline_conflict:code-size=src/a.ts");
+      expect(found.notApplicable).toBeUndefined();
+    });
+  }, 60_000);
+
   it("CANDIDATE-U-MGCONS-010: 設定の reader は gh の既定ブランチ名を返す", () => {
     const { exec } = fakeExec([], { branch: "develop" });
     expect(readMergeGateConfig("/repo", exec)).toEqual({
       defaultBranch: "develop",
+      mergeMethod: "merge",
       requiredChecks: null,
     });
   });

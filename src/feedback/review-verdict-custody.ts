@@ -18,6 +18,7 @@ import {
   effectiveRetainedEvents,
   FLAG_LINE,
   isAttemptCompletedEvent,
+  isAttemptVerdictPath,
   isReviewDigest,
   isReviewProvider,
   type RetainedReview,
@@ -184,13 +185,6 @@ function isAttemptFailureEvent(input: {
       (event.verdictPath !== reviewVerdictPath(repoRoot, event.requestDigest, attempt) &&
         !existsSync(event.verdictPath)))
   );
-}
-
-/** どの worktree で書かれたかを問わず、当該 attempt の canonical な相対 path で終わるか。 */
-function isAttemptVerdictPath(path: string, requestDigest: string, attempt: number): boolean {
-  return path
-    .replaceAll("\\", "/")
-    .endsWith(`/.ut-tdd/review/verdicts/${requestDigest}/attempts/attempt-${attempt}/verdict.txt`);
 }
 
 function isRetryableAttemptEvent(input: {

@@ -77,8 +77,18 @@ consumer が任意で置く設定ファイルは `ut-tdd.merge-gate.json` (repo 
 ## §5 baseline conflict の既定ブランチと適用外 (D-D)
 
 - 既定ブランチは `gh repo view --json defaultBranchRef` の `defaultBranchRef.name` から取る (remote は `origin` 固定)。名前は §3 の手順 1 で 1 回だけ取り、ここでもその値を使う。`+refs/heads/<name>:refs/remotes/origin/<name>` を fetch し、merge-base と差分の比較先も `origin/<name>` にする。`gh` の失敗、名前が取れない、`git check-ref-format --branch` に通らない名前は、§3 の `merge_gate_config_invalid` で先に deny する。ここでの fetch・merge-base・diff の失敗は、従来どおり `baseline_conflict_unknown` で deny する。
-- gate のうち `baselinePath` のファイルが checkout に存在するものだけを判定する。1 つも無いときは、fetch と merge-base の確認だけを行い、競合の判定は行わず、結果に `baseline: "not_applicable"` を出す。pass (競合なしの確認) とは区別し、「競合なし」と書かない。
+- gate のうち `baselinePath` のファイルが、checkout か fetch した既定ブランチの先端に存在するものだけを判定する。checkout だけで決めると、baseline を消した PR の checkout で流したときに判定そのものが消え、PR が自分で検査を外せるためである。1 つも無いときは、fetch と merge-base の確認だけを行い、競合の判定は行わず、結果に `baseline: "not_applicable"` を出す。pass (競合なしの確認) とは区別し、「競合なし」と書かない。
 - 本体 repo は doc-split と code-size の baseline を両方持ち、既定ブランチは `main` なので、対象 gate・比較先・fetch refspec は現行と同一になり挙動は変わらない (check-run-selection §6 の規則はそのまま)。
+
+### §5.1 合流の方式 (D-F)
+
+導入先には、merge commit を許さず squash か rebase だけを許す repo がある。合流の方式は repo の設定から選び、ハーネスの設定や option は足さない。
+
+- §3 の手順 1 の `gh repo view` で `mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed` も同時に読む。許されているもののうち、merge → squash → rebase の順で最初の 1 つを使う。3 方式とも許す repo (本体を含む) は従来どおり merge である。許可の値が無い応答も merge とし、可否は GitHub が決める。
+- どの方式でも `--match-head-commit <承認済み head>` を渡す。review・CI・head の一致・FLAG の拒否は方式によらない。
+- 合流の後の tree の照合 (`postMergeTreeSha`) は、方式によらず GitHub の `mergeCommit` の tree と、合流前に作った結果の tree を比べる。
+- 応答が失敗したときの照合は `merge-timeout-reconciliation.md` に従う。squash と rebase では承認済み head が合流 commit の親にならないので、GitHub が記録した PR の head (`headRefOid`) が承認済み head と一致することで確かめる。
+- ruleset や branch protection の linear history は読まない。その導入先は、repo の設定で merge commit を無効にすれば squash か rebase が選ばれる。
 
 ## §6 FR-032 merge admission の残差 (D-E)
 
@@ -92,4 +102,4 @@ PR の merge 成功は L10〜L12 のシステム受入を成立させない。�
 
 ## §7 oracle 対応
 
-`CANDIDATE-U-MGCONS-001`〜`018` を `dev/docs/test-design/harness/L7-unit/L7-merge-gate-consumer-test-design.md` に置く。fixture は注入した gh / git の reader だけを使い、実ネットワークと実 repo は読まない。015〜017 は unit-level candidate、018 は L10〜L12 acceptance の release-eligibility boundary candidate として扱い、実装済み oracle と誤認しない。
+`CANDIDATE-U-MGCONS-001`〜`020` を `dev/docs/test-design/harness/L7-unit/L7-merge-gate-consumer-test-design.md` に置く。fixture は注入した gh / git の reader だけを使い、実ネットワークと実 repo は読まない。015〜017 は unit-level candidate、018 は L10〜L12 acceptance の release-eligibility boundary candidate として扱い、実装済み oracle と誤認しない。

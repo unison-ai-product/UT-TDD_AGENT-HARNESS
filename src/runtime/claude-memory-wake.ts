@@ -11,8 +11,6 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { runHookReadOnlyGit } from "../git/hook-read-only-git.ts";
 import type { MemoryEntry } from "../memory/index.ts";
 import { isCanonicalMemorySourcePath } from "../memory/service.ts";
 import { ensureDir, writeFileIfAbsentSync } from "../shared/fs.ts";
@@ -35,6 +33,7 @@ import {
   validateClaudeWakeClaimAuthority,
 } from "./claude-wake-generation-upgrade.ts";
 import { pruneRuntimeFiles } from "./claude-wake-prune.ts";
+import { runtimeSourceRevision } from "./claude-wake-runtime-source-revision.ts";
 import { requireProjectMemoryRoot } from "./project-memory-root.ts";
 
 export const CLAUDE_INBOX_SCHEMA = "ut-tdd.claude-inbox/v3" as const;
@@ -44,24 +43,6 @@ export const CLAUDE_WAKE_BODY_MAX_CHARS = 8_000;
 export const CLAUDE_INBOX_BACKLOG_WARN_AGE_MS = 15 * 60 * 1_000;
 export { CLAUDE_INBOX_TERMINAL_SCHEMA, CLAUDE_WAKE_GENERATION_SCHEMA };
 
-function runtimeSourceRevision(): string {
-  const override = process.env.UT_TDD_RUNTIME_SOURCE_REVISION?.trim();
-  if (override) return override;
-  const moduleRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-  for (const cwd of [moduleRoot, process.cwd()]) {
-    try {
-      return runHookReadOnlyGit(["rev-parse", "HEAD"], {
-        cwd,
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "ignore"],
-        windowsHide: true,
-      }).trim();
-    } catch {
-      // A sealed consumer supplies the revision through the runtime receipt override.
-    }
-  }
-  throw new Error("claude_wake_runtime_revision_required");
-}
 export type ClaudeLiveWorkspaceRoutingFailure =
   | "no_live_claude_workspace"
   | "ambiguous_live_claude_workspace"
@@ -1126,25 +1107,6 @@ function observeClaudeSessions(
   };
 }
 
-/** Register this Claude GUI session before the SessionStart surfaces run. */
-export function registerClaudeWakeGenerationForSessionStart(input: {
-  repoRoot: string;
-  sessionId: string;
-}): { readonly ok: true } | { readonly ok: false; readonly reason: string } {
-  const project = requireProjectMemoryRoot(input.repoRoot);
-  const root = join(project.runtimeBusRoot, "claude-memory-wake");
-  ensureDir(root, { recursive: true });
-  const activation = activateClaudeWakeGeneration({
-    root,
-    sessionId: input.sessionId,
-    workspaceId: project.projectNamespace,
-    generation: `${process.pid}:${Date.now()}`,
-    runtimeSourceRevision: runtimeSourceRevision(),
-    leaseToken: randomBytes(32).toString("hex"),
-  });
-  return activation.ok ? { ok: true } : activation;
-}
-
 export function summarizeUnclaimedInbox(
   repoRoot: string,
   workspaceId: string,
@@ -1355,6 +1317,20 @@ function terminalizeReviewsByPullRequest(input: {
   }
 }
 
+function currentClaudeWakeGenerationFailure(input: {
+  generationPath: string;
+  generation: string;
+}): "generation_file_missing" | "generation_read_failed" | "generation_changed" | null {
+  let currentGeneration: string | null = null;
+  try {
+    if (!existsSync(input.generationPath)) return "generation_file_missing";
+    currentGeneration = readGenerationMarker(input.generationPath)?.generation ?? null;
+  } catch {
+    return "generation_read_failed";
+  }
+  return currentGeneration === input.generation ? null : "generation_changed";
+}
+
 export async function waitForClaudeMemory(input: {
   repoRoot: string;
   sessionId: string;
@@ -1435,29 +1411,11 @@ export async function waitForClaudeMemory(input: {
     return pullRequestStateCache.get(pr);
   };
   while (Date.now() - started < maxWaitMs) {
-    let currentGeneration: string | null = null;
-    try {
-      if (!existsSync(generationPath)) {
-        writeAuditLog(input.repoRoot, {
-          event: "supersede",
-          reason: "generation_file_missing",
-          sessionId: input.sessionId,
-        });
-        return { kind: "superseded" };
-      }
-      currentGeneration = readGenerationMarker(generationPath)?.generation ?? null;
-    } catch {
+    const generationFailure = currentClaudeWakeGenerationFailure({ generationPath, generation });
+    if (generationFailure) {
       writeAuditLog(input.repoRoot, {
         event: "supersede",
-        reason: "generation_read_failed",
-        sessionId: input.sessionId,
-      });
-      return { kind: "superseded" };
-    }
-    if (currentGeneration !== generation) {
-      writeAuditLog(input.repoRoot, {
-        event: "supersede",
-        reason: "generation_changed",
+        reason: generationFailure,
         sessionId: input.sessionId,
       });
       return { kind: "superseded" };
