@@ -93,6 +93,7 @@ const holdIssue = (number: number, state: "OPEN" | "CLOSED" = "OPEN", labels = [
   number,
   state,
   labels,
+  closing: false,
 });
 
 describe("hold による pr merge の deny (#2477 AC-049 b)", () => {
@@ -209,7 +210,7 @@ describe("hold による pr merge の deny (#2477 AC-049 b)", () => {
     const facts = createGhPrMergePorts({ execFileSync: exec }).readHoldFacts?.(465);
     expect(facts).toEqual({
       prLabels: [],
-      issues: [{ number: 50, state: "CLOSED", labels: ["hold"] }],
+      issues: [{ number: 50, state: "CLOSED", labels: ["hold"], closing: false }],
       unreadable: [51],
       labelsReadable: true,
     });
@@ -231,7 +232,7 @@ describe("hold による pr merge の deny (#2477 AC-049 b)", () => {
     const facts = createGhPrMergePorts({ execFileSync: exec }).readHoldFacts?.(465);
     expect(facts).toEqual({
       prLabels: ["hold"],
-      issues: [{ number: 40, state: "OPEN", labels: ["hold"] }],
+      issues: [{ number: 40, state: "OPEN", labels: ["hold"], closing: false }],
       unreadable: [41, 42],
       labelsReadable: true,
     });

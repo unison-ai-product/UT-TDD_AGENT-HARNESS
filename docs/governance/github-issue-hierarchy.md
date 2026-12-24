@@ -37,6 +37,11 @@ GitHub の正式な親子関係で追跡する。`Related #N` や本文中の `P
   - 親 Issue と、複数の PR にまたがる Issue には `Refs #N` を使う。
   - 同じ Issue に Red と Green の PR が別々にあるときは、最後に受け入れ条件を満たす PR だけが `Closes` を使う。
   - merge したあとに `Refs` で残った子 Issue は、受け入れ条件を確かめてから手で close する。
+- PO 指示の Issue には label `po-directive` を付け、PR では `Closes` ではなく `Refs #N` を使う (`ut-tdd pr merge` は
+  `Closes` を deny する。Issue #3039)。実装の merge 後に main で動かし、Issue のコメントに
+  `po-directive-evidence: main=<commit> result=<観測した結果>` の行を書いてから close する。close の後に
+  書いた行は数えないので、reopen して書き、閉じ直す。止めるときは
+  `po-directive-stop: reason=<理由> resume=<再開の条件>` の行を書く。一覧は `ut-tdd github po-directives` で見る。
 - 親 Issue は子 Issue の単なる close 数では閉じない。親の数値目標・統合検証・受入証跡を確認する。
 - 置換済み Issue は canonical successor を明記して `duplicate` または `not planned` で閉じる。
 - 対応 PR が古い main、失敗 CI、置換済み stack のままなら「対応済み」と数えない。

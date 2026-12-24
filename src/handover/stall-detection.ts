@@ -11,6 +11,7 @@ import {
   isReceiptAcceptedForRequest,
   parseZonedTimestamp,
 } from "../feedback/review-receipt-match.ts";
+import { authoredLines } from "../shared/comment-lines.ts";
 
 /** L6 §4: 仮の値 (#1465 で確定する)。注入できるよう名前付きの定数にする。 */
 export const STALL_MERGE_WAIT_MIN = 30;
@@ -22,8 +23,6 @@ const MS_PER_MIN = 60_000;
 const DO_NOT_MERGE_LABEL = "do-not-merge";
 const LANE_LABEL_PATTERN = /^lane:([a-z][a-z0-9-]*)$/;
 const LANE_REQUEST_PATTERN = /^lane-request: to=([a-z][a-z0-9-]*)$/;
-// 行頭 3 桁までの空白に続く、同じ文字 (` か ~) 3 つ以上の並び。続きは info 文字列か空白。
-const FENCE_PATTERN = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const LANE_REPLY_PATTERN = /^lane-reply: from=([a-z][a-z0-9-]*)$/;
 export interface StallComment {
   author: string;
@@ -300,24 +299,7 @@ interface Mark {
 function marksOf(comments: StallComment[]): Mark[] {
   const marks: Mark[] = [];
   for (const entry of comments) {
-    let fence: { char: string; length: number } | undefined;
-    for (const rawLine of String(entry.body).split("\n")) {
-      const line = rawLine.replace(/\r$/, "");
-      const marker = FENCE_PATTERN.exec(line);
-      if (fence === undefined) {
-        if (marker?.[1]) {
-          fence = { char: marker[1].charAt(0), length: marker[1].length };
-          continue;
-        }
-      } else {
-        const closes =
-          marker?.[1] !== undefined &&
-          marker[1].charAt(0) === fence.char &&
-          marker[1].length >= fence.length &&
-          marker[2]?.trim() === "";
-        if (closes) fence = undefined;
-        continue;
-      }
+    for (const line of authoredLines(String(entry.body))) {
       const request = LANE_REQUEST_PATTERN.exec(line);
       if (request?.[1])
         marks.push({ kind: "request", lane: request[1], at: parseTime(entry.createdAt) });

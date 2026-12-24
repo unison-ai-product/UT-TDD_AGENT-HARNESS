@@ -45,6 +45,7 @@ import { registerIssueCommands } from "./cli/issue.ts";
 import { registerLintGateCommands } from "./cli/lint-gates.ts";
 import { registerMemoryRetireCommand } from "./cli/memory-retire.ts";
 import { notifyClaudeFromMemory, parseNoticeKindOption } from "./cli/notify-claude.ts";
+import { surfacePoDirectives } from "./cli/po-directives.ts";
 import { registerPrMergeCommands } from "./cli/pr-merge.ts";
 import { registerReapCommands } from "./cli/reap.ts";
 import { registerLiveReviewCommands } from "./cli/review-live.ts";
@@ -343,19 +344,14 @@ function writeHandoverWarnings(): void {
   }
 }
 
-type SessionStartSideEffectInput = {
+type SessionStartInput = {
   repoRoot: string;
   input: SessionHookInput;
   deps: ReturnType<typeof nodeDeps>;
   json?: boolean;
 };
 
-function runSessionStartSideEffects({
-  repoRoot,
-  input,
-  deps,
-  json = false,
-}: SessionStartSideEffectInput): void {
+function runSessionStartSideEffects({ repoRoot, input, deps, json }: SessionStartInput): void {
   materializeSkillAssets(repoRoot);
   try {
     scanDanglingStops(deps, input.session_id);
@@ -368,6 +364,7 @@ function runSessionStartSideEffects({
   // (SessionStart/Stop) は呼び出し側で継続するため、JSON 経路では省略する。
   if (json) return;
   const project = requireProjectMemoryRoot(repoRoot);
+  surfacePoDirectives(project);
   const escalationBlock = attemptEscalationBlock(repoRoot, input.session_id);
   surfaceSessionStartDigestToStdout(repoRoot, project, { escalationBlock });
   process.stdout.write(statusSessionStartBlock({ repoRoot, sessionId: input.session_id, project }));

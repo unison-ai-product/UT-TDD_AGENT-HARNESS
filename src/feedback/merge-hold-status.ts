@@ -52,7 +52,12 @@ function normalizeFacts(facts: HoldFacts): string {
   return JSON.stringify({
     labels: [...facts.prLabels].sort(),
     issues: [...facts.issues]
-      .map((issue) => ({ n: issue.number, s: issue.state, l: [...issue.labels].sort() }))
+      .map((issue) => ({
+        n: issue.number,
+        s: issue.state,
+        l: [...issue.labels].sort(),
+        c: issue.closing,
+      }))
       .sort((a, b) => a.n - b.n),
     unreadable: [...facts.unreadable].sort((a, b) => a - b),
     readable: facts.labelsReadable,
