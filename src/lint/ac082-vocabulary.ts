@@ -1,6 +1,7 @@
 import type { OldVocabAllowedFile } from "./ac082-allowed-files.ts";
 import { OLD_VOCAB_ALLOWED_FILES, validateOldVocabAllowedFiles } from "./ac082-allowed-files.ts";
 import {
+  hasHeaderNote,
   isLayerNamePosition,
   isPastRecordPath,
   maskTransitionalPaths,
@@ -445,7 +446,11 @@ export function findOldLayerVocabulary(input: {
     const record = audit || evidence || isPastRecordPath(path);
     const state = inPath(path, ".ut-tdd/state");
     if (!src && !record && !state && !inScope(path, transitional)) continue;
-    const allowedFile = allowedByPath.has(path) && !transitional.some((p) => inPath(path, p));
+    const allowedRow = transitional.some((p) => inPath(path, p))
+      ? undefined
+      : allowedByPath.get(path);
+    const noteMissing = allowedRow?.requiresHeaderNote === true && !hasHeaderNote(file.text);
+    if (noteMissing) headerMissing.push(path);
     const groups = findTextHits({ path, text: file.text }, v, transitional);
     for (const group of groups) {
       const { hits, transitionalPath } = group;
@@ -457,8 +462,10 @@ export function findOldLayerVocabulary(input: {
         continue;
       }
       allowed.transitional_path += transitionalPath;
-      if (group.citesV31) allowed.v31 += hits.length;
-      else if (allowedFile) {
+      // 注記の無い file では、行の引用も含めて当たりをすべて違反にする (fail-close)。
+      if (noteMissing) violations.push(...hits);
+      else if (group.citesV31) allowed.v31 += hits.length;
+      else if (allowedRow) {
         allowed.allowed_file += hits.length;
         allowedByFile[path] += hits.length;
       } else if (src) srcCount += hits.length;

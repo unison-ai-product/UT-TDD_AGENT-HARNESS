@@ -102,3 +102,14 @@ export function sourceNameRanges(
   }
   return [{ start, end: start + (/^\S*/.exec(line.slice(start))?.[0].length ?? 0) }];
 }
+
+const HEADER_NOTE = "層名と層番号は v3.1 のもの";
+
+/**
+ * file の冒頭 (最初の `## ` 見出しの行より前) に注記があるか (§2.4 の 2)。
+ * `## ` が無い file は冒頭の範囲が決まらないので、注記が無いものとして扱う。
+ */
+export function hasHeaderNote(text: string): boolean {
+  const heading = /^## /m.exec(text);
+  return heading !== null && text.slice(0, heading.index).includes(HEADER_NOTE);
+}

@@ -207,7 +207,7 @@ describe("issue #2419 AC-082 old vocabulary boundary (OVB r4/r5)", () => {
     }
   });
 
-  it.fails("U-TPREG-025: 冒頭の注記が無い許容 file は違反に戻し、headerMissing に出す", async () => {
+  it("U-TPREG-025: 冒頭の注記が無い許容 file は違反に戻し、headerMissing に出す", async () => {
     const body = `${PAIRED_L9}\n${PAIRED_L9}`;
     for (const path of [REQUIREMENTS, CONCEPT]) {
       const noted = await check([{ path, text: `# 書名\n\n${NOTE}\n\n## 1. 本文\n${body}` }]);
