@@ -563,6 +563,8 @@ export function smallFiles(
     base: {
       [TARGET]: separatedFile("base-a", "base-b"),
       [SMALL_BASELINE]: '{"baseline":1}\n',
+      // 実 gate は baseline の file がある repo だけで判定する (L6 merge-gate-consumer §5)。
+      [CODE_SIZE_BASELINE_PATH]: "{}\n",
     },
     branches: {
       pr: { [TARGET]: separatedFile(prLine, "base-b") },
