@@ -1,0 +1,424 @@
+# 試験用。合流しない。軽量単位の成否に依らず重い job を流す (#2868 の仮移動)。
+name: trial-heavy-jobs
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trial-heavy-jobs-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  classify:
+    runs-on: ubuntu-latest
+    outputs:
+      lane: ${{ steps.classify.outputs.lane }}
+    steps:
+      - name: checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: setup node (harness 実行系の正式 runtime、PLAN-L7-462 step 2)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.22.3"
+          cache: npm
+
+      - name: install deps (frozen)
+        run: npm ci --no-audit --no-fund
+
+      # PLAN-L7-455: 変更ファイル分類 (doc-only lane 判定、fail-close)。判定不能・新種 path は
+      # 必ず "full" になる。ロジック本体は src/github/change-lane.ts (unit test 済み)。
+      - name: classify changed files (doc lane vs full, fail-close)
+        id: classify
+        run: |
+          node src/cli.ts github classify-changes \
+            --event-name "${{ github.event_name }}" \
+            --head-sha "${{ github.sha }}" \
+            --base-sha "${{ github.event.pull_request.base.sha }}" \
+            --before-sha "${{ github.event.before }}" \
+            --github-output "$GITHUB_OUTPUT"
+
+  harness-check-linux:
+    needs: [classify]
+    if: ${{ !cancelled() && needs.classify.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: setup node (harness 実行系の正式 runtime、PLAN-L7-462 step 2)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.22.3"
+          cache: npm
+
+      - name: install deps (frozen)
+        run: npm ci --no-audit --no-fund
+
+      - name: db rebuild (deterministic projection)
+        if: ${{ needs.classify.outputs.lane == 'full' }}
+        run: node src/cli.ts db rebuild --json
+
+      - name: doctor (governance hard gates)
+        # Full doctor is required for the source lane; the doc-only lane skips it.
+        if: ${{ !cancelled() && (needs.classify.outputs.lane == 'full') }}
+        # PLAN-L7-461: 実測結果を envelope として書き出し、同一 job の vitest fence が
+        # doctor を二重実行せず消費できるようにする。消費は宣言済み portable surface
+        # (HEAD / producer root / ref map / options / check ID 集合 / producer identity)
+        # の完全一致時のみ。gitignored state や process 環境の同値性は主張しない。
+        # そのため本 step は test step より前に置く。
+        env:
+          UT_TDD_DOCTOR_RESULT_FILE: ${{ runner.temp }}/ut-tdd-doctor-result.json
+        run: >-
+          node src/cli.ts doctor
+          --result-file "$UT_TDD_DOCTOR_RESULT_FILE"
+
+      - name: test — 全回帰 (vitest run)
+        if: ${{ !cancelled() && (needs.classify.outputs.lane == 'full') }}
+        # PLAN-L7-461: fence は上の doctor step の envelope を消費する。宣言した surface
+        # (root / options) と一致しなければ従来どおり自走する (fail-close)。
+        env:
+          UT_TDD_DOCTOR_RESULT_FILE: ${{ runner.temp }}/ut-tdd-doctor-result.json
+          UT_TDD_DOCTOR_RESULT_ROOT: ${{ github.workspace }}
+          PAIR_RETIREMENT_EVENT_NAME: ${{ github.event_name }}
+          PAIR_RETIREMENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PAIR_RETIREMENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: npm run test:vitest-snapshot -- --reporter=default --reporter=json "--outputFile=$RUNNER_TEMP/unit-vitest-report.json"
+
+      - name: upload unit vitest report (linux)
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-report-harness-check-linux-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/unit-vitest-report.json
+          if-no-files-found: ignore
+
+      # PLAN-L7-451 W3: 人間向け projection。判定正本は上の gate 実測であり、
+      # summary 生成は常に exit 0 (失敗で CI を red にしない)。
+      - name: job summary (UT-TDD projection)
+        if: ${{ always() }}
+        run: node src/cli.ts github summary >> "$GITHUB_STEP_SUMMARY"
+
+      - name: write Linux harness lane evidence
+        id: lane-evidence
+        env:
+          WINDOWS_CI_LANE: ${{ needs.classify.outputs.lane }}
+          WINDOWS_CI_EVIDENCE_LEG: linux
+        run: node dev/scripts/windows-ci-shard-evidence.mjs lane
+
+      - name: upload Linux harness lane evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: harness-lane-${{ steps.lane-evidence.outputs.leg }}-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}-evidence
+          path: ${{ runner.temp }}/lane-evidence.json
+          if-no-files-found: error
+
+      # #2524 (L6 ci-unit-selection §13): unit 完了印は、if を持たない最後の 2 unit 固有 step で書き、lane aggregate marker の前に置く。
+      # 集約は後続 marker も含む job の needs が成功し、同じ run・同じ HEAD の証明できた attempt の報告だけを受け入れる。
+      - name: write unit done marker (linux)
+        env:
+          UNIT_DONE_UNIT: harness-check-linux
+          UNIT_DONE_REPORT: ${{ runner.temp }}/unit-vitest-report.json
+        run: node dev/scripts/ci-unit-done.mjs
+
+      - name: upload unit done marker (linux)
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-done-harness-check-linux-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/unit-done.json
+          if-no-files-found: error
+
+      - name: write Linux harness lane aggregate success marker
+        env:
+          CI_AGGREGATE: windows-lane
+          CI_AGGREGATE_SLOT: linux
+          CI_AGGREGATE_EVIDENCE_FILE: ${{ runner.temp }}/lane-evidence.json
+          CI_AGGREGATE_SUCCESS_FILE: ${{ runner.temp }}/lane-success.json
+        run: node dev/scripts/ci-unit-done.mjs
+
+      - name: upload Linux harness lane aggregate success marker
+        uses: actions/upload-artifact@v4
+        with:
+          name: harness-lane-linux-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}-success
+          path: ${{ runner.temp }}/lane-success.json
+          if-no-files-found: error
+
+  harness-check-windows:
+    if: ${{ !cancelled() }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/3", "2/3", "3/3"]
+    steps:
+      - name: checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: setup node (harness 実行系の正式 runtime、PLAN-L7-462 step 2)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.22.3"
+          cache: npm
+
+      - name: install deps (frozen)
+        run: npm ci --no-audit --no-fund
+
+      # PLAN-L7-455: Linux leg と同じ分類判定を独立実行する (job 間で output を共有しないため)。
+      # windows-latest の既定 shell (pwsh) では動かないため bash を明示する。
+      - name: classify changed files (doc lane vs full, fail-close)
+        id: classify
+        shell: bash
+        run: |
+          node src/cli.ts github classify-changes \
+            --event-name "${{ github.event_name }}" \
+            --head-sha "${{ github.sha }}" \
+            --base-sha "${{ github.event.pull_request.base.sha }}" \
+            --before-sha "${{ github.event.before }}" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: write harness lane evidence
+        id: lane-evidence
+        env:
+          WINDOWS_CI_LANE: ${{ steps.classify.outputs.lane }}
+          WINDOWS_CI_EVIDENCE_LEG: ${{ matrix.shard }}
+        run: node dev/scripts/windows-ci-shard-evidence.mjs lane
+
+      - name: upload harness lane evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: harness-lane-${{ steps.lane-evidence.outputs.leg }}-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}-evidence
+          path: ${{ runner.temp }}/lane-evidence.json
+          if-no-files-found: error
+
+      - name: typecheck (tsc --noEmit)
+        if: ${{ steps.classify.outputs.lane == 'full' }}
+        run: npm run typecheck
+
+      - name: db rebuild (deterministic projection on Windows SQLite)
+        if: ${{ !cancelled() && (steps.classify.outputs.lane == 'full') }}
+        run: node src/cli.ts db rebuild --json
+
+      - name: test — Windows full 回帰 (vitest run, windows leg)
+        id: windows-full-regression
+        if: ${{ !cancelled() && (steps.classify.outputs.lane == 'full') }}
+        env:
+          PAIR_RETIREMENT_EVENT_NAME: ${{ github.event_name }}
+          PAIR_RETIREMENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PAIR_RETIREMENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          $report = Join-Path $env:RUNNER_TEMP 'windows-vitest-report.json'
+          if (Test-Path -LiteralPath $report) { throw 'Vitest report path already exists' }
+          npm run test:windows -- --shard=${{ matrix.shard }} --reporter=default --reporter=json "--outputFile=$report"
+
+      - name: write Windows shard evidence
+        id: shard-evidence
+        if: ${{ steps.classify.outputs.lane == 'full' }}
+        env:
+          WINDOWS_CI_EVIDENCE_LEG: ${{ matrix.shard }}
+          WINDOWS_CI_SHARD_RESULT: ${{ steps.windows-full-regression.outcome }}
+        run: node dev/scripts/windows-ci-shard-evidence.mjs shard
+
+      - name: upload Windows shard evidence
+        if: ${{ steps.classify.outputs.lane == 'full' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-shard-${{ steps.shard-evidence.outputs.index }}-of-3-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}-evidence
+          path: ${{ runner.temp }}/shard-evidence.json
+          if-no-files-found: error
+
+      - name: upload unit vitest report (windows)
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-report-harness-check-windows-${{ strategy.job-index }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/windows-vitest-report.json
+          if-no-files-found: ignore
+
+      - name: doc lane source checks
+        if: ${{ steps.classify.outputs.lane == 'doc' }}
+        run: node src/cli.ts doctor --profile source-doc-lane
+
+      - name: doctor (toolchain scope)
+        if: ${{ steps.classify.outputs.lane == 'full' }}
+        run: node src/cli.ts doctor --scope toolchain
+
+      # #2524 (L6 ci-unit-selection §13): unit 完了印は、if を持たない最後の 2 unit 固有 step で書き、lane / shard aggregate marker の前に置く。
+      # 集約は後続 marker も含む job の needs が成功し、同じ run・同じ HEAD の証明できた attempt の報告だけを受け入れる。
+      - name: write unit done marker (windows)
+        env:
+          UNIT_DONE_UNIT: harness-check-windows
+          UNIT_DONE_JOB_INDEX: ${{ strategy.job-index }}
+          UNIT_DONE_REPORT: ${{ runner.temp }}/windows-vitest-report.json
+        run: node dev/scripts/ci-unit-done.mjs
+
+      - name: upload unit done marker (windows)
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-done-harness-check-windows-${{ strategy.job-index }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/unit-done.json
+          if-no-files-found: error
+
+      - name: write harness lane aggregate success marker
+        env:
+          CI_AGGREGATE: windows-lane
+          CI_AGGREGATE_SLOT: ${{ steps.lane-evidence.outputs.leg }}
+          CI_AGGREGATE_EVIDENCE_FILE: ${{ runner.temp }}/lane-evidence.json
+          CI_AGGREGATE_SUCCESS_FILE: ${{ runner.temp }}/lane-success.json
+        run: node dev/scripts/ci-unit-done.mjs
+
+      - name: upload harness lane aggregate success marker
+        uses: actions/upload-artifact@v4
+        with:
+          name: harness-lane-${{ steps.lane-evidence.outputs.leg }}-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}-success
+          path: ${{ runner.temp }}/lane-success.json
+          if-no-files-found: error
+
+      - name: write Windows shard aggregate success marker
+        if: ${{ steps.classify.outputs.lane == 'full' }}
+        env:
+          CI_AGGREGATE: windows-shard
+          CI_AGGREGATE_SLOT: ${{ steps.shard-evidence.outputs.index }}/3
+          CI_AGGREGATE_EVIDENCE_FILE: ${{ runner.temp }}/shard-evidence.json
+          CI_AGGREGATE_SUCCESS_FILE: ${{ runner.temp }}/shard-success.json
+        run: node dev/scripts/ci-unit-done.mjs
+
+      - name: upload Windows shard aggregate success marker
+        if: ${{ steps.classify.outputs.lane == 'full' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-shard-${{ steps.shard-evidence.outputs.index }}-of-3-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}-success
+          path: ${{ runner.temp }}/shard-success.json
+          if-no-files-found: error
+
+  node-generation-linux:
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: setup node (sealed generation runtime)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.22.3"
+          cache: npm
+
+      - name: install deps (frozen)
+        run: npm ci --no-audit --no-fund
+
+      - name: build and verify sealed Node generation (linux)
+        env:
+          NODE_GENERATION_LANE: linux
+          NODE_GENERATION_EVIDENCE_FILE: ${{ runner.temp }}/node-generation-evidence.json
+        run: node dev/scripts/node-generation-ci.mjs
+
+      - name: upload sealed Node generation evidence (node-generation-linux)
+        uses: actions/upload-artifact@v4
+        with:
+          name: node-generation-linux-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}-evidence
+          path: |-
+            ${{ runner.temp }}/node-generation-evidence.json
+            dist/node-generations
+          if-no-files-found: error
+
+      # #2524 (L6 ci-unit-selection §13): unit 完了印は、if を持たない最後の 2 unit 固有 step で書き、Node aggregate marker の前に置く。
+      # 集約は後続 marker も含む job の needs が成功し、同じ run・同じ HEAD の証明できた attempt の報告だけを受け入れる。
+      - name: write unit done marker (node-generation-linux)
+        env:
+          UNIT_DONE_UNIT: node-generation-linux
+        run: node dev/scripts/ci-unit-done.mjs
+
+      - name: upload unit done marker (node-generation-linux)
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-done-node-generation-linux-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/unit-done.json
+          if-no-files-found: error
+
+      - name: write Node generation aggregate success marker (linux)
+        env:
+          CI_AGGREGATE: node-generation
+          CI_AGGREGATE_SLOT: linux
+          CI_AGGREGATE_EVIDENCE_FILE: ${{ runner.temp }}/node-generation-evidence.json
+          CI_AGGREGATE_SUCCESS_FILE: ${{ runner.temp }}/node-generation-success.json
+        run: node dev/scripts/ci-unit-done.mjs
+
+      - name: upload Node generation aggregate success marker (linux)
+        uses: actions/upload-artifact@v4
+        with:
+          name: node-generation-linux-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}-success
+          path: ${{ runner.temp }}/node-generation-success.json
+          if-no-files-found: error
+
+  node-generation-windows:
+    if: ${{ !cancelled() }}
+    runs-on: windows-latest
+    steps:
+      - name: checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: setup node (sealed generation runtime)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.22.3"
+          cache: npm
+
+      - name: install deps (frozen)
+        run: npm ci --no-audit --no-fund
+
+      - name: build and verify sealed Node generation (windows)
+        env:
+          NODE_GENERATION_LANE: windows
+          NODE_GENERATION_EVIDENCE_FILE: ${{ runner.temp }}/node-generation-evidence.json
+        run: node dev/scripts/node-generation-ci.mjs
+
+      - name: upload sealed Node generation evidence (node-generation-windows)
+        uses: actions/upload-artifact@v4
+        with:
+          name: node-generation-windows-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}-evidence
+          path: |-
+            ${{ runner.temp }}/node-generation-evidence.json
+            dist/node-generations
+          if-no-files-found: error
+
+      # #2524 (L6 ci-unit-selection §13): unit 完了印は、if を持たない最後の 2 unit 固有 step で書き、Node aggregate marker の前に置く。
+      # 集約は後続 marker も含む job の needs が成功し、同じ run・同じ HEAD の証明できた attempt の報告だけを受け入れる。
+      - name: write unit done marker (node-generation-windows)
+        env:
+          UNIT_DONE_UNIT: node-generation-windows
+        run: node dev/scripts/ci-unit-done.mjs
+
+      - name: upload unit done marker (node-generation-windows)
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-done-node-generation-windows-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/unit-done.json
+          if-no-files-found: error
+
+      - name: write Node generation aggregate success marker (windows)
+        env:
+          CI_AGGREGATE: node-generation
+          CI_AGGREGATE_SLOT: windows
+          CI_AGGREGATE_EVIDENCE_FILE: ${{ runner.temp }}/node-generation-evidence.json
+          CI_AGGREGATE_SUCCESS_FILE: ${{ runner.temp }}/node-generation-success.json
+        run: node dev/scripts/ci-unit-done.mjs
+
+      - name: upload Node generation aggregate success marker (windows)
+        uses: actions/upload-artifact@v4
+        with:
+          name: node-generation-windows-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}-success
+          path: ${{ runner.temp }}/node-generation-success.json
+          if-no-files-found: error
