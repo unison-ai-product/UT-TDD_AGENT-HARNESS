@@ -12,8 +12,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import type { MemoryEntry } from "../../src/memory/index.ts";
 import { notifyClaudeFromMemory } from "../../src/cli/notify-claude.ts";
+import type { MemoryEntry } from "../../src/memory/index.ts";
 import {
   buildClaudeInboxEntry,
   buildClaudeProviderInboxEntry,
@@ -22,17 +22,17 @@ import {
   CLAUDE_INBOX_SCHEMA,
   CLAUDE_WAKE_GENERATION_SCHEMA,
   claudeWorkspaceId,
-  decodeClaudeInboxEntry,
   computeClaudeProviderEntryId,
   computeClaudeProviderEnvelopeDigest,
+  decodeClaudeInboxEntry,
   isClaudeMemoryWakeTarget,
   publishClaudeInboxEntry,
+  registerClaudeWakeGenerationForSessionStart,
   renderClaudeWakeMessage,
   resolveClaudeWakeDelay,
-  resolveLiveClaudeWorkspace,
-  registerClaudeWakeGenerationForSessionStart,
-  summarizeUnclaimedInbox,
   resolveLiveClaudeTarget,
+  resolveLiveClaudeWorkspace,
+  summarizeUnclaimedInbox,
   terminalIds,
   validateClaudeProviderEnvelope,
   waitForClaudeMemory,

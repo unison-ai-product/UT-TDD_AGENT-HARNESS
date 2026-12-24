@@ -24,8 +24,8 @@ import {
   type ReviewVerdictProjectionResult,
 } from "../../src/feedback/review-attestation.ts";
 import {
-  claudeWorkspaceId,
   type ClaudeReviewInboxEntry,
+  claudeWorkspaceId,
 } from "../../src/runtime/claude-memory-wake.ts";
 import { resolveProjectMemoryRoot } from "../../src/runtime/project-memory-root.ts";
 import { prepareReviewFixtureRoot, withReviewHome } from "./support/delegation-record-fixture.ts";
