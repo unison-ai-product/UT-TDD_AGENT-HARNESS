@@ -349,7 +349,7 @@ describe("PLAN-L7-520 append-only receipt supersession", () => {
     }
   });
 
-  it("CANDIDATE-U-RVATT-040 case A: missing failure outcome blocks retry", () => {
+  it("CANDIDATE-U-RVATT-040 case A: missing failure outcome is retryable unless the attempt wrote a FLAG", () => {
     const { root, request } = fixture();
     try {
       const first = beginReviewAttempt({
@@ -378,17 +378,19 @@ describe("PLAN-L7-520 append-only receipt supersession", () => {
         `${lines.filter((line) => !line.includes('"kind":"attempt_execution_failed"')).join("\n")}\n`,
         "utf8",
       );
-      expect(
+      expect(readReviewCustodyAudit(root)).toHaveLength(0);
+      const retry = () =>
         beginReviewAttempt({
           repoRoot: root,
           request,
           provider: "claude",
           model: "claude-fable-5-2",
-        }),
-      ).toEqual({
-        ok: false,
-        reason: "attempt_outcome_indeterminate",
-      });
+        });
+      writeFileSync(first.path, verdictText(request, 1).replace("PASS", "FLAG"), "utf8");
+      expect(retry()).toEqual({ ok: false, reason: "attempt_outcome_indeterminate" });
+      expect(readReviewCustodyAudit(root)).toHaveLength(0);
+      writeFileSync(first.path, verdictText(request, 1), "utf8");
+      expect(retry()).toMatchObject({ ok: true, attempt: 2 });
     } finally {
       cleanup(root);
     }
