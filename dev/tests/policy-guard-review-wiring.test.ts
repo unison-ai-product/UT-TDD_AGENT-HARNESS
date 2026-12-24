@@ -82,7 +82,13 @@ async function launchTask(repo: string, head: string): Promise<string> {
   return JSON.parse(output).stdin as string;
 }
 
-function gitRepo(prFiles: Record<string, string>): { repo: string; head: string } {
+/** 開発元の checkout の印 (`isHarnessSourceCheckout`)。無い repo は導入先として扱う。 */
+const SOURCE_PACKAGE = JSON.stringify({ utTdd: { artifactProfile: "source" } });
+
+function gitRepo(
+  prFiles: Record<string, string>,
+  packageJson: string | null = SOURCE_PACKAGE,
+): { repo: string; head: string } {
   const repo = mkdtempSync(join(tmpdir(), "ut-hpg-b-repo-"));
   const git = (...args: string[]) =>
     execFileSync(
@@ -95,6 +101,7 @@ function gitRepo(prFiles: Record<string, string>): { repo: string; head: string 
   git("init", "-q");
   mkdirSync(join(repo, "docs", "governance"), { recursive: true });
   writeFileSync(join(repo, DEFAULT.policyPath), POLICY_TEXT);
+  if (packageJson !== null) writeFileSync(join(repo, "package.json"), packageJson);
   git("add", ".");
   git("commit", "-q", "-m", "base");
   git("update-ref", "refs/remotes/origin/main", "HEAD");
@@ -142,6 +149,20 @@ describe("request の実経路 (CANDIDATE-U-HPG-011〜013、provider へ渡る t
     }
   });
 
+  it("CANDIDATE-U-HPG-058: 導入先の PR の task には節が入らず、案内も出さない", async () => {
+    const { repo, head } = gitRepo({ "AGENTS.md": "# 導入先の指示\n" }, null);
+    const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    try {
+      const task = await launchTask(repo, head);
+      expect(task).not.toContain("ポリシー判定 (最初に行うこと)");
+      expect(task).toContain("review task");
+      expect(stderr.mock.calls.flat().join("")).not.toContain("harness-policy");
+    } finally {
+      stderr.mockRestore();
+      removeTestTree(repo);
+    }
+  });
+
   it("通常の設計文書は対象外、guard自身のL6文書は対象", async () => {
     const ordinary = gitRepo({ "docs/design/ordinary.md": SPEC_2474 });
     const guard = gitRepo({
@@ -163,12 +184,16 @@ describe("request の実経路 (CANDIDATE-U-HPG-011〜013、provider へ渡る t
 describe("merge gate の配線は fail-close (L6 §7)", () => {
   const MERGE_HEAD = "e".repeat(40);
   const NOW = "2026-12-14T01:00:00.000Z";
-  function mergeRun(readPolicyFacts: GhPrMergePorts["readPolicyFacts"] | undefined): {
+  function mergeRun(
+    readPolicyFacts: GhPrMergePorts["readPolicyFacts"] | undefined,
+    packageJson: string | null = SOURCE_PACKAGE,
+  ): {
     ok: boolean;
     reason: string;
     merges: number;
   } {
     const root = mkdtempSync(join(tmpdir(), "ut-hpg-b-merge-"));
+    if (packageJson !== null) writeFileSync(join(root, "package.json"), packageJson);
     execFileSync("git", ["-C", root, "init", "-q"], {
       encoding: "utf8",
       stdio: "ignore",
@@ -258,6 +283,23 @@ describe("merge gate の配線は fail-close (L6 §7)", () => {
     }));
     expect(result.ok).toBe(false);
     expect(result.reason).toContain("policy_");
+    expect(result.merges).toBe(0);
+  });
+
+  it.each([
+    ["package.json が無い", null],
+    ["印の無い package.json", JSON.stringify({ name: "consumer-app" })],
+    ["配布物の印", JSON.stringify({ utTdd: { artifactProfile: "consumer" } })],
+  ])("CANDIDATE-U-HPG-058: 導入先 (%s) の統制 path の PR は policy を要求しない", (_name, pkg) => {
+    for (const path of ["AGENTS.md", "CLAUDE.md", ".claude/CLAUDE.md", "docs/governance/a.md"]) {
+      const result = mergeRun(() => ({ changedPaths: [path], statuses: [] }), pkg);
+      expect(result).toMatchObject({ ok: true, reason: "merge_ready", merges: 1 });
+    }
+  });
+
+  it("CANDIDATE-U-HPG-058: 開発元は policy 文書を読めなければ従来どおり拒否する", () => {
+    const result = mergeRun(() => ({ changedPaths: ["AGENTS.md"], statuses: [] }));
+    expect(result.reason).toContain("policy_gate_input_failed");
     expect(result.merges).toBe(0);
   });
 
