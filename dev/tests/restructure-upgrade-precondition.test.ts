@@ -19,10 +19,16 @@ const moduleName = "../scripts/at-restructure-upgrade-083.mjs";
 const mod = await import(moduleName);
 const TABLE_DIR = "docs/governance/candidates/v4-roadmap/migration";
 
+type FixtureMutation =
+  | { kind: "edit"; path: string; contents: string }
+  | { kind: "stage-restore"; path: string; stagedContents: string; restoredContents: string }
+  | { kind: "skip-worktree-remove"; path: string; directory?: string };
+
 function fixtureSource(
   tablePath: string | undefined,
   tableBytes: Buffer | undefined,
   existing: string[],
+  mutation?: FixtureMutation,
 ) {
   const root = mkdtempSync(join(tmpdir(), "rstup-p0-"));
   const globalConfigRoot = mkdtempSync(join(tmpdir(), "rstup-git-config-"));
@@ -66,6 +72,42 @@ function fixtureSource(
     }
   } finally {
     rmSync(globalConfigRoot, { recursive: true, force: true });
+  }
+  if (mutation?.kind === "edit") {
+    writeFileSync(join(root, ...mutation.path.split("/")), mutation.contents);
+  } else if (mutation?.kind === "stage-restore") {
+    const target = join(root, ...mutation.path.split("/"));
+    writeFileSync(target, mutation.stagedContents);
+    const result = spawnSync("git", ["add", "--", mutation.path], {
+      cwd: root,
+      encoding: "utf8",
+      windowsHide: true,
+    });
+    if (result.status !== 0) throw new Error(`fixture git add failed: ${result.stderr}`);
+    writeFileSync(target, mutation.restoredContents);
+  } else if (mutation?.kind === "skip-worktree-remove") {
+    const result = spawnSync("git", ["update-index", "--skip-worktree", "--", mutation.path], {
+      cwd: root,
+      encoding: "utf8",
+      windowsHide: true,
+    });
+    if (result.status !== 0) throw new Error(`fixture git update-index failed: ${result.stderr}`);
+    rmSync(join(root, ...mutation.path.split("/")));
+    if (mutation.directory)
+      rmSync(join(root, ...mutation.directory.split("/")), { recursive: true, force: true });
+  }
+  return root;
+}
+
+function nonRepoSource(tablePath: string, tableBytes: Buffer, existing: string[]) {
+  const root = mkdtempSync(join(tmpdir(), "rstup-no-git-"));
+  for (const [path, bytes] of [
+    [tablePath, tableBytes] as const,
+    ...existing.map((path) => [path, Buffer.from("x")] as const),
+  ]) {
+    const target = join(root, ...path.split("/"));
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, bytes);
   }
   return root;
 }
@@ -119,16 +161,13 @@ describe("restructure upgrade P0 precondition (#2421)", () => {
       const none = fixtureSource(undefined, undefined, []);
       const remaining = fixtureSource(pin.tablePath, canonicalBytes, [movedFrom]);
       const done = fixtureSource(pin.tablePath, canonicalBytes, []);
-      const headOnly = fixtureSource(pin.tablePath, canonicalBytes, [directoryChild]);
+      const headOnly = fixtureSource(pin.tablePath, canonicalBytes, [directoryChild], {
+        kind: "skip-worktree-remove",
+        path: directoryChild,
+        directory: directoryMove.from,
+      });
       try {
-        const skipWorktree = spawnSync(
-          "git",
-          ["-C", headOnly, "update-index", "--skip-worktree", "--", directoryChild],
-          { encoding: "utf8", windowsHide: true },
-        );
-        if (skipWorktree.status !== 0)
-          throw new Error(`fixture git update-index failed: ${skipWorktree.stderr}`);
-        rmSync(join(headOnly, ...directoryChild.split("/")));
+        expect(existsSync(join(headOnly, ...directoryMove.from.split("/")))).toBe(false);
         expect(mod.checkRestructurePrecondition(none).ok).toBe(false);
         expect(mod.checkRestructurePrecondition(remaining)).toMatchObject({
           present: true,
@@ -153,48 +192,41 @@ describe("restructure upgrade P0 precondition (#2421)", () => {
     const canonicalBytes = readFileSync(join(headSnapshotRoot(), ...pin.tablePath.split("/")));
     const canonical = JSON.parse(canonicalBytes.toString("utf8"));
     const movedFrom = canonical.moves.find((move: { kind: string }) => move.kind === "file").from;
-    const source = fixtureSource(pin.tablePath, canonicalBytes, [movedFrom]);
-    const stagedSource = fixtureSource(pin.tablePath, canonicalBytes, [movedFrom]);
-    const nonRepoSource = mkdtempSync(join(tmpdir(), "rstup-no-git-"));
-    const dirtyTracked = join(source, ...movedFrom.split("/"));
+    const source = fixtureSource(pin.tablePath, canonicalBytes, [movedFrom], {
+      kind: "edit",
+      path: movedFrom,
+      contents: "uncommitted tracked change\n",
+    });
+    const stagedSource = fixtureSource(pin.tablePath, canonicalBytes, [movedFrom], {
+      kind: "stage-restore",
+      path: movedFrom,
+      stagedContents: "staged but restored in worktree\n",
+      restoredContents: "x",
+    });
     const work = join(tmpdir(), `rstup-dirty-work-${process.pid}-${Date.now()}`);
-    const stagedPath = join(stagedSource, ...movedFrom.split("/"));
     const stagedWork = join(tmpdir(), `rstup-staged-work-${process.pid}-${Date.now()}`);
-    const nonRepoTable = join(nonRepoSource, ...pin.tablePath.split("/"));
-    const nonRepoMovedFrom = join(nonRepoSource, ...movedFrom.split("/"));
+    const nonRepo = nonRepoSource(pin.tablePath, canonicalBytes, [movedFrom]);
     const nonRepoWork = join(tmpdir(), `rstup-no-git-work-${process.pid}-${Date.now()}`);
     try {
-      writeFileSync(dirtyTracked, "uncommitted tracked change\n");
       await expect(
         mod.main(["--source-dir", source, "--work", work, "--origin", "canary14"]),
       ).resolves.toBe(2);
       expect(readdirSync(source).sort()).toContain("README.md");
       expect(existsSync(work)).toBe(false);
 
-      writeFileSync(stagedPath, "staged but restored in worktree\n");
-      const add = spawnSync("git", ["-C", stagedSource, "add", "--", movedFrom], {
-        encoding: "utf8",
-        windowsHide: true,
-      });
-      if (add.status !== 0) throw new Error(`fixture git add failed: ${add.stderr}`);
-      writeFileSync(stagedPath, "x");
       await expect(
         mod.main(["--source-dir", stagedSource, "--work", stagedWork, "--origin", "canary14"]),
       ).resolves.toBe(2);
       expect(existsSync(stagedWork)).toBe(false);
 
-      mkdirSync(dirname(nonRepoTable), { recursive: true });
-      mkdirSync(dirname(nonRepoMovedFrom), { recursive: true });
-      writeFileSync(nonRepoTable, canonicalBytes);
-      writeFileSync(nonRepoMovedFrom, "x");
       await expect(
-        mod.main(["--source-dir", nonRepoSource, "--work", nonRepoWork, "--origin", "canary14"]),
+        mod.main(["--source-dir", nonRepo, "--work", nonRepoWork, "--origin", "canary14"]),
       ).resolves.toBe(2);
       expect(existsSync(nonRepoWork)).toBe(false);
     } finally {
       removeTestTree(source);
       removeTestTree(stagedSource);
-      removeTestTree(nonRepoSource);
+      removeTestTree(nonRepo);
     }
   });
 
