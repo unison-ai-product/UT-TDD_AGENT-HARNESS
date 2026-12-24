@@ -70,10 +70,7 @@ export function scanActualModules(srcDir: string): string[] {
 /** 設計列挙 (architecture §3.1) と実在 (`src/`) を読み込む。 */
 export function loadModuleDocs(repoRoot: string): ModuleDocs {
   const architectureText = readFileSync(
-    join(
-      repoRoot,
-      logicalDocPath(repoRoot, "dev/docs/design/harness/L4-basic-design/architecture.md"),
-    ),
+    join(repoRoot, logicalDocPath(repoRoot, "docs/design/harness/L4-basic-design/architecture.md")),
     "utf8",
   );
   return {
@@ -102,7 +99,7 @@ export function moduleDriftMessages(r: ModuleDriftResult): string[] {
   if (r.orphans.length > 0) {
     return [
       `module-drift — ⚠ ${r.orphans.length} 件: src/ 実在だが architecture §3.1 未列挙 (${r.orphans.join(", ")})。` +
-        `追加先: dev/docs/design/harness/L4-basic-design/architecture.md §3.1 の building block 表へ ` +
+        `追加先: docs/design/harness/L4-basic-design/architecture.md §3.1 の building block 表へ ` +
         `${r.orphans.map((m) => `\`| **${m}** | <責務> | ... |\``).join(" ")} の行を足す。` +
         `設計 doc へ back-fill (impl→design) を行う ([[feedback_impl_must_backfill_to_design]]、docs は別 PR)。`,
     ];

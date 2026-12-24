@@ -3,7 +3,7 @@
 - **Status**: accepted
 - **Date**: 2026-06-05
 - **Deciders**: PM (Opus) + PO (ユーザー)
-- **関連**: `docs/adr/ADR-001-ut-tdd-harness-redesign-and-language.md` (技術スタックで「oclif または commander」を保留) / `dev/docs/design/harness/L4-basic-design/architecture.md` §2 / `src/cli.ts` (commander 実装済) / improvement-backlog IMP-070
+- **関連**: `docs/adr/ADR-001-ut-tdd-harness-redesign-and-language.md` (技術スタックで「oclif または commander」を保留) / `docs/design/harness/L4-basic-design/architecture.md` §2 / `src/cli.ts` (commander 実装済) / improvement-backlog IMP-070
 
 ## 背景
 

@@ -1,6 +1,6 @@
 /**
  * References inside Pack artifacts, recomputed from the source layout to the C1 layout
- * (dev/docs/design/harness/L6-function-design/pack-build-inputs.md §5.3). Only the listed reference
+ * (docs/design/harness/L6-function-design/pack-build-inputs.md §5.3). Only the listed reference
  * positions change; comments, other strings and documents keep their bytes.
  */
 import { createRequire } from "node:module";

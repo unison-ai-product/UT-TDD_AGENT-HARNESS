@@ -23,7 +23,7 @@ export function loadBusiness(repoRoot: string = ROOT): string {
   return readFileSync(
     resolve(
       repoRoot,
-      logicalDocPath(repoRoot, "dev/docs/design/harness/L1-requirements/business-requirements.md"),
+      logicalDocPath(repoRoot, "docs/design/harness/L1-requirements/business-requirements.md"),
     ),
     "utf-8",
   );

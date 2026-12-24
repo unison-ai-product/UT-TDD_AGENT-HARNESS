@@ -16,7 +16,7 @@ import { listDualRootDocPaths } from "../shared/dual-root-docs.ts";
  * から `M-SP-002` を抜き出し (PLAN-L7-480 契約 1、main に該当 8 件が実在)、右が `\b` のままだと
  * `U-VTRIG-005-L7` から `U-VTRIG-005` を部分抽出する (blind review PR #263 Minor 1)。
  * `CANDIDATE-*` を一致させないのは仕様である — 未実装 oracle を宣言する正規表記であり、
- * citation を要求しない (dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md の CANDIDATE 節)。
+ * citation を要求しない (docs/test-design/harness/L7-unit-test-design.md の CANDIDATE 節)。
  */
 export const ORACLE_ID =
   /(?<![A-Z0-9-])(?:U|IT|ST|P|M)-[A-Z0-9]+(?:-[A-Z0-9]+)*-[0-9]{2,3}(?![A-Z0-9-])/g;

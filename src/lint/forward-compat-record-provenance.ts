@@ -1,6 +1,6 @@
 /**
  * 2.0.0 互換の予約: 記録の書き手の欄 (`writer`) の検査。UTV4-AC-111 (a)。
- * 契約: dev/docs/design/harness/L6-function-design/forward-compat-reservation.md §3・§4。
+ * 契約: docs/design/harness/L6-function-design/forward-compat-reservation.md §3・§4。
  * 純関数。file・process・時刻に触れず、入力を書き換えず、例外を投げない。
  */
 

@@ -1,6 +1,6 @@
 /**
  * `ut-tdd reap` — 残ったプロセスの回収 (issue #1459)。
- * 契約: dev/docs/design/harness/L6-function-design/process-reap.md §7。
+ * 契約: docs/design/harness/L6-function-design/process-reap.md §7。
  * 既定は報告だけ。停止と記録の整理は `--apply` を明示したときだけ行う。
  */
 import { execFileSync } from "node:child_process";

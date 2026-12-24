@@ -1,6 +1,6 @@
 /**
  * Codex の系列を最新世代の ID へ解決する (Issue #2939)。
- * 契約: dev/docs/design/harness/L6-function-design/codex-model-series-resolution.md §4
+ * 契約: docs/design/harness/L6-function-design/codex-model-series-resolution.md §4
  *
  * 最新と確かめられないときに、下の版や別の系列へ替える経路は置かない。I/O は port で受ける。
  */

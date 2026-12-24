@@ -37,7 +37,7 @@ function normalize(value: string): string {
     .replace(/\/+$/, "");
 }
 
-/** 設定値が repo の tracked hook directory を指すか。相対 (`dev/scripts/git-hooks`) と、同じ場所を指す絶対 path を受理する。 */
+/** 設定値が repo の tracked hook directory を指すか。相対 (`scripts/git-hooks`) と、同じ場所を指す絶対 path を受理する。 */
 export function pointsAtTrackedHooks(configured: string | null, repoRoot: string): boolean {
   if (configured === null) return false;
   try {

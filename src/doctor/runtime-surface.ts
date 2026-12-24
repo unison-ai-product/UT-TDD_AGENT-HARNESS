@@ -30,7 +30,7 @@ export interface RuntimeSurfaceDeps {
 }
 
 /**
- * FR-084: tracked hook (`dev/scripts/git-hooks`) が有効かの advisory。未設定でも CI (fresh checkout) を
+ * FR-084: tracked hook (`scripts/git-hooks`) が有効かの advisory。未設定でも CI (fresh checkout) を
  * 落とさないよう ok は常に true とし、設定漏れは message で知らせる。
  */
 export function checkGitHooksPath(
@@ -45,14 +45,9 @@ export function checkGitHooksPath(
   if (pointsAtTrackedHooks(configured, repoRoot)) {
     return { messages: [`git-hooks-path - OK (core.hooksPath=${configured})`], ok: true };
   }
-  // setup は既存の値を上書きしない。別の値 (移動前の scripts/git-hooks など) が残るときは、setup ではなく git config を案内する。
-  const enable =
-    configured === null
-      ? "ut-tdd setup --enable-git-hooks (harness source の checkout では ut-tdd setup だけでも設定されます)"
-      : `git config --local core.hooksPath ${path} (ut-tdd setup は既存の値を上書きしません)`;
   return {
     messages: [
-      `git-hooks-path - advisory: core.hooksPath=${configured ?? "(未設定)"} は ${path} を指していません (tracked の commit-msg と pre-push autofix が動きません)。有効化の手順: ${enable}`,
+      `git-hooks-path - advisory: core.hooksPath=${configured ?? "(未設定)"} は ${path} を指していません (tracked の commit-msg と pre-push autofix が動きません)。有効化の手順: ut-tdd setup --enable-git-hooks (harness source の checkout では ut-tdd setup だけでも設定されます)`,
     ],
     ok: true,
   };
@@ -124,17 +119,9 @@ export function checkCodexWrapperParity(deps: RuntimeSurfaceDeps): {
     join(deps.repoRoot, ".claude", "settings.json"),
     join(deps.repoRoot, "src", "runtime", "adapter.ts"),
     join(deps.repoRoot, "src", "runtime", "adapter-policy.ts"),
-    join(deps.repoRoot, "dev/tests", "runtime-hook-entrypoints.test.ts"),
-    join(deps.repoRoot, "dev/tests", "runtime-adapter.test.ts"),
-    join(
-      deps.repoRoot,
-      "dev",
-      "docs",
-      "test-design",
-      "harness",
-      "L7-unit",
-      "L7-unit-test-design.md",
-    ),
+    join(deps.repoRoot, "tests", "runtime-hook-entrypoints.test.ts"),
+    join(deps.repoRoot, "tests", "runtime-adapter.test.ts"),
+    join(deps.repoRoot, "docs", "test-design", "harness", "L7-unit-test-design.md"),
   ];
   const reads = new Map(requiredFiles.map((path) => [path, deps.readText(path)]));
   const missing = requiredFiles.filter((path) => reads.get(path) === null);

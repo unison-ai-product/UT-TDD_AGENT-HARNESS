@@ -1,7 +1,7 @@
 /**
  * AC-012 projection rebuild equivalence comparator (issue #1128).
  *
- * L6: dev/docs/design/harness/L6-function-design/ac012-projection-rebuild-equivalence.md
+ * L6: docs/design/harness/L6-function-design/ac012-projection-rebuild-equivalence.md
  * Pure function: never mutates its input and never opens a database.
  * Oracles: CANDIDATE-U-DBREBUILD-001..007.
  */

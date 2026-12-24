@@ -352,7 +352,7 @@ function trackedFiles(repoRoot: string, prefixes: readonly string[]): string[] {
   }
 }
 
-const PACK_TEMPLATE_ROOT = "product/parts/templates/github";
+const PACK_TEMPLATE_ROOT = "docs/templates/github";
 
 function loadWorkflowDocuments(repoRoot: string): GithubWorkflowDoc[] {
   const roots = [".github/workflows", PACK_TEMPLATE_ROOT];
@@ -397,7 +397,7 @@ export function loadNodeBanDocuments(repoRoot: string = process.cwd()): NodeBanD
       packageLock: readOptionalDoc(repoRoot, "package-lock.json"),
       nodeVersion: readOptionalDoc(repoRoot, ".node-version"),
     },
-    debtBaseline: readOptionalDoc(repoRoot, "dev/docs/governance/bun-migration-debt.yaml"),
+    debtBaseline: readOptionalDoc(repoRoot, "docs/governance/bun-migration-debt.yaml"),
   };
 }
 

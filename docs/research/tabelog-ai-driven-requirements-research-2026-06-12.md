@@ -3,7 +3,7 @@ artifact_type: research_memo
 status: confirmed
 created: 2026-06-12
 updated: 2026-06-12
-related_design: dev/docs/design/harness/L6-function-design/descent-obligation.md
+related_design: docs/design/harness/L6-function-design/descent-obligation.md
 related_requirements: FR-L1-03
 source_url: https://tech-blog.tabelog.com/entry/ai-driven-requirements-definition-process_52
 source_checked: 2026-06-12
@@ -16,7 +16,7 @@ source_checked: 2026-06-12
 本メモは食べログテックブログ記事「AI 駆動要件定義プロセス」(2025 年公開) の調査記録である。
 **設計成果物 (①) ではなく参照資料**であり、`docs/design/` でなく `docs/research/` に置く (research.md §6 注記に準拠)。
 
-調査の焦点: UT-TDD Agent Harness の descent-obligation 設計 (落とさない仕組み、FR-L1-03、`dev/docs/design/harness/L6-function-design/descent-obligation.md`) に転用できる設計概念を抽出すること。
+調査の焦点: UT-TDD Agent Harness の descent-obligation 設計 (落とさない仕組み、FR-L1-03、`docs/design/harness/L6-function-design/descent-obligation.md`) に転用できる設計概念を抽出すること。
 
 本メモの内容を descent-obligation.md / 既存 PLAN / schema に直接反映しない。実反映は別の Forward PLAN として Codex が起票・実装する想定 (次アクション候補: §C 参照)。
 
@@ -247,8 +247,8 @@ PR に `feasibility` ラベル付与 → Devin セッション自動生成。Use
 ## 参考リンク
 
 - 出典: https://tech-blog.tabelog.com/entry/ai-driven-requirements-definition-process_52 (食べログテックブログ、確認日 2026-06-12)
-- descent-obligation 設計: `dev/docs/design/harness/L6-function-design/descent-obligation.md`
-- 層隣接規則 SSoT: `dev/docs/governance/document-system-map.md §1`
-- research モード定義: `dev/docs/process/modes/research.md`
+- descent-obligation 設計: `docs/design/harness/L6-function-design/descent-obligation.md`
+- 層隣接規則 SSoT: `docs/governance/document-system-map.md §1`
+- research モード定義: `docs/process/modes/research.md`
 - coverage ≠ substance: memory `[[feedback_coverage_not_substance]]`
 - 人間/AI プレーン分離: memory `[[project_roadmap_human_ai_planes]]`
