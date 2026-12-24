@@ -66,7 +66,7 @@ selected UXV-* coverage across UXV-VISUAL / UXV-TOKEN / UXV-A11Y / UXV-VRT /
 UXV-REVIEW families, executable test or review procedures, and explicit exit
 blocks for missing evidence, stale defers, or failed mandatory UXV cases. The
 required gate artifact is a UX evidence manifest. The source of workflow
-granularity is `docs/design/harness/L10-ux/visual-design.md` §6 G10-WORKFLOW.
+granularity is `docs/design/harness/L10-ux/visual-design.md` (the directory keeps its v3.1 layer number) §6 G10-WORKFLOW.
 
 ## 1. gate 一覧表
 
