@@ -7,6 +7,7 @@
  *
  * 比較は bytes で行う。JSON.parse の値の比較は、file 全体の再 serialize で通ってしまうため使わない。
  */
+import { createHash } from "node:crypto";
 import {
   mkdirSync,
   mkdtempSync,
@@ -69,6 +70,14 @@ function repo(files: Record<string, string | Buffer>): string {
 }
 
 const read = (root: string, rel: string) => readFileSync(join(root, rel));
+// 15 MB の ut-tdd.mjs を Buffer のまま toEqual で比べると、等しくても heap を使い切る (#2751)。
+const bundleDigests = (bundlePath: string) =>
+  ["ut-tdd.mjs", "bundle-manifest.json", "history.jsonl"].map((name) => [
+    name,
+    createHash("sha256")
+      .update(readFileSync(join(bundlePath, name)))
+      .digest("hex"),
+  ]);
 
 // canary.7 の fixture 内の、記録 hook の matcher object を一意に指す断片。
 const POST_TIMEOUT =
@@ -338,9 +347,7 @@ describe("版上げと同じ Release の再実行の経路", () => {
         placeCanary7(consumerRoot);
         const runtime = () => [
           runtimeUpdateActivePointer(consumerRoot).bytes,
-          ...["ut-tdd.mjs", "bundle-manifest.json", "history.jsonl"].map((name) =>
-            readFileSync(join(nextPointer.bundlePath, name)),
-          ),
+          ...bundleDigests(nextPointer.bundlePath),
         ];
         const before = runtime();
         expect(await installRuntime(nextFixture, { consumerRoot })).toMatchObject({
@@ -381,9 +388,7 @@ describe("版上げと同じ Release の再実行の経路", () => {
               settings.bytes,
               settings.stat.mtimeNs,
               runtimeUpdateActivePointer(consumerRoot).bytes,
-              ...["ut-tdd.mjs", "bundle-manifest.json", "history.jsonl"].map((name) =>
-                readFileSync(join(pointer.bundlePath, name)),
-              ),
+              ...bundleDigests(pointer.bundlePath),
             ];
           };
           const before = state();

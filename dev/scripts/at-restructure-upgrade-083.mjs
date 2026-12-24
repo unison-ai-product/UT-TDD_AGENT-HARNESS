@@ -92,6 +92,40 @@ function gitBlobAtHead(root, rel) {
   return result.status === 0 && Buffer.isBuffer(result.stdout) ? result.stdout : undefined;
 }
 
+function inspectSourceGitState(root) {
+  const tree = spawnSync("git", ["-C", root, "ls-tree", "-rz", "--name-only", "HEAD"], {
+    encoding: null,
+    windowsHide: true,
+  });
+  if (tree.status !== 0 || !Buffer.isBuffer(tree.stdout)) {
+    return { error: "source HEAD tree is unavailable", tracked: new Set() };
+  }
+  const worktreeDiff = spawnSync("git", ["-C", root, "diff", "--quiet", "HEAD", "--"], {
+    encoding: "utf8",
+    windowsHide: true,
+  });
+  const indexDiff = spawnSync("git", ["-C", root, "diff", "--cached", "--quiet", "HEAD", "--"], {
+    encoding: "utf8",
+    windowsHide: true,
+  });
+  if (worktreeDiff.status === 1 || indexDiff.status === 1) {
+    return {
+      error: "source has uncommitted changes to tracked files",
+      tracked: new Set(),
+    };
+  }
+  if (worktreeDiff.status !== 0 || indexDiff.status !== 0) {
+    return {
+      error: "source tracked-file status is unavailable",
+      tracked: new Set(),
+    };
+  }
+  return {
+    error: undefined,
+    tracked: new Set(tree.stdout.toString("utf8").split("\0").filter(Boolean)),
+  };
+}
+
 // P0 (CANDIDATE-U-RSTUP-001/011): only the verifier-side, non-superseded T0 table is eligible.
 export function checkRestructurePrecondition(sourceRoot) {
   const pin = readFrozenMoveTablePin();
@@ -112,6 +146,18 @@ export function checkRestructurePrecondition(sourceRoot) {
       tables: [],
       reason: "verification-side frozen T0 table is missing from source",
     };
+  const gitState = inspectSourceGitState(sourceRoot);
+  if (gitState.error) {
+    return {
+      present: true,
+      remainingFrom: [],
+      ok: false,
+      inputError: true,
+      tables: [pin.tablePath],
+      tablePath: pin.tablePath,
+      reason: gitState.error,
+    };
+  }
   const workingBytes = readFileSync(tablePath);
   const blobBytes = gitBlobAtHead(sourceRoot, pin.tablePath);
   const blobDigest = blobBytes ? sha(blobBytes) : undefined;
@@ -157,8 +203,17 @@ export function checkRestructurePrecondition(sourceRoot) {
     };
   }
   const remainingFrom = [];
+  const trackedPaths = [...gitState.tracked];
   for (const move of table.moves) {
-    if (typeof move?.from !== "string" || existsSync(join(sourceRoot, ...move.from.split("/"))))
+    const sourcePath = typeof move?.from === "string" ? move.from.replace(/\/$/, "") : undefined;
+    const fromIsTracked =
+      sourcePath !== undefined &&
+      trackedPaths.some((path) => path === sourcePath || path.startsWith(`${sourcePath}/`));
+    if (
+      typeof move?.from !== "string" ||
+      fromIsTracked ||
+      existsSync(join(sourceRoot, ...move.from.split("/")))
+    )
       remainingFrom.push(move?.from ?? "<invalid move.from>");
   }
   return {
@@ -602,6 +657,7 @@ export async function main(argv) {
     // 入力エラーは P0 の成否より先に判定する (既存の work は P0 が未達でも exit 2)。作成は下の mkdir で排他的に行う。
     if (existsSync(work)) throw new Stop(EXIT.INPUT, `work directory already exists: ${work}`);
     const pre = checkRestructurePrecondition(sourceDir);
+    if (pre.inputError) throw new Stop(EXIT.INPUT, pre.reason ?? "source Git state is invalid");
     log(
       `P0: table=${pre.present} path=${pre.tablePath ?? "<none>"} sha256=${pre.tableSha256 ?? "<unverified>"} remainingFrom=${pre.remainingFrom.length}`,
     );
