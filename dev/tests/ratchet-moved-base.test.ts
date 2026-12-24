@@ -143,7 +143,8 @@ describe("doc-split", () => {
 
   it("移動と同時に基準を引き上げると落ちる", () => {
     const result = checkDocSplit(repo(base, files(doc, DOC_SPLIT_BASELINE_PATH, 1310)));
-    expect(kinds(result.findings)).toEqual(["doc-split-baseline-grown"]);
+    // 上限は比較元の実測 (1300 行) のままなので、引き上げた行では 1310 行の本文も通らない (L6 doc-split-gate §5)。
+    expect(kinds(result.findings)).toEqual(["doc-split-baseline-grown", "doc-split-required"]);
   });
 
   it("比較元に基準が本当に無ければ、初回の記録として merge-base の実測と照合する", () => {
@@ -202,7 +203,11 @@ describe("code-size", () => {
 
   it("移動と同時に基準を引き上げると、比較元の基準との差で落ちる", () => {
     const root = repo(base, files(CODE_SIZE_BASELINE_PATH, 610));
-    expect(kinds(checkCodeSize(root).findings)).toEqual(["code-size-baseline-grown"]);
+    // 上限は比較元の実測 (600 行) のままなので、引き上げた行では 610 行の本文も通らない (L6 code-size-gate §5)。
+    expect(kinds(checkCodeSize(root).findings)).toEqual([
+      "code-size-baseline-grown",
+      "code-size-required",
+    ]);
   });
 });
 

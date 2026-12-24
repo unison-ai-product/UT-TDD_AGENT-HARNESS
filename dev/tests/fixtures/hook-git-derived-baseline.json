@@ -9,6 +9,7 @@
   "src/doctor/claude-path-probe.ts": {"gitLiterals":0,"offPathSymbols":["binding:node:child_process","nonliteral:spawnSync:unresolved","nonliteral:spawnSync:unresolved"]},
   "src/feedback/baseline-conflict.ts": {"gitLiterals":2,"offPathSymbols":["binding:node:child_process"]},
   "src/feedback/baseline-preview.ts": {"gitLiterals":1,"offPathSymbols":["binding:node:child_process"]},
+  "src/feedback/merge-gate-config.ts": {"gitLiterals":0,"offPathSymbols":["binding:node:child_process"]},
   "src/feedback/post-merge-backstop.ts": {"gitLiterals":0,"offPathSymbols":["binding:execFileSync","binding:execFileSync","binding:execFileSync","binding:execFileSync","binding:execFileSync","binding:execFileSync","binding:node:child_process"]},
   "src/feedback/repository-root.ts": {"gitLiterals":1,"offPathSymbols":["binding:node:child_process"]},
   "src/feedback/review-input-roots.ts": {"gitLiterals":1,"offPathSymbols":["binding:node:child_process"]},

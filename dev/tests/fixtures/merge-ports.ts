@@ -39,6 +39,9 @@ export const noPocFacts = () => ({
 /** 対象外 (policy 文書・設計書に触れない) PR の事実 (#2556)。pr merge の fake ports が必須の readPolicyFacts に使う。 */
 export const noPolicyFacts = () => ({ changedPaths: [] as string[], statuses: [] });
 
+/** 導入先の設定が無い PR の gate 設定 (#1526)。gh の port を差し替える試験が、対象でない設定の読み取りを外すのに使う。 */
+export const noGateConfig = () => ({ defaultBranch: "main", requiredChecks: null });
+
 /** hold / policy / PoC admission の 3 つの必須 port を「対象外」で束ねる (pr merge の fake ports に展開する)。 */
 export const noGuardFacts = {
   readHoldFacts: noHoldFacts,

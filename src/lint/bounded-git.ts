@@ -6,7 +6,7 @@
 
 import { execFileSync } from "node:child_process";
 import { GIT_TIMEOUT_MS, isGitTimeout } from "../shared/git-timeout.ts";
-import { pathAtCommit } from "../shared/path-at-commit.ts";
+import { pathAtCommit, readBlobAtCommit } from "../shared/path-at-commit.ts";
 
 export function boundedGit(repoRoot: string, args: readonly string[], step: string): string | null {
   try {
@@ -54,6 +54,24 @@ export function fileAtCommit(
   if (found === null) return "absent";
   const text = boundedGit(repoRoot, ["show", `${commit}:${found}`], "show");
   return text === null ? null : { path: found, text };
+}
+
+/**
+ * commit にあるその path の内容。別の配置の同じ文書は探さない (path が commit 側の名前だと分かっているときに使う)。
+ * 無ければ "absent"、git が失敗したら null。
+ */
+export function exactFileAtCommit(
+  repoRoot: string,
+  commit: string,
+  path: string,
+): { path: string; text: string } | "absent" | null {
+  try {
+    const text = readBlobAtCommit((args) => requiredGit(repoRoot, args, "show"), commit, path);
+    return text === null ? "absent" : { path, text };
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("git_timeout:")) throw error;
+    return null;
+  }
 }
 
 /** fileAtCommit の内容だけを返す。 */

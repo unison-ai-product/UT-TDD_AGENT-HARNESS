@@ -281,11 +281,13 @@ export function verifyFunctionExcessFixture(fixture: Fixture): void {
         { encoding: "utf8", windowsHide: true, stdio: ["ignore", "pipe", "pipe"] },
       ),
     ) as CodeSizeBaseline;
+    // 比較元の行はどちらも、その commit の実測と等しい (functionRow)。
     const analyze = (previousBaseline: CodeSizeBaseline) =>
       analyzeCodeSize({
         sources: mergedSources,
         baseline: mergedBaseline,
         previousBaseline,
+        changedBaseRecords: previousBaseline,
         mergeBaseMeasures: null,
         renames: [],
       });
@@ -561,6 +563,8 @@ export function smallFiles(
     base: {
       [TARGET]: separatedFile("base-a", "base-b"),
       [SMALL_BASELINE]: '{"baseline":1}\n',
+      // 実 gate は baseline の file がある repo だけで判定する (L6 merge-gate-consumer §5)。
+      [CODE_SIZE_BASELINE_PATH]: "{}\n",
     },
     branches: {
       pr: { [TARGET]: separatedFile(prLine, "base-b") },

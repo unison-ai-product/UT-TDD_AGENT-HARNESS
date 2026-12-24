@@ -42,30 +42,24 @@ export function ratchetCodeSizeBaseline(
     previous[path]
       ? path
       : input.renames.find((item) => item.to === path && previous[item.from])?.from;
-  const tightPrior = (path: string): CodeSizeBaselineRow => {
-    const record = input.changedBaseRecords?.[path] ?? records.get(path);
-    return tighten(previous[path] ?? NO_ROW, record ?? NO_ROW);
-  };
+  /** 比較元 (merge-base) の実測の記録形。 */
+  const baseRecord = (path: string): CodeSizeBaselineRow =>
+    input.changedBaseRecords?.[path] ?? records.get(path) ?? NO_ROW;
   const baseline: Record<string, CodeSizeBaselineRow> = {};
   let current = 0;
   for (const [path, row] of Object.entries(input.baseline)) {
     const priorPath = priorPathOf(path);
     const prior = priorPath === undefined ? undefined : previous[priorPath];
-    const tight = priorPath === undefined ? undefined : tightPrior(priorPath);
+    const record = priorPath === undefined ? undefined : baseRecord(priorPath);
     // 比較元より増やした関数超過量は、合計の比較で判定する (移動)。
     const moved = (row.functionExcess ?? 0) > (prior?.functionExcess ?? 0);
-    baseline[path] = tight
-      ? {
-          lines: smaller(row.lines, tight.lines),
-          functionExcess: moved
-            ? row.functionExcess
-            : smaller(row.functionExcess, tight.functionExcess),
-        }
+    baseline[path] = record
+      ? { ...tighten(row, record), ...(moved ? { functionExcess: row.functionExcess } : {}) }
       : row;
     current += Math.min(row.functionExcess ?? 0, records.get(path)?.functionExcess ?? 0);
   }
   const previousTotal = Object.keys(previous).reduce(
-    (sum, path) => sum + (tightPrior(path).functionExcess ?? 0),
+    (sum, path) => sum + (tighten(previous[path], baseRecord(path)).functionExcess ?? 0),
     0,
   );
   return { baseline, excess: { current, previous: previousTotal } };

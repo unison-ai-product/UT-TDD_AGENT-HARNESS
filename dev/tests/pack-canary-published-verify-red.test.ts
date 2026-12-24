@@ -336,10 +336,12 @@ describe("AT-DIST-003 published tag continuity in clean-restart verification", (
       );
       const mergeCalls = cliCalls.filter(([, args]) => args.slice(1, 3).join(" ") === "pr merge");
       expect(mergeCalls).toHaveLength(2);
-      for (const [index, [, , options]] of cliCalls.entries()) {
+      for (const call of cliCalls) {
+        const [, , options] = call;
         const environment = options.env ?? {};
         expect(environment.GIT_ALLOW_PROTOCOL).toBe("file");
-        if (index === cliCalls.indexOf(mergeCalls[1])) {
+        // merge gate は両方の呼び出しで既定ブランチを fetch する (L6 merge-gate-consumer §3)。
+        if (mergeCalls.includes(call)) {
           expect(environment.GIT_CONFIG_COUNT).toBe("1");
           expect(environment.GIT_CONFIG_KEY_0).toEqual(
             expect.stringMatching(/^url\.file:.*\.insteadOf$/),
