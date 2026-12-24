@@ -2,14 +2,14 @@
 layer: L4
 owner: PM
 sub_doc: ui-standard
-status: confirmed  # G4 = PLAN-L4-14 confirmed + intra_runtime review APPROVE (Critical 0)。L4-L6 freeze 不変条件を満たす。次回 PO が「define first / build later」で defer に戻す場合は status を draft へ戻し本 doc 内容を carry 化してよい (可逆)。
+status: draft  # AC-082 の層番号・pair 対応を vmodel-contract v2 と照合中。
 parent_doc: dev/docs/design/harness/L2-screen/ui-element.md
 pair_artifact: dev/docs/test-design/harness/L10-system/L10-system-test-design.md
 related_l0: dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 related_br: dev/docs/design/harness/L1-requirements/business-requirements.md
 plan: docs/plans/PLAN-L4-14-ui-standard.md
 token_ssot: dev/docs/design/harness/L4-basic-design/tokens.yaml
-next_pair_freeze: L9
+next_pair_freeze: L10
 created: 2026-06-24
 updated: 2026-06-24
 ---
@@ -28,7 +28,7 @@ updated: 2026-06-24
 > `共通コンポーネント設計標準`、`DB設計標準` と同階層 / IPA 共通フレーム外部設計) を grounding とする
 > ([document-system-map](../../../governance/document-system-map.md) §1b)。再利用 FE 設計標準 (部品/色) は
 > impl **前**に要るため L4 に降ろす。L11 (UX 検証) は impl **後**に実装済 UI を磨き WCAG 検証する L2 の
-> 右腕ペア (`V_MODEL_PAIRS` L2↔L10) であり、本標準の降下先ではない。
+> 右腕ペア (`dev/docs/process/vmodel-contract.yaml` v2 の L2 `pair_layers: [L11]`) であり、本標準の降下先ではない。
 > (旧 `docs/design/harness/L10-ux/visual-design.md` を本パスへ re-home、d8a5d2c の層誤配置を是正。)
 
 > **V-pair**: L4↔L10 (システムテスト設計)。本 doc の検証ペアは L10 system-test-design (画面横断の visual/a11y
@@ -231,7 +231,7 @@ ui-element §2 部品から構成され、table-dumper 描画が無い」を設�
 - **pair**: L10 システムテスト設計 (L4↔L10、画面横断の visual/a11y 一貫性をシステム挙動として検証)。
 - **下流**: src/web 実装 (PLAN-L7-141) が本 doc + [tokens.yaml](tokens.yaml) を唯一出典に
   component-derived で実装。`screen-impl-pair-freeze` gate が premature な implemented flip を fail-close。
-  実装後の UX 検証 / WCAG 実比検証は L10 (impl 後、L2 の右腕ペア)。
+  実装後の UX 検証 / WCAG 実比検証は L11 (impl 後、L2 の右腕ペア)。
 - **次 gate**: G4 (基本設計凍結) = 達成済 (PLAN-L4-14 confirmed + intra_runtime review APPROVE、`confirmed`)。
   PO が defer 方針を採る場合のみ draft へ可逆差し戻し。
 - **governance carry (PO 可視化)**:
