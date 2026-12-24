@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { isHarnessSourceCheckout } from "./harness-source-checkout.ts";
-import { singleLogicalRoot } from "./logical-root-placement.ts";
+import { hasHookCompatPair, singleLogicalRoot } from "./logical-root-placement.ts";
 
 export { isHarnessSourceCheckout } from "./harness-source-checkout.ts";
 
@@ -130,7 +130,13 @@ export function ensureTrackedHooksPath(
   const untrusted = untrustedReason(repoRoot, hooksPath);
   if (untrusted !== null) return { status: "skipped", reason: untrusted };
   const configured = read(repoRoot);
-  if (pointsAtTrackedHooks(configured, repoRoot)) return { status: "already" };
+  // 値は worktree 間で共有される。「互換の入口の組」があれば、旧既定値が移動の前後どちらの配置でも動く (Issue #2868)。
+  const viaCompat = isHarnessSourceCheckout(repoRoot) && hasHookCompatPair(repoRoot);
+  if (
+    pointsAtTrackedHooks(configured, repoRoot) ||
+    (viaCompat && pointsAtLegacyHooks(configured, repoRoot))
+  )
+    return { status: "already" };
   if (configured !== null) {
     return {
       status: "skipped",
@@ -138,7 +144,8 @@ export function ensureTrackedHooksPath(
     };
   }
   try {
-    execFileSync("git", ["config", "--local", "core.hooksPath", hooksPath], {
+    const value = viaCompat ? TRACKED_HOOKS_PATH : hooksPath;
+    execFileSync("git", ["config", "--local", "core.hooksPath", value], {
       cwd: repoRoot,
       stdio: ["ignore", "ignore", "ignore"],
     });
