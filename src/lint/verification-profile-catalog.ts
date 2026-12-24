@@ -178,7 +178,10 @@ export const PROFILE_RUNNERS: Partial<
   doctor: ["node", ["src/cli.ts", "doctor"]] as const,
   // "--" は付けない: snapshot runner は残余 argv をそのまま vitest へ渡すため、
   // package-manager 消費前提の "--" は素通りして vitest の引数を汚す (blind review R2)。
-  "vitest-browser-playwright": ["node", ["dev/scripts/run-vitest-snapshot.ts", "--browser"]] as const,
+  "vitest-browser-playwright": [
+    "node",
+    ["dev/scripts/run-vitest-snapshot.ts", "--browser"],
+  ] as const,
 };
 
 export const SIGNAL_TO_PROFILE: Record<VerificationSignal, VerificationProfileId[]> = {

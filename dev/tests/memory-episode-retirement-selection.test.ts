@@ -13,7 +13,10 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { type MemoryArchiveCheckpointPoint, retireMemoryEpisodes } from "../../src/memory/service.ts";
+import {
+  type MemoryArchiveCheckpointPoint,
+  retireMemoryEpisodes,
+} from "../../src/memory/service.ts";
 import { gitTextTrimmedWindowsHidden as git } from "./support/git.ts";
 import {
   addMergeCommit,

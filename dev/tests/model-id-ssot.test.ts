@@ -2,7 +2,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { TIER_TABLE } from "../../src/task/tier-router.ts";
-import { MODEL_IDS, PROPOSAL_SUBAGENT_LANES, selectTeamModel } from "../../src/team/model-policy.ts";
+import {
+  MODEL_IDS,
+  PROPOSAL_SUBAGENT_LANES,
+  selectTeamModel,
+} from "../../src/team/model-policy.ts";
 
 /**
  * U-MODELID: model-id SSoT (PLAN-L7-58 carry)。

@@ -111,7 +111,10 @@ describe("U-DISPPTR-001 issue-only projection", () => {
       readFileSync(
         join(
           issueOnlyFixtureRoot,
-          placedIn(issueOnlyFixtureRoot, "dev/docs/governance/vmodel-document-disposition-catalog.md"),
+          placedIn(
+            issueOnlyFixtureRoot,
+            "dev/docs/governance/vmodel-document-disposition-catalog.md",
+          ),
         ),
       ),
       {

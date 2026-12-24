@@ -326,7 +326,9 @@ describe("IT-ASSET-04: in-memory skill catalog scan", () => {
 
   it("real repo has a non-empty skill markdown catalog and no optional-root blocker", () => {
     const repoRoot = process.cwd();
-    const skillRoot = existsSync(join(repoRoot, "product/parts/skills")) ? "product/parts/skills" : "docs/skills";
+    const skillRoot = existsSync(join(repoRoot, "product/parts/skills"))
+      ? "product/parts/skills"
+      : "docs/skills";
     const result = scanSkillCatalog({
       repoRoot,
       optionalRoots: [`${skillRoot}/optional`],

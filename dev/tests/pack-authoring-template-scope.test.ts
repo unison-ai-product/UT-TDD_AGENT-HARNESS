@@ -322,7 +322,9 @@ describe("Issue #482 canonical Pack authoring inventory", () => {
     expect(section6Paths.filter((path) => !frontmatter.get(path)?.trim())).toEqual([]);
     expect(retiredPlanTemplatePaths).toHaveLength(2);
     expect(new Set(retiredPlanTemplatePaths).size).toBe(2);
-    expect(planRetirementInputs.trackedPaths).toContain("product/parts/templates/state/vmodel.json");
+    expect(planRetirementInputs.trackedPaths).toContain(
+      "product/parts/templates/state/vmodel.json",
+    );
     expect(planRetirementInputs.vmodelState.trim().length).toBeGreaterThan(0);
     expect(JSON.parse(planRetirementInputs.vmodelState)).toMatchObject({
       schema_version: expect.any(Number),

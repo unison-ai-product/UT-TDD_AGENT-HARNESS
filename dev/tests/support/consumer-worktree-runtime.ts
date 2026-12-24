@@ -10,6 +10,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import {
+  createSmallAttestationInput,
+  createVersionBInput,
+  WORKTREE_RUNTIME_TAG_B,
+  writeReleaseFromInput,
+} from "./consumer-worktree-runtime-release-fixture.ts";
 import { gitTextTrimmed as git } from "./git.ts";
 import {
   createConsumerProject,
@@ -19,12 +25,6 @@ import {
   setupConsumerFromPack,
   writeConsumerRuntimeInput,
 } from "./pack-consumer-runtime.ts";
-import {
-  createSmallAttestationInput,
-  createVersionBInput,
-  WORKTREE_RUNTIME_TAG_B,
-  writeReleaseFromInput,
-} from "./consumer-worktree-runtime-release-fixture.ts";
 
 export {
   WORKTREE_RUNTIME_TAG,

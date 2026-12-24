@@ -62,7 +62,12 @@ describe("oracle helper resolution: scope bindings", () => {
         rule: "test-oracle-strength",
         message: MISSING,
       },
-      { path: "dev/tests/scope-fixture.test.ts", line: 3, rule: "test-oracle-strength", message: WEAK },
+      {
+        path: "dev/tests/scope-fixture.test.ts",
+        line: 3,
+        rule: "test-oracle-strength",
+        message: WEAK,
+      },
     ]);
   });
 });
