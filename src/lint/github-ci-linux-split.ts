@@ -60,8 +60,8 @@ function jobPermissionsValid(name: string, permissions: unknown): boolean {
   );
 }
 
-const step = (name: string, fields: Record<string, unknown>) => ({ name, ...fields });
-const run = (name: string, command: string, condition?: string) =>
+export const step = (name: string, fields: Record<string, unknown>) => ({ name, ...fields });
+export const run = (name: string, command: string, condition?: string) =>
   step(name, { ...(condition ? { if: condition } : {}), run: command });
 
 function sourcePrDisciplineSteps(common: readonly object[]): object[] {
