@@ -11,7 +11,7 @@ created: 2026-11-26
 issue: 1986
 ---
 
-> **L6 contract marker**: `surfaceVerdictRejection(result, request, attempt) => RejectionNotice` と `recordStrictVerdictRejection(input) => VerdictRejectionRecord` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。本書は、reviewer の verdict が拒否されたときに (a) 理由を実行した側へ出す規則と (b) 同じ request の次の attempt で取り直せる条件を凍結する。oracle は `dev/docs/test-design/harness/L7-unit/L7-review-verdict-rejection-recovery-test-design.md` の `CANDIDATE-U-RVREJ-001`〜`010` が固定する (L7 pair は本書と同時に起票する)。行番号は 2026-11-26 の `origin/main` (`b7d5ca65f`) で測った。
+> **L6 contract marker**: `surfaceVerdictRejection(result, request, attempt) => RejectionNotice` と `recordStrictVerdictRejection(input) => VerdictRejectionRecord` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。本書は、reviewer の verdict が拒否されたときに (a) 理由を実行した側へ出す規則と (b) 同じ request の次の attempt で取り直せる条件を凍結する。oracle は `dev/docs/test-design/harness/L7-unit/L7-review-verdict-rejection-recovery-test-design.md` の `CANDIDATE-U-RVREJ-001`〜`021` が固定する (L7 pair は本書と同時に起票する。011〜021 は §4.5〜§4.7 の oracle で、2026-12-24 に足した)。行番号は 2026-11-26 の `origin/main` (`b7d5ca65f`) で測った。
 
 # verdict 拒否の表示と同一 request での再試行 - 機能設計 (Issue #1986)
 
@@ -23,7 +23,7 @@ verdict が封筒の形の違いで拒否されても、(1) 実行した側が�
 
 - 実行側が封筒を自動で付ける方式 (Issue 項目 3)。今回は採らない (§4.4)。
 - request の取り下げ CLI (`review-request-admission.md` §6 と同じ理由で作らない)。
-- merge gate の判定規則 (pending を数える規則) の変更。
+- merge gate の判定規則 (`evaluateMergeGate`、pending を数える規則) の変更。判定へ渡す入力は §4.6 と §4.7 で定める。
 - 新しい source_module、設定項目、環境変数。
 
 ## 2. 事象 (2026-11-25、PR #1977 再検 r2、Issue #1986)
@@ -71,7 +71,7 @@ review verdict rejected: reason=<typed reason> request=<requestDigest 先頭12�
 - primary rejection reason (元の typed reason。**常にこれが優先**で、監査の失敗に置き換えない)
 - `auditRecorded: true | false` と、false のときの audit 側 reason
 
-`rejectedVerdict` はこれを `ReviewVerdictProjectionResult` へ載せ (`ok: false` に `reason` と、追加の任意項目 `auditFailure`)、§4.1 の表示が両方を出す。audit の書き込みに失敗したとき、次回の `beginReviewAttempt` は outcome 0 件で再試行不能 (`attempt_outcome_indeterminate`) になる。これは fail-close のままにする。失敗を表示で見せることだけが変わる。
+`rejectedVerdict` はこれを `ReviewVerdictProjectionResult` へ載せ (`ok: false` に `reason` と、追加の任意項目 `auditFailure`)、§4.1 の表示が両方を出す。audit の書き込みに失敗したとき、次回の `beginReviewAttempt` は outcome 0 件として §4.5 で扱う (FLAG が書かれていれば再試行不能)。
 
 ### 4.3 再試行: 同じ request の次の attempt
 
@@ -82,7 +82,9 @@ review verdict rejected: reason=<typed reason> request=<requestDigest 先頭12�
 | 前 attempt の状態 | 次の呼び出し |
 |---|---|
 | `attempt_verdict_rejected` が 1 件、valid、verdict.txt の digest が記録と一致 | `superseded_attempt` を追記して attempt+1 |
-| outcome 無し、receipt も valid な `attempt_completed` も無い | `attempt_outcome_indeterminate` (fail-close) |
+| outcome 無し、`attempt_completed` も無く、verdict file に FLAG も無い (審査の途中で止まった) | `superseded_attempt` を追記して attempt+1 (§4.5) |
+| outcome 無しで、いずれかの worktree の verdict file に FLAG がある | `attempt_outcome_indeterminate` (§4.5) |
+| outcome 無しで、`attempt_completed` はあるが valid でない (receipt file も無い) | `attempt_outcome_indeterminate` |
 | `attempt_outcome_conflict`、または outcome 2 件以上 | `attempt_outcome_indeterminate` |
 | valid な `attempt_completed` と receipt がある | `review_receipt_already_exists` |
 
@@ -92,14 +94,54 @@ request の projection は、valid な receipt が出るまで `requested` (pend
 
 reviewer に封筒を書かせず実行側が付ける方式は、run ごとの verdict 本文の捕捉・封緘・再利用の拒否を要し、新しい信頼境界を作る。今回は採らず、必要なら別 Issue と別契約で扱う (PR スコープ規律 2)。
 
+### 4.5 途中で止まった attempt のやり直し
+
+親 process の停止や session の終了で結果を残せなかった attempt は、判定を持たない。判定の無い attempt を理由に同じ head の審査を止めると、正しい PASS に至る道が無くなる。したがって次の attempt を始めてよい。区別は次の 1 点で行う。
+
+- **判定が無い**: verdict file が無いか、FLAG の行が無い。PASS と書かれた file も、記録されていなければ判定として採らず、審査をやり直す。
+- **判定がある**: verdict file の行頭に `VERDICT: FLAG` があるのに、その attempt の結果が audit に無い。後の PASS で消えるので、やり直しを `attempt_outcome_indeterminate` で拒否する。FLAG なので、是正した新しい head で審査を受ける。
+
+元の審査が実はまだ動いていて、2 つの attempt が並ぶことはありうる。生死は調べない。並んだ結果は次のように合成する。
+
+- どちらかが FLAG なら、完了の順序によらず merge を拒否する (§4.6 の控えが両方残る)。
+- 両方が PASS なら、receipt として確定した (競合の記録が無い) 最後の 1 件だけを使う。
+- 前の attempt の FLAG が書かれて未記録の間に後の attempt が PASS しても、receipt にしない。
+
+attempt の番号は、同じ git common dir の全 worktree の attempt と audit の記録を通した最大値の次とする。別の worktree で始めたやり直しが、前の attempt と同じ番号にならない。失敗した attempt の worktree を畳んだ後は verdict file が無いが、改変ではないので再試行を許す。同じ worktree の verdict file の改変と削除は、従来どおり拒否する。
+
+### 4.6 判定の控え: worktree の場所に縛られない
+
+request・receipt・verdict の file は審査した worktree にあり、worktree を畳むと消える。畳むのは PO のルールなので、判定の有効性を file の場所に縛らない。
+
+`attempt_completed` の audit event (git common dir にあり、worktree を跨いで共有する) に任意の欄 `retained` を足し、request、receipt file の本文、verdict file の本文を入れる。新しい台帳は作らない。
+
+- 控えは、receipt と verdict の sha256 が event の `receiptFileDigest` と `verdictDigest` に、request の identity digest が `requestDigest` に一致し、reviewer の family が著者の反対であるときだけ使う。
+- merge gate の入力 (`loadReviewInputs`) は、全 worktree の file に控えを足したものである。
+- `hasTerminalReviewReceipt` は、呼び出した worktree に receipt file が無ければ控えで判定する。審査した worktree を畳んだ後は、どこからやり直しても `review_receipt_already_exists` になる。審査した worktree 自身で receipt file だけが無いのは、書き込みの途中で止まった形なので、従来どおり次の attempt を許す。ただし控えが FLAG なら許さない。
+- policy の判定 (`readPolicyCustody`) は、verdict file が無ければ控えの本文を読む。file があって digest が合わないときは従来どおり拒否する。
+- FLAG も控えに残る。worktree を畳んでも FLAG は消えない。
+- audit の読めない行は、merge gate の入力では飛ばす。控えは file を補うだけなので、従来より弱くならない。審査の開始は従来どおり `attempt_outcome_indeterminate` で止まる。
+
+控えの無い古い `attempt_completed` は、従来の規則 (receipt file の有無と digest) で扱う。
+
+### 4.7 誤った依頼の置き換え
+
+著者 family や author model を誤った依頼は、正しい依頼と digest が違うので、正しい依頼の PASS では閉じない。取り下げの command は作らず、merge gate の入力を作るときに、次をすべて満たす依頼を外す。
+
+1. 同じ PR・head・`memoryId` の別の依頼があり、別 family の PASS か PASS-WEAK の receipt を持つ。
+2. その依頼は、外す依頼より後に出された。
+3. 外す依頼に receipt が無く、どの attempt の verdict file にも FLAG が無い。
+
+PASS より後に出た依頼は、前の PASS の著者 family を疑う依頼でありうるので外さない。`memoryId` が違う依頼も外さない (`review-request-split.md`)。どちらも、同じ依頼を §4.5 でやり直して閉じられる。
+
 ## 5. 不変条件
 
 1. **拒否は承認にならない**: 拒否された verdict に receipt は作られず、理由は stderr に出て、終了コードは非 0 である。
-2. **再試行は同じ request の中だけ**: 根拠は検証可能な拒否の outcome (`attempt_verdict_rejected`) と、改変されていない旧 verdict 本文 (digest 一致) である。audit の欠落・改ざん・競合は fail-close (`attempt_outcome_indeterminate`) とする。
+2. **再試行は同じ request の中だけ**: 根拠は検証可能な拒否の outcome (`attempt_verdict_rejected`) と改変されていない旧 verdict 本文 (digest 一致)、または判定が無いこと (§4.5) である。audit の欠落・改ざん・競合は fail-close (`attempt_outcome_indeterminate`) とする。
 3. **再試行の開始は pending を解かない**: attempt が完了して receipt ができるまで、merge は `pending_request_for_head` で拒否される。
-4. **別 request の PASS は古い pending を置き換えない**: memoryId が違えば別 entry であり、古い pending は残る。
+4. **memoryId の違う request の PASS は古い pending を置き換えない**: 別 entry であり、古い pending は残る。同じ memoryId の依頼の置き換えは §4.7 に限る。
 5. **成功は終端**: receipt と `attempt_completed` が揃ったあと、さらなる再試行や metadata 更新は `review_receipt_already_exists` で拒否される。
-6. **履歴を消さない**: 拒否された verdict 本文と audit 履歴は保持する。supersede や取り下げで FLAG を消さない。
+6. **履歴を消さない**: 拒否された verdict 本文と audit 履歴は保持する。supersede、置き換え、worktree の撤去で FLAG を消さない。
 7. 新しい source_module、設定項目、環境変数、reason の種類を足さない (§4.1 の `detail` と `auditFailure` は既存 reason の補足であり、判定に使わない)。
 
 ## 6. 単体契約 (unit contract)
@@ -108,7 +150,9 @@ reviewer に封筒を書かせず実行側が付ける方式は、run ごとの 
 
 - `surfaceVerdictRejection(result, request, attempt) => RejectionNotice`: `ReviewVerdictProjectionResult` が `ok: false` のとき、stderr へ書く 1〜2 行 (§4.1) を返す。I/O は呼び出し側が行う。`ok: true` なら空。
 - `recordStrictVerdictRejection(input) => VerdictRejectionRecord`: `{ reason, auditRecorded, auditFailure? }` を返す。`reason` は入力の理由そのもの。
-- `beginReviewAttempt(input) => ReviewAttemptResult`: 既存。振る舞いは変えず、§4.3 の表を oracle で固定する。
+- `beginReviewAttempt(input) => ReviewAttemptResult`: 既存。§4.3 の表を oracle で固定する。
+- `retainedReview(event) => RetainedReview | undefined`: §4.6 の控えを検証して返す。
+- `withoutReplacedRequests(roots, requests, receipts) => ReviewRequest[]`: §4.7 の依頼を除いて返す。
 
 ### DbC
 
@@ -116,7 +160,7 @@ reviewer に封筒を書かせず実行側が付ける方式は、run ごとの 
 |---|---|---|---|
 | `surfaceVerdictRejection` | `result.ok === false`、`request` と `attempt` が有効 | `reason` と requestDigest 先頭12桁と attempt を含む。値 (verdict 本文・鍵の値) を含まない | `result.reason` を書き換えない。`ok: true` では何も出さない |
 | `recordStrictVerdictRejection` | strict request (`rv1-`) と canonical な attempt path | audit 書き込みの成否を `auditRecorded` に反映し、primary `reason` は入力のまま返す | 書き込み失敗を成功に見せない。失敗で primary reason を置き換えない |
-| `beginReviewAttempt` (再試行) | 同一 request、前 attempt の rejected outcome が 1 件で digest 一致 | `superseded_attempt` を 1 件追記し attempt+1 を割り当てる。旧 verdict.txt は残る | outcome 0 件・conflict・2 件以上は `attempt_outcome_indeterminate`。receipt 後は常に拒否。pending は解かない |
+| `beginReviewAttempt` (再試行) | 同一 request、前 attempt の rejected outcome が 1 件で digest 一致 | `superseded_attempt` を 1 件追記し attempt+1 を割り当てる。旧 verdict.txt は残る | conflict・2 件以上・未記録の FLAG は `attempt_outcome_indeterminate`。outcome 0 件で判定が無ければ §4.5。receipt 後は常に拒否。pending は解かない |
 | `executeAdapterPlanForCli` (表示) | `review` 指定あり | `reviewResult.ok === false` なら stderr に 1 行、exit は非 0、JSON の `review.reason` は不変 | 成功時は stderr に拒否行を出さない |
 
 ### oracle (L7 pair で固定する。正式 ID への昇格は src を含まない PR で行う)
@@ -133,6 +177,7 @@ reviewer に封筒を書かせず実行側が付ける方式は、run ごとの 
 | CANDIDATE-U-RVREJ-008 | memoryId が違う request の PASS (receipt あり) は、古い pending を閉じず、merge は拒否される |
 | CANDIDATE-U-RVREJ-009 | receipt と `attempt_completed` の後の再実行は `review_receipt_already_exists`。`requestedAt` も変わらない |
 | CANDIDATE-U-RVREJ-010 | 再試行を経ても、拒否された verdict の本文と `attempt_verdict_rejected` event が audit に残る |
+| CANDIDATE-U-RVREJ-011〜021 | 正本: L7 |
 
 ## 7. 実装順序 (別 PR、1 PR = 1 論点)
 
