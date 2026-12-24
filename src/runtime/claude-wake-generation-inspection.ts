@@ -126,11 +126,14 @@ function isAllowedWakeRestartSource(value: Record<string, unknown>, internalStop
 
 /** A current own authority wins; otherwise only the latest numeric non-self handoff may reactivate. */
 export function canReactivateClaudeWakeSessionFromFiles(
-  root: string,
-  sessionId: string,
-  workspaceId: string,
-  dependencies: ReactivationDependencies,
+  input: {
+    readonly root: string;
+    readonly sessionId: string;
+    readonly workspaceId: string;
+    readonly dependencies: ReactivationDependencies;
+  },
 ): boolean {
+  const { root, sessionId, workspaceId, dependencies } = input;
   const ownSessionId = dependencies.safeName(sessionId);
   try {
     const current = dependencies.inspect(root, workspaceId);

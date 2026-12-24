@@ -356,12 +356,17 @@ export function canReactivateClaudeWakeSession(
   sessionId: string,
   workspaceId: string,
 ): boolean {
-  return canReactivateClaudeWakeSessionFromFiles(root, sessionId, workspaceId, {
-    inspect: inspectClaudeWakeGeneration,
-    parseRecord,
-    safeName,
-    handoffSchema: CLAUDE_WAKE_RESTART_HANDOFF_SCHEMA,
-    internalStopSource: CLAUDE_WAKE_INTERNAL_STOP_SOURCE,
+  return canReactivateClaudeWakeSessionFromFiles({
+    root,
+    sessionId,
+    workspaceId,
+    dependencies: {
+      inspect: inspectClaudeWakeGeneration,
+      parseRecord,
+      safeName,
+      handoffSchema: CLAUDE_WAKE_RESTART_HANDOFF_SCHEMA,
+      internalStopSource: CLAUDE_WAKE_INTERNAL_STOP_SOURCE,
+    },
   });
 }
 
