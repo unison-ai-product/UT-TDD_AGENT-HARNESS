@@ -1,7 +1,25 @@
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { GIT_TIMEOUT_MS, isGitTimeout } from "./pr-merge-progress.ts";
+
+/** 読めない request / receipt の場所と直し方。読み飛ばすと FLAG や未完了の依頼を見落とす。 */
+export function unreadableReviewFile(path: string): string {
+  return (
+    `${path}; 判定か未完了の依頼でありうるので読み飛ばさない。直し方: この file を .ut-tdd/review の外へ退避する。` +
+    "requests の file は、同じ引数で依頼を出し直し、同じ名前の file が戻ることを確かめる。" +
+    "receipts の file は audit の控えから読まれ、控えが無ければ審査待ちに戻る"
+  );
+}
+
+/** request / receipt を読む。読めなければ、場所と直し方を付けて失敗する。 */
+export function readReviewFile<T>(path: string): T {
+  try {
+    return JSON.parse(readFileSync(path, "utf8")) as T;
+  } catch {
+    throw new Error(`review_input_unreadable:${unreadableReviewFile(path)}`);
+  }
+}
 
 /**
  * Review requests/receipts are runtime evidence, not worktree-local source.

@@ -1,3 +1,7 @@
+import { existsSync, lstatSync, realpathSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import { isReviewDigest } from "./review-receipt-match.ts";
+
 export type ReviewVerdictName = "PASS" | "PASS-WEAK" | "FLAG";
 export type RefactorJudgement =
   | "commit-ok"
@@ -100,7 +104,7 @@ export function reviewOutputContract(
   return [
     "レビュー完了時は、行頭の verdict 行を必ず 1 件出力してください。再掲する場合も値を一致させてください。",
     "使用できる verdict は `VERDICT: PASS`、`VERDICT: PASS-WEAK`、`VERDICT: FLAG` の 3 種だけです。",
-    "finding は行頭に型付きで 1 行ずつ出力してください。型は `FINDING[correctness]:` (正しさ・契約・安全性の欠陥。blocking) と `FINDING[preference]:` (好み・命名・書き方の提案。blocking に数えない) の 2 種だけです。型の無い finding は拒否されます。",
+    "finding は行頭に型付きで 1 行ずつ出力してください。型は `FINDING[correctness]:` (正しさ・契約・安全性の欠陥。blocking) と `FINDING[preference]:` (好み・命名・書き方の提案。blocking に数えない) の 2 種だけです。型の無い finding は `FINDING[correctness]:` として扱います。",
     "FLAG の場合は、`FINDING[correctness]:` を 1 件以上出力してください。",
     "PASS または PASS-WEAK の場合は `FINDING[correctness]:` を出力しないでください (`FINDING[preference]:` は出力してよい)。",
     "最終の行頭 `VERDICT:` を出力した後に、行頭で `REFACTOR:` を 1 件出力してください。値は `commit-ok`、`none-ok`、`not-applicable`、`commit-tests-changed`、`none-rejected` のいずれかです。",
@@ -174,14 +178,13 @@ export function extractVerdict(logText: string): Outcome<VerdictExtraction> {
   for (const line of lines.slice(lastVerdictLine + 1)) {
     const match = /^FINDING(?:\[([^\]]*)\])?:(.*)$/.exec(line);
     if (!match) continue;
-    // 型の無い・未知の型の finding は、本文の空非空によらず受理しない (空本文でも型検査を先に行う)。
-    if (match[1] !== "correctness" && match[1] !== "preference") {
-      return failure("finding_type_invalid");
-    }
     const body = match[2].trim();
+    // 型の書き忘れは、止める側の correctness として読む。未知の型と、型も本文も無い行は受理しない。
+    const type = match[1] ?? (body ? "correctness" : undefined);
+    if (type !== "correctness" && type !== "preference") return failure("finding_type_invalid");
     // 正規型の空本文は数えない (U-RVCON-010)。
     if (!body) continue;
-    if (match[1] === "correctness") blockingFindings.push(body);
+    if (type === "correctness") blockingFindings.push(body);
   }
 
   if (verdict === "FLAG" && blockingFindings.length === 0) {
@@ -246,4 +249,137 @@ export function extractRoleVerdict(logText: string, role: string): Outcome<Verdi
   const extracted = extractVerdict(logText);
   if (!extracted.ok || !isBlindReviewRole(role)) return extracted;
   return { ok: true, value: applyAttackDemotion(extracted.value, extractAttackTrials(logText)) };
+}
+
+export const REVIEW_VERDICT_SCHEMA_VERSION = "ut-tdd.review-verdict/v1" as const;
+
+export interface ReviewVerdictEnvelope {
+  readonly schemaVersion: typeof REVIEW_VERDICT_SCHEMA_VERSION;
+  readonly requestDigest: string;
+  readonly attempt: number;
+  readonly pr: number;
+  readonly exactHead: string;
+  readonly reviewRevision: string;
+  readonly reviewerProvider: "codex" | "claude";
+  readonly reviewerModel: string;
+  readonly invocationNonce: string;
+}
+
+export function parseReviewVerdictEnvelope(
+  text: string,
+): { ok: true; value: ReviewVerdictEnvelope } | { ok: false; reason: string } {
+  const values = new Map<string, string>();
+  const fields = [
+    "schema_version",
+    "request_digest",
+    "attempt",
+    "pr",
+    "exact_head",
+    "review_revision",
+    "reviewer_provider",
+    "reviewer_model",
+    "invocation_nonce",
+  ];
+  for (const line of text.split(/\r?\n/)) {
+    if (line.trim() === "" || /^VERDICT:/.test(line)) break;
+    const match = /^([a-z_]+):[ \t]*(.*)$/.exec(line);
+    if (!match) continue;
+    if (!fields.includes(match[1])) return { ok: false, reason: "verdict_identity_mismatch" };
+    if (values.has(match[1])) return { ok: false, reason: "verdict_identity_mismatch" };
+    values.set(match[1], match[2].trim());
+  }
+  if (fields.some((field) => !values.has(field)))
+    return { ok: false, reason: "verdict_identity_mismatch" };
+  const attempt = Number(values.get("attempt"));
+  const pr = Number(values.get("pr"));
+  if (!Number.isSafeInteger(attempt) || attempt < 1 || !Number.isSafeInteger(pr) || pr < 1) {
+    return { ok: false, reason: "verdict_identity_mismatch" };
+  }
+  const provider = values.get("reviewer_provider");
+  if (provider !== "codex" && provider !== "claude")
+    return { ok: false, reason: "verdict_identity_mismatch" };
+  return {
+    ok: true,
+    value: {
+      schemaVersion: values.get("schema_version") as typeof REVIEW_VERDICT_SCHEMA_VERSION,
+      requestDigest: values.get("request_digest") as string,
+      attempt,
+      pr,
+      exactHead: values.get("exact_head") as string,
+      reviewRevision: values.get("review_revision") as string,
+      reviewerProvider: provider,
+      reviewerModel: values.get("reviewer_model") as string,
+      invocationNonce: values.get("invocation_nonce") as string,
+    },
+  };
+}
+
+export function reviewVerdictPath(repoRoot: string, requestDigest: string, attempt = 1): string {
+  if (!isReviewDigest(requestDigest)) throw new Error("invalid_review_request_digest");
+  if (!Number.isSafeInteger(attempt) || attempt < 1) throw new Error("invalid_review_attempt");
+  return join(
+    resolve(repoRoot),
+    ".ut-tdd",
+    "review",
+    "verdicts",
+    requestDigest,
+    "attempts",
+    `attempt-${attempt}`,
+    "verdict.txt",
+  );
+}
+
+function isContained(root: string, candidate: string): boolean {
+  const rel = relative(resolve(root), resolve(candidate));
+  return (
+    rel === "" ||
+    (rel !== ".." && !rel.startsWith(`..${requireSeparator()}`) && !isAbsoluteLike(rel))
+  );
+}
+
+function requireSeparator(): string {
+  return process.platform === "win32" ? "\\" : "/";
+}
+
+function isAbsoluteLike(value: string): boolean {
+  return value.startsWith("/") || /^[A-Za-z]:[\\/]/.test(value);
+}
+
+function hasUnsafeText(value: string): boolean {
+  return value.includes("\0") || value.split(/[\\/]/).includes("..");
+}
+
+/** 既存の親を一つずつ確認し、symlink/junctionを含む経路を拒否する。 */
+function assertSafeParents(repoRoot: string, candidate: string): void {
+  const root = realpathSync(resolve(repoRoot));
+  const absolute = resolve(candidate);
+  if (!isContained(root, absolute)) throw new Error("verdict_path_outside_repo");
+  const rel = relative(root, absolute);
+  if (hasUnsafeText(rel)) throw new Error("verdict_path_invalid");
+  const parts = rel.split(/[\\/]/).filter(Boolean);
+  let cursor = root;
+  for (const part of parts.slice(0, -1)) {
+    cursor = join(cursor, part);
+    if (!existsSync(cursor)) continue;
+    const info = lstatSync(cursor);
+    if (info.isSymbolicLink() || !info.isDirectory()) throw new Error("verdict_path_escape");
+  }
+  if (existsSync(absolute)) {
+    const info = lstatSync(absolute);
+    if (info.isSymbolicLink() || !info.isFile()) throw new Error("verdict_path_escape");
+  }
+}
+
+export function assertReviewVerdictPath(input: {
+  repoRoot: string;
+  requestDigest: string;
+  attempt: number;
+  verdictPath: string;
+}): void {
+  const expected = reviewVerdictPath(input.repoRoot, input.requestDigest, input.attempt);
+  const supplied = resolve(input.verdictPath);
+  if (supplied !== expected || hasUnsafeText(relative(resolve(input.repoRoot), supplied))) {
+    throw new Error("verdict_path_identity_mismatch");
+  }
+  assertSafeParents(input.repoRoot, supplied);
 }

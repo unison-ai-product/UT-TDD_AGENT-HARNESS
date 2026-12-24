@@ -13,7 +13,7 @@ issue: 1986
 
 ## 1. 位置付け
 
-対になる設計文書は `dev/docs/design/harness/L6-function-design/review-verdict-rejection-recovery.md` の §4 方式、§5 不変条件、§6 単体契約である。共有の `dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md` には索引行を足さない。本書は候補の oracle `CANDIDATE-U-RVREJ-001`〜`021` を記録する。011〜021 (L6 §4.5〜§4.7) の実体は `dev/tests/review-same-head-retry.test.ts` である。
+対になる設計文書は `dev/docs/design/harness/L6-function-design/review-verdict-rejection-recovery.md` の §4 方式、§5 不変条件、§6 単体契約である。共有の `dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md` には索引行を足さない。本書は候補の oracle `CANDIDATE-U-RVREJ-001`〜`024` を記録する。011〜021 (L6 §4.5〜§4.7) の実体は `dev/tests/review-same-head-retry.test.ts` である。
 
 昇格の手順: src を含まない昇格 PR で、候補を正式 ID `U-RVREJ-*` に改め、各ケースを `it.fails` として `dev/tests/` に入れる (Red の実測を同じ PR に束縛する)。実装 PR は `it.fails` を `it` に戻す最小実装 (Green) を入れ、そのあとに Refactor の commit を足す。ID の接頭辞 `RVREJ` は、既存の `RVATT` / `RVMG` / `RVADM` が verdict 拒否の表示と再試行を対象にしていないため新設した。
 
@@ -50,6 +50,9 @@ issue: 1986
 | `CANDIDATE-U-RVREJ-019` | 控えの改変 | 入力: FLAG の控えの receipt 本文を PASS に書き換える。期待: digest が合わないので使わず、gate は拒否。反例: digest を照合しない実装。レベル: unit。 |
 | `CANDIDATE-U-RVREJ-020` | 誤った依頼の置き換え | 入力: 著者 family を誤った依頼を始めて放置し、同じ memoryId の正しい依頼を後から PASS させる。期待: PASS の前は `pending_request_for_head`、後は ok。反例: 依頼 file の手動削除を要する実装。レベル: integration。 |
 | `CANDIDATE-U-RVREJ-021` | 置き換えない依頼 | 入力: (a) 誤った依頼に記録済みの FLAG、(b) 未記録の FLAG、(c) PASS より後に出た依頼、(d) memoryId の違う依頼。期待: どれも gate が拒否する。反例: 同じ head の PASS で他の依頼をすべて外す実装。レベル: integration。 |
+| `CANDIDATE-U-RVREJ-022` | 書き込みの途中で止まっても依頼は壊れない | 入力: 保存済みの依頼を同じ引数で出し直し、書き込みを半分で失敗させる。期待: 元の file の bytes は不変で、gate の入力も読める。`.json` の file も一時 file も増えない。反例: 保存先へ直接書く実装。レベル: integration。 |
+| `CANDIDATE-U-RVREJ-023` | 読めない file は拒否し、場所と直し方を示す | 入力: 合流できる状態に、壊れた request または receipt の file を 1 つ足す。期待: gate の入力の読み取りが失敗し、理由に file の path と直し方がある。新しい依頼の分裂の検査も同じ path を示して拒否する。反例: 警告にして読み飛ばす実装。レベル: integration。 |
+| `CANDIDATE-U-RVREJ-024` | 示した直し方で戻り、FLAG は消えない | 入力: (a) 未完了の依頼の file を壊して退避し、同じ引数で出し直す。(b) FLAG の receipt を壊して退避する。期待: (a) は同じ名前の file が戻る。(b) は audit の控えから FLAG が読まれ、gate は `flagged` で拒否する。反例: 退避で FLAG が消える実装。レベル: integration。 |
 
 ## 4. 既存テストとの関係
 

@@ -41,8 +41,11 @@ export function workflowNodeVersion(content: string): unknown {
     jobs?: Record<string, { steps?: { uses?: unknown; with?: Record<string, unknown> }[] }>;
   };
   for (const job of Object.values(parsed.jobs ?? {})) {
-    const setupNode = job.steps?.find((step) => step.uses === "actions/setup-node@v4");
-    if (setupNode) return setupNode.with?.["node-version"];
+    const setupNode = job.steps?.find((step) =>
+      String(step.uses).startsWith("actions/setup-node@"),
+    );
+    // literal が残っていれば、node-version-file より優先されるのでそちらを返す。
+    if (setupNode) return setupNode.with?.["node-version"] ?? setupNode.with?.["node-version-file"];
   }
   return undefined;
 }

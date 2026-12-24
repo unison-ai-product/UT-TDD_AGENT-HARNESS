@@ -180,7 +180,7 @@ function base(entryId: string, reason: string): Record<string, unknown> {
 }
 
 describe("noticeKind=status: CLI 発行口 (session の生存に依存しない)", () => {
-  it("CANDIDATE-U-NOTIFKIND-011: Claude が居なくても status は蓄積され、action は live session が無ければ拒否される", () => {
+  it("CANDIDATE-MEMWAKE-LIVENESS-013: statusとimplicit actionを同一workspace laneへ蓄積する", async () => {
     const root = wakeFixture.copy();
     const common = {
       repoRoot: root,
@@ -193,7 +193,30 @@ describe("noticeKind=status: CLI 発行口 (session の生存に依存しない)
     const shown = present(root, "next-session");
     expect(shown).toHaveLength(1);
     expect(shown[0]).toContain("[UT_TDD_STATUS]");
-    expect(() => notifyClaudeFromMemory({ ...common, noticeKind: "action" })).toThrow();
+    expect(() =>
+      notifyClaudeFromMemory({ ...common, projectId: "foreign/project", noticeKind: "action" }),
+    ).toThrow("claude_provider_project_id_mismatch");
+    const actionPath = notifyClaudeFromMemory({
+      ...common,
+      operationId: "cli-action",
+      noticeKind: "action",
+    });
+    const action = decodeClaudeInboxEntry(readFileSync(actionPath, "utf8"));
+    if (!action) throw new Error("published implicit action did not decode");
+    expect(action).toMatchObject({
+      purpose: "memory",
+      targetWorkspaceId: expect.any(String),
+      target: { scope: "lane", provider: "claude" },
+    });
+    expect(present(root, "next-session")).toEqual([]);
+    const delivered = await waitForClaudeMemory({
+      repoRoot: root,
+      sessionId: "next-session",
+      pollIntervalMs: 10,
+      maxWaitMs: 100,
+    });
+    expect(delivered.kind).toBe("delivered");
+    expect(terminalIds(wakeRoot(root)).has(action.id)).toBe(true);
   });
 });
 

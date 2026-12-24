@@ -12,7 +12,7 @@ issue: 907
 owner: PM
 ---
 
-> **L6 contract marker**: `resolveReviewerSession(input) => ReviewerSessionResult`、`prepareReviewSubmission(input) => ReviewSubmissionPreparation`、`submitReviewVerdict(input) => ReviewVerdictProjectionResult` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。本書は、既に開いている GUI セッションが自分の判定を 1 回の審査で custody へ提出する入口を定める。oracle は `dev/docs/test-design/harness/L7-unit/L7-gui-review-submit-test-design.md` の `CANDIDATE-U-GUIRV-001`〜`012` が固定する。
+> **L6 contract marker**: `resolveReviewerSession(input) => ReviewerSessionResult`、`prepareReviewSubmission(input) => ReviewSubmissionPreparation`、`submitReviewVerdict(input) => ReviewVerdictProjectionResult` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。本書は、既に開いている GUI セッションが自分の判定を 1 回の審査で custody へ提出する入口を定める。oracle は `dev/docs/test-design/harness/L7-unit/L7-gui-review-submit-test-design.md` の `CANDIDATE-U-GUIRV-001`〜`017` が固定する。
 
 # GUI セッションの判定の提出 - 機能設計 (Issue #907)
 
@@ -41,11 +41,13 @@ GUI セッション (Claude の VS Code session、Codex の GUI root lane) が P
 
 ### 3.1 command
 
-`ut-tdd review submit --pr <n> --head <sha> [--verdict-file <path>] [--json]`
+`ut-tdd review submit --pr <n> --head <sha> [--request <digest>] [--verdict-file <path>] [--json]`
 
 - `--verdict-file` が無いときは、審査の出力契約 (`reviewOutputContract` と、対象 PR なら policy の節) と、次に打つ command を表示する。何も書かない。
 - `--verdict-file` があるときは、その file の判定を custody へ入れる。
 - どちらも §3.2 の準備を先に行い、拒否なら理由を stderr へ出して exit 1 で終える。reviewer の process は起動しない。
+
+- `--request` は、候補が複数のときに依頼の digest の先頭 (8 桁以上) で 1 つを選ぶ。それ以外では要らない。
 
 family、model、session の指定は option に置かない。手入力の宣言を根拠にしないためである。
 
@@ -53,9 +55,14 @@ family、model、session の指定は option に置かない。手入力の宣�
 
 次の順で判定し、最初の拒否を返す。どの拒否でも attempt・verdict・receipt を書かない。
 
-1. **request の特定**: `reviewInputRoots` の全 root から、`pr` と `exactHead` が一致する strict な request を集める。終端 (`hasTerminalReviewReceipt`) のものを除く。残りが 0 件で終端があれば `review_receipt_already_exists`、終端も無ければ `review_request_not_found`。残りの digest が 2 種類以上なら `review_request_ambiguous`。読めない request file があれば `review_request_unreadable` (読み飛ばさない)。以後の custody の読み書きは、request が保存されている root で行う。
-2. **head の照合**: 既存の `validateLiveReviewSubject` で、PR の現在の head が `--head` と一致することを確かめる。不一致は `pull_request_head_mismatch`。
-3. **審査者の特定**: §3.3。
+1. **request の収集**: `reviewInputRoots` の全 root から、`pr` と `exactHead` が一致する strict な request を集め、終端 (`hasTerminalReviewReceipt`) とそれ以外に分ける。読めない request file があれば `review_request_unreadable` (読み飛ばさない)。
+2. **審査者の特定**: §3.3。
+3. **request の決定**: 終端でない request のうち、著者が審査者と別 family のものを候補とする。著者 family を誤った依頼が残っていても、正しい依頼の審査を止めない。
+   - 候補が 1 種類なら、それを使う。以後の custody の読み書きは、request が保存されている root で行う。
+   - 2 種類以上なら `review_request_ambiguous` とし、候補ごとに `--request` の値、著者 family、著者 model、memoryId、依頼の時刻を表示する。どれが正しいかは推測しない。
+   - 候補が無く、別 family の著者の依頼が終端なら `review_receipt_already_exists`。同じ family の著者の依頼しか無ければ `same_family_reviewer_denied`。依頼が無ければ `review_request_not_found`。
+   - `--request` があれば、終端でない全ての request から digest の先頭で選ぶ。選んだ依頼が同じ family の著者なら、入場の検査で拒否する。
+   - 最後に、既存の `validateLiveReviewSubject` で PR の現在の head が `--head` と一致することを確かめる。不一致は `pull_request_head_mismatch`。
 4. **入場**: 既存の `reviewerAdmissionDenial` (同 family の拒否と model の下限)。`authorModel` は渡さない (順位を比較しない)。
 5. **private memory の分離**: 既存の `resolveReviewContextNamespaces` と `strictReviewerDenial`。command を実行した checkout の root から導く。
 
@@ -77,9 +84,11 @@ family、model、session の指定は option に置かない。手入力の宣�
 
 ### 3.5 依頼側の表示
 
-`review live-dispatch` は、理由が `codex_review_wake_unavailable` で request が保存済みのときだけ、exit 0 とし、request を保存したこと、wake は無いこと、Codex のセッションで打つ `review submit` を表示する。JSON は `ok: false` と理由をそのまま残し、`next` を足す。`published` とは表示しない。他の失敗は exit 1 のままである。
+`review live-dispatch` は、理由が `codex_review_wake_unavailable` で request が保存済みのときだけ、exit 0 とし、request を保存したこと、wake は無いこと、Codex のセッションで打つ `review submit` を表示する (依頼の digest を `--request` で付ける)。JSON は `ok: false` と理由をそのまま残し、`next` を足す。`published` とは表示しない。他の失敗は exit 1 のままである。
 
 Claude 宛ての review の wake の本文に、判定の提出に使う command を 1 行で示す。
+
+Claude 宛ての wake の失敗 (通知の置き場に書けないなど) も、request は保存済みである。残った request は `review submit` か `live-consume` で審査して閉じられるので、書き込みの前には断らない。結果は exit 1 と失敗の理由のままとし、提出の command を stderr と JSON の `next` に示す。stdout の文は変えない。
 
 ## 4. 不変条件
 
@@ -110,4 +119,14 @@ Claude 宛ての review の wake の本文に、判定の提出に使う command
 
 | ID | 検査 |
 |---|---|
-| CANDIDATE-U-GUIRV-001〜012 | 正本: L7 |
+| CANDIDATE-U-GUIRV-001〜017 | 正本: L7 |
+
+## 7. 導入先の手順 (Pack #48) と前提
+
+依頼 (`review live-dispatch`)、契約の表示 (`review submit`)、提出 (`review submit --verdict-file`)、合流 (`pr merge`) の 4 つで完結する。次の 3 つがそろって成り立つ。
+
+- **著者 model を求めない**: `live-dispatch` が委譲の記録から著者 model を導くと、GUI で直接書いた PR は `review_author_model_record_missing` で依頼を出せない。順位の比較の撤去 (#2480) が、この導出を外す。本書は著者 model を申告させる代わりの経路を足さない。
+- **誤った依頼の置き換え**: 著者 family を誤った依頼は、同じ `memoryId` で後から出した正しい依頼の PASS が置き換える (`review-verdict-rejection-recovery.md` §4.7)。§3.2 は正しい依頼へ判定を届けるだけで、置き換えの条件は変えない。`memoryId` を変えて出し直した依頼は、同書のとおり置き換えの対象にならない。
+- **保存先の名前**: Claude Code は path の英数字以外の文字をすべて `-` にした directory を使う (2026-12-24 に、実在する 1,185 件に例外が無いことを確かめた)。`claudeProjectSlug` は区切り文字だけを置き換えていたので、名前に `_` や `.` を持つ repo で保存先を引けず、`review_memory_namespace_unresolvable` になる。置き換えの規則を実物に合わせる。
+
+保存先そのもの (`~/.claude/projects/<slug>/memory`、`~/.codex/memories`) が無い環境では、`self-review-denial.md` §4.3 のとおり拒否される。本書はこの規則を変えない。

@@ -1043,7 +1043,7 @@ function readGenerationMarker(path: string): {
 /**
  * Resolve a live Claude VS Code consumer independently from the subject
  * worktree that authored the canonical review request.  Generation markers
- * are runtime state in the shared git common dir; only one fresh, compatible
+ * are runtime state in the shared git common dir; only one compatible
  * workspace may be selected.  The caller keeps the canonical request intact
  * when this returns a typed failure so it remains visible as backlog.
  */
@@ -1053,20 +1053,14 @@ export function resolveLiveClaudeWorkspace(repoRoot: string): ClaudeLiveWorkspac
 
   const workspaceIds = new Set<string>();
   let markerCount = 0;
-  let staleMarkerCount = 0;
   let incompatibleMarker = false;
   for (const name of readdirSync(root).filter((entry) => entry.endsWith(".generation"))) {
     markerCount += 1;
     const path = join(root, name);
-    let stat: ReturnType<typeof statSync>;
     try {
-      stat = statSync(path);
+      statSync(path);
     } catch {
       incompatibleMarker = true;
-      continue;
-    }
-    if (Date.now() - stat.mtimeMs > CLAUDE_INBOX_BACKLOG_WARN_AGE_MS) {
-      staleMarkerCount += 1;
       continue;
     }
     const marker = readGenerationMarker(path);
@@ -1092,10 +1086,7 @@ export function resolveLiveClaudeWorkspace(repoRoot: string): ClaudeLiveWorkspac
   }
   return {
     ok: false,
-    reason:
-      markerCount > 0 && staleMarkerCount === markerCount
-        ? "stale_claude_workspace"
-        : "no_live_claude_workspace",
+    reason: markerCount > 0 ? "incompatible_claude_workspace_schema" : "no_live_claude_workspace",
   };
 }
 
@@ -1117,22 +1108,41 @@ function observeClaudeSessions(
   nowMs = Date.now(),
 ): ClaudeSessionObservation {
   if (!existsSync(root)) return { activeSessionCount: 0, sessionStatus: "absent" };
-  let freshMarkerCount = 0;
+  let markerCount = 0;
   let activeSessionCount = 0;
   for (const name of readdirSync(root).filter((entry) => entry.endsWith(".generation"))) {
     try {
+      markerCount += 1;
       if (nowMs - statSync(join(root, name)).mtimeMs > CLAUDE_INBOX_BACKLOG_WARN_AGE_MS) continue;
-      freshMarkerCount += 1;
       if (readGenerationMarker(join(root, name))?.workspaceId === workspaceId)
         activeSessionCount += 1;
     } catch {
-      freshMarkerCount += 1;
+      markerCount += 1;
     }
   }
   return {
     activeSessionCount,
-    sessionStatus: activeSessionCount > 0 ? "active" : freshMarkerCount > 0 ? "unknown" : "absent",
+    sessionStatus: activeSessionCount > 0 ? "active" : markerCount > 0 ? "unknown" : "absent",
   };
+}
+
+/** Register this Claude GUI session before the SessionStart surfaces run. */
+export function registerClaudeWakeGenerationForSessionStart(input: {
+  repoRoot: string;
+  sessionId: string;
+}): { readonly ok: true } | { readonly ok: false; readonly reason: string } {
+  const project = requireProjectMemoryRoot(input.repoRoot);
+  const root = join(project.runtimeBusRoot, "claude-memory-wake");
+  ensureDir(root, { recursive: true });
+  const activation = activateClaudeWakeGeneration({
+    root,
+    sessionId: input.sessionId,
+    workspaceId: project.projectNamespace,
+    generation: `${process.pid}:${Date.now()}`,
+    runtimeSourceRevision: runtimeSourceRevision(),
+    leaseToken: randomBytes(32).toString("hex"),
+  });
+  return activation.ok ? { ok: true } : activation;
 }
 
 export function summarizeUnclaimedInbox(
@@ -1292,7 +1302,7 @@ export function renderClaudeWakeMessage(entry: ClaudeInboxEntry): string {
           exact_head: entry.exactHead,
           review_revision: entry.reviewRevision,
           author_family: entry.authorFamily,
-          submit_command: `ut-tdd review submit --pr ${entry.pr} --head ${entry.exactHead}`,
+          submit_command: `ut-tdd review submit --pr ${entry.pr} --head ${entry.exactHead} --request ${entry.requestDigest.slice(0, 12)}`,
         }
       : {}),
     body: [...entry.body].slice(0, CLAUDE_WAKE_BODY_MAX_CHARS).join(""),
@@ -1383,6 +1393,15 @@ export async function waitForClaudeMemory(input: {
     return marker ? inboxFileStem(marker.entryId) : null;
   });
   const generationPath = join(root, `${safeFilePart(input.sessionId)}.generation`);
+  const registeredGenerations = readdirSync(root).filter((name) => name.endsWith(".generation"));
+  if (
+    registeredGenerations.length === 1 &&
+    registeredGenerations[0] !== `${safeFilePart(input.sessionId)}.generation`
+  ) {
+    // SessionStart already registered a newer receiver. A late Stop hook from
+    // the prior session must not reactivate itself and supersede that receiver.
+    return { kind: "superseded" };
+  }
   const generation = `${process.pid}:${Date.now()}`;
   const leaseToken = randomBytes(32).toString("hex");
   const sourceRevision = runtimeSourceRevision();

@@ -53,7 +53,7 @@ owner: PM
 
 書き込みは次の 3 段に分ける。
 
-1. **起動前の確保 (reserve)**: 子プロセスを起動する前に、`.ut-tdd/delegation/records/` を作成し、`<recordId>.reserved` を新規作成 (排他) できることを確かめる。失敗したら子プロセスを起動せず、委譲を非 0 終了で止める (reason `delegation_record_reserve_failed`)。`.reserved` の中身は exact keys `{ schemaVersion, recordId, provider, reviewLane, model, headAtStart, startedAt, deadlineAt, ownerPid, ownerHost }` (schema `ut-tdd.delegation-reservation/v1`)。`model` は起動前に routing が解決した model で、解決できなければ `null`。`headAtStart` は `git rev-parse HEAD` の結果で取れなければ `null`。`deadlineAt` は子プロセスの最大実行時間 (spawn の `timeout`) を `startedAt` に足した時刻で、実装は子をこの時間で止める。ただしこの `timeout` は親プロセスが強制するので、**親が kill / crash した場合に子が `deadlineAt` を過ぎても動き続けないことは保証されない** (`timeout` を渡せない adapter は §3.2.1 の reap を行わず、導出は fail-close のままにする)。`ownerPid` / `ownerHost` は親プロセスの pid と hostname。
+1. **起動前の確保 (reserve)**: 子プロセスを起動する前に、`.ut-tdd/delegation/records/` を作成し、`<recordId>.reserved` を新規作成 (排他) できることを確かめる。失敗したら子プロセスを起動せず、委譲を非 0 終了で止める (reason `delegation_record_reserve_failed`)。`.reserved` の中身は exact keys `{ schemaVersion, recordId, provider, reviewLane, model, headAtStart, startedAt, deadlineAt, ownerPid, ownerHost }` (schema `ut-tdd.delegation-reservation/v1`)。`model` は起動前に routing が解決した model で、解決できなければ `null`。`headAtStart` は `git rev-parse HEAD` の結果で取れなければ `null`。`deadlineAt` は、owner が消えた予約の回収 (§3.2.1) を始めてよい時刻で、`startedAt` に 30 分を足した値とする。**子の実行時間の上限ではなく、実装は子を時間で止めない** (spawn に `timeout` を渡さない。`L7-provider-invocation-input-validation-test-design.md` の `U-CMDINPUT-024`。時間の上限には根拠が無く、動いている長い実装や review を止めるため。#3088 B06、`process-reap.md` §10)。子が `deadlineAt` を過ぎて動き続けることはあり、`deadlineAt` の経過を子の終了とみなさない。`ownerPid` / `ownerHost` は親プロセスの pid と hostname。
 2. **終了時の確定 (commit)**: 子プロセスの終了後に record を `<recordId>.json.tmp` へ書き、`.json` を新規作成 (排他。上書きしない公開) として公開し、成功したら `.reserved` を削除する。`.tmp` は導出が読まない (crash で残っても `.json` にならない)。確定に失敗したとき、委譲は既に実行済みなので「実行しない」は取り戻せない。`.json` を残さず (`.tmp` は削除する)、`.reserved` を証跡として残し、委譲を非 0 終了にして reason `delegation_record_commit_failed` を出す。残った `.reserved` は §3.2 で、`.json` と同じ重みの **候補** として読まれる (誤った model で進むことは無い)。
 3. **予約の解決 (resolve)**: 予約は次のいずれかで解決済みになる。(a) 同じ `recordId` の `<recordId>.json` が存在する (`.reserved` の削除に失敗して残っていても解決済み)。(b) 子プロセスが起動に至らなかった (spawn port が起動前に失敗した) とき、同じ `recordId` の `<recordId>.abandoned` を新規作成 (排他) する。`.abandoned` の作成に失敗したら予約は未解決のまま残る。(c) 回収 (reap、§3.2.1)。(c) は解決ではなく **候補の範囲を有限に閉じる** 操作である。
 
@@ -86,11 +86,11 @@ owner: PM
 
 未解決の予約が crash 等で永続しても導出が永久に止まらないよう、次の回収を行う。回収は **各 `--execute` の起動前の確保の直前に** 実行する (回収の失敗は委譲・導出を妨げない。失敗した予約は未回収のまま fail-close を保つ)。
 
-- 回収の条件 (すべて機械で判定できる): 未解決 (`.json` も `.abandoned` も `.reaped` も無い) かつ、(`ownerHost` が現在の hostname と違う、または `ownerPid` の process が生きていない) かつ `now >= deadlineAt`。この条件は **子の終了の証拠ではない** (`timeout` は親が強制するので、親が死ねば子は残り得る)。
+- 回収の条件 (すべて機械で判定できる): 未解決 (`.json` も `.abandoned` も `.reaped` も無い) かつ、(`ownerHost` が現在の hostname と違う、または `ownerPid` の process が生きていない) かつ `now >= deadlineAt`。この条件は **子の終了の証拠ではない** (子を時間で止めないので、親が死んでも子は残り得る)。
 - 回収の動作: `<recordId>.reaped` を新規作成 (排他) し、`headAtReap` に現在の HEAD を、`reapReason` に `owner_dead_deadline_passed` (終了未確認) を残す。`.reserved` は消さない。
 - 効果: 回収は予約を「解決」するが、子の終了を確認していないので **範囲は閉じない**。終了未確認の `.reaped` は §3.2 手順 3a の tombstone として働き、終点 head `T` が記録されるまで、`headAtStart` を祖先 (または同一) に持つ head の導出を `review_author_model_record_unconfirmed` で止める。`T` の記録後は祖先関係だけで範囲が閉じ、範囲内では通常の候補になる。
 
-**保証と限界 (停止性の言い直し)**: (1) 親が生きている間は `deadlineAt` までに `.json` か失敗か `.abandoned` に至る。(2) 親が死んだ予約は `deadlineAt` の後の回収で `.reaped` (終了未確認) になる。(3) 同一 host で OS が再起動すれば、次の導出が終点 head `T` を 1 回だけ記録し (人の手順は要らない)、`T` の先の head (再起動後の commit) は通常の導出に戻る。`T` と同一・`T` の祖先で `headAtStart` 以降の head は予約が候補のまま残り、別 model の record と同居すれば `ambiguous` で止まる (孤児の子が author した可能性が残るので正しい結果で、不具合ではない)。(4) 保証するのは **誤った model を返さないこと** (主性質) だけである。別 host が親・再起動なし・起動時刻不明の予約は `unconfirmed` が続く。
+**保証と限界 (停止性の言い直し)**: (1) 親が生きている間は、子の終了時に `.json` か失敗か `.abandoned` に至る。子が終わらない間は予約が残り、時間では打ち切らない (止めるのは委譲を起動した側で、止めた後は確定か (2) の回収に進む)。(2) 親が死んだ予約は `deadlineAt` の後の回収で `.reaped` (終了未確認) になる。(3) 同一 host で OS が再起動すれば、次の導出が終点 head `T` を 1 回だけ記録し (人の手順は要らない)、`T` の先の head (再起動後の commit) は通常の導出に戻る。`T` と同一・`T` の祖先で `headAtStart` 以降の head は予約が候補のまま残り、別 model の record と同居すれば `ambiguous` で止まる (孤児の子が author した可能性が残るので正しい結果で、不具合ではない)。(4) 保証するのは **誤った model を返さないこと** (主性質) だけである。別 host が親・再起動なし・起動時刻不明の予約は `unconfirmed` が続く。
 
 **既知の限界 (解かない)**: (a) どの ref からも到達できない commit (削除済み branch の commit など。到達による検出の対象外) と、子が worktree に残した未 commit の変更を、後から別の人が commit した head は、`T` の先の head として範囲外になり、孤児の子の作業が別 model の record に帰属し得る。(b) rebase / cherry-pick / squash で SHA が変わると祖先関係が切れる (通常の record と同じ限界)。(c) 時計が `startedAt` と起動の間に戻されると、再起動の判定が誤る (起動が `startedAt` より後に見えない場合は記録せず fail-close、進んで見える場合は誤って記録し得る)。
 
@@ -109,7 +109,7 @@ record は委譲の終了時点の HEAD (`headAtStart` / `headAtEnd`) で照合�
 3. 導出できないことを理由に review を止めない。
 4. record を書けない見込みのとき (起動前の確保に失敗) は委譲を実行しない。実行後に確定へ失敗したとき (E1)、親が crash したとき (E2) は、予約が残り、その model は開始 HEAD に関係なく候補になる。同じ family で別 model の record と同居すれば `ambiguous` で止まる。
 5. **主性質**: 子プロセスを起動して `.json` に至らなかった同じ provider の run (`reviewLane` false) が、exactHead の commit を author し得るとき、導出はその run の model と異なる model を返さない (E1〜E6 すべて)。範囲外にできるのは、予約より前の commit (予約の真の祖先) だけ。終了未確認の回収は範囲を閉じず、tombstone として止める (手順 3a)。
-6. 未解決の予約は有限時間で回収されるが (§3.2.1)、親の消失と期限だけの回収は子の終了を確認していないので終了未確認の tombstone になり、終点 head の記録 (同一 host の再起動を確認した最初の導出が 1 回だけ行う、§3.2 手順 3a) までは範囲の head の導出が止まる。記録後は祖先関係だけで範囲が閉じる。保証するのは誤った model を返さないことで、範囲内の `ambiguous` は正しい結果である (§3.2.1)。
+6. 親が消えた未解決の予約は有限時間で回収されるが (§3.2.1)、親の消失と期限だけの回収は子の終了を確認していないので終了未確認の tombstone になり、終点 head の記録 (同一 host の再起動を確認した最初の導出が 1 回だけ行う、§3.2 手順 3a) までは範囲の head の導出が止まる。記録後は祖先関係だけで範囲が閉じる。保証するのは誤った model を返さないことで、範囲内の `ambiguous` は正しい結果である (§3.2.1)。
 
 ## 5. 単体契約 (unit contract)
 

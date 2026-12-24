@@ -8,6 +8,7 @@ import {
   type ReviewReceipt,
   type ReviewRequest,
 } from "./review-dispatch.ts";
+import { readReviewFile } from "./review-input-roots.ts";
 import type { MergeExecutionReceipt } from "./review-merge-gate.ts";
 
 /** `git log -1 --format=%cI $(git merge-base HEAD origin/main)` の UTC 値。 */
@@ -157,7 +158,7 @@ function readJsonFiles<T>(repoRoot: string, category: "requests" | "receipts"): 
   return readdirSync(directory)
     .filter((name) => name.endsWith(".json"))
     .sort()
-    .map((name) => JSON.parse(readFileSync(join(directory, name), "utf8")) as T);
+    .map((name) => readReviewFile<T>(join(directory, name)));
 }
 
 export function readReviewInputs(repoRoot: string): {

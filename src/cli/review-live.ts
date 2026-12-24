@@ -2,10 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import type { Command } from "commander";
-import type {
-  LiveReviewDispatchResult,
-  LiveReviewWakeRoutingFailure,
-} from "../feedback/live-review-projection.ts";
+import type { LiveReviewDispatchResult } from "../feedback/live-review-projection.ts";
 import {
   type CanonicalReviewWake,
   consumeLiveReview,
@@ -24,9 +21,9 @@ import {
 } from "../memory/service.ts";
 import {
   buildClaudeProviderReviewInboxEntry,
+  claudeWorkspaceId,
   decodeClaudeInboxEntry,
   publishClaudeInboxEntry,
-  resolveLiveClaudeTarget,
 } from "../runtime/claude-memory-wake.ts";
 import { detectMode } from "../runtime/detect.ts";
 import { requireProjectMemoryRoot } from "../runtime/project-memory-root.ts";
@@ -50,12 +47,6 @@ export interface LiveReviewCommandDeps {
     repoRoot: string,
     projection: Extract<ReviewVerdictProjectionResult, { ok: true }>,
   ) => void;
-  readonly resolveWakeTarget: (
-    repoRoot: string,
-    provider: "codex" | "claude",
-  ) =>
-    | { readonly ok: true; readonly workspaceId: string; readonly sessionId: string }
-    | { readonly ok: false; readonly reason: LiveReviewWakeRoutingFailure };
   /** Optional provider-native wake surface. Absent Codex surfaces fail closed. */
   readonly publishCodexReviewWake?: (repoRoot: string, wake: CanonicalReviewWake) => void;
 }
@@ -288,16 +279,14 @@ function publishClaudeReviewWake(input: {
   readonly operationId: string;
   readonly wake: CanonicalReviewWake;
 }): void {
-  const target = input.deps.resolveWakeTarget(input.repoRoot, "claude");
-  if (!target.ok) throw new LiveReviewWakeError(target.reason);
   const project = requireProjectMemoryRoot(input.repoRoot);
   const notification = buildClaudeProviderReviewInboxEntry({
     memory: input.memory,
     projectId: project.projectId,
     operationId: input.operationId,
-    workspaceId: target.workspaceId,
+    workspaceId: claudeWorkspaceId(input.repoRoot),
     producer: { provider: "codex", sessionId: resolveRuntimeSessionId() },
-    target: { scope: "session", provider: "claude", sessionId: target.sessionId },
+    target: { scope: "lane", provider: "claude" },
     requestDigest: input.wake.requestDigest,
     requestPath: input.wake.requestPath,
     pr: input.wake.request.pr,
@@ -308,7 +297,10 @@ function publishClaudeReviewWake(input: {
   publishClaudeInboxEntry(input.repoRoot, notification);
 }
 
-/** Codex には wake の配線が無い。request は保存済みなので、Codex のセッションが打つ command を示す (#907)。 */
+/**
+ * wake に失敗しても request は保存済みなので、審査者のセッションが打つ command を示す (#907)。
+ * Codex には wake の配線が無いので成功として扱い、Claude への通知の失敗は失敗のままにする。
+ */
 function reportLiveDispatch(input: {
   readonly result: LiveReviewDispatchResult;
   readonly requestedAt: string;
@@ -318,10 +310,11 @@ function reportLiveDispatch(input: {
 }): void {
   const { result, requestedAt } = input;
   const next =
-    !result.ok && result.backlog && result.reason === "codex_review_wake_unavailable"
-      ? reviewSubmitCommand(Number(input.pr), input.head)
+    !result.ok && result.backlog
+      ? reviewSubmitCommand(Number(input.pr), input.head, result.backlog.requestDigest.slice(0, 12))
       : undefined;
-  const summary = next
+  const storedForCodex = !result.ok && next && result.reason === "codex_review_wake_unavailable";
+  const summary = storedForCodex
     ? `request stored, no Codex wake; run in the Codex session: ${next}`
     : result.ok
       ? "published"
@@ -330,7 +323,12 @@ function reportLiveDispatch(input: {
   process.stdout.write(
     input.json ? `${JSON.stringify(output, null, 2)}\n` : `review live-dispatch: ${summary}\n`,
   );
-  process.exitCode = result.ok || next ? 0 : 1;
+  if (next && !storedForCodex) {
+    process.stderr.write(
+      `review live-dispatch: request stored; run in the Claude session: ${next}\n`,
+    );
+  }
+  process.exitCode = result.ok || storedForCodex ? 0 : 1;
 }
 
 export function registerLiveReviewCommands(
@@ -345,7 +343,6 @@ export function registerLiveReviewCommands(
     runReview: ({ repoRoot, provider, args }) =>
       executeLiveReviewDelegation({ repoRoot, provider, args }),
     publishReceipt: publishLiveReviewReceipt,
-    resolveWakeTarget: (repoRoot) => resolveLiveClaudeTarget(repoRoot),
     ...overrides,
   };
   review

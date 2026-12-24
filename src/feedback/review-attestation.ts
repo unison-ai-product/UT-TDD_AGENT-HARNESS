@@ -9,14 +9,18 @@ import {
   readFileSync,
   rmSync,
   unlinkSync,
-  writeFileSync,
   writeSync,
 } from "node:fs";
 import { join } from "node:path";
-import { ensureDir } from "../shared/fs.ts";
+import { ensureDir, replaceFileSync } from "../shared/fs.ts";
 import { type ReviewContextNamespaces, strictReviewerDenial } from "./review-context-namespace.ts";
 import type { ReviewReceipt } from "./review-dispatch.ts";
-import { extractRoleVerdict } from "./review-verdict-contract.ts";
+import {
+  extractRoleVerdict,
+  parseReviewVerdictEnvelope,
+  REVIEW_VERDICT_SCHEMA_VERSION,
+  type ReviewVerdictEnvelope,
+} from "./review-verdict-contract.ts";
 import {
   appendReviewCustodyAudit,
   assertReviewVerdictPath,
@@ -26,8 +30,6 @@ import {
   hasTerminalReviewReceipt,
   isAttemptCompletedEvent,
   isStrictReviewRequest,
-  REVIEW_VERDICT_SCHEMA_VERSION,
-  type ReviewVerdictEnvelope,
   readReviewCustodyAudit,
   recordReviewAttemptFailure,
   recordReviewAttemptVerdictRejection,
@@ -142,7 +144,7 @@ function persist(input: { repoRoot: string; category: "requests" | "receipts"; v
   const directory = join(repoRoot, ".ut-tdd", "review", category);
   ensureDir(directory, { recursive: true });
   const path = join(directory, `${valueDigest}.json`);
-  writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`, "utf8");
+  replaceFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
   return { path, digest: valueDigest };
 }
 
@@ -435,6 +437,31 @@ export function issueReviewRequest(input: {
   return { ok: true, request, ...persisted };
 }
 
+/** 封筒が依頼・attempt・reviewer と一致しなければ、拒否の理由を返す。 */
+function verdictEnvelopeDenial(
+  input: { readonly request: ReviewAttestationRequest; readonly attestation: ReviewAttestation },
+  verdictText: string,
+  attempt: number,
+): string | undefined {
+  const envelope = parseReviewVerdictEnvelope(verdictText);
+  if (!envelope.ok) return envelope.reason;
+  const expected: ReviewVerdictEnvelope = {
+    schemaVersion: REVIEW_VERDICT_SCHEMA_VERSION,
+    requestDigest: reviewRequestDigest(input.request),
+    attempt,
+    pr: input.request.pr,
+    exactHead: input.request.exactHead,
+    reviewRevision: input.request.reviewRevision,
+    reviewerProvider: input.attestation.provider,
+    reviewerModel: input.attestation.model,
+    invocationNonce: input.request.invocationNonce ?? "",
+  };
+  const keys = Object.keys(expected) as Array<keyof ReviewVerdictEnvelope>;
+  return keys.every((key) => envelope.value[key] === expected[key])
+    ? undefined
+    : "verdict_identity_mismatch";
+}
+
 export function projectReviewVerdict(input: {
   repoRoot: string;
   request: ReviewAttestationRequest;
@@ -513,23 +540,8 @@ export function projectReviewVerdict(input: {
     return rejectedVerdict(input, "verdict_file_unreadable");
   }
   if (strictCustody) {
-    const envelope = parseReviewVerdictEnvelope(verdictText);
-    if (!envelope.ok) return rejectedVerdict(input, envelope.reason);
-    const expected: ReviewVerdictEnvelope = {
-      schemaVersion: REVIEW_VERDICT_SCHEMA_VERSION,
-      requestDigest: reviewRequestDigest(input.request),
-      attempt: expectedAttempt as number,
-      pr: input.request.pr,
-      exactHead: input.request.exactHead,
-      reviewRevision: input.request.reviewRevision,
-      reviewerProvider: input.attestation.provider,
-      reviewerModel: input.attestation.model,
-      invocationNonce: input.request.invocationNonce ?? "",
-    };
-    for (const key of Object.keys(expected) as Array<keyof ReviewVerdictEnvelope>) {
-      if (envelope.value[key] !== expected[key])
-        return rejectedVerdict(input, "verdict_identity_mismatch");
-    }
+    const mismatch = verdictEnvelopeDenial(input, verdictText, expectedAttempt as number);
+    if (mismatch) return rejectedVerdict(input, mismatch);
   }
   const extracted = extractRoleVerdict(verdictText, input.attestation.role);
   if (!extracted.ok) return rejectedVerdict(input, extracted.reasons[0] ?? "verdict_invalid");
@@ -575,53 +587,4 @@ export function projectReviewVerdict(input: {
   }
   const persisted = persist({ repoRoot: input.repoRoot, category: "receipts", value: receipt });
   return { ok: true, receipt, ...persisted };
-}
-
-function parseReviewVerdictEnvelope(
-  text: string,
-): { ok: true; value: ReviewVerdictEnvelope } | { ok: false; reason: string } {
-  const values = new Map<string, string>();
-  const fields = [
-    "schema_version",
-    "request_digest",
-    "attempt",
-    "pr",
-    "exact_head",
-    "review_revision",
-    "reviewer_provider",
-    "reviewer_model",
-    "invocation_nonce",
-  ];
-  for (const line of text.split(/\r?\n/)) {
-    if (line.trim() === "" || /^VERDICT:/.test(line)) break;
-    const match = /^([a-z_]+):[ \t]*(.*)$/.exec(line);
-    if (!match) continue;
-    if (!fields.includes(match[1])) return { ok: false, reason: "verdict_identity_mismatch" };
-    if (values.has(match[1])) return { ok: false, reason: "verdict_identity_mismatch" };
-    values.set(match[1], match[2].trim());
-  }
-  if (fields.some((field) => !values.has(field)))
-    return { ok: false, reason: "verdict_identity_mismatch" };
-  const attempt = Number(values.get("attempt"));
-  const pr = Number(values.get("pr"));
-  if (!Number.isSafeInteger(attempt) || attempt < 1 || !Number.isSafeInteger(pr) || pr < 1) {
-    return { ok: false, reason: "verdict_identity_mismatch" };
-  }
-  const provider = values.get("reviewer_provider");
-  if (provider !== "codex" && provider !== "claude")
-    return { ok: false, reason: "verdict_identity_mismatch" };
-  return {
-    ok: true,
-    value: {
-      schemaVersion: values.get("schema_version") as typeof REVIEW_VERDICT_SCHEMA_VERSION,
-      requestDigest: values.get("request_digest") as string,
-      attempt,
-      pr,
-      exactHead: values.get("exact_head") as string,
-      reviewRevision: values.get("review_revision") as string,
-      reviewerProvider: provider,
-      reviewerModel: values.get("reviewer_model") as string,
-      invocationNonce: values.get("invocation_nonce") as string,
-    },
-  };
 }

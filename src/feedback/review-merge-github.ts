@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "../github/gh-command.ts";
+import type { GitChange } from "../github/git-diff.ts";
 import { type PocAdmissionFacts, readPocAdmissionFacts } from "../github/poc-merge-admission.ts";
 import { type CiState, evaluateCiState } from "./merge-gate-ci.ts";
 import { type MergeGateConfig, readMergeGateConfig } from "./merge-gate-config.ts";
@@ -7,6 +8,7 @@ import type { HoldFacts } from "./merge-hold.ts";
 import { readGhHoldFacts } from "./merge-hold-github.ts";
 import { type PolicyPrFacts, readGhPolicyFacts } from "./policy-gate-facts.ts";
 import { GIT_TIMEOUT_MS, rethrowGitTimeout } from "./pr-merge-progress.ts";
+import { readPullRequestChanges } from "./refactor-judgement-gate.ts";
 import type { PrObservation } from "./review-dispatch.ts";
 
 export interface MergeGateFacts extends PrObservation {
@@ -45,6 +47,7 @@ export function ciDenyReasons({ ciState }: MergeGateFacts): string[] {
 
 export interface GhPrMergePorts {
   getPullRequest: (pr: number, requiredChecks?: readonly string[] | null) => MergeGateFacts;
+  getPullRequestChanges: (pr: number) => GitChange[];
   /** 既定ブランチと必須 check。省略時は全 check を判定し、main と比べる (緩む方向の既定は無い)。 */
   readGateConfig?: (repoRoot: string) => MergeGateConfig;
   mergePullRequest: (pr: number, headSha: string) => void;
@@ -248,6 +251,7 @@ export function createGhPrMergePorts(
   const runGh = dependencies.execFileSync ?? execFileSync;
   return {
     getPullRequest: (pr, requiredChecks) => readGhFacts(pr, runGh, requiredChecks),
+    getPullRequestChanges: (pr) => readPullRequestChanges(pr, runGh),
     readGateConfig: (repoRoot) => readMergeGateConfig(repoRoot, runGh),
     mergePullRequest: (pr, headSha) => {
       runGh("gh", ["pr", "merge", String(pr), "--merge", "--match-head-commit", headSha], {

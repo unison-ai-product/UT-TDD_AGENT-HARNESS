@@ -23,7 +23,10 @@ import {
   issueReviewRequest,
   type ReviewVerdictProjectionResult,
 } from "../../src/feedback/review-attestation.ts";
-import type { ClaudeReviewInboxEntry } from "../../src/runtime/claude-memory-wake.ts";
+import {
+  type ClaudeReviewInboxEntry,
+  claudeWorkspaceId,
+} from "../../src/runtime/claude-memory-wake.ts";
 import { resolveProjectMemoryRoot } from "../../src/runtime/project-memory-root.ts";
 import { prepareReviewFixtureRoot, withReviewHome } from "./support/delegation-record-fixture.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
@@ -142,20 +145,15 @@ describe("review live CLI composition", () => {
     });
   });
 
-  it("U-MEMWAKE-007: routes the derived wake to the live workspace while preserving request identity", async () => {
+  it("U-MEMWAKE-007: publishes the derived wake to its project lane while preserving request identity", async () => {
     const { root, memoryPath } = fixture();
     execFileSync("git", ["init", "-q"], { cwd: root });
-    const targetWorkspaceId = "f".repeat(64);
+    const targetWorkspaceId = claudeWorkspaceId(root);
     const program = new Command().exitOverride();
     registerLiveReviewCommands(program.command("review"), {
       repoRoot: () => root,
       providerAvailable: () => true,
       validateReviewSubject: () => ({ ok: true }),
-      resolveWakeTarget: () => ({
-        ok: true,
-        workspaceId: targetWorkspaceId,
-        sessionId: "claude-session",
-      }),
     });
     const originalWrite = process.stdout.write;
     const originalExitCode = process.exitCode;
@@ -197,6 +195,7 @@ describe("review live CLI composition", () => {
     const request = JSON.parse(readFileSync(requestPath, "utf8")) as Record<string, unknown>;
     expect(envelope).toMatchObject({
       targetWorkspaceId,
+      target: { scope: "lane", provider: "claude" },
       exactHead: head,
       pr: 319,
       reviewRevision: request.reviewRevision,
@@ -209,7 +208,7 @@ describe("review live CLI composition", () => {
     });
   });
 
-  it("U-MEMWAKE-007: keeps the canonical request as backlog when no live target exists", async () => {
+  it("CANDIDATE-MEMWAKE-LIVENESS-013: publishes an implicit lane action when no session is registered", async () => {
     const { root, memoryPath } = fixture();
     execFileSync("git", ["init", "-q"], { cwd: root });
     const program = new Command().exitOverride();
@@ -217,7 +216,6 @@ describe("review live CLI composition", () => {
       repoRoot: () => root,
       providerAvailable: () => true,
       validateReviewSubject: () => ({ ok: true }),
-      resolveWakeTarget: () => ({ ok: false, reason: "no_live_claude_workspace" }),
     });
     const originalWrite = process.stdout.write;
     const originalExitCode = process.exitCode;
@@ -248,23 +246,29 @@ describe("review live CLI composition", () => {
     }
     const requests = readdirSync(join(root, ".ut-tdd", "review", "requests"));
     expect(requests).toHaveLength(1);
-    expect(() => readdirSync(wakeInboxRoot(root))).toThrow();
+    const inbox = wakeInboxRoot(root);
+    const entries = readdirSync(inbox).filter((name) => name.endsWith(".json"));
+    expect(entries).toHaveLength(1);
+    const envelope = JSON.parse(readFileSync(join(inbox, entries[0]), "utf8")) as Record<
+      string,
+      unknown
+    >;
+    expect(envelope).toMatchObject({
+      targetWorkspaceId: claudeWorkspaceId(root),
+      target: { scope: "lane", provider: "claude" },
+      purpose: "review",
+      requestPath: expect.stringContaining(".ut-tdd/review/requests/"),
+    });
   });
 
-  it("U-RVATT-024: does not resolve Claude workspace for a Codex reviewer", async () => {
+  it("U-RVATT-024: does not publish to Claude inbox for a Codex reviewer", async () => {
     const { root, memoryPath } = fixture();
     execFileSync("git", ["init", "-q"], { cwd: root });
-    const resolveWakeTarget = vi.fn(() => ({
-      ok: true as const,
-      workspaceId: "f".repeat(64),
-      sessionId: "claude-session",
-    }));
     const program = new Command().exitOverride();
     registerLiveReviewCommands(program.command("review"), {
       repoRoot: () => root,
       providerAvailable: () => true,
       validateReviewSubject: () => ({ ok: true }),
-      resolveWakeTarget,
     });
     const originalWrite = process.stdout.write;
     const originalExitCode = process.exitCode;
@@ -293,7 +297,6 @@ describe("review live CLI composition", () => {
       process.stdout.write = originalWrite;
       process.exitCode = originalExitCode;
     }
-    expect(resolveWakeTarget).not.toHaveBeenCalled();
     expect(() => readdirSync(wakeInboxRoot(root))).toThrow();
     const requests = readdirSync(join(root, ".ut-tdd", "review", "requests"));
     expect(requests).toHaveLength(2);
@@ -310,18 +313,12 @@ describe("review live CLI composition", () => {
   it("U-RVATT-024: uses an injected Codex wake surface without touching Claude workspace", async () => {
     const { root, memoryPath } = fixture();
     execFileSync("git", ["init", "-q"], { cwd: root });
-    const resolveWakeTarget = vi.fn(() => ({
-      ok: true as const,
-      workspaceId: "f".repeat(64),
-      sessionId: "claude-session",
-    }));
     const publishCodexReviewWake = vi.fn();
     const program = new Command().exitOverride();
     registerLiveReviewCommands(program.command("review"), {
       repoRoot: () => root,
       providerAvailable: () => true,
       validateReviewSubject: () => ({ ok: true }),
-      resolveWakeTarget,
       publishCodexReviewWake,
     });
     const originalWrite = process.stdout.write;
@@ -351,7 +348,6 @@ describe("review live CLI composition", () => {
       process.stdout.write = originalWrite;
       process.exitCode = originalExitCode;
     }
-    expect(resolveWakeTarget).not.toHaveBeenCalled();
     expect(publishCodexReviewWake).toHaveBeenCalledWith(
       realpathSync.native(root),
       expect.objectContaining({ purpose: "review", reviewer: "codex" }),

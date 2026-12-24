@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { MakeDirectoryOptions } from "node:fs";
 import {
   closeSync,
@@ -9,11 +10,16 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  renameSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 
 export const WIN32_TOLERATED_DIRECTORY_FSYNC_CODES = ["EPERM"] as const;
+
+const RENAME_ATTEMPTS = 20;
+const RENAME_RETRY_MS = 10;
 
 export interface DirectoryFsyncDeps {
   readonly platform: NodeJS.Platform;
@@ -130,6 +136,35 @@ export function readRegularFileSync(
 export function readRegularTextSync(path: string): string | undefined {
   const file = readRegularFileSync(path, { rejectSymlink: true });
   return file.kind === "file" ? file.bytes.toString("utf8") : undefined;
+}
+
+/**
+ * Writes the whole content next to the target and renames it into place, so a crash or a
+ * failed write never leaves a partial target; the previous file stays intact. Windows refuses
+ * the rename while another process has the target open, so that case is retried briefly.
+ */
+export function replaceFileSync(
+  path: string,
+  data: string,
+  deps: { readonly rename: (from: string, to: string) => void } = { rename: renameSync },
+): void {
+  const temporary = `${path}.tmp-${process.pid}-${randomUUID()}`;
+  try {
+    writeFileSync(temporary, data, { encoding: "utf8", flag: "wx", flush: true });
+    for (let attempt = 1; ; attempt++) {
+      try {
+        deps.rename(temporary, path);
+        return;
+      } catch (error) {
+        const busy = ["EPERM", "EACCES", "EBUSY"].includes(errorCode(error) ?? "");
+        if (!busy || attempt >= RENAME_ATTEMPTS) throw error;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, RENAME_RETRY_MS);
+      }
+    }
+  } catch (error) {
+    rmSync(temporary, { force: true });
+    throw error;
+  }
 }
 
 /**

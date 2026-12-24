@@ -194,7 +194,7 @@ export function policyStatusUpdate(
     state: "failure",
     description: `${ids} に違反`.slice(0, 140),
     holdComment: [
-      `Harness Policy に抵触するため merge を保留します (${ids})。PR は開いたままで、訂正後の独立再審で解消できます。`,
+      `Harness Policy に抵触するため merge を保留します (${ids})。PR は開いたままです。是正 commit で head を進め、新しい head の独立再審で PASS を得ると merge できます。`,
       ...outcome.value.quotes.map((quote) => `> ${quote}`),
     ].join("\n"),
     nonBlocking,

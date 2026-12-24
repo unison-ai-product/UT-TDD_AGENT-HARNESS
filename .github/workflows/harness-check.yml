@@ -58,14 +58,14 @@ jobs:
       lane: ${{ steps.classify.outputs.lane }}
     steps:
       - name: checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
 
       - name: setup node (harness 実行系の正式 runtime、PLAN-L7-462 step 2)
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: "24.22.3"
+          node-version-file: .node-version
           cache: npm
 
       - name: install deps (frozen)
@@ -93,14 +93,14 @@ jobs:
       statuses: write
     steps:
       - name: checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
 
       - name: setup node (harness 実行系の正式 runtime、PLAN-L7-462 step 2)
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: "24.22.3"
+          node-version-file: .node-version
           cache: npm
 
       - name: install deps (frozen)
@@ -164,7 +164,7 @@ jobs:
         run: node dev/scripts/ci-unit-done.mjs
 
       - name: upload unit done marker (pr-discipline)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: unit-done-harness-check-pr-discipline-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/unit-done.json
@@ -179,14 +179,14 @@ jobs:
       issues: read
     steps:
       - name: checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
 
       - name: setup node (harness 実行系の正式 runtime、PLAN-L7-462 step 2)
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: "24.22.3"
+          node-version-file: .node-version
           cache: npm
 
       - name: install deps (frozen)
@@ -208,7 +208,7 @@ jobs:
       # G2 (#2179): 単位ごとの vitest の JSON 報告。集約の件数の判定 (L6 ci-unit-selection §13) の実行記録になる。
       - name: upload unit vitest report (static)
         if: ${{ always() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: unit-report-harness-check-static-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/unit-vitest-report.json
@@ -262,7 +262,7 @@ jobs:
         run: node dev/scripts/ci-unit-done.mjs
 
       - name: upload unit done marker (static)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: unit-done-harness-check-static-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/unit-done.json
@@ -274,14 +274,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
 
       - name: setup node (harness 実行系の正式 runtime、PLAN-L7-462 step 2)
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: "24.22.3"
+          node-version-file: .node-version
           cache: npm
 
       - name: install deps (frozen)
@@ -319,7 +319,7 @@ jobs:
 
       - name: upload unit vitest report (linux)
         if: ${{ always() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: unit-report-harness-check-linux-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/unit-vitest-report.json
@@ -339,7 +339,7 @@ jobs:
         run: node dev/scripts/windows-ci-shard-evidence.mjs lane
 
       - name: upload Linux harness lane evidence
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: harness-lane-${{ steps.lane-evidence.outputs.leg }}-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}-evidence
           path: ${{ runner.temp }}/lane-evidence.json
@@ -354,7 +354,7 @@ jobs:
         run: node dev/scripts/ci-unit-done.mjs
 
       - name: upload unit done marker (linux)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: unit-done-harness-check-linux-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/unit-done.json
@@ -369,7 +369,7 @@ jobs:
         run: node dev/scripts/ci-unit-done.mjs
 
       - name: upload Linux harness lane aggregate success marker
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: harness-lane-linux-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}-success
           path: ${{ runner.temp }}/lane-success.json
@@ -390,14 +390,14 @@ jobs:
         shard: ["1/3", "2/3", "3/3"]
     steps:
       - name: checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
 
       - name: setup node (harness 実行系の正式 runtime、PLAN-L7-462 step 2)
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: "24.22.3"
+          node-version-file: .node-version
           cache: npm
 
       - name: install deps (frozen)
@@ -424,7 +424,7 @@ jobs:
         run: node dev/scripts/windows-ci-shard-evidence.mjs lane
 
       - name: upload harness lane evidence
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: harness-lane-${{ steps.lane-evidence.outputs.leg }}-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}-evidence
           path: ${{ runner.temp }}/lane-evidence.json
@@ -460,7 +460,7 @@ jobs:
 
       - name: upload Windows shard evidence
         if: ${{ steps.classify.outputs.lane == 'full' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: windows-shard-${{ steps.shard-evidence.outputs.index }}-of-3-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}-evidence
           path: ${{ runner.temp }}/shard-evidence.json
@@ -468,7 +468,7 @@ jobs:
 
       - name: upload unit vitest report (windows)
         if: ${{ always() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: unit-report-harness-check-windows-${{ strategy.job-index }}-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/windows-vitest-report.json
@@ -492,7 +492,7 @@ jobs:
         run: node dev/scripts/ci-unit-done.mjs
 
       - name: upload unit done marker (windows)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: unit-done-harness-check-windows-${{ strategy.job-index }}-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/unit-done.json
@@ -507,7 +507,7 @@ jobs:
         run: node dev/scripts/ci-unit-done.mjs
 
       - name: upload harness lane aggregate success marker
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: harness-lane-${{ steps.lane-evidence.outputs.leg }}-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}-success
           path: ${{ runner.temp }}/lane-success.json
@@ -524,7 +524,7 @@ jobs:
 
       - name: upload Windows shard aggregate success marker
         if: ${{ steps.classify.outputs.lane == 'full' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: windows-shard-${{ steps.shard-evidence.outputs.index }}-of-3-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}-success
           path: ${{ runner.temp }}/shard-success.json
@@ -539,14 +539,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
 
       - name: setup node (sealed generation runtime)
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: "24.22.3"
+          node-version-file: .node-version
           cache: npm
 
       - name: install deps (frozen)
@@ -559,7 +559,7 @@ jobs:
         run: node dev/scripts/node-generation-ci.mjs
 
       - name: upload sealed Node generation evidence (node-generation-linux)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: node-generation-linux-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}-evidence
           path: |-
@@ -575,7 +575,7 @@ jobs:
         run: node dev/scripts/ci-unit-done.mjs
 
       - name: upload unit done marker (node-generation-linux)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: unit-done-node-generation-linux-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/unit-done.json
@@ -590,7 +590,7 @@ jobs:
         run: node dev/scripts/ci-unit-done.mjs
 
       - name: upload Node generation aggregate success marker (linux)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: node-generation-linux-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}-success
           path: ${{ runner.temp }}/node-generation-success.json
@@ -602,14 +602,14 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
 
       - name: setup node (sealed generation runtime)
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: "24.22.3"
+          node-version-file: .node-version
           cache: npm
 
       - name: install deps (frozen)
@@ -622,7 +622,7 @@ jobs:
         run: node dev/scripts/node-generation-ci.mjs
 
       - name: upload sealed Node generation evidence (node-generation-windows)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: node-generation-windows-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}-evidence
           path: |-
@@ -638,7 +638,7 @@ jobs:
         run: node dev/scripts/ci-unit-done.mjs
 
       - name: upload unit done marker (node-generation-windows)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: unit-done-node-generation-windows-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/unit-done.json
@@ -653,7 +653,7 @@ jobs:
         run: node dev/scripts/ci-unit-done.mjs
 
       - name: upload Node generation aggregate success marker (windows)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: node-generation-windows-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}-success
           path: ${{ runner.temp }}/node-generation-success.json
@@ -669,30 +669,30 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
 
       - name: setup node (aggregate admission runtime)
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: "24.22.3"
+          node-version-file: .node-version
 
       - name: download Node generation evidence
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: node-generation-*-run-*-attempt-*
           path: ${{ runner.temp }}/aggregate-evidence
 
       - name: download harness lane evidence
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: harness-lane-*-run-*-attempt-*
           path: ${{ runner.temp }}/aggregate-evidence
           merge-multiple: false
 
       - name: download Windows shard evidence
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: windows-shard-*-run-*-attempt-*
           path: ${{ runner.temp }}/aggregate-evidence
@@ -750,7 +750,7 @@ jobs:
 
       - name: download unit vitest reports
         if: ${{ always() }}
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: unit-report-*-attempt-*
           path: ${{ runner.temp }}/unit-reports
@@ -759,7 +759,7 @@ jobs:
       # #2524: 完了印も同じ置き場へ download する (現 run の全 attempt。別 run は読まない)。
       - name: download unit done markers
         if: ${{ always() }}
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: unit-done-*-attempt-*
           path: ${{ runner.temp }}/unit-reports

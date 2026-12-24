@@ -28,11 +28,11 @@ Claude の model は、常に各 family の最新世代を使う。新しい世�
 
 ## 3. 版付き ID の表引き
 
-`src/team/canonical-model-id.ts` の `canonicalModelId` は、`claude-<family>-<N>[-<M>][-<日付 8 桁>]` の形だけを family の alias へ写す。rank 表、effort ラダー、author model の一覧は、写した値で引く。
+`src/team/canonical-model-id.ts` の `canonicalModelId` は、`claude-<family>-<N>[-<M>][-<日付 8 桁>]` の形と family の alias だけを、family の alias へ写す。末尾の `[1m]` は Claude Code が文脈長の指定に付ける印で、model の系列を変えないので、外してから照合する。rank 表、effort ラダー、author model の一覧は、写した値で引く。
 
 - 記録済みの author model・receipt・session は、世代に依らず同じ family と tier になる。以前は表に無かった版も、同じ family の tier になる。
-- 形が一致しないもの (接尾語、`[1m]`、未知の family、Codex の ID) は写さない。表に無ければ、従来どおり未知として拒否する。
-- 記録と verdict の文字列は書き換えない。正規化は表引きだけに使う。
+- 形が一致しないもの (`[1m]` 以外の接尾語、未知の family、`best`、Codex の ID) は写さない。`[1m]` を外しても形が一致しなければ、入力のまま返す。表に無ければ、従来どおり未知として拒否する。
+- 記録と verdict の文字列は書き換えない。正規化は表引きだけに使う。`--model` に渡せる文字の範囲 (`provider-invocation-input-validation.md` §2) は変えない。
 
 ## 4. 証跡の model ID
 
@@ -44,7 +44,7 @@ runtime が解決後の ID を報告する経路 (transcript など) は、そ�
 
 | 対象 | 事前条件 (pre) | 事後条件 (post) | 不変条件 (invariant) |
 |---|---|---|---|
-| `canonicalModelId` | model の文字列 | 版付きの Claude ID は family の alias、それ以外は入力のまま | 純粋関数。部分一致で family を推測しない |
+| `canonicalModelId` | model の文字列 | 版付きの Claude ID と alias は、末尾の `[1m]` の有無によらず family の alias、それ以外は入力のまま | 純粋関数。部分一致で family を推測しない |
 
 ### oracle (L7 pair で固定する)
 

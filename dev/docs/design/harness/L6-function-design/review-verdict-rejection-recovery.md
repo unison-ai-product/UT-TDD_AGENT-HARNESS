@@ -11,7 +11,7 @@ created: 2026-11-26
 issue: 1986
 ---
 
-> **L6 contract marker**: `surfaceVerdictRejection(result, request, attempt) => RejectionNotice` と `recordStrictVerdictRejection(input) => VerdictRejectionRecord` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。本書は、reviewer の verdict が拒否されたときに (a) 理由を実行した側へ出す規則と (b) 同じ request の次の attempt で取り直せる条件を凍結する。oracle は `dev/docs/test-design/harness/L7-unit/L7-review-verdict-rejection-recovery-test-design.md` の `CANDIDATE-U-RVREJ-001`〜`021` が固定する (L7 pair は本書と同時に起票する。011〜021 は §4.5〜§4.7 の oracle で、2026-12-24 に足した)。行番号は 2026-11-26 の `origin/main` (`b7d5ca65f`) で測った。
+> **L6 contract marker**: `surfaceVerdictRejection(result, request, attempt) => RejectionNotice` と `recordStrictVerdictRejection(input) => VerdictRejectionRecord` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。本書は、reviewer の verdict が拒否されたときに (a) 理由を実行した側へ出す規則と (b) 同じ request の次の attempt で取り直せる条件を凍結する。oracle は `dev/docs/test-design/harness/L7-unit/L7-review-verdict-rejection-recovery-test-design.md` の `CANDIDATE-U-RVREJ-001`〜`024` が固定する (L7 pair は本書と同時に起票する。011〜021 は §4.5〜§4.7 の oracle で、2026-12-24 に足した)。行番号は 2026-11-26 の `origin/main` (`b7d5ca65f`) で測った。
 
 # verdict 拒否の表示と同一 request での再試行 - 機能設計 (Issue #1986)
 
@@ -21,7 +21,7 @@ verdict が封筒の形の違いで拒否されても、(1) 実行した側が�
 
 範囲外:
 
-- 実行側が封筒を自動で付ける方式 (Issue 項目 3)。今回は採らない (§4.4)。
+- 実行側が封筒を自動で付ける方式 (Issue 項目 3)。reviewer に封筒を書かせず実行側が付ける方式は、run ごとの verdict 本文の捕捉・封緘・再利用の拒否を要し、新しい信頼境界を作る。今回は採らず、必要なら別 Issue と別契約で扱う (PR スコープ規律 2)。
 - request の取り下げ CLI (`review-request-admission.md` §6 と同じ理由で作らない)。
 - merge gate の判定規則 (`evaluateMergeGate`、pending を数える規則) の変更。判定へ渡す入力は §4.6 と §4.7 で定める。
 - 新しい source_module、設定項目、環境変数。
@@ -90,10 +90,6 @@ review verdict rejected: reason=<typed reason> request=<requestDigest 先頭12�
 
 request の projection は、valid な receipt が出るまで `requested` (pending) のままである。再試行の開始は pending を解かない。
 
-### 4.4 採らない方式: 実行側で封筒を付ける
-
-reviewer に封筒を書かせず実行側が付ける方式は、run ごとの verdict 本文の捕捉・封緘・再利用の拒否を要し、新しい信頼境界を作る。今回は採らず、必要なら別 Issue と別契約で扱う (PR スコープ規律 2)。
-
 ### 4.5 途中で止まった attempt のやり直し
 
 親 process の停止や session の終了で結果を残せなかった attempt は、判定を持たない。判定の無い attempt を理由に同じ head の審査を止めると、正しい PASS に至る道が無くなる。したがって次の attempt を始めてよい。区別は次の 1 点で行う。
@@ -134,6 +130,16 @@ request・receipt・verdict の file は審査した worktree にあり、worktr
 
 PASS より後に出た依頼は、前の PASS の著者 family を疑う依頼でありうるので外さない。`memoryId` が違う依頼も外さない (`review-request-split.md`)。どちらも、同じ依頼を §4.5 でやり直して閉じられる。
 
+### 4.8 壊れた file: 作らず、読み飛ばさない
+
+request の書き込みは、同じ directory の一時 file へ全文を書いてから置き換える (`replaceFileSync`)。途中で止まっても、元の file はそのまま残り、`.json` で終わる壊れた file はできない。Windows は、読まれている最中の file の置き換えを拒否するので、短い間だけやり直す。
+
+読めない request / receipt は、従来どおり拒否する。FLAG や未完了の依頼でありうるので、警告にして読み飛ばさない。拒否の理由に、file の場所と次の直し方を付ける。
+
+1. 壊れた file を `.ut-tdd/review` の外へ退避する。
+2. `requests` の file なら、同じ引数で依頼を出し直し、同じ名前の file が戻ることを確かめる。名前は依頼の digest なので、同じ依頼なら同じ名前になる。
+3. `receipts` の file なら、audit の控え (§4.6) から読まれる。控えが無ければ審査待ちに戻る。
+
 ## 5. 不変条件
 
 1. **拒否は承認にならない**: 拒否された verdict に receipt は作られず、理由は stderr に出て、終了コードは非 0 である。
@@ -154,7 +160,7 @@ PASS より後に出た依頼は、前の PASS の著者 family を疑う依頼�
 - `retainedReview(event) => RetainedReview | undefined`: §4.6 の控えを検証して返す。
 - `withoutReplacedRequests(roots, requests, receipts) => ReviewRequest[]`: §4.7 の依頼を除いて返す。
 
-### DbC
+関数ごとの DbC は次のとおり。
 
 | 対象 | 事前条件 (pre) | 事後条件 (post) | 不変条件 (invariant) |
 |---|---|---|---|
@@ -163,7 +169,7 @@ PASS より後に出た依頼は、前の PASS の著者 family を疑う依頼�
 | `beginReviewAttempt` (再試行) | 同一 request、前 attempt の rejected outcome が 1 件で digest 一致 | `superseded_attempt` を 1 件追記し attempt+1 を割り当てる。旧 verdict.txt は残る | conflict・2 件以上・未記録の FLAG は `attempt_outcome_indeterminate`。outcome 0 件で判定が無ければ §4.5。receipt 後は常に拒否。pending は解かない |
 | `executeAdapterPlanForCli` (表示) | `review` 指定あり | `reviewResult.ok === false` なら stderr に 1 行、exit は非 0、JSON の `review.reason` は不変 | 成功時は stderr に拒否行を出さない |
 
-### oracle (L7 pair で固定する。正式 ID への昇格は src を含まない PR で行う)
+oracle は L7 pair で固定する。正式 ID への昇格は src を含まない PR で行う。
 
 | ID | 検査 |
 |---|---|
@@ -177,9 +183,9 @@ PASS より後に出た依頼は、前の PASS の著者 family を疑う依頼�
 | CANDIDATE-U-RVREJ-008 | memoryId が違う request の PASS (receipt あり) は、古い pending を閉じず、merge は拒否される |
 | CANDIDATE-U-RVREJ-009 | receipt と `attempt_completed` の後の再実行は `review_receipt_already_exists`。`requestedAt` も変わらない |
 | CANDIDATE-U-RVREJ-010 | 再試行を経ても、拒否された verdict の本文と `attempt_verdict_rejected` event が audit に残る |
-| CANDIDATE-U-RVREJ-011〜021 | 正本: L7 |
+| CANDIDATE-U-RVREJ-011〜024 | 正本: L7 |
 
-## 7. 実装順序 (別 PR、1 PR = 1 論点)
+実装順序 (別 PR、1 PR = 1 論点) は次のとおり。
 
 1. §3.3 末尾の未確認事項の確認 (旧 request の audit)。Issue へ記録。
 2. L7 oracle の Red (`it.fails`)。

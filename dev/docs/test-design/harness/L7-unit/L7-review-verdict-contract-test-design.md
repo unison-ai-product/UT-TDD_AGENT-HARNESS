@@ -42,7 +42,7 @@ issue: 2478
 | U-RVCON-019 | `REVIEW_OUTPUT_CONTRACT` / `reviewOutputContractExample` | 契約本文は行頭 `VERDICT:` / `FINDING:` を含まない (echo 汚染を作らない) が、dedent 後の模範は parser が受理する (round-trip 維持) |
 | CANDIDATE-U-RVCON-020 | `extractVerdict` | `FINDING[preference]:` を受理し、blocking finding に数えない。FLAG 上でも `blockingFindings` へ入れない |
 | CANDIDATE-U-RVCON-021 | `extractVerdict` | preference finding だけを付けた PASS / PASS-WEAK を受理し、`blockingFindings` は空になる (従来は `findings_on_pass`) |
-| CANDIDATE-U-RVCON-022 | `extractVerdict` | 型の無い `FINDING:` と未知の型 (`FINDING[foo]:`) を `finding_type_invalid` で fail-close する。本文が空白だけでも型の無い・未知型の行は U-RVCON-025 のとおり fail-close する (型の有効な空本文の行だけを従来どおり数えない) |
+| CANDIDATE-U-RVCON-022 | `extractVerdict` | 型の無い `FINDING:` は、止める側の `FINDING[correctness]:` として読む (#3088 A21)。FLAG では blocking finding に数え、PASS / PASS-WEAK では `findings_on_pass` で fail-close する。未知の型 (`FINDING[foo]:`) と空の型 (`FINDING[]:`) は `finding_type_invalid` で fail-close する。本文が空白だけの行は U-RVCON-025 のとおり扱う |
 | CANDIDATE-U-RVCON-023 | `extractVerdict` | preference finding だけの FLAG は blocking が 0 件なので `flag_without_findings` で fail-close する |
 | CANDIDATE-U-RVCON-024 | `REVIEW_OUTPUT_CONTRACT` | 契約本文が `FINDING[correctness]:` / `FINDING[preference]:` の別を reviewer に指示し、型の無い `FINDING:` を指示しない。模範出力は型付きで parser が受理する (producer と consumer の乖離を防ぐ) |
 | CANDIDATE-U-RVCON-025 | `extractVerdict` | 空本文でも型の無い `FINDING:` と未知型の `FINDING[foo]:` を `finding_type_invalid` で fail-close する (空本文を理由に型検査を素通りさせない) |

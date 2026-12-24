@@ -54,6 +54,8 @@ setup が作るもの:
 
 作られたファイルは、確認してから commit してください。
 
+`.github/ISSUE_TEMPLATE/` や `.editorconfig` のように使わないファイルは、人の判断で消して commit してかまいません。残りの生成物を commit してあれば、生成 CI の setup は消したファイルを作り直しません。ただし、`AGENTS.md`、`CLAUDE.md`、`.claude/CLAUDE.md`、`.claude/settings.json`、`.codex/`、`ut-tdd.project.json`、`.gitignore`、`.github/workflows/harness-check.yml` はハーネスが動くのに必要なので消さないでください。版上げでは無いファイルがもう一度作られます。使わないものは、消したまま commit してください。
+
 release asset からの導入 (`--consumer-runtime-release`) は `--solo` だけに対応しています (`--team` や `--dry-run` と一緒に指定すると exit 1 で止まります)。
 チーム開発で使う場合は、上の手順で導入したあとに、launcher で次を実行します。まず `--dry-run` を付けて書き込む内容を確かめ、問題なければ `--dry-run` を外して実行してください。
 
@@ -188,6 +190,7 @@ asset を置いたフォルダに、5 つ以外のファイルやフォルダが
 | setup が止まっているように見える | 対話シェルで、上書きの確認 (`[y/N]`) を待っています。Enter (=N) を押せば、既存のファイルを残したまま進みます |
 | フラグなしの `doctor` が exit 1 | 異常ではありません (§2)。導入の判定は `doctor --setup-smoke` で行ってください |
 | `pr merge` が `ci_skipped` / `ci_failed` で止まるが、止めている check は必須でない | 既定では全部の check の成功を求めます。必須の check の名前だけを書いた `ut-tdd.merge-gate.json` (例: `{ "requiredChecks": ["build", "test"] }`) を repo root に置き、既定ブランチへ入れてください。一覧に無い check は判定に使いません。必須の check が失敗・実行中・未実行・skip のときは、これまでどおり止まります |
+| CI の `branch-type guard` が Dependabot の PR で `commitlint-invalid` になる | Dependabot の既定の題 (`Bump x from 1 to 2`) は Conventional Commits ではありません。`.github/dependabot.yml` の `updates` の各項目に `commit-message: { prefix: "build", include: "scope" }` を足すと、題が `build(deps): bump …` になって通ります。すでに開いている PR は、設定を既定ブランチへ入れたあとで Dependabot に作り直させてください |
 | Windows で hook が Node を見つけられない | §0 の PATH の注記を見てください |
 
 launcher (`.ut-tdd/bin/ut-tdd.mjs`) が参照するのは、`.ut-tdd/runtime/activation/active.json` (activation pointer) の 1 つだけです。

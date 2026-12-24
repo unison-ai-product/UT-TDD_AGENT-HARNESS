@@ -29,7 +29,17 @@ import {
 export const SUBMITTED_REVIEW_ROLE = "blind-reviewer";
 
 type ReviewerSession = Extract<ReviewerSessionResult, { ok: true }>;
-type Denied = { readonly ok: false; readonly reason: string };
+type Denied = {
+  readonly ok: false;
+  readonly reason: string;
+  /** 依頼を 1 つに決められないときの候補。 */
+  readonly candidates?: readonly ReviewRequestCandidate[];
+};
+
+export interface ReviewRequestCandidate {
+  readonly digest: string;
+  readonly request: ReviewAttestationRequest;
+}
 
 interface StoredReviewRequest {
   /** request を保存している worktree の root。verdict と receipt も同じ root に置く。 */
@@ -54,11 +64,19 @@ function readRequests(root: string): ReviewAttestationRequest[] {
     .map((name) => JSON.parse(readFileSync(join(directory, name), "utf8")));
 }
 
-function findOpenRequest(input: {
+interface RequestsForHead {
+  readonly ok: true;
+  readonly open: readonly (StoredReviewRequest & ReviewRequestCandidate)[];
+  /** 判定が済んだ依頼の著者 family。 */
+  readonly finishedFamilies: readonly string[];
+}
+
+/** この PR と head への依頼を、全 worktree から集める。 */
+function collectRequests(input: {
   readonly repoRoot: string;
   readonly pr: number;
   readonly head: string;
-}): ({ readonly ok: true } & StoredReviewRequest) | Denied {
+}): RequestsForHead | Denied {
   let stored: StoredReviewRequest[];
   try {
     stored = reviewInputRoots(input.repoRoot).flatMap((root) =>
@@ -70,25 +88,49 @@ function findOpenRequest(input: {
     // 読めない request を飛ばすと、別の依頼への判定になりうる。
     return { ok: false, reason: "review_request_unreadable" };
   }
-  const strict = stored.filter(
-    ({ request }) => isValidReviewRequest(request) && isStrictReviewRequest(request),
+  const strict = stored
+    .filter(({ request }) => isValidReviewRequest(request) && isStrictReviewRequest(request))
+    .map((entry) => ({ ...entry, digest: reviewIdentityDigest(entry.request) }));
+  const finished = strict.filter(({ root, request }) => hasTerminalReviewReceipt(root, request));
+  const finishedDigests = new Set(finished.map(({ digest }) => digest));
+  return {
+    ok: true,
+    open: strict.filter(({ digest }) => !finishedDigests.has(digest)),
+    finishedFamilies: finished.map(({ request }) => request.authorFamily),
+  };
+}
+
+/**
+ * 審査者が判定できる依頼 (著者が別 family) を 1 つに決める。著者 family を誤った依頼が残っていても、
+ * 正しい依頼の審査を止めない。決まらなければ候補を返し、`--request` で選ばせる。推測して選ばない。
+ */
+function selectRequest(
+  requests: RequestsForHead,
+  reviewer: ReviewerSession,
+  requestId: string | undefined,
+): ({ readonly ok: true } & StoredReviewRequest) | Denied {
+  const chosen = requests.open.filter(({ digest, request }) =>
+    requestId === undefined
+      ? request.authorFamily !== reviewer.provider
+      : digest.startsWith(requestId),
   );
-  const terminal = new Set(
-    strict
-      .filter(({ root, request }) => hasTerminalReviewReceipt(root, request))
-      .map(({ request }) => reviewIdentityDigest(request)),
-  );
-  const open = strict.filter(({ request }) => !terminal.has(reviewIdentityDigest(request)));
-  const [first] = open;
-  if (!first) {
-    return {
-      ok: false,
-      reason: terminal.size > 0 ? "review_receipt_already_exists" : "review_request_not_found",
-    };
+  const [first] = chosen;
+  if (first) {
+    const candidates = [...new Map(chosen.map((entry) => [entry.digest, entry])).values()];
+    return candidates.length === 1
+      ? { ok: true, root: first.root, request: first.request }
+      : { ok: false, reason: "review_request_ambiguous", candidates };
   }
-  if (new Set(open.map(({ request }) => reviewIdentityDigest(request))).size > 1)
-    return { ok: false, reason: "review_request_ambiguous" };
-  return { ok: true, ...first };
+  if (requestId !== undefined) return { ok: false, reason: "review_request_not_found" };
+  if (requests.finishedFamilies.some((family) => family !== reviewer.provider))
+    return { ok: false, reason: "review_receipt_already_exists" };
+  return {
+    ok: false,
+    reason:
+      requests.open.length + requests.finishedFamilies.length > 0
+        ? "same_family_reviewer_denied"
+        : "review_request_not_found",
+  };
 }
 
 /** 依頼・head・審査者を確かめる。custody には何も書かない。 */
@@ -96,17 +138,21 @@ export function prepareReviewSubmission(input: {
   readonly repoRoot: string;
   readonly pr: number;
   readonly head: string;
+  /** 依頼の digest の先頭。候補が複数のときだけ要る。 */
+  readonly requestId?: string;
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly validateSubject: () => { readonly ok: true } | Denied;
   readonly resolveReviewer: () => ReviewerSessionResult;
 }): ReviewSubmissionPreparation {
-  const found = findOpenRequest(input);
+  const requests = collectRequests(input);
+  if (!requests.ok) return requests;
+  const reviewer = input.resolveReviewer();
+  if (!reviewer.ok) return reviewer;
+  const found = selectRequest(requests, reviewer, input.requestId);
   if (!found.ok) return found;
   const { root, request } = found;
   const subject = input.validateSubject();
   if (!subject.ok) return subject;
-  const reviewer = input.resolveReviewer();
-  if (!reviewer.ok) return reviewer;
   // authorModel は渡さない。条件は「別の family が見ること」で、順位は比較しない (PO 2026-12-24、#437)。
   const admission = reviewerAdmissionDenial({
     authorFamily: request.authorFamily,

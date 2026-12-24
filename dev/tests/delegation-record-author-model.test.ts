@@ -362,7 +362,6 @@ describe("live-dispatch の author model (CLI 入口, #2522)", () => {
       repoRoot: () => root,
       providerAvailable: () => true,
       validateReviewSubject: () => ({ ok: true }),
-      resolveWakeTarget: () => ({ ok: true, workspaceId: "ws-amrec", sessionId: "claude-session" }),
     });
     const originalWrite = process.stdout.write;
     const originalErr = process.stderr.write;
