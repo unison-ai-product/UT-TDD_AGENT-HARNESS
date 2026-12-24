@@ -34,7 +34,6 @@ import { routeDelegation } from "./codex-launch.ts";
 import {
   adapterExecutionEnv,
   beginRuntimeRecord,
-  childSpawnBound,
   claudeReviewVerdictEditRule,
   delegationExitCode,
   isOutsideRepo,
@@ -177,7 +176,8 @@ function runAdapterPlan(
     env: childEnv,
     shell: invocation.shell ?? false,
     windowsVerbatimArguments: invocation.windowsVerbatimArguments ?? false,
-    ...childSpawnBound(input.runtime),
+    // 子を時間で止めない (U-CMDINPUT-024)。記録の deadlineAt は回収の開始時刻で、上限ではない。
+    windowsHide: true,
   });
   const reviewResult = input.review
     ? projectDelegatedReview({
@@ -256,10 +256,7 @@ function runtimeCommand(
     .option("--review-head <sha>", "exact reviewed HEAD SHA")
     .option("--review-revision <id>", "review revision identity")
     .option("--review-author-family <family>", "author family under review (codex|claude)")
-    .option(
-      "--review-author-model <model>",
-      "author model under review (optional; recorded for audit)",
-    )
+    .option("--review-author-model <model>", "author model under review (optional, for audit)")
     .option("--review-memory-id <id>", "canonical review request memory identity")
     .option("--execute", "execute provider CLI instead of dry-run")
     .option("--json", "JSON output")

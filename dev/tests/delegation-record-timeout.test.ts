@@ -5,16 +5,12 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { executeAdapterPlanForCli } from "../../src/cli/delegation.ts";
 import { beginRuntimeRecord } from "../../src/cli/delegation-support.ts";
 import { buildAdapterPlan } from "../../src/runtime/adapter.ts";
-import {
-  DELEGATION_CHILD_TIMEOUT_MS,
-  delegationRecordDir,
-} from "../../src/team/delegation-record.ts";
+import { delegationRecordDir } from "../../src/team/delegation-record.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 // 契約: dev/docs/design/harness/L6-function-design/author-model-delegation-record.md §3.1
-// 「`deadlineAt` は子プロセスの最大実行時間 (spawn の `timeout`) を `startedAt` に足した時刻で、実装は子をこの時間で必ず止める」
-// oracle: L7 に子の timeout を直接の対象にする oracle は無い。最も近いのは CANDIDATE-U-AMREC-020
-// (期限後かつ owner 不在の予約だけを回収する。子が deadline までに必ず止まる前提) と CANDIDATE-U-AMREC-012 (終了時の確定)。
+// 「実装は子を時間で止めない。`deadlineAt` は、owner が消えた予約の回収を始めてよい時刻である」
+// oracle: U-CMDINPUT-024 (provider の起動に timeout を付けない) を、record を持つ委譲にも当てる。
 
 const H1 = "1".repeat(40);
 const fakeDir = mkdtempSync(join(tmpdir(), "ut-amrec-timeout-codex-"));
@@ -65,8 +61,8 @@ function run(spawnSync: (c: string, a: readonly string[], o: Record<string, unkn
   }
 }
 
-describe("delegation child bound equals the reservation deadline (#2522)", () => {
-  it("子の timeout は予約の deadlineAt の窓と同じ定数で、kill される (L6 §3.1)", () => {
+describe("a recorded delegation does not stop its child by elapsed time (#3088 B06)", () => {
+  it("U-CMDINPUT-024: record を持つ委譲の子にも timeout と killSignal を渡さない", () => {
     let seen: Record<string, unknown> | undefined;
     let window = Number.NaN;
     const { root } = run((_c, _a, options) => {
@@ -80,17 +76,18 @@ describe("delegation child bound equals the reservation deadline (#2522)", () =>
       window = Date.parse(reserved.deadlineAt) - Date.parse(reserved.startedAt);
       return { status: 0, signal: null, pid: 4242 };
     });
-    expect(seen?.timeout).toBe(DELEGATION_CHILD_TIMEOUT_MS);
-    expect(seen?.killSignal).toBe("SIGKILL");
-    expect(window).toBe(DELEGATION_CHILD_TIMEOUT_MS);
+    expect(seen).toBeDefined();
+    expect(Object.hasOwn(seen ?? {}, "timeout")).toBe(false);
+    expect(Object.hasOwn(seen ?? {}, "killSignal")).toBe(false);
+    // 予約の回収開始時刻は残る。
+    expect(window).toBeGreaterThan(0);
     removeTestTree(root);
   });
 
-  it("timeout で止まった子も record を確定し、予約は残らない", () => {
+  it("外から止められた子も record を確定し、予約は残らない", () => {
     const { root, result } = run(() => ({
       status: null,
       signal: "SIGKILL",
-      error: Object.assign(new Error("spawnSync codex ETIMEDOUT"), { code: "ETIMEDOUT" }),
       pid: 4242,
     }));
     const names = readdirSync(delegationRecordDir(root));

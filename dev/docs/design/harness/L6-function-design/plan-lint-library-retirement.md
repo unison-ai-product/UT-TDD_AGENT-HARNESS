@@ -56,5 +56,7 @@ A-143 を照合していた `l14-close-audit` は退役した (#3088)。`forward
 
 | 機能 | Signature | pre | post | invariant | oracle |
 | --- | --- | --- | --- | --- | --- |
+| 退役まで残す Reverse の対応判定 | `analyzeBackfill(plans, glossaryText, auditedLegacyIds) => BackfillResult` | `plans` は `parsePlan` で読んだ合成 PLAN。`archived` は対象外 | Reverse の無い必須 kind、片方向の参照、判断の無い条件付き kind、用語集に無い用語、監査記録と allowlist の不一致を種類ごとに返し、1 件でもあれば `ok=false` | I/O を持たず、doctor へ再配線しない。判断待ちの条件付き kind (`conditionalPending`) は `ok` を落とさない | `CANDIDATE-U-D5-004` |
+| 退役まで残す Forward 合流の分類 | `analyzeForwardConvergence(plans, roadmapSpanIds, reverseReferencedIds) => ForwardConvergenceResult` | `plans` は合成 PLAN。対象は `impl` と `verify` の kind | 対象の PLAN を 1 つの区分にだけ分類し、完了済みで合流も免除の理由も無い新規の PLAN があれば `ok=false` | I/O を持たず、doctor へ再配線しない。完了済みの PLAN は将来版の指定があっても将来送りと数えない | `CANDIDATE-U-D5-004` |
 | 個別合流の証跡照合 | 既存の Issue、PR trace、CI と成果物の revision を照合 | 元の作業、合流先、該当変更と実行した検証が提示される | 自身に属する成果と検証が揃う場合に限り個別合流を記録 | 別 Issue、欠落、未実行、局所完結や先送りを完了へ昇格させない | `CANDIDATE-U-D5-002`、`CANDIDATE-U-D5-003` |
 | 旧ライブラリの退役を確認 | L7 の棚卸し、trace 検査、Git の差分と CI を照合 | L14 の付け替えと対となる宣言・引用の退役が確定 | 退役対象だけを除去し、維持する保証に実行可能な証跡を残す | 歴史参照を runtime 配線や現在の実証へ戻さない | `CANDIDATE-U-D5-004`、`CANDIDATE-U-D5-005` |
