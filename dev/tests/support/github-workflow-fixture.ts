@@ -44,7 +44,8 @@ export function workflowNodeVersion(content: string): unknown {
     const setupNode = job.steps?.find((step) =>
       String(step.uses).startsWith("actions/setup-node@"),
     );
-    if (setupNode) return setupNode.with?.["node-version"];
+    // literal が残っていれば、node-version-file より優先されるのでそちらを返す。
+    if (setupNode) return setupNode.with?.["node-version"] ?? setupNode.with?.["node-version-file"];
   }
   return undefined;
 }

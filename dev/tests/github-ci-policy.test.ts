@@ -89,7 +89,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: "24.22.3"
+          node-version-file: .node-version
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
@@ -155,12 +155,12 @@ describe("Issue #1411 Node pin Red oracles", () => {
     throw new Error("Issue #1411 requires the source attestation workflow and Pack template");
   registerPlanret016Oracle(sourceDocs, reviewAttestation);
 
-  it("U-CIPOL-040: review-attestation pins the reviewed Node version", () => {
-    expect(workflowNodeVersion(reviewAttestation.content)).toBe("24.22.3");
+  it("U-CIPOL-040: review-attestation reads the reviewed Node version from .node-version", () => {
+    expect(workflowNodeVersion(reviewAttestation.content)).toBe(".node-version");
   });
 
   it("U-CIPOL-041: Pack policy fixture mirrors the template's reviewed Node pin", () => {
-    const reviewedNodeVersion = "24.22.3";
+    const reviewedNodeVersion = ".node-version";
     const fixtureVersion = workflowNodeVersion(PACK_WORKFLOW);
     const templateVersion = workflowNodeVersion(packTemplate.content);
 
