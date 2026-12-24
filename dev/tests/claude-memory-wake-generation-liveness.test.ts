@@ -1,7 +1,10 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { resolveLiveClaudeTarget, waitForClaudeMemory } from "../../src/runtime/claude-memory-wake.ts";
+import {
+  resolveLiveClaudeTarget,
+  waitForClaudeMemory,
+} from "../../src/runtime/claude-memory-wake.ts";
 import { registerClaudeWakeGenerationForSessionStart } from "../../src/runtime/claude-wake-session-start.ts";
 import { resolveProjectMemoryRoot } from "../../src/runtime/project-memory-root.ts";
 import { seedFixtureTemplate } from "./support/claude-memory-wake-fixture.ts";
@@ -221,5 +224,4 @@ describe("Claude HARNESS memory wake restart liveness", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
-
 });
