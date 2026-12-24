@@ -146,7 +146,7 @@ runtime 間のやりとりの基本経路は GUI lane である (PO ルール 20
 
 - rank、下限、author model の検査は、Codex の ID を系列に直してから判定する。`gpt-6.1-sol` と `gpt-5.6-sol` は、どちらも `sol` として有効である。表に無い系列は、従来どおり未知として拒否する。
 - `src/memory/curation-ledger.ts` の Codex の下限は、ID の列挙をやめ、系列が `sol` であることとする。§3.1 の module は依存を持たないので、memory 層から参照しても循環しない。
-- author model の導出で、候補の異なり値と申告値との一致は系列で比べる。同じ系列なら、版が最大の ID を採る。同じ PR の作業中に世代が上がっても `ambiguous` にならない。`author-model-delegation-record.md` §3.2 手順 6 と §3.3 の比較を、この点だけ置き換える。
+- author model の導出で、候補の異なり値は系列で比べる。同じ系列なら、版が最大の ID を採る。同じ PR の作業中に世代が上がっても `ambiguous` にならない。`author-model-delegation-record.md` §3.2 手順 6 の比較を、この点だけ置き換える。
 - family の分離は変えない。author の系列の rank は review の受理と reviewer の選定に使わない (`blind-review-packet.md` §4.3)。Astra が書いた成果物も、ほかの系列と同じく Claude が審査する。
 
 ## 6. effort

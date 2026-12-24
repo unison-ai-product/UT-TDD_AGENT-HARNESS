@@ -16,15 +16,17 @@ owner: PM
 
 # 委譲の記録からの author model の導出 - 機能設計 (Issue #2522)
 
+> **改訂 2026-12-24**: review の受理と選定が author の順位を使わなくなった (`blind-review-packet.md` §4.3) ので、`review live-dispatch` は本書の導出を呼ばず、導出できないことを理由に止まらない。委譲の記録 (§3.1) は監査のために残す。導出 (§3.2) と回収 (§3.2.1) は呼び出し元を失うので、続きの PR で撤去するか、別の用途に使うかを決める。
+
 ## 1. 目的と範囲
 
-`live-review-author-model.md` (#2480) の author model は `review live-dispatch --author-model` の自己申告であり、過少申告を防げない。本書は、author model の出どころを委譲の記録 (`ut-tdd claude|codex --execute` が残す audit record) に変え、`live-dispatch` がそこから導くようにする。記録が無い・曖昧・壊れているときは止める (fail-close)。
+`live-review-author-model.md` (#2480) の author model は `review live-dispatch --author-model` の自己申告であり、過少申告を防げない。本書は、author model の出どころを委譲の記録 (`ut-tdd claude|codex --execute` が残す audit record) に残し、そこから導く規則を定める。記録が無い・曖昧・壊れているときは止める (fail-close)。
 
 範囲:
 
 - 委譲の実行が model を audit record に残す規則 (§3.1)。
-- `live-dispatch` が record から author model を導く規則と reason (§3.2)。
-- 申告値 (`--author-model`) を任意の照合値として残す規則 (§3.3)。
+- record から author model を導く規則と reason (§3.2)。
+- 申告値 (`--author-model`) の扱い (§3.3)。
 
 範囲外: reviewer の条件と選定 (`blind-review-packet.md` §4.3)。request の digest と consume の検査 (`live-review-author-model.md` §3.2、§3.4 は変えない)。
 
@@ -74,17 +76,15 @@ owner: PM
    - **fail-close の端**: (i) 記録は `<recordId>.terminated` (schema `ut-tdd.delegation-terminated/v1`、exact keys `{ schemaVersion, recordId, terminalHead, recordedAt }`) の **排他作成 (compare-and-set)** で行う。同時に 2 つの導出が走っても、勝った 1 つの `T` だけが残り、負けた側はそれを読む (異なる `T` は残らない)。導出が書く file はこの 1 つだけである。(ii) 観測した `T` が `null`、または `headAtStart` が `null`、または `T` が `headAtStart` の子孫 (同一を含む) でない (branch の reset・削除) なら **記録せず**、tombstone のまま `unconfirmed` に留める。(iii) **`T` で確定できるのは `T` の祖先 (同一を含む) にある commit だけ** である。repoRoot の現在の HEAD は孤児の全 commit を含むとは限らない (孤児が `H1` から `H2` を commit した後、同じ repoRoot が `H1` から分岐した別 branch の `T` に切り替わると、`T` は `H2` を含まない)。そこで記録の前に、`headAtStart` を含む全ての local ref (`git for-each-ref --contains <headAtStart>` の先端) **と、全 worktree の HEAD** (`git worktree list --porcelain` の `HEAD` 行。linked worktree の detached HEAD は `for-each-ref` に出ない。`headAtStart` の子孫であるものだけを対象にする) が `T` と同一または `T` の祖先であることを確かめ、`T` の祖先にない後続 commit を持つ ref または worktree HEAD が 1 つでもあれば (git の判定が失敗・不明なときも) **記録せず** `unconfirmed` に留める。新しい記録も時刻も足さない (検出は `headAtStart` からの到達だけで行う)。
    - 記録後の予約は手順 3 (3) の祖先判定だけで範囲が決まり、3a の拒否の対象から外れる。範囲内の head は通常の候補として手順 6 に進む (`ambiguous` になり得る)。
    - `ownerHost` が違う、起動時刻が不明、再起動していない予約は記録できず、`unconfirmed` が続く。別 host が親の予約は、同じ repository を複数 host から使う稀な場合に限り拒否が残るが、誤った model を返すよりは安全側であり許容する。
-   この拒否は **安全側の拒否であり、記録の条件を満たすまで自動では進まない**。review の起動 (`live-dispatch`) は `unconfirmed` / `ambiguous` のどちらでも **止まる** (request を書かず provider も起動しない。上限 model で続ける fallback は無い。`src/cli/review-live.ts:371` `if (!author.ok) throw new Error(author.reason)`)。
+   この拒否は **安全側の拒否であり、記録の条件を満たすまで自動では進まない**。導出は `unconfirmed` / `ambiguous` のどちらでも model を返さない (上限 model で代える fallback は無い)。
 4. 候補が 0 件なら `review_author_model_record_missing`。
 5. 候補に `model === null` が 1 件でもあれば `review_author_model_record_invalid`。
 6. 候補の model の異なり値が 2 種以上なら `review_author_model_record_ambiguous`。同じ model の複数件は 1 件とみなす。範囲内の予約の model が `.json` の model と異なれば、ここで止まる (予約は既存の正常 record で上書きされない)。
 7. 残った model を `authorModelDenial(authorFamily, model)` (#2480) に通す。拒否されたら、その reason (`review_author_model_family_mismatch` / `review_author_model_unknown`) で止める。
 
-導出できたときだけ、その model を request の `authorModel` に入れる。`live-dispatch` は導出できなければ request を書かず、provider も起動しない。
-
 #### 3.2.1 回収 (reap) - 機械だけの解決
 
-未解決の予約が crash 等で永続しても導出が永久に止まらないよう、次の回収を行う。回収は **導出の前に `live-dispatch` が** 実行し、また **各 `--execute` の起動前の確保の直前に** 実行する (回収の失敗は委譲・導出を妨げない。失敗した予約は未回収のまま fail-close を保つ)。
+未解決の予約が crash 等で永続しても導出が永久に止まらないよう、次の回収を行う。回収は **各 `--execute` の起動前の確保の直前に** 実行する (回収の失敗は委譲・導出を妨げない。失敗した予約は未回収のまま fail-close を保つ)。
 
 - 回収の条件 (すべて機械で判定できる): 未解決 (`.json` も `.abandoned` も `.reaped` も無い) かつ、(`ownerHost` が現在の hostname と違う、または `ownerPid` の process が生きていない) かつ `now >= deadlineAt`。この条件は **子の終了の証拠ではない** (`timeout` は親が強制するので、親が死ねば子は残り得る)。
 - 回収の動作: `<recordId>.reaped` を新規作成 (排他) し、`headAtReap` に現在の HEAD を、`reapReason` に `owner_dead_deadline_passed` (終了未確認) を残す。`.reserved` は消さない。
@@ -96,13 +96,7 @@ owner: PM
 
 ### 3.3 申告値の扱い
 
-`review live-dispatch --author-model <model>` は任意の照合値になる。
-
-- 不在なら record からの導出だけで進む。
-- 指定があり導出値と一致すれば進む。
-- 指定があり導出値と違えば `review_author_model_record_mismatch` で拒否する。request は書かない。
-
-§3.3 の「不在は `review_author_model_required`」は、本書により「記録が無い」(`review_author_model_record_missing`) に置き換える。`review_author_model_required` は、consume 側で旧 request (`authorModel` を持たない) を拒否する reason として残す (`live-review-author-model.md` §3.4)。
+`review live-dispatch --author-model <model>` は任意の申告であり、record とは照合しない。扱いは `live-review-author-model.md` §3.3 が持つ。
 
 ### 3.4 既知の制約
 
@@ -112,7 +106,7 @@ record は委譲の終了時点の HEAD (`headAtStart` / `headAtEnd`) で照合�
 
 1. author model は委譲の record (確定した `.json`、または確定していない予約の model) からのみ導く。固定値・仮定値・reviewer の record からは導かない。
 2. 記録が無い・曖昧・壊れている・null は、すべて止める (fail-close)。
-3. 申告値と導出値が違えば拒否する。
+3. 導出できないことを理由に review を止めない。
 4. record を書けない見込みのとき (起動前の確保に失敗) は委譲を実行しない。実行後に確定へ失敗したとき (E1)、親が crash したとき (E2) は、予約が残り、その model は開始 HEAD に関係なく候補になる。同じ family で別 model の record と同居すれば `ambiguous` で止まる。
 5. **主性質**: 子プロセスを起動して `.json` に至らなかった同じ provider の run (`reviewLane` false) が、exactHead の commit を author し得るとき、導出はその run の model と異なる model を返さない (E1〜E6 すべて)。範囲外にできるのは、予約より前の commit (予約の真の祖先) だけ。終了未確認の回収は範囲を閉じず、tombstone として止める (手順 3a)。
 6. 未解決の予約は有限時間で回収されるが (§3.2.1)、親の消失と期限だけの回収は子の終了を確認していないので終了未確認の tombstone になり、終点 head の記録 (同一 host の再起動を確認した最初の導出が 1 回だけ行う、§3.2 手順 3a) までは範囲の head の導出が止まる。記録後は祖先関係だけで範囲が閉じる。保証するのは誤った model を返さないことで、範囲内の `ambiguous` は正しい結果である (§3.2.1)。
@@ -123,7 +117,6 @@ record は委譲の終了時点の HEAD (`headAtStart` / `headAtEnd`) で照合�
 |---|---|---|---|
 | `writeDelegationRecord` | `--execute` の実行結果、routing の model、HEAD 2 点 | 起動前に `.reserved` (model・deadline・owner を含む) を確保し、終了時に temp 経由で exact keys の 1 件を新規公開する。既存は上書きしない。確保に失敗したら起動しない。確定に失敗したら `.json` を残さず非 0。起動に至らなかった予約には `.abandoned` を残す。dead で期限を過ぎた予約は終了未確認の `.reaped` にする (範囲は閉じず tombstone になる) | model 不明は `null` |
 | `deriveAuthorModel` | repoRoot、authorFamily、exactHead | 1 種類の model、または §3.2 の reason | reviewer の record を候補に入れない。範囲内の未解決の予約は開始 HEAD を問わず候補になり、別 model なら `ambiguous` |
-| `live-dispatch` の author model | 申告値の有無、導出結果 | 導出値を request に入れる。不一致は拒否 | 申告だけで進まない |
 
 ## 6. 実装順序 (別 PR)
 
