@@ -1999,7 +1999,7 @@ srcにはevent横断で共有するpolicy ID (`review/v1`等) の表は無い。
 
 #### workflow CLI共通envelope
 
-`workflow status|transition|explain`は同じapplication service verdictを使用する。JSON応答は`ok`、`command`、
+`workflow status|transition|explain`は同じapplication service verdictを使用する。ledger / projectionの本番adapterは未実装で、配線されるまでは`ut-tdd --help`に出さず、直接呼ばれたら`forward-ledger-unavailable` (exit 3) と代わりの照会方法 (`gh issue view <N>`) を示す。JSON応答は`ok`、`command`、
 `subject { asset_id, revision, alias }`、`current_state`、任意の`requested_state`、`verdict`、`findings[]`、
 `evidence_ids[]`、任意の`event_id`、`state_digest`を返す。正常exit 0、domain/guard違反1、usage/schema違反2、I/O/transaction失敗3。
 `status`と`explain`は書込み0、`transition`はevent append+projectionを1 transactionで行う。aliasは418のexact resolverだけを使い、
