@@ -146,7 +146,7 @@ entry は再配送しない。新しい ledger、hook、利用者操作は追加
 | 有効な同一 workspace marker が15分を超過 | 受信 routing は時間だけを理由に reject しない。滞留警告は従来どおり |
 | hook input に `session_id` がない / 内部委譲 session start | GUI wake registration 0。既存 GUI generation を変更しない |
 | `source: clear` の新しい SessionStart | 新しい generation が旧世代を supersede。旧 waiter と遅延旧 Stop は claim/再登録しない |
-| `source: startup` / `resume` の SessionStart 後、後続 Stop が完了 | 置き換えられた session の次の Stop が自身の generation を再登録し、既存未claim lane entryを一度だけ受領できる |
+| `source: startup` / `resume` / `compact`、または内部Stop印による置換 | 後続Stop完了を待たず、置き換えられたsessionの次のStopが自身のgenerationを再登録する。既存claim CASにより未claim lane entryを一度だけ受領できる |
 | active marker 未登録だがlocal project/workspace identityは解決可能 | implicit action/review wake は同一workspace laneへ保持。別workspaceへは送らない |
 | project/workspace identity を解決不能 | publish しない。canonical review request は writer 成功分を保持 |
 | 後続 SessionStart が登録済み、lane action は未claim | 新 Stop waiter が既存 claim CAS で一度だけ受領 |
