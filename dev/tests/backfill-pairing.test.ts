@@ -92,6 +92,13 @@ describe("U-BACKFILL-003 KIND_BACKFILL matrix", () => {
     expect(KIND_BACKFILL.reverse).toBe("none");
     expect(KIND_BACKFILL.recovery).toBe("none");
   });
+
+  it("remaining source-defined kinds keep their independent classifications", () => {
+    expect(KIND_BACKFILL.retrofit).toBe("conditional");
+    expect(KIND_BACKFILL["add-design"]).toBe("none");
+    expect(KIND_BACKFILL.charter).toBe("none");
+    expect(KIND_BACKFILL.poc).toBe("none");
+  });
 });
 
 describe("U-BACKFILL-004 analyzeBackfill", () => {
