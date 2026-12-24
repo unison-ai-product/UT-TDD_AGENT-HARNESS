@@ -64,8 +64,12 @@ node src/cli.ts distribution sync-pack --repo-dir <Pack の checkout> --tag <v0.
 
 - 成功は exit 0 です。JSON の `privacyScan` / `secretScan` の該当が 0 件であることを確かめます (一致した文字列は出ません)。
 - **ビルド入力** (`node-toolchain-provenance.json`、`tsconfig.node.json`、`vmodel-document-catalog.md`、`docs/templates/vmodel/*.md`) も `sync-pack` が copy します。足りなければ、書き出しの前に理由コード付きで止まります。JSON の `pack.buildInputs` が `ok: true` で、件数が §4.1 の一覧と同じことを確かめます (0.3.0-canary.1 の予行では 52 件)。
-- 実行 bit は `pack-exec-mode.md` の契約どおり、`git add` の後に `git update-index --chmod=+x -- <path>` が必要です。Pack の checkout で打つので、path は Pack での名前 (`scripts/ut-tdd`、`scripts/git-hooks/pre-push`) です。
-  `nextCommands` にはまだ出ないので、手で打ちます。
+- 実行 bit は `pack-exec-mode.md` の契約どおり、`git add` の後に `git update-index --chmod=+x -- <path>` が必要です。
+  対象は、source の clone で `git ls-tree -r HEAD | grep '^100755'` と打つと出る file のうち、`dev/` で始まるものです。`scripts/git-hooks/` で始まるものは source の互換の入口なので、数えません。
+  Pack の checkout で打つので、path は Pack での名前 (先頭の `dev/` を外した名前) です。0.3.0-canary.1 では次の 3 件です。`nextCommands` にはまだ出ないので、手で打ちます。
+  ```bash
+  git update-index --chmod=+x -- scripts/ut-tdd scripts/git-hooks/pre-push scripts/git-hooks/commit-msg
+  ```
 
 ## 4. Pack の PR (C1 / C2)
 
