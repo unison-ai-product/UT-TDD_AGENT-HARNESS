@@ -3119,6 +3119,7 @@ program
   )
   .option("--consumer-runtime-release <path>", "offline Pack consumer runtime Release directory")
   .option("--worktree <path>", "install the main runtime pin into a linked worktree")
+  .option("--update", "with --worktree, switch an existing worktree runtime to the main pin")
   .option(
     "--expected-consumer-digest <digest>",
     "external sha256 anchor for the Release checksum asset",
@@ -3137,6 +3138,7 @@ program
       consumerRuntimeRelease?: string;
       expectedConsumerDigest?: string;
       worktree?: string;
+      update?: boolean;
     }) => {
       const teamCount = [opts.tlTeam, opts.qaTeam, opts.poTeam].filter(Boolean).length;
       if (invalidSetupMode({ ...opts, teamCount })) return;
