@@ -276,7 +276,7 @@ flowchart LR
 
 ## 🔧 開発者向け: ハーネス自体を開発するとき
 
-ここから先は、ハーネス自体を開発・検証する人向けです。source 開発 repo の checkout 上では、`node src/cli.ts <command>` または `scripts/ut-tdd <command>` で直接実行します。
+ここから先は、ハーネス自体を開発・検証する人向けです。source 開発 repo の checkout 上では、`node src/cli.ts <command>` で直接実行します。
 
 ### コマンド早見表 (source 開発者向け)
 
@@ -323,10 +323,10 @@ full `doctor` (フラグなし) は、対象 repository に UT-TDD の設計 doc
 <br>
 
 ```sh
-scripts/ut-tdd doctor
-scripts/ut-tdd db rebuild --json
-scripts/ut-tdd telemetry scan --json
-scripts/ut-tdd team suggest --task "production security schema migration" --mode hybrid --json
+node src/cli.ts doctor
+node src/cli.ts db rebuild --json
+node src/cli.ts telemetry scan --json
+node src/cli.ts team suggest --task "production security schema migration" --mode hybrid --json
 ```
 
 </details>
@@ -368,7 +368,7 @@ members:
 タスクの出所が自由記述テキストのときは、委譲の前に `team suggest` を使います:
 
 ```sh
-scripts/ut-tdd team suggest --task "subagent runtime adapter refactor" --json
+node src/cli.ts team suggest --task "subagent runtime adapter refactor" --json
 ```
 
 ポリシーは決定論的です:
@@ -440,7 +440,7 @@ npm run test:db
 npm run test:cli
 npm run test
 npm run test:node-fallback
-scripts/ut-tdd doctor
+node src/cli.ts doctor
 ```
 
 **ヒント**: plan やドキュメントの変更後に `.ut-tdd/harness.db` が古くなっている場合、`doctor` は失敗する想定です。

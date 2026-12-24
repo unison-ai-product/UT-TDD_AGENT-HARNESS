@@ -100,6 +100,7 @@ export interface DecodedReport {
   classes: ReportContractClass[];
   mPaths: string[];
   mDigest: string;
+  excludedPinned: (ReportOccurrence & { kind: string; replacement: string })[];
 }
 
 export interface ResolutionRow {
@@ -121,6 +122,7 @@ export interface SelectedResolution {
 /** 検査 8 が admit した、検査 6 の入力。 */
 export interface AdmittedReport {
   urls: UrlPolicy;
+  reportPins: (ReportOccurrence & { kind: string; replacement: string })[];
   moves: MoveEntry[];
   noOps: ReportOccurrence[];
   mPaths: string[];

@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { runPrMerge } from "../src/feedback/review-merge-gate.ts";
 import { evaluateGithubOpsGuard } from "../src/github/ops-guard.ts";
+import { dualRootDirs } from "../src/shared/dual-root-docs.ts";
 import {
   ADOPTED,
   gate,
@@ -49,10 +50,19 @@ describe("PoC 台帳の不在と取得失敗の区別 (UTV4-AC-027 (a)(b))", () 
       ledgerAbsent: true,
       linkedIssues: [],
     });
-    expect(gh.calls.filter((c) => c[1] === "show" || c[1] === "issue")).toEqual([]);
-    expect(gh.calls.filter((c) => c[1] === "ls-tree")).toEqual([
-      ["git", "ls-tree", "--full-tree", "origin/main", "--", LEDGER_PATH],
+    expect(gh.calls.filter((c) => c[1] === "cat-file" || c[1] === "issue")).toEqual([]);
+    const listed = gh.calls.filter((c) => c[1] === "ls-tree");
+    expect(listed).toHaveLength(1);
+    expect(listed[0]?.slice(0, 6)).toEqual([
+      "git",
+      "ls-tree",
+      "-z",
+      "--full-tree",
+      "origin/main",
+      "--",
     ]);
+    // 旧・新の 2 つをちょうど 1 回ずつ渡す。順は定数の今の形で変わり、ls-tree の結果に影響しない。
+    expect(listed[0]?.slice(6).sort()).toEqual([...dualRootDirs(LEDGER_PATH)].sort());
     expect(m.evaluatePocMergeAdmission(f)).toEqual({ target: false, ok: true, reasons: [] });
     const g = gate(() => m.readPocAdmissionFacts(465, gh.runGh));
     try {
@@ -75,7 +85,7 @@ describe("PoC 台帳の不在と取得失敗の区別 (UTV4-AC-027 (a)(b))", () 
     }
   });
 
-  it("CANDIDATE-U-POCADM-027: ls-tree の失敗、台帳ありでの git show の失敗・timeout・空文字は不在扱いにせず DENY", async () => {
+  it("CANDIDATE-U-POCADM-027: ls-tree の失敗、台帳ありでの git cat-file の失敗・timeout・空文字は不在扱いにせず DENY", async () => {
     const m = await load();
     const cases = {
       lsTreeError: { lsTree: { error: "fatal: Not a valid object name origin/main" } },

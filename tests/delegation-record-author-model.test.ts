@@ -84,7 +84,14 @@ describe("delegation record write (#2522)", () => {
     const cwd = vi.spyOn(process, "cwd").mockReturnValue(root);
     try {
       const plan = buildAdapterPlan(
-        { provider: "codex", role: "se", task: "probe", model: "gpt-6.1-sol", execute: true },
+        {
+          provider: "codex",
+          role: "se",
+          task: "probe",
+          model: "gpt-6.1-sol",
+          resolvedModel: "gpt-6.1-sol",
+          execute: true,
+        },
         "codex-only",
       );
       const result = executeAdapterPlanForCli(
@@ -144,7 +151,13 @@ describe("delegation record write (#2522)", () => {
     const cwd = vi.spyOn(process, "cwd").mockReturnValue(root);
     try {
       const plan = buildAdapterPlan(
-        { provider: "codex", role: "se", task: "probe", execute: true },
+        {
+          provider: "codex",
+          role: "se",
+          task: "probe",
+          resolvedModel: "gpt-6.1-sol",
+          execute: true,
+        },
         "codex-only",
       );
       executeAdapterPlanForCli(

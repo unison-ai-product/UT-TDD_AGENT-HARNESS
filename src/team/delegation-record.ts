@@ -3,6 +3,7 @@ import { linkSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSy
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { boundedGit } from "../lint/bounded-git.ts";
+import { codexModelSeriesOf, newestCodexModelId } from "../shared/codex-model-series.ts";
 import { authorModelDenial } from "./author-model.ts";
 
 /**
@@ -392,8 +393,11 @@ export function deriveAuthorModel(input: {
   if (candidates.some((model) => model === null))
     return { ok: false, reason: DELEGATION_RECORD_REASONS.invalid };
   const models = [...new Set(candidates as string[])];
-  if (models.length > 1) return { ok: false, reason: DELEGATION_RECORD_REASONS.ambiguous };
-  const model = models[0] as string;
+  // 同じ系列の世代違いは 1 つの著者とし、版が最大の ID を採る (#2939 L6 §5)。
+  if (new Set(models.map((m) => codexModelSeriesOf(m) ?? m)).size > 1)
+    return { ok: false, reason: DELEGATION_RECORD_REASONS.ambiguous };
+  const series = codexModelSeriesOf(models[0] as string);
+  const model = (series && newestCodexModelId(models, series)) || (models[0] as string);
   const denial = authorModelDenial(input.authorFamily, model);
   if (denial) return { ok: false, reason: denial };
   return { ok: true, model };

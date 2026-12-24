@@ -3,13 +3,13 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "spawn_agent|spawn_agents_on_csv",
+        "matcher": "collaborationspawn_agent|spawn_agent|spawn_agents_on_csv",
         "hooks": [
           {
             "type": "command",
             "command": "node \"$(git rev-parse --show-toplevel)/.claude/hooks/agent-guard.ts\"",
             "timeout": 60,
-            "statusMessage": "agent guard: block non-allowlisted Codex subagent spawns unless explicitly bypassed (Codex parity)"
+            "statusMessage": "agent guard: allow Codex subagents only on the latest model of their series"
           }
         ]
       },
@@ -33,6 +33,18 @@
             "command": "node \"$(git rev-parse --show-toplevel)/src/cli.ts\" session start",
             "timeout": 60,
             "statusMessage": "session-log: session start (fail-open)"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git rev-parse --show-toplevel)/src/runtime/codex-model/prompt-hook.ts\"",
+            "timeout": 60,
+            "statusMessage": "codex lane: latest model notice (fail-open)"
           }
         ]
       }

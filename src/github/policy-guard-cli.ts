@@ -9,7 +9,13 @@
  */
 
 import { dualRootPlacements } from "../shared/dual-root-docs.ts";
-import { readDesignProtectionChanges, resolveMergeBase } from "./design-protection.ts";
+import { type GitRead, readBlobAtCommit, readPlacedFile } from "../shared/path-at-commit.ts";
+import {
+  RESTRUCTURE_MOVE_PIN,
+  readDesignProtectionChanges,
+  resolveMergeBase,
+} from "./design-protection.ts";
+import type { RestructureMovePin } from "./design-protection-restructure-move.ts";
 import {
   type GitCommandPort,
   GitDiffAdapterError,
@@ -24,6 +30,7 @@ import {
   type PolicyGuardConfig,
   type PolicyStageAResult,
 } from "./policy-guard.ts";
+import { projectBaselineMoves, readProvenMoves } from "./policy-guard-moves.ts";
 import {
   DECISION_LEDGER_PATH,
   ledgerProvenancePort,
@@ -62,6 +69,8 @@ export interface PolicyStageADeps {
   git: GitCommandPort;
   write: (line: string) => void;
   status: PolicyStatusPort | null;
+  /** 省略時は実行中の code の pin。null は移動の対応付けをしない。 */
+  pin?: RestructureMovePin | null;
 }
 
 interface Args {
@@ -113,14 +122,14 @@ function parseArgs(argv: readonly string[]): Args {
   };
 }
 
+/** 共通 reader に渡す git。不正な UTF-8 は失敗にする。 */
+export const textGit =
+  (git: GitCommandPort): GitRead =>
+  (args) =>
+    new TextDecoder("utf-8", { fatal: true }).decode(git.run(args));
+
 function readBlob(git: GitCommandPort, commit: string, path: string): string | null {
-  const listing = new TextDecoder().decode(
-    git.run(["ls-tree", "-z", "--full-tree", commit, "--", path]),
-  );
-  if (listing === "") return null;
-  return new TextDecoder("utf-8", { fatal: true }).decode(
-    git.run(["cat-file", "blob", `${commit}:${path}`]),
-  );
+  return readBlobAtCommit(textGit(git), commit, path);
 }
 
 /** 旧・新の配置のうち、渡した path を先頭に、最初に有るものの内容。どちらにも無ければ null。 */
@@ -134,31 +143,32 @@ function readFirstPlacement(git: GitCommandPort, commit: string, path: string): 
 
 /**
  * 出どころの検査に使う文書を、旧・新の配置から 1 つに決めて読む。両方に有って内容が異なるときは、
- * どちらも採用せず null (拒否)。どちらにも無いときも null。
+ * どちらも採用せず null (拒否)。どちらにも無いときも null。git の失敗と空の本文は throw する。
  */
 export function readUniquePlacement(
   git: GitCommandPort,
   commit: string,
   path: string,
 ): string | null {
-  const texts = new Set(
-    dualRootPlacements(path)
-      .map((placement) => readBlob(git, commit, placement))
-      .filter((text) => text !== null),
-  );
-  return texts.size === 1 ? ([...texts][0] ?? null) : null;
+  const placed = readPlacedFile(textGit(git), commit, path);
+  return placed.state === "found" ? placed.text : null;
 }
 
 function snapshotsFor(
   git: GitCommandPort,
   commits: { mergeBase: string; head: string },
-  paths: readonly string[],
+  scope: { paths: readonly string[]; pin: RestructureMovePin | null },
 ): BaselineSnapshot[] {
-  return paths.map((path) => ({
-    path,
-    base: readFirstPlacement(git, commits.mergeBase, path),
-    head: readBlob(git, commits.head, path),
-  }));
+  if (scope.paths.length === 0) return [];
+  const moves = readProvenMoves(git, commits, scope.pin);
+  return scope.paths.map((path) => {
+    const base = readFirstPlacement(git, commits.mergeBase, path);
+    return {
+      path,
+      base: base === null ? null : projectBaselineMoves(base, moves),
+      head: readBlob(git, commits.head, path),
+    };
+  });
 }
 
 /**
@@ -184,7 +194,10 @@ function ledgerEvidence(
   };
 }
 
-function evaluate(args: Args, git: GitCommandPort): PolicyStageAResult {
+function evaluate(
+  args: Args,
+  { git, pin = RESTRUCTURE_MOVE_PIN }: PolicyStageADeps,
+): PolicyStageAResult {
   validateCommitRef(args.base);
   validateCommitRef(args.head);
   const changes = readDesignProtectionChanges(git, args.base, args.head);
@@ -204,7 +217,7 @@ function evaluate(args: Args, git: GitCommandPort): PolicyStageAResult {
       args.config.policyPath,
     ),
     provenance: ledgerProvenancePort,
-    baselines: snapshotsFor(git, { mergeBase, head: headCommit }, baselinePaths),
+    baselines: snapshotsFor(git, { mergeBase, head: headCommit }, { paths: baselinePaths, pin }),
   });
 }
 
@@ -271,7 +284,7 @@ export async function runPolicyStageACommand(
   const args = parseArgs(argv);
   let result: PolicyStageAResult;
   try {
-    result = evaluate(args, deps.git);
+    result = evaluate(args, deps);
   } catch (error) {
     result = {
       targeted: true,

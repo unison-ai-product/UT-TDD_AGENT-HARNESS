@@ -4,14 +4,18 @@
  * Oracle: docs/test-design/harness/L7-forward-compat-reservation-test-design.md (CANDIDATE-U-FCR-001〜009)。
  * 実装はこの Red PR では置かない。Green で各 `it.fails` を `it` に戻し、assertion は変えない。
  */
+
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { loadIfPresent } from "./support/human-free-acceptance-fixtures.ts";
+import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 const PROVENANCE_PATH = "src/lint/forward-compat-record-provenance.ts";
 const IMPORTS_PATH = "src/lint/forward-compat-storage-imports.ts";
 // 実在しない module を tsc で止めないため、specifier は変数に置く (Green で module が現れる)。
-const PROVENANCE_SPEC = "../src/lint/forward-compat-record-provenance.ts";
-const IMPORTS_SPEC = "../src/lint/forward-compat-storage-imports.ts";
+const PROVENANCE_SPEC = pathToFileURL(join(headSnapshotRoot(), PROVENANCE_PATH)).href;
+const IMPORTS_SPEC = pathToFileURL(join(headSnapshotRoot(), IMPORTS_PATH)).href;
 
 type Finding = { rule: string; subject: string; field?: string };
 

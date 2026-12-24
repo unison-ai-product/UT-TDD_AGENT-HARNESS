@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { Command } from "commander";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registerDelegationCommands } from "../src/cli/delegation.ts";
@@ -18,12 +18,13 @@ import {
   type ReviewAttestationRequest,
 } from "../src/feedback/review-attestation.ts";
 import { runPrMerge } from "../src/feedback/review-merge-gate.ts";
-import { REVIEW_VERDICT_FILE_ENV } from "../src/feedback/review-verdict-contract.ts";
 import {
   beginReviewAttempt,
   readReviewCustodyAudit,
 } from "../src/feedback/review-verdict-custody.ts";
 import { noGuardFacts, openPrFacts } from "./fixtures/merge-ports.ts";
+import { LIST_A, memoryPorts, refreshedOutput } from "./support/codex-model-fixture.ts";
+import { passingReviewer, type SpawnCall, type SpawnResult } from "./support/passing-reviewer.ts";
 import { useFakeProviderBins, withReviewHome } from "./support/review-home-fixture.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
@@ -60,42 +61,6 @@ interface CliResult {
   stdout: string;
   spawnCalls: number;
 }
-
-type SpawnResult = { status: number | null; signal: null; error?: Error };
-interface SpawnCall {
-  args: readonly string[];
-  input?: unknown;
-  env?: NodeJS.ProcessEnv;
-}
-
-const ENVELOPE_KEYS = [
-  "schema_version",
-  "request_digest",
-  "attempt",
-  "pr",
-  "exact_head",
-  "review_revision",
-  "reviewer_provider",
-  "reviewer_model",
-  "invocation_nonce",
-];
-
-// 正しい reviewer の代役: 委譲された task に注入された custody envelope をそのまま verdict file の
-// 先頭へ書き写し、VERDICT: PASS を続ける。投影 (receipt の発行) は CLI 側の正規の手順が行う。
-const passingReviewer = (call: SpawnCall): SpawnResult => {
-  const text = [...call.args, String(call.input ?? "")].join("\n");
-  const lines: string[] = [];
-  for (const key of ENVELOPE_KEYS) {
-    const match = new RegExp(`^\\W*${key}:[ \\t]*(\\S+)`, "m").exec(text);
-    if (!match) return { status: 1, signal: null };
-    lines.push(`${key}: ${match[1]}`);
-  }
-  const verdictFile = call.env?.[REVIEW_VERDICT_FILE_ENV];
-  if (!verdictFile) return { status: 1, signal: null };
-  mkdirSync(dirname(verdictFile), { recursive: true });
-  writeFileSync(verdictFile, `${lines.join("\n")}\nVERDICT: PASS\n`, "utf8");
-  return { status: 0, signal: null };
-};
 
 const okSpawn = (): SpawnResult => ({ status: 0, signal: null });
 const failLaunch = (): SpawnResult => ({
@@ -137,6 +102,7 @@ function runCli(
     taskFileOptionDescription: "read task text from file",
     writeHandoverWarnings: () => {},
     now: () => NOW,
+    codexModelPorts: memoryPorts({ outputs: [refreshedOutput(LIST_A)] }),
     spawnSync: (_command, args, options) => {
       spawnCalls += 1;
       return spawn({
@@ -146,8 +112,7 @@ function runCli(
       });
     },
   });
-  const stderr: string[] = [];
-  const stdout: string[] = [];
+  const [stderr, stdout]: string[][] = [[], []];
   const cwd = vi.spyOn(process, "cwd").mockReturnValue(root);
   const errSpy = vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
     stderr.push(String(chunk));

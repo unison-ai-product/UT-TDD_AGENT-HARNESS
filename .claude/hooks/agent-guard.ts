@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import { type AgentGuardInput, evaluateAgentGuard } from "../../src/runtime/agent-guard.ts";
 import { DEFAULT_MAX_PARALLEL, nodeAgentSlotsDeps, recordGuardFire } from "../../src/runtime/agent-slots.ts";
 
+import { nodeCodexSpawnCheck } from "../../src/runtime/codex-model/spawn-check.ts";
 import { beginE4GuardReceipt } from "../../src/runtime/e4-guard-receipt.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -47,6 +48,7 @@ try {
 
 const decision = evaluateAgentGuard(input, {
   allowRaw: process.env.UT_TDD_ALLOW_RAW_AGENT === "1",
+  codexSpawn: nodeCodexSpawnCheck(repoRoot),
 });
 
 if (decision.message) process.stderr.write(`${decision.message}\n`);

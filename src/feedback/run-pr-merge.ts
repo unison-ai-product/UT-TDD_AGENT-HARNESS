@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_POLICY_GUARD_CONFIG } from "../github/policy-guard-cli.ts";
 import type { PolicyGateDecision } from "../github/policy-guard-review.ts";
+import { resolveLogicalRootDoc } from "../shared/dual-root-docs.ts";
 import { checkBaselineConflictWithPreview } from "./baseline-conflict.ts";
 import { checkEvidenceMark, deriveEvidenceTier, type EvidenceTier } from "./merge-evidence-tier.ts";
 import { holdDenyReason } from "./merge-hold.ts";
@@ -51,7 +52,10 @@ function policyDecision(
       headSha,
       facts: input.ports.readPolicyFacts(input.pr, headSha),
       readPolicyText: () =>
-        readFileSync(join(repoRoot, DEFAULT_POLICY_GUARD_CONFIG.policyPath), "utf8"),
+        readFileSync(
+          join(repoRoot, resolveLogicalRootDoc(repoRoot, DEFAULT_POLICY_GUARD_CONFIG.policyPath)),
+          "utf8",
+        ),
     });
   } catch {
     return { ok: false, reasons: ["policy_gate_input_failed"] };

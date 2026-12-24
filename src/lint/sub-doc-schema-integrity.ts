@@ -33,11 +33,11 @@
  * 純関数 (analyzeSubDocSchemaIntegrity) + I/O loader (loadSubDocSchemaIntegrityInput) を分離
  * (lint 共通様式、architecture §3.2)。
  */
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { isValidSubDocForLayer, VALID_SUB_DOCS } from "../schema/index.ts";
-import { resolveDesignRoot } from "../shared/design-root.ts";
-import { normalizePath } from "./shared.ts";
+import { listVModelDocPaths, resolveDesignRoot } from "../shared/design-root.ts";
+import { logicalDocPath } from "../shared/logical-scan.ts";
 
 export const DOCUMENT_SYSTEM_MAP_PATH = "docs/governance/document-system-map.md";
 
@@ -131,40 +131,19 @@ export function parseL4MapCatalog(mapDocText: string): string[] {
   return [...new Set(slugs)];
 }
 
-function walkMarkdown(root: string): string[] {
-  let entries: string[];
-  try {
-    entries = readdirSync(root);
-  } catch {
-    return [];
-  }
-  const files: string[] = [];
-  for (const name of entries.sort()) {
-    const full = join(root, name);
-    let stat: ReturnType<typeof statSync>;
-    try {
-      stat = statSync(full);
-    } catch {
-      continue;
-    }
-    if (stat.isDirectory()) files.push(...walkMarkdown(full));
-    else if (stat.isFile() && name.endsWith(".md")) files.push(full);
-  }
-  return files;
-}
-
 export function loadSubDocSchemaIntegrityInput(
   repoRoot: string = process.cwd(),
 ): SubDocSchemaIntegrityInput {
   // 設計文書の root は旧配置と新配置 (dev/) から解決する (#2876)。
-  const root = join(repoRoot, resolveDesignRoot(repoRoot));
-  const docs = walkMarkdown(root).map((absPath) => {
-    const relPath = normalizePath(relative(repoRoot, absPath));
-    return parseDesignDocFrontmatter(relPath, readFileSync(absPath, "utf8"));
-  });
+  const docs = listVModelDocPaths(repoRoot, resolveDesignRoot(repoRoot)).map((path) =>
+    parseDesignDocFrontmatter(path, readFileSync(join(repoRoot, path), "utf8")),
+  );
   let mapDocText = "";
   try {
-    mapDocText = readFileSync(join(repoRoot, DOCUMENT_SYSTEM_MAP_PATH), "utf8");
+    mapDocText = readFileSync(
+      join(repoRoot, logicalDocPath(repoRoot, DOCUMENT_SYSTEM_MAP_PATH)),
+      "utf8",
+    );
   } catch {
     mapDocText = "";
   }

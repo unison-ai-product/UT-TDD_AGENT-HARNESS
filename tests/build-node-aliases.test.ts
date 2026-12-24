@@ -144,11 +144,14 @@ function run(root: string, args: string[]): { status: number | null; output: str
   return { status: result.status, output: `${result.stdout ?? ""}${result.stderr ?? ""}` };
 }
 
+// fixture への copy と実行で同じ 1 つの path を使う (移動の書き換えがこの 1 箇所に掛かる)。
+const BUILD_SCRIPT = "scripts/build-node.mjs";
+
 function buildFixture(layout: "old" | "moved" | "mixed", invalid?: "missing" | "duplicate") {
   const root = mkdtempSync(join(tmpdir(), "ut-pack-build-node-alias-"));
   tempRoots.push(root);
   const files = [
-    "scripts/build-node.mjs",
+    BUILD_SCRIPT,
     "src/runtime/windows-hide.ts",
     "src/setup/pack-build-inputs.ts",
     "src/setup/vmodel-template-assets.ts",
@@ -300,11 +303,7 @@ describe("scripts/build-node.mjs source aliases (#2234)", () => {
       expect([...selected.paths].sort()).toEqual([...FIXTURE_PACK_BUILD_INPUT_C1_NAMES].sort());
     const output = join(fixture.root, "dist/node.mjs");
     const metafile = join(fixture.root, "dist/node.metafile.json");
-    const result = run(fixture.root, [
-      join(fixture.root, "scripts/build-node.mjs"),
-      output,
-      metafile,
-    ]);
+    const result = run(fixture.root, [join(fixture.root, BUILD_SCRIPT), output, metafile]);
     expect(result.status, result.output).toBe(0);
     const inputs = Object.keys(
       JSON.parse(readFileSync(metafile, "utf8")).inputs as Record<string, unknown>,
@@ -323,7 +322,7 @@ describe("scripts/build-node.mjs source aliases (#2234)", () => {
     "CANDIDATE-U-PKBIN-026 rejects %s source candidates with the existing mapping reason",
     (invalid, reason) => {
       const fixture = buildFixture("old", invalid);
-      const result = run(fixture.root, [join(fixture.root, "scripts/build-node.mjs")]);
+      const result = run(fixture.root, [join(fixture.root, BUILD_SCRIPT)]);
       expect(result.status === 0).toBe(false);
       expect(result.output).toContain(reason);
       expect(existsSync(join(fixture.root, "dist/node-generations/manual/ut-tdd.mjs"))).toBe(false);

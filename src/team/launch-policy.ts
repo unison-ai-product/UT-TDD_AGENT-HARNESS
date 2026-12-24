@@ -152,14 +152,6 @@ function difficultyForLane(
   return "critical";
 }
 
-function effortForLane(
-  lane: ProposalSubagentRecommendationInput,
-): "low" | "medium" | "middle" | "high" | "xhigh" {
-  if (lane.tier === "T2-mini" || lane.tier === "T2-spark") return "high";
-  if (lane.tier === "T1-worker") return "middle";
-  return "high";
-}
-
 function engineForLane(lane: ProposalSubagentRecommendationInput, index: number): string {
   const suffix = `${lane.tier.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${index + 1}`;
   return `codex-${lane.role}-${suffix}`;
@@ -188,7 +180,8 @@ function buildProposalDefinition(input: {
           task: `${lane.purpose}: ${input.task}`,
           difficulty: difficultyForLane(lane, input.difficulty),
           model: lane.model,
-          effort: effortForLane(lane),
+          // proposal lane はすべて base (middle)。引き上げは L6 §6.1 のラダーが行う。
+          effort: "middle",
           ownership,
           serialize_after: lane.closing_authority ? firstParallelEngine : undefined,
         }),
@@ -202,7 +195,7 @@ function buildProposalDefinition(input: {
         engine: "pmo-sonnet",
         task: `Cross-provider review of proposal lane outputs for: ${input.task}`,
         difficulty: input.difficulty === "critical" ? "critical" : "standard",
-        effort: input.difficulty === "critical" ? "xhigh" : "high",
+        effort: "middle",
         ownership: "single cross-provider review of mini/spark outputs and coverage guardrails",
         serialize_after: firstParallelEngine,
       }),

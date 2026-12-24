@@ -1,6 +1,8 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { singleLogicalRoot } from "../git/logical-root-placement.ts";
 import {
   PinnedNodeDependencyError,
   writePinnedNodeDependencyBootstrap,
@@ -30,28 +32,29 @@ function isChildPath(parent: string, child: string): boolean {
   return rel.length > 0 && !isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${sep}`);
 }
 
-function preserveRawCrLfBlobs(input: TreeHashInput, run: CleanRun, env: NodeJS.ProcessEnv): void {
-  const changed = git(run.checkoutPath, ["diff", "--name-only", "-z", input.codemodCommit], { env })
+const RAW_CRLF_CANDIDATE =
+  /^100(?:644|755) ([0-9a-f]{40}) (?:crlf|mixed|-text) text(?: eol=(?:lf|crlf))?\t(.+)$/su;
+
+function gitBlobOid(bytes: Buffer): string {
+  return createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
+}
+
+/**
+ * 改行を変換する属性 (`text`) が付き、blob に CRLF がある通常 file から選ぶ。
+ * `git diff` は file が index より前の秒に書かれると stat だけで「変更なし」とみなすため、使わない。
+ * `text=auto` は index の blob に CRLF があれば git が変換しないので、対象にしない。
+ */
+function preserveRawCrLfBlobs(run: CleanRun, env: NodeJS.ProcessEnv): void {
+  const format = "%(objectmode) %(objectname) %(eolinfo:index) %(eolattr)%x09%(path)";
+  const entries = git(run.checkoutPath, ["ls-files", "-z", `--format=${format}`], { env })
     .toString("utf8")
-    .split("\0")
-    .filter(Boolean);
+    .split("\0");
   const overrides: string[] = [];
-  for (const path of changed) {
-    if (/[\\*?[\]]/u.test(path)) continue;
-    const entry = git(
-      run.checkoutPath,
-      ["--literal-pathspecs", "ls-tree", "-z", input.codemodCommit, "--", path],
-      { env },
-    )
-      .toString("utf8")
-      .split("\0", 1)[0];
-    const match = entry && /^100(?:644|755) blob ([0-9a-f]+)\t/u.exec(entry);
-    const oid = match?.[1];
-    if (!oid) continue;
-    const rawBlob = git(run.checkoutPath, ["cat-file", "blob", oid], { env });
-    if (!rawBlob.includes(Buffer.from("\r\n"))) continue;
+  for (const entry of entries) {
+    const [, oid, path] = RAW_CRLF_CANDIDATE.exec(entry) ?? [];
+    if (!oid || !path || /[\\*?[\]]/u.test(path)) continue;
     const workingBytes = readFileSync(join(run.checkoutPath, path));
-    if (!rawBlob.equals(workingBytes)) continue;
+    if (!workingBytes.includes("\r\n") || gitBlobOid(workingBytes) !== oid) continue;
     overrides.push(`/${path}`);
   }
   if (overrides.length > 0) {
@@ -100,7 +103,7 @@ export function checkoutPinnedCommit(input: TreeHashInput, run: CleanRun): void 
     { env },
   );
   git(run.checkoutPath, ["checkout", "--quiet", "--detach", input.codemodCommit], { env });
-  if (input.trustedBase !== undefined) preserveRawCrLfBlobs(input, run, env);
+  if (input.trustedBase !== undefined) preserveRawCrLfBlobs(run, env);
   if (input.trustedBase !== undefined || !input.testCodemodPort) {
     const originMain = git(input.repoDir, ["rev-parse", "--verify", "refs/remotes/origin/main"], {
       env,
@@ -155,7 +158,11 @@ export function runPinnedCodemod(
   table: LoadedTreeHashTable,
   run: CleanRun,
 ): CodemodExecution | Outcome {
-  const script = join(run.checkoutPath, "scripts", "codemod-restructure.mjs");
+  const script = join(
+    run.checkoutPath,
+    singleLogicalRoot(run.checkoutPath, "scripts"),
+    "codemod-restructure.mjs",
+  );
   const args = [
     script,
     "--base-commit",
