@@ -78,7 +78,7 @@ function expectViolation(docs: GithubWorkflowDoc[]): void {
 }
 
 describe("Issue #1873 node-version-file Red oracles", () => {
-  it.fails("CANDIDATE-U-CIPOL-042: runtime legs use node-version-file and reject literal or wrong path", () => {
+  it("U-CIPOL-042: runtime legs use node-version-file and reject literal or wrong path", () => {
     expectRealShape(["runtime"]);
     expectGreenShape();
     expectViolation(mutate("runtime", (c) => replaceNth(c, FILE_FORM, 1, LITERAL)));
@@ -87,13 +87,13 @@ describe("Issue #1873 node-version-file Red oracles", () => {
     );
   });
 
-  it.fails("CANDIDATE-U-CIPOL-043: aggregate setup-node uses node-version-file", () => {
+  it("U-CIPOL-043: aggregate setup-node uses node-version-file", () => {
     expectRealShape(["runtime"]);
     expectGreenShape();
     expectViolation(mutate("runtime", (c) => replaceNth(c, FILE_FORM, 4, LITERAL)));
   });
 
-  it.fails("CANDIDATE-U-CIPOL-044: node-version and node-version-file together are a violation", () => {
+  it("U-CIPOL-044: node-version and node-version-file together are a violation", () => {
     expectRealShape(["runtime"]);
     expectGreenShape();
     expectViolation(
@@ -101,7 +101,7 @@ describe("Issue #1873 node-version-file Red oracles", () => {
     );
   });
 
-  it.fails("CANDIDATE-U-CIPOL-045: attestation and Pack template both use node-version-file", () => {
+  it("U-CIPOL-045: attestation and Pack template both use node-version-file", () => {
     expectRealShape(["attestation_runtime", "pack_template"]);
     expect(PACK_FIXTURE, "Pack policy fixture literal").not.toContain(LITERAL);
     expect(PACK_FIXTURE, "Pack policy fixture file form").toContain(FILE_FORM);
@@ -110,7 +110,7 @@ describe("Issue #1873 node-version-file Red oracles", () => {
     expectViolation(mutate("pack_template", (c) => c.split(FILE_FORM).join(LITERAL)));
   });
 
-  it.fails("CANDIDATE-U-CIPOL-046: consumer template literal must equal NODE_TOOLCHAIN_POLICY.nodeVersion", () => {
+  it("U-CIPOL-046: consumer template literal must equal NODE_TOOLCHAIN_POLICY.nodeVersion", () => {
     expectRealShape(CONSUMER_ROLES);
     expectGreenShape();
     for (const role of CONSUMER_ROLES) {
@@ -119,14 +119,14 @@ describe("Issue #1873 node-version-file Red oracles", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-CIPOL-047: version chain keeps workflow green and flags a stale pin", () => {
+  it("U-CIPOL-047: version chain keeps workflow green and flags a stale pin", () => {
     expectRealShape(["runtime"]);
     expectGreenShape();
     const pin = analyzeToolchainPin({ ...loadToolchainPinDocs(REPO_ROOT), nodeVersion: "24.99.9" });
     expect(pin.violations.map((v) => v.rule)).toContain("node-version-mismatch");
   });
 
-  it.fails("CANDIDATE-U-CIPOL-048: setup-node must come after checkout in each job", () => {
+  it("U-CIPOL-048: setup-node must come after checkout in each job", () => {
     expectRealShape(["runtime"]);
     expectGreenShape();
     for (const jobId of [

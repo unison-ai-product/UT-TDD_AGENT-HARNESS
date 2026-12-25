@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { REVIEWED_NODE_VERSION } from "../../src/runtime/node-bootstrap.ts";
 import {
   createPackSourceMappingResolver,
   selectPackBuildInputs,
@@ -108,8 +109,8 @@ async function main() {
   const output = resolve(process.argv[2] ?? resolve(root, "dist/node-generations/manual/ut-tdd.mjs"));
   const metafile = resolve(process.argv[3] ?? `${output}.metafile.json`);
 
-  if (process.version !== "v24.22.3") {
-    throw new Error(`reviewed Node required: v24.22.3 (got ${process.version})`);
+  if (process.version !== REVIEWED_NODE_VERSION) {
+    throw new Error(`reviewed Node required: ${REVIEWED_NODE_VERSION} (got ${process.version})`);
   }
   const trackedPaths = execFileSync("git", ["ls-files", "-z"], {
     cwd: root,

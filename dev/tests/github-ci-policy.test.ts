@@ -14,6 +14,7 @@ import {
   resolveGithubCiRuntimeProfile,
 } from "../../src/lint/github-ci-policy.ts";
 import { githubCiPolicyMessages } from "../../src/lint/github-ci-policy-messages.ts";
+import { CONSUMER_CI_WORKFLOW } from "../../src/setup/consumer-ci-workflow.ts";
 import {
   mutateJob,
   mutateJobStep,
@@ -89,7 +90,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
         with:
-          node-version: "24.22.3"
+          node-version-file: .node-version
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
@@ -156,11 +157,11 @@ describe("Issue #1411 Node pin Red oracles", () => {
   registerPlanret016Oracle(sourceDocs, reviewAttestation);
 
   it("U-CIPOL-040: review-attestation pins the reviewed Node version", () => {
-    expect(workflowNodeVersion(reviewAttestation.content)).toBe("24.22.3");
+    expect(workflowNodeVersion(reviewAttestation.content)).toBe(".node-version");
   });
 
   it("U-CIPOL-041: Pack policy fixture mirrors the template's reviewed Node pin", () => {
-    const reviewedNodeVersion = "24.22.3";
+    const reviewedNodeVersion = ".node-version";
     const fixtureVersion = workflowNodeVersion(PACK_WORKFLOW);
     const templateVersion = workflowNodeVersion(packTemplate.content);
 
@@ -382,7 +383,7 @@ describe("github-ci-policy lint", () => {
       writeFileSync(join(repo, ".github", "workflows", "harness-check.yml"), SOURCE_WORKFLOW);
       writeFileSync(
         join(repo, "docs", "templates", "github", "common", "harness-check.yml"),
-        SOURCE_WORKFLOW,
+        CONSUMER_CI_WORKFLOW,
       );
       writeFileSync(
         join(repo, "docs", "templates", "github", "common", "pack-harness-check.yml"),
@@ -392,7 +393,7 @@ describe("github-ci-policy lint", () => {
       const docs = loadGithubCiPolicyDocs({
         repoRoot: repo,
         runtimeProfile: "source",
-        setupBuiltinWorkflow: SOURCE_WORKFLOW,
+        setupBuiltinWorkflow: CONSUMER_CI_WORKFLOW,
       });
       const result = analyzeGithubCiPolicy(docs);
 
@@ -417,7 +418,7 @@ describe("github-ci-policy lint", () => {
       writeFileSync(join(repo, ".github", "workflows", "harness-check.yml"), PACK_WORKFLOW);
       writeFileSync(
         join(repo, "docs", "templates", "github", "common", "harness-check.yml"),
-        SOURCE_WORKFLOW,
+        CONSUMER_CI_WORKFLOW,
       );
       writeFileSync(
         join(repo, "docs", "templates", "github", "common", "pack-harness-check.yml"),
@@ -427,7 +428,7 @@ describe("github-ci-policy lint", () => {
       const docs = loadGithubCiPolicyDocs({
         repoRoot: repo,
         runtimeProfile: "pack",
-        setupBuiltinWorkflow: SOURCE_WORKFLOW,
+        setupBuiltinWorkflow: CONSUMER_CI_WORKFLOW,
       });
       const result = analyzeGithubCiPolicy(docs);
 
@@ -805,7 +806,7 @@ describe("github-ci-policy lint", () => {
       writeFileSync(join(repo, ".github", "workflows", "harness-check.yml"), PACK_WORKFLOW);
       writeFileSync(
         join(repo, "docs", "templates", "github", "common", "harness-check.yml"),
-        SOURCE_WORKFLOW,
+        CONSUMER_CI_WORKFLOW,
       );
       writeFileSync(
         join(repo, "docs", "templates", "github", "common", "pack-harness-check.yml"),
@@ -815,7 +816,7 @@ describe("github-ci-policy lint", () => {
       const loaded = loadGithubCiPolicyDocs({
         repoRoot: repo,
         runtimeProfile: "source",
-        setupBuiltinWorkflow: SOURCE_WORKFLOW,
+        setupBuiltinWorkflow: CONSUMER_CI_WORKFLOW,
       });
       expect(loaded[0]?.profile).toBe("source");
       expect(analyzeGithubCiPolicy(loaded).violations).toContainEqual({

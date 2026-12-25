@@ -22,6 +22,7 @@ import {
   windowsShardAggregateSuccessSteps,
 } from "./github-ci-windows-shard.ts";
 import type { GithubWorkflowDoc } from "./load-github-ci-policy-docs.ts";
+import { NODE_TOOLCHAIN_POLICY } from "./toolchain-pin.ts";
 
 export type {
   GithubWorkflowDoc,
@@ -86,6 +87,7 @@ interface WorkflowStep {
   uses?: string;
   run?: string;
   if?: unknown;
+  with?: Record<string, unknown>;
 }
 
 interface WorkflowJob {
@@ -268,6 +270,33 @@ function hasStep(steps: WorkflowStep[], needles: readonly string[]): boolean {
   });
 }
 
+/**
+ * setup-node の版の参照 (Issue #1873)。source と Pack は `.node-version` だけを読み、consumer template は
+ * 配り先に `.node-version` が無いので審査済みの版の literal を持つ。source runtime は step の完全一致が見る。
+ */
+function checkNodeVersionReference(
+  steps: WorkflowStep[],
+  doc: GithubWorkflowDoc,
+  violations: GithubCiPolicyViolation[],
+): void {
+  const consumer = doc.role === "source_template" || doc.role === "setup_builtin";
+  const expected = consumer ? NODE_TOOLCHAIN_POLICY.nodeVersion : ".node-version";
+  for (const step of steps.filter((candidate) =>
+    candidate.uses?.startsWith("actions/setup-node@"),
+  )) {
+    const literal = step.with?.["node-version"];
+    const file = step.with?.["node-version-file"];
+    const [value, other] = consumer ? [literal, file] : [file, literal];
+    if (value === expected && other === undefined) continue;
+    pushViolation({
+      violations,
+      doc,
+      reason: "missing_step",
+      detail: `setup-node must read ${expected} (node-version=${literal ?? "none"}, node-version-file=${file ?? "none"})`,
+    });
+  }
+}
+
 function pushViolation({
   violations,
   doc,
@@ -378,7 +407,7 @@ const commonSteps = (setupNodeName: string) =>
     step("checkout", { uses: "actions/checkout (pinned)", with: { "fetch-depth": 0 } }),
     step(setupNodeName, {
       uses: "actions/setup-node (pinned)",
-      with: { "node-version": "24.22.3", cache: "npm" },
+      with: { "node-version-file": ".node-version", cache: "npm" },
     }),
     run("install deps (frozen)", "npm ci --no-audit --no-fund"),
   ] as const;
@@ -951,6 +980,7 @@ function checkAttestationRuntime(input: {
     return;
   }
   const steps = job.steps as WorkflowStep[];
+  checkNodeVersionReference(steps, doc, violations);
   for (const spec of ATTESTATION_REQUIRED_STEPS) {
     if (!hasStep(steps, spec.any)) {
       pushViolation({ violations, doc, reason: "missing_step", detail: spec.label });
@@ -1093,6 +1123,7 @@ export function analyzeGithubCiPolicy(docs: GithubWorkflowDoc[]): GithubCiPolicy
     const steps = requiresRuntimeAggregate
       ? (sourceRequiredSteps(jobs, workflowStep) as WorkflowStep[])
       : (job.steps as WorkflowStep[]);
+    if (!requiresRuntimeAggregate) checkNodeVersionReference(steps, doc, violations);
     if (doc.role === "source_template" || doc.role === "setup_builtin") continue;
     const profileSpec = GITHUB_CI_PROFILE_SPECS[doc.profile];
     for (const spec of profileSpec.requiredSteps) {

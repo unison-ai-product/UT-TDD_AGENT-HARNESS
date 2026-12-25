@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { checkToolchainPin } from "../../src/doctor/index.ts";
-import { analyzeToolchainPin, toolchainPinMessages } from "../../src/lint/toolchain-pin.ts";
+import {
+  analyzeToolchainPin,
+  NODE_TOOLCHAIN_POLICY,
+  toolchainPinMessages,
+} from "../../src/lint/toolchain-pin.ts";
 
 const direct = {
   "@biomejs/biome": "2.4.15",
   esbuild: "0.28.2",
 };
 
-const reviewedNodeVersion = "24.22.3";
+const reviewedNodeVersion: string = NODE_TOOLCHAIN_POLICY.nodeVersion;
 const reviewedNpmVersion = "11.19.1";
 const reviewedNpmIntegrity =
   "sha512-ztsxKxt/kkIaAs+2i0GU6I+DRmUdrNasxTZKJe9TCdSjKxlhah/4r/hl5ygMD6XAg1qZ9c2TNomR4qgOydp10g==";

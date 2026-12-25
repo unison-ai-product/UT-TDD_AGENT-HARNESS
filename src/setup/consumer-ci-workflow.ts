@@ -1,3 +1,5 @@
+import { NODE_TOOLCHAIN_POLICY } from "../lint/toolchain-pin.ts";
+
 /** Built-in fallback for the source template at product/parts/templates/github/common/harness-check.yml. */
 export const CONSUMER_CI_WORKFLOW = String.raw`
 name: harness-check
@@ -26,12 +28,12 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
-          node-version: "24.22.3"
+          node-version: "${NODE_TOOLCHAIN_POLICY.nodeVersion}"
       - name: cache npm when a lockfile exists
         if: \${{ hashFiles('package-lock.json') != '' }}
         uses: actions/setup-node@v4
         with:
-          node-version: "24.22.3"
+          node-version: "${NODE_TOOLCHAIN_POLICY.nodeVersion}"
           cache: npm
       - name: install dependencies when a lockfile exists
         run: |

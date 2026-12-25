@@ -1,12 +1,13 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { satisfies, valid, validRange } from "semver";
+import { REVIEWED_NODE_VERSION } from "../runtime/node-bootstrap.ts";
 
 export const NODE_TOOLCHAIN_POLICY = {
   phase: "node_production",
   nodeAuthority: "sealed",
   executableReceipt: "required",
-  nodeVersion: "24.22.3",
+  nodeVersion: REVIEWED_NODE_VERSION.slice(1),
   npmVersion: "11.19.1",
   npmIntegrity:
     "sha512-ztsxKxt/kkIaAs+2i0GU6I+DRmUdrNasxTZKJe9TCdSjKxlhah/4r/hl5ygMD6XAg1qZ9c2TNomR4qgOydp10g==",

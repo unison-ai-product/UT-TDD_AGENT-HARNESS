@@ -24,6 +24,7 @@ import { type GenerationInputName, selectGenerationInput } from "./node-generati
 import { acquireNodePublishLease } from "./node-publish-lease.ts";
 
 export { NodeBootstrapError };
+/** 審査済みの Node の版。コードの中の版はここだけに書き、`.node-version` との一致は toolchain-pin が検査する。 */
 export const REVIEWED_NODE_VERSION = "v24.22.3";
 export const REVIEWED_NPM_VERSION = "11.19.1";
 export const NODE_GENERATIONS = "dist/node-generations";
