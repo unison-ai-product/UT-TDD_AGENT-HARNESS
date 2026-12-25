@@ -55,6 +55,7 @@ export async function runPrMergeCli(
       run.merges += 1;
     },
     checkBaselineConflict: () => null,
+    getPullRequestChanges: () => [],
     readHoldFacts,
   };
   const { stdout, stderr } = process;
