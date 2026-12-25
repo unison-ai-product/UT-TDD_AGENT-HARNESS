@@ -10,7 +10,7 @@ next_pair_freeze: L7
 issue: 898
 ---
 
-> **L6 contract marker**: `checkDesignProtection(input: DesignProtectionInput) => DesignProtectionResult` は unit-test-granularity contract である。DbC pre/post/invariant は §8 にまとめる。oracle の索引は共有の `dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md` (§設計書保護 diff gate) に置き、詳細 (CANDIDATE-U-DPROT-001〜032。2026-12-08 の diff 基点の改訂で 051〜053 を足す) は専用の `dev/docs/test-design/harness/L7-unit/L7-design-protection-diff-gate-test-design.md` が固定する。**2026-12-07 改訂 (Issue #2344、草案・pair-freeze 前)**: 第 3 の分類「再編移動 PR」を足す。契約は `design-protection-restructure-move.md` (oracle は同じ L7 の U-DPROT-033〜050、U-DPROT-054〜060、U-DPROT-062〜066。U-DPROT-061 は #2494 の gate-module scope 追加後に昇格する)。**2026-12-08 改訂 (草案・pair-freeze 前)**: diff の基点を `git merge-base` に改めた (§2・§4。oracle は同じ L7 §3 の CANDIDATE-U-DPROT-051〜053) に分け、本書は §1・§3・§4・§5・§8・§9 の該当行だけを書き換えた (本書は doc-split の baseline で行と見出しを増やせない)。gate を緩める改訂で issue #898 の PO 決定を改訂する (PO 了承済み、#2344 に記録)。非著者 family の review を経て merge された時点で凍結する。
+> **L6 contract marker**: `checkDesignProtection(input: DesignProtectionInput) => DesignProtectionResult` は unit-test-granularity contract である。DbC pre/post/invariant は §8 にまとめる。oracle の索引は共有の `dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md` (§設計書保護 diff gate) に置き、詳細 (CANDIDATE-U-DPROT-001〜032。2026-12-08 の diff 基点の改訂で 051〜053 を足す) は専用の `dev/docs/test-design/harness/L7-unit/L7-design-protection-diff-gate-test-design.md` が固定する。**2026-12-25 改訂 (Issue #2344、草案・pair-freeze 前)**: 2026-12-07 に足した第 3 の分類「再編移動 PR」を、一括移動の合流後に廃止した (#2344 の一回限りの条件)。分類は実装 PR と非実装 PR の 2 つで、実装 PR の保護対象の変更を移動として通す経路は無い。**2026-12-08 改訂 (草案・pair-freeze 前)**: diff の基点を `git merge-base` に改めた (§2・§4。oracle は同じ L7 §3 の CANDIDATE-U-DPROT-051〜053) 。非著者 family の review を経て merge された時点で凍結する。
 
 # 設計書保護 diff gate — 関数設計 (issue #898)
 
@@ -22,12 +22,12 @@ issue: 898
 この gate は、PR の変更 path の集合だけを見て、その書き換えを CI で fail-close に止める。
 
 方式は issue #898 の control コメント (案 D、2026-10-08) で決定済みである。
-本書はその決定を関数契約に落とすだけで、方式を変えない。ただし 2026-12-07 の改訂 (Issue #2344) は、§4 の「例外経路は作らない」を再編移動 PR の分類の範囲で改訂する (#898 の PO 決定の改訂。PO 了承済み、#2344 に記録)。
+本書はその決定を関数契約に落とすだけで、方式を変えない。
 
 ## 2. 入力
 
 入力は base commit と head commit の 2 つの ref である。
-gate は base commit と head commit の merge-base `M` を `git merge-base <base> <head>` で求め、`git diff --name-status -z --find-renames M <head>` を pathspec なしで 1 回読む (2026-12-08 改訂、草案・pair-freeze 前: 旧記述は `<base> <head>` の二点差分で、枝を切った後に base 側が変えた保護対象を枝の変更と誤認していた)。CI は base に merge commit `H` の `^1`、head に `H` を渡すので `M` は `H^1` に一致し、CI の結果は変わらない。ローカルで `--base origin/main --head HEAD` を渡したときも、本体の diff (§3 の分類と §4 の拒否規則) は CI と同じ結果になる。この等価は本体の diff に限る。再編移動 PR の評価 (`design-protection-restructure-move.md` §3) の base `B` は、従来どおり入力 `baseRef` を解決した commit であり merge-base ではない。CI では `B = H^1` で本体の `M` と一致するが、ローカルで base が head の祖先でないときは `B` と `M` が食い違い、再編移動 PR の判定は CI と同じとは限らない。この差は本改訂では解消せず、#2344 の契約 (Codex) の課題として記録する。merge-base が無い (履歴が無関係な) 場合は `git-command-failed` で fail-close にする。
+gate は base commit と head commit の merge-base `M` を `git merge-base <base> <head>` で求め、`git diff --name-status -z --find-renames M <head>` を pathspec なしで 1 回読む (2026-12-08 改訂、草案・pair-freeze 前: 旧記述は `<base> <head>` の二点差分で、枝を切った後に base 側が変えた保護対象を枝の変更と誤認していた)。CI は base に merge commit `H` の `^1`、head に `H` を渡すので `M` は `H^1` に一致し、CI の結果は変わらない。ローカルで `--base origin/main --head HEAD` を渡したときも、本体の diff (§3 の分類と §4 の拒否規則) は CI と同じ結果になる。merge-base が無い (履歴が無関係な) 場合は `git-command-failed` で fail-close にする。
 pathspec を付けない理由は、分類 (§3) に `src/` と `dev/scripts/` の変更も必要だからである。
 
 各変更は次の 4 種に正規化する。
@@ -84,7 +84,7 @@ PR の種別は変更 path の集合だけで決める。PLAN の kind、branch 
 - **非実装 PR**: それ以外の PR。この gate は何も拒否しない。
 
 契約 PR (src も dev/scripts も含まず、設計文書だけを直す PR) は非実装 PR として通る。
-src も docs も含まない PR も非実装 PR で、この gate の対象外である。第 3 の分類 **再編移動 PR** (`restructure-move`) は、実装 PR のうち §4 の違反があり、固定値 (pin) が有効で、`design-protection-restructure-move.md` の条件 (base に固定した codemod の出力との tree の一致、手編集の閉じた一覧、移動表の digest) をすべて満たした PR である。§4 の拒否規則を適用せず PASS にする。条件を 1 つでも満たさなければ実装 PR として §4 の違反で BLOCK のままにする。`classifyPullRequestChanges` の戻り値は 2 値のままである。
+src も docs も含まない PR も非実装 PR で、この gate の対象外である。
 
 初版の分類対象は、PO が採用した `src/` と `scripts/` に限る。`scripts/` は再編後の置き場 `dev/scripts/` を含む (`logical-path-roots.md` §5.3)。
 `.claude/hooks/`、`.claude/settings.json`、`.codex/`、`.github/workflows/` だけの実行系変更は、設計文書の変更を伴っても、この分類では非実装 PR となる。
@@ -124,7 +124,7 @@ src も docs も含まない PR も非実装 PR で、この gate の対象外�
 
 1 件の rename に当たる規則は高々 1 つである。`from` が保護対象なら `protected-renamed`、`from` が判定 path の配下で `path` が判定 path の外なら `implementation-moved-out`、それ以外で `path` だけが保護対象なら許可になる。判定 path と保護 path は重ならないので、最初の 2 つが同時に当たることはない。
 
-人が開けられる例外経路は作らない。override の marker、PR label、環境変数、CLI option も作らない。2026-12-07 の改訂 (#2344) で足した再編移動 PR (§3) は、base 側に固定した移動表の digest・codemod・手編集の一覧と tree の一致だけで決まる分類で、人の入力では開かない。2026-12-09 の改訂 (#2344) は、期待 tree の対象に、契約に固定した 3 path の閉じた一覧 (記帳の path) だけ base の blob を重ねるが、入力は base 側のままで、人が開けられる入口は増えない (`design-protection-restructure-move.md` §4)。#898 の PO 決定「例外は作らない」はこの範囲で改訂する。
+人が開けられる例外経路は作らない。override の marker、PR label、環境変数、CLI option も作らない。
 format の一括修正や文字化け修正のように src と docs を同時に直す変更も、PR を分けて出す。
 
 ## 5. 出力
@@ -134,7 +134,7 @@ format の一括修正や文字化け修正のように src と docs を同時�
 | field | 内容 |
 |---|---|
 | `ok` | 違反 0 件かつ入力エラーなしのときだけ `true` |
-| `classification` | `implementation` / `non-implementation` / `restructure-move` (再編移動 PR、`design-protection-restructure-move.md` §2) / `unknown` (入力エラー時) |
+| `classification` | `implementation` / `non-implementation` / `unknown` (入力エラー時) |
 | `implementationPaths` | 分類の根拠になった `src/` / `dev/scripts/` の path (先頭から最大 5 件) |
 | `violations` | `{ code, path, from? }` の配列。code は `protected-modified` / `protected-deleted` / `protected-renamed` / `implementation-moved-out` (§3.1) |
 | `error` | 入力エラーのときだけ `{ code, detail }`。code は既存の `GitDiffAdapterErrorCode` をそのまま使う |
@@ -146,7 +146,7 @@ format の一括修正や文字化け修正のように src と docs を同時�
 - 終了 code は `ok=true` で 0、それ以外で 1 とする。他の fail-close 系 CLI gate と同じ規約である。
 - 人が読む出力は `design-protection: PASS` / `design-protection: BLOCK` の 1 行と、違反 1 件につき 1 行である。
   BLOCK の行には「契約の変更は src/scripts を含まない別 PR に分ける」旨を 1 行添える。
-- `--json` で結果オブジェクトをそのまま出す。結果は再編移動 PR の評価の記録 `restructure` (`design-protection-restructure-move.md` §8) を持ち、評価しなかったときは `evaluated: false` である。
+- `--json` で結果オブジェクトをそのまま出す。
 
 ## 6. 実装方式と既存資産の再利用
 
@@ -208,11 +208,11 @@ workflow と manifest の片方だけを直す PR は、`missing_runtime_leg` �
 | invariant (単一定義点・root存在) | 判定 path と保護 path は §3.1 の2定数にだけあり、repository-structure.md §3.1 の表と論理 root の集合として一致する。実装定数の各 prefixに HEAD の追跡 file があり、各論理保護 root pair は旧・新の少なくとも一方に追跡 file がある。dual-root 期間の保護候補は `dualRootDirs` で両方へ展開し、追跡 file 数0の候補も保護対象から外さない |
 | post (移動) | 判定 path の配下から判定 path の外への rename 1 件につき違反 `implementation-moved-out` 1 件 |
 | post (許可) | 非実装 PR では `violations=[]` かつ `ok=true` (入力エラーがなければ) |
-| post (拒否) | 実装 PR で保護対象の既存ファイルを M / D / R した変更 1 件につき違反 1 件。再編移動 PR と判定された PR (§3) だけは違反を返さず `ok=true` |
+| post (拒否) | 実装 PR で保護対象の既存ファイルを M / D / R した変更 1 件につき違反 1 件。違反を消す分類は、宣言された削除 (`design-protection-retirement.md`) だけ |
 | post (追加) | added と、保護対象外かつ判定 path の外から保護対象への rename は違反にしない。判定 path の配下から保護対象への rename は `implementation-moved-out` になる |
 | invariant (fail-close) | 入力エラーは `ok=true` にならない。空の diff は「非実装 PR」で `ok=true` (読めた上で 0 件だから) |
-| invariant (読み取り専用) | gate は repository の git object も ref も index も working tree も書き換えない。再編移動 PR の評価が書くのは一時 dir と一時の object dir だけである |
-| invariant (例外なし) | override の入口 (marker、label、環境変数、CLI option) を持たない。再編移動 PR の分類は固定値 (pin) と tree だけで決まる |
+| invariant (読み取り専用) | gate は repository の git object も ref も index も working tree も書き換えない。評価は読み取りだけである |
+| invariant (例外なし) | override の入口 (marker、label、環境変数、CLI option) を持たない。判定は tree の差分だけで決まる |
 
 ## 9. 範囲外
 
@@ -223,7 +223,7 @@ workflow と manifest の片方だけを直す PR は、`missing_runtime_leg` �
 - main への push event での検査。保護は PR の時点で効かせる (理由は §7)。
 - `.claude/hooks/`、`.claude/settings.json`、`.codex/`、`.github/workflows/` の単独変更を実装 PR として分類すること。#898 の PO 決定どおり `src/` / `dev/scripts/` に限る。これらの変更を含めた全実行系の保護は保証しない。広げないことと再開の条件は §3 に書く (issue #973)。
 - 判定 path の一部だけを、git が rename と検出しない形 (削除 + 内容を大きく変えた追加) で判定 path の外へ動かす PR。§3.1 の 2 つの仕組みはどちらも反応しない。全部を動かした時点で置き場が空になり、§3.1 のテストが赤になる。
-- 工程 ④ の移動 PR そのものの検証。§3.1 は、移動 PR が表と定数を同時に直すこと、定数を差し替えれば別の構成でも gate が効くことまでを固定する。移動 PR が gate を通る条件は `design-protection-restructure-move.md` が定める (#2344)。移動後の実際の path で実装 PR が BLOCK になる Red→Green は、その移動 PR が自分の差分で示す (#913 の完了条件 2、同書 §9)。
+- 一括移動の PR を通す経路。本 gate は移動を特別扱いしない。期待 tree の生成は `design-protection-restructure-move.md`、tree の照合は `restructure-tree-hash-verification.md` が持つ (#2344)。
 
 ## 10. テスト設計の確定と oracle 昇格の運用 (PO 決定)
 

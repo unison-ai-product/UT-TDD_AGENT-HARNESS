@@ -1,4 +1,3 @@
-import { join } from "node:path";
 // Hook 配線の単一定義源: 生成 settings.json / hooks.json の command は project-hook lint の
 // wrapper 正規形から構築する (gate 要求と setup 生成物の再乖離防止、PLAN-RECOVERY-06)。
 import { CODEX_AGENT_MATCHER } from "../lint/codex-hook-adapter-policy.ts";
@@ -8,10 +7,9 @@ import { CLAUDE_CODE_VERSION_FLOOR } from "../runtime/claude-version-floor.ts";
 // model ID は SSoT (src/team/model-policy.ts MODEL_IDS) 参照のみ。生 literal の二重保持は
 // 世代 drift の温床 (A-177 F-5 / PLAN-L7-256: templates が opus-4-7 のまま SSoT と乖離した実績)。
 import { MODEL_IDS } from "../team/model-policy.ts";
-import { CLAUDE_COMMAND_FILES, CLAUDE_COMMAND_TEMPLATE_SET } from "./claude-command-templates.ts";
+import { CLAUDE_COMMAND_TEMPLATE_SET } from "./claude-command-templates.ts";
 import { CONSUMER_CI_WORKFLOW } from "./consumer-ci-workflow.ts";
 import { renderConsumerNodeWrapper } from "./consumer-node-runtime.ts";
-import type { GeneratedFile } from "./index.ts";
 
 export type TemplateSet = { [name: string]: string };
 
@@ -344,41 +342,116 @@ export const BUILTIN_GITHUB_TEMPLATES: TemplateSet = {
   "common/commitlint.config.cjs": [
     "// 依存は consumer 側で選択して導入してください。導入例:",
     "// npm install --save-dev @commitlint/cli @commitlint/config-conventional",
-    "module.exports = { extends: ['@commitlint/config-conventional'] };",
+    "module.exports = {",
+    '  extends: ["@commitlint/config-conventional"],',
+    "};",
     "",
   ].join("\n"),
   "common/escalation-stale.yml": [
+    "# escalation-stale — 右腕 CI 失敗 / スパイン滞留の差し戻し Issue 自動起票 (要件 §6.8.4)。",
+    "# scaffold skeleton: 検出ロジックは利用者 repo の運用に合わせて実装する (本テンプレは枠のみ)。",
     "name: escalation-stale",
     "on:",
     "  schedule:",
-    "    - cron: '0 0 * * 1'",
+    '    - cron: "0 0 * * *"',
+    "  workflow_dispatch: {}",
+    "permissions:",
+    "  issues: write",
     "jobs:",
-    "  noop:",
+    "  stale-spine:",
     "    runs-on: ubuntu-latest",
     "    steps:",
-    "      - run: echo escalation policy placeholder",
+    "      - uses: actions/checkout@v4",
+    "      - name: detect-and-escalate",
+    "        run: |",
+    '          echo "TODO(§6.8.4): 右腕 post-merge CI 失敗 / handover 滞留を検出し差し戻し Issue を自動起票する"',
     "",
   ].join("\n"),
-  "common/recovery.md":
-    "# Recovery\n\nDescribe the broken invariant, evidence, and rollback path.\n",
-  "common/add-feature.md":
-    "# Add Feature\n\nDescribe objective, scope, tests, and review evidence.\n",
-  "common/PULL_REQUEST_TEMPLATE.md":
-    "## Summary\n\n## Related Issue / design document\n\n## Verification\n\n## Review evidence\n\nCloses #\n",
+  "common/recovery.md": [
+    "---",
+    "name: Recovery",
+    "about: AI 逸脱・暴走・強制停止からの復旧 (Recovery mode、構想書 §2.5/§2.6)",
+    "labels: recovery",
+    "---",
+    "",
+    "## 発生事象 (signal)",
+    "<!-- forced_stop / agent_runaway / premise_gap など。何が起きたか -->",
+    "",
+    "## root cause (なぜ起きたか)",
+    "",
+    "## 復旧手順 / 再開ポイント",
+    "",
+    "## 再発防止 (出口契約 MUST)",
+    "<!-- 仕組み化: guard / test / rule / hook をファイル粒度で trace。prose 止まり禁止 -->",
+    "",
+    "## L14 route",
+    "",
+  ].join("\n"),
+  "common/add-feature.md": [
+    "---",
+    "name: Add-feature",
+    "about: 機能追加 (Add-feature bottom-up: L6 機能設計 → L7 単体テストと実装 → Reverse back-fill)",
+    "labels: add-feature",
+    "---",
+    "",
+    "## 追加する機能 (一言)",
+    "",
+    "## drive (be / fe / fullstack / db / agent)",
+    "",
+    "## 受け入れ条件 (AC 候補)",
+    "",
+    "## 上位整合 (Reverse back-fill 先: L3 要件 / 既存 FR 拡張 or 新 FR)",
+    "",
+  ].join("\n"),
+  "common/PULL_REQUEST_TEMPLATE.md": [
+    "## 概要",
+    "",
+    "## 関連 Issue / 設計文書",
+    "",
+    "`Closes #<issue-number>`（通常Forwardを含む全PRで必須。空の`Closes #`を残さない）",
+    "",
+    "## V-model artifact (該当に ✓)",
+    "- [ ] ① 設計 (docs/design/)",
+    "- [ ] ② 実装 (src/)",
+    "- [ ] ③ テスト設計 (docs/test-design/)",
+    "- [ ] ④ テストコード (tests/)",
+    "",
+    "## 検証",
+    "- [ ] typecheck pass",
+    "- [ ] 全回帰 pass",
+    "- [ ] review 前置 通過 (frontier-reviewer / intra_runtime_subagent)",
+    "",
+  ].join("\n"),
   "team/CODEOWNERS": [
-    "* {{TL_TEAM}}",
-    "/docs/ {{PO_TEAM}}",
-    "/src/ {{TL_TEAM}}",
+    "# UT-TDD CODEOWNERS (Phase 0-B / team、要件 §6.5)。",
+    "# team slug は `ut-tdd setup --team --tl-team <slug> --qa-team <slug> --po-team <slug>` で注入。",
+    "# 動的注入 (権限昇格ロジック) は持たない = 静的な初期 CODEOWNERS のみ (§9.1)。",
+    "*           {{TL_TEAM}}",
+    "/docs/      {{PO_TEAM}}",
+    "/src/       {{TL_TEAM}}",
     "/tests/ {{QA_TEAM}}",
     "",
   ].join("\n"),
   "team/setup-branch-protection.sh": [
     "#!/usr/bin/env bash",
+    "# Phase 0-B: main の branch protection 適用 (一回限り ops、要件 §6.5/§9.1)。",
+    "#",
+    "# ut-tdd setup は既定でこのスクリプトを「生成」するのみ (emit-only)。実際の適用は",
+    "# **admin 権限の人間が実行**する — branch protection 変更は本番 merge ゲートの変更 =",
+    "# 認可・本番影響であり、harness の無人自動適用はしない (CLAUDE.md エスカレーション境界)。",
+    "#",
+    "# 前提: `gh auth login` 済み + 対象 repo の admin 権限。",
+    "# token は本スクリプト / harness に保持しない (gh の認証状態に委譲)。",
     "set -euo pipefail",
+    "",
     'REPO="$' + '{1:-$(gh repo view --json nameWithOwner -q .nameWithOwner)}"',
-    'echo "Apply branch protection to $' + '{REPO}/main"',
-    'read -r -p "Continue? [y/N] " ans',
-    '[[ "$' + '{ans}" == "y" || "$' + '{ans}" == "Y" ]] || exit 1',
+    "",
+    'echo "main の branch protection を適用します: $' + '{REPO}"',
+    'echo "  - harness-check を Required Status Check (strict) に登録"',
+    'echo "  - 必須レビュー承認数 = 1 / 管理者も対象 (enforce_admins)"',
+    'read -r -p "続行しますか? [y/N] " ans',
+    '[[ "$' + '{ans}" == "y" || "$' + '{ans}" == "Y" ]] || { echo "中止しました"; exit 1; }',
+    "",
     'gh api -X PUT "repos/$' + '{REPO}/branches/main/protection" \\',
     '  -H "Accept: application/vnd.github+json" \\',
     "  --input - <<'JSON'",
@@ -390,135 +463,9 @@ export const BUILTIN_GITHUB_TEMPLATES: TemplateSet = {
     "}",
     "JSON",
     "",
+    'echo "完了: $' + '{REPO} の main は保護されました。"',
+    "",
   ].join("\n"),
 };
 
-export const COMMON_FILES: { template: string; file: GeneratedFile }[] = [
-  {
-    template: "common/ut-tdd.mjs",
-    file: {
-      path: join(".ut-tdd", "bin", "ut-tdd.mjs"),
-      category: "A",
-      purpose: "Project-local UT-TDD hook wrapper",
-    },
-  },
-  {
-    template: "adapter/AGENTS.md",
-    file: {
-      path: "AGENTS.md",
-      category: "A",
-      purpose: "UT-TDD adapter instructions (managed block)",
-    },
-  },
-  {
-    template: "adapter/CLAUDE.md",
-    file: {
-      path: "CLAUDE.md",
-      category: "A",
-      purpose: "UT-TDD shared adapter context (managed block)",
-    },
-  },
-  {
-    template: "adapter/.codex/config.toml",
-    file: {
-      path: join(".codex", "config.toml"),
-      category: "A",
-      purpose: "Codex project-local hook enablement",
-    },
-  },
-  {
-    template: "adapter/.codex/hooks.json",
-    file: {
-      path: join(".codex", "hooks.json"),
-      category: "A",
-      purpose: "Codex hook settings for UT-TDD CLI entrypoints",
-    },
-  },
-  {
-    template: "adapter/.claude/CLAUDE.md",
-    file: {
-      path: join(".claude", "CLAUDE.md"),
-      category: "A",
-      purpose: "Claude runtime adapter instructions (managed block)",
-    },
-  },
-  {
-    template: "adapter/.claude/settings.json",
-    file: {
-      path: join(".claude", "settings.json"),
-      category: "A",
-      purpose: "Claude hook settings for UT-TDD CLI entrypoints",
-    },
-  },
-  ...CLAUDE_COMMAND_FILES,
-  {
-    template: "adapter/.claude/commands/ut-tdd-status.md",
-    file: {
-      path: join(".claude", "commands", "ut-tdd-status.md"),
-      category: "A",
-      purpose: "Claude slash command for UT-TDD status checks",
-    },
-  },
-  {
-    template: "adapter/.claude/commands/ut-tdd-test.md",
-    file: {
-      path: join(".claude", "commands", "ut-tdd-test.md"),
-      category: "A",
-      purpose: "Claude slash command for UT-TDD verification",
-    },
-  },
-  // UTF-8/LF 正規化 (mojibake 対策) は consumer-readiness の read-only 検査だけでなく
-  // setup が実体を導入して保証する (PLAN-L7-425 I-2)。既存ファイルは runSetup の非破壊 skip に従う。
-  {
-    template: "common/.editorconfig",
-    file: { path: ".editorconfig", category: "A", purpose: "UTF-8 / LF normalization (editor)" },
-  },
-  {
-    template: "common/.gitattributes",
-    file: { path: ".gitattributes", category: "A", purpose: "UTF-8 / LF normalization (git)" },
-  },
-  {
-    template: "common/harness-check.yml",
-    file: {
-      path: join(".github", "workflows", "harness-check.yml"),
-      category: "A",
-      purpose: "CI (typecheck + regression)",
-    },
-  },
-  {
-    template: "common/commitlint.config.cjs",
-    file: { path: "commitlint.config.cjs", category: "A", purpose: "Conventional Commits" },
-  },
-  {
-    template: "common/escalation-stale.yml",
-    file: {
-      path: join(".github", "workflows", "escalation-stale.yml"),
-      category: "A",
-      purpose: "stale escalation issue workflow",
-    },
-  },
-  {
-    template: "common/recovery.md",
-    file: {
-      path: join(".github", "ISSUE_TEMPLATE", "recovery.md"),
-      category: "A",
-      purpose: "Recovery issue template",
-    },
-  },
-  {
-    template: "common/add-feature.md",
-    file: {
-      path: join(".github", "ISSUE_TEMPLATE", "add-feature.md"),
-      category: "A",
-      purpose: "Add-feature issue template",
-    },
-  },
-  {
-    template: "common/PULL_REQUEST_TEMPLATE.md",
-    file: {
-      path: join(".github", "PULL_REQUEST_TEMPLATE.md"),
-      category: "A",
-      purpose: "PR template",
-    },
-  },
-];
+export { COMMON_FILES } from "./common-files.ts";

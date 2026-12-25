@@ -52,7 +52,7 @@ import { projectModelEvaluations as projectModelEvaluationsApplication } from ".
 import { projectOperationalMetrics as projectOperationalMetricsApplication } from "../projection/application/project-operational-metrics.ts";
 import type { ProjectionEvent } from "../projection/contracts/projection-store.ts";
 import { HARNESS_DB_TABLES } from "../schema/harness-db.ts";
-import { resolveDesignRoot } from "../shared/design-root.ts";
+import { isHarnessDesignRoot, resolveDesignRoot } from "../shared/design-root.ts";
 import { materializeSkillAssets, resolveSkillFiles } from "../shared/embedded-skills.ts";
 import { listLogicalRootFiles } from "../shared/logical-roots.ts";
 import { normalizePath } from "../shared/source-text.ts";
@@ -87,6 +87,7 @@ import {
   projectRuntimeSkillInvocationsFromSessionLogs as projectRuntimeSkillInvocationsFromSessionLogsCore,
   projectRuntimeTestRunFromSessionEvent as projectRuntimeTestRunFromSessionEventCore,
 } from "./runtime-projections.ts";
+import { parseScreenListRows, parseScreenTraceRows } from "./screen-doc-rows.ts";
 import { projectSkillEvaluations as projectSkillEvaluationsCore } from "./skill-projections.ts";
 import { projectSpecIr } from "./spec-ir-projections.ts";
 import { clearRebuildableProjectionTables } from "./sqlite-projection-rebuild.ts";
@@ -267,6 +268,9 @@ function projectOneDesignQualityCoverage(
 }
 
 export function projectDesignQualityCoverage(repoRoot: string, db: HarnessDb): void {
+  // 8 検査の入力は harness 配置の設計文書。その root が無い repo は対象が無い (#889)。
+  // 本体で root が失われた場合は、design-detection が coverage の欠落として止める。
+  if (!isHarnessDesignRoot(resolveDesignRoot(repoRoot))) return;
   const expected = new Set<DesignQualityCheckId>(DESIGN_QUALITY_CHECK_IDS);
   const checks: Record<DesignQualityCheckId, () => number> = {
     "doc-consistency": () => {
@@ -1619,79 +1623,6 @@ function projectOperationalMetrics(db: HarnessDb): void {
 }
 
 /** screen-list.md §1 の画面表 (画面 ID / 名 / カテゴリ / URL / L1 参照) を行に分解する。 */
-function parseScreenListRows(content: string): Array<{
-  screenId: string;
-  name: string;
-  category: string;
-  url: string;
-  l1Ref: string;
-}> {
-  const rows: Array<{
-    screenId: string;
-    name: string;
-    category: string;
-    url: string;
-    l1Ref: string;
-  }> = [];
-  for (const line of content.split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (!trimmed.startsWith("|")) continue;
-    const cells = trimmed
-      .replace(/^\|/, "")
-      .replace(/\|$/, "")
-      .split("|")
-      .map((cell) => cell.trim());
-    if (cells.length < 5) continue;
-    const screenId = cells[0].replace(/\*\*/g, "").trim();
-    if (!/^(?:PM|HM|GD)-\d+$/.test(screenId)) continue;
-    rows.push({
-      screenId,
-      name: cells[1],
-      category: cells[2],
-      url: cells[3].replace(/`/g, "").trim(),
-      l1Ref: cells[4],
-    });
-  }
-  return rows;
-}
-
-/** screen-requirements.md §5.5 (画面 → BR/UX/FR-L1 逆 trace) を画面×要求の edge に分解する。 */
-function parseScreenTraceRows(content: string): Array<{
-  screenId: string;
-  requirementId: string;
-  kind: string;
-}> {
-  const out: Array<{ screenId: string; requirementId: string; kind: string }> = [];
-  const start = content.search(/^###?\s+§5\.5/m);
-  if (start < 0) return out;
-  // heading 行の直後から次の見出しまでを §5.5 セクションとする (現 heading を再マッチしないよう改行後から探索)。
-  const afterHeading = content.indexOf("\n", start);
-  const rest = content.slice(afterHeading < 0 ? start : afterHeading + 1);
-  const nextSection = rest.search(/^###?\s+/m);
-  const section = nextSection < 0 ? rest : rest.slice(0, nextSection);
-  for (const line of section.split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (!trimmed.startsWith("|")) continue;
-    const cells = trimmed
-      .replace(/^\|/, "")
-      .replace(/\|$/, "")
-      .split("|")
-      .map((cell) => cell.trim());
-    if (cells.length < 3) continue;
-    const screenId = cells[0].replace(/\*\*/g, "").trim();
-    if (!/^(?:PM|HM|GD)-\d+$/.test(screenId)) continue;
-    for (const cell of [cells[1], cells[2]]) {
-      for (const raw of cell.split("/")) {
-        const id = raw.replace(/\*\*/g, "").trim();
-        if (!/^(?:BR-\d+|UX-\d+|FR-L1-\d+)$/.test(id)) continue;
-        const kind = id.startsWith("FR-L1") ? "fr" : id.startsWith("BR") ? "br" : "ux";
-        out.push({ screenId, requirementId: id, kind });
-      }
-    }
-  }
-  return out;
-}
-
 /**
  * IMP-140: 画面 entity と FR/BR→画面 trace を doc 正本 (screen-list §1 + screen-requirements §5.5)
  * から harness.db に projection する。従来 screen は doc-only で DB に無く、HM-04 (DB 閲覧) /

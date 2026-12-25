@@ -11,7 +11,7 @@ related_l6_edge_case: dev/docs/design/harness/L6-function-design/edge-case.md
 next_pair_freeze: L6
 v2_import: docs/migration/v2-import-ledger.md
 created: 2026-05-29
-updated: 2026-12-18
+updated: 2026-12-25
 ---
 
 ## 2026-06-09 L6 pair-scope addendum
@@ -932,9 +932,7 @@ This addendum pairs `screen-spec.md` with L7 unit-test oracles. It covers the L6
 
 ## PLAN-L7-368 Design Lint DB Projection Addendum (2026-07-08)
 
-> 設計ペア: `dev/docs/design/harness/L6-function-design/function-spec.md` の
-> `projectDesignPairFreezeFindings` / `projectDesignQualityCoverage` / `checkDesignDetection`
-> 契約。既存 file-driven lint の判定を再利用し、DB 投影 fact から検出状態を queryable にする。
+> 設計ペア: `dev/docs/design/harness/L6-function-design/function-spec.md` の `projectDesignPairFreezeFindings` / `projectDesignQualityCoverage` / `checkDesignDetection` 契約。既存 file-driven lint の判定を再利用し、DB 投影 fact から検出状態を queryable にする。
 
 | U-ID | Target | Oracle |
 |---|---|---|
@@ -942,6 +940,8 @@ This addendum pairs `screen-spec.md` with L7 unit-test oracles. It covers the L6
 | U-DESIGNDB-R2 | `projectDesignPairFreezeFindings(repoRoot, db)` | design sub-doc の `pair_artifact` 欠落、参照不実在、逆参照欠落を `findings.kind=design-pair-orphan:<reason>`、source=`vmodel-pair-freeze`、status=`open` として投影する。 |
 | U-DESIGNDB-R3 | `collectDesignDetectionStats` / `analyzeDesignDetectionStats` | design-quality coverage の欠落、blocked coverage、open pair orphan finding のいずれかがあると `ok=false`。すべて揃い passed なら `ok=true`。 |
 | U-DESIGNDB-R4 | `checkDesignDetection(repoRoot)` | doctor は DB 集約結果を `design-detection` として 1 surface で報告する。既存 file-driven check の詳細 message を重複出力せず、DB fact の欠落/blocked/open だけを hard gate 化する。 |
+| U-DESIGNDB-R5 | `projectDesignQualityCoverage(repoRoot, db)` (#889) | harness 配置の設計 root (`docs/design/harness` / `dev/docs/design/harness`) が無い repo では、coverage 行も `design-quality-load-error` も出さない。root があり入力が欠ける場合は `design-quality-load-error` を残す。 |
+| U-DESIGNDB-R6 | `loadL6FrCoverageDocs(repoRoot)` (#889) | FR registry を harness の install 先ではなく `repoRoot` から読む。 |
 
 ## PLAN-L6-40 Route Filing Review Surface Addendum (2026-07-08)
 
@@ -2584,7 +2584,7 @@ L6設計正本: `dev/docs/design/harness/L6-function-design/doctor-result-envelo
 | ID | fixture / mutation | expected |
 | --- | --- | --- |
 | `U-PACKASSET-001` | single regular entry literal golden | exact tar.gz/checksum/inventory digest |
-| `U-PACKASSET-002` | UTF-8 ustar split path + 65536-byte content | OS非依存の同一stored-block gzip bytes |
+| `U-PACKASSET-002` | UTF-8 ustar split path + 65536-byte content | OS非依存の同一gzip bytes (圧縮方式は `pack-publication-gzip.md`) |
 | `U-PACKASSET-003` | order/path/mode/size/content/duplicateを各単独変異 | `artifact_mismatch`、asset bytes 0 |
 | `U-PACKASSET-004` | ustar表現不能path / mode 120000 | typed deny、extension fallback 0 |
 | `U-PACKASSET-005` | gzip header / tar header / zero trailer | fixed byte fieldsを直接照合 |
@@ -2747,7 +2747,7 @@ mutation M1–M7は正本§5と同一: exactly-oneへの退行、集合一致へ
 
 ## 設計書保護 diff gate (Issue #898) — 索引
 
-L6 契約は `dev/docs/design/harness/L6-function-design/design-protection-diff-gate.md`。再編移動 PR の分類 (Issue #2344) の L6 契約は `dev/docs/design/harness/L6-function-design/design-protection-restructure-move.md` で、正式 oracle U-DPROT-033〜040・CANDIDATE-U-DPROT-041・U-DPROT-042〜050・CANDIDATE-U-DPROT-054・CANDIDATE-U-DPROT-055〜060・CANDIDATE-U-DPROT-062〜066 は専用文書 §6 に置く。U-DPROT-061 は #2494 の gate-module scope 追加後に昇格する。移動表から計算した `executed_at_layer` の振り直しだけを移動 PR に許す候補 oracle (CANDIDATE-U-DPROT-077〜085、CANDIDATE-U-FREEZE-CONTRACT-005) も専用文書 §6 に置く。diff 基点を merge-base にする改訂 (2026-12-08、草案) の候補 oracle (CANDIDATE-U-DPROT-051〜053: main 先行は PASS・CI 形 `H^1`/`H` と一致、枝自身の設計書変更は BLOCK のまま、merge-base が無ければ fail-close) は専用文書 §3 に置く。機能退役 PR の分類 (Issue #1084、草案) の L6 契約は `design-protection-retirement.md`、候補 oracle (CANDIDATE-U-DPROT-067〜076) は `L7-design-protection-retirement-test-design.md` に置く。oracle の詳細 (入力・期待・殺す mutation・fixture・required evidence) は各専用 L7 文書に置き、本節は索引だけを持つ。
+L6 契約は `dev/docs/design/harness/L6-function-design/design-protection-diff-gate.md`。一括移動の期待 tree の生成と pin (Issue #2344) の L6 契約は `dev/docs/design/harness/L6-function-design/design-protection-restructure-move.md` で、oracle (U-DPROT-038、040、CANDIDATE-U-DPROT-041、054、056〜059、066) は専用文書 §6 に置く。再編移動 PR の分類の oracle は、分類の廃止で撤回した。
 
 | 範囲 | 検証面 | 詳細 |
 | --- | --- | --- |

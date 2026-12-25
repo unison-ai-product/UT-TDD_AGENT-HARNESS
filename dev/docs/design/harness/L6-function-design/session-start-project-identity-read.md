@@ -22,7 +22,7 @@ issue: 1938
 | --- | --- |
 | Pre | Git topology から取得した current root と canonical root を実パスに解決し、既存のディレクトリ検査に通った場合に identity 読取へ進む。 |
 | Post | 同じ実パスでは identity 読取は1回、異なる実パスでは各1回。検証済みの ID が一致した場合にだけ、既存のパス検査を経て root と namespace を返す。欠落・不一致には従来の typed deny を返す。 |
-| Invariant | 次の root 解決では topology と identity を読み直す。各解決の作業ツリーと origin の検証、パス逸脱の拒否、SessionStart の順序を維持する。 |
+| Invariant | 次の root 解決では topology と identity を読み直す。SessionStart の root 解決は1回。各解決の作業ツリーと origin の検証、パス逸脱の拒否、SessionStart の順序を維持する。 |
 
 project-memory root を解決するたびに、Git topology から current worktree と canonical
 project root を求め、既存のディレクトリ検査を行う。両 root の `realpath` 結果が文字列として
@@ -30,8 +30,11 @@ project root を求め、既存のディレクトリ検査を行う。両 root �
 その結果を同じ解決の両側で使う。異なる実パスでは従来どおり current と canonical の
 HEAD identity を別々に読み、両方が有効で一致した場合にだけ採用する。
 
-読取結果の有効範囲は一回の root 解決。次の解決では topology と HEAD identity を改めて読み、
-SessionStart の Memory 読取、inbox 復旧、復旧後の要約の間でも結果を持ち越さない。
+読取結果の有効範囲は一回の root 解決。次の解決では topology と HEAD identity を改めて読む。
+SessionStart は起動時に一回だけ解決し、その結果を Memory 読取、inbox 復旧、復旧後の要約で使う。
+解決は実パスが同じ checkout で Git を8本、linked worktree で14本起動し、解決を重ねると
+高負荷の Windows で hook の上限を超えるためである。起動時の inbox 復旧は端末内の読み書きだけで、
+復旧の後に identity を照合し直さない。
 HEAD と作業ツリー、origin の検証は既存 loader が担当する。root の symlink / escape 検査、
 typed deny、エラー時の各呼び出し元の扱い、Memory と inbox の保存先は従来の契約に従う。
 

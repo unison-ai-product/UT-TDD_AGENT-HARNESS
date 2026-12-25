@@ -41,30 +41,21 @@ issue: 2556
 | CANDIDATE-U-HPG-009 | `checkPolicyStageA` | 出どころ検査の port が使えない (未実装・例外) 状態で `policyPath` を変更 → `failure` (fail-close。不変の状態) |
 | CANDIDATE-U-HPG-010 | `checkPolicyStageA` | 設定を別 path・別接頭辞 (`PP`) にした fixture で、その path を変更 → 001 と同じ finding (id は `PP-` の接頭辞の政策に対する違反として報告)。既定の path は対象でなくなる。guard の本体に `harness-policy.md` の文字列が埋め込まれていない (静的検査) |
 
-再編の移動 (L6 §5「再編の移動」、§12「再編の一括移動 PR の行」、#2868) の oracle。fixture は一時の git repo に merge-base (移動表・pin・RP の行・許可した pin の一覧を持つ) と head を作り、実装の入口 `runPolicyStageACommand` から実行する。042 と 043 は、head の内容を 1 か所ずつ変えた負例が同じ fixture で落ちることを対で確かめる。実 repo の件数は期待値にしない。
+再編の一括移動 PR の行 (L6 §12、#2868) の oracle。CANDIDATE-U-HPG-042〜052 (移動の改名を写す処理と、その request) は、処理の廃止 (#2344) で撤回した。行の名指しの範囲と使えない行の拒否は CANDIDATE-U-HPG-001〜004 と 028 が検証する。
 
 手編集の一覧に載せてよい導出台帳 1 つの例外 (L6 §12「digest が縛る範囲」) には、新しい unit oracle を足さない。次の反例を、既存の oracle と移動 PR の review で検出する。
 
 | 反例 | 検出 |
 |---|---|
-| 生成器側の file (例: `src/derive/generators.ts`) を変え、台帳もその出力に合わせる。一覧には載せない。head の `regenerate --check` は成功する | 設計書保護 gate が `restructure-outside-mismatch` で止める。既存の `U-DPROT-037` (一覧に無い `src/` の file を 1 行変える) が、この経路の oracle である。入口の `src/cli.ts`・workflow・`package-lock.json` は gate の module なので `U-DPROT-039` が受け持つ |
-| 登録簿を変え、台帳もその出力に合わせる。一覧には載せない | 登録簿は保護の範囲の外にあるので、同じ `restructure-outside-mismatch` で止まる (`U-DPROT-037`) |
-| 生成器側の file を変え、一覧にも載せる | gate は一覧にある file の差分を許すので、機械では止まらない。review が、L6 の「生成器側の file」と一覧を照合して FLAG とする。出力が変わる場合は、期待 tree で作った期待値とも一致しない |
+| 生成器側の file (例: `src/derive/generators.ts`) を変え、台帳もその出力に合わせる。一覧には載せない。head の `regenerate --check` は成功する | tree hash の照合が `tree_mismatch` で止める |
+| 登録簿を変え、台帳もその出力に合わせる。一覧には載せない | 同じ tree hash の照合で `tree_mismatch` になる |
+| 生成器側の file を変え、一覧にも載せる | 手編集を足した tree は期待 tree と違うので、照合の差分に出る。review が、L6 の「生成器側の file」と一覧を照合して FLAG とする。出力が変わる場合は、期待 tree で作った期待値とも一致しない |
 | ほかの command の module の手編集 (一覧にある) が、head の再生成の出力か検査の結果を変える | 期待 tree で作った期待値と head の bytes を比べて見つける。期待値は head の code を使わない |
 | 台帳を手で直す | 期待値と一致しない。head の `regenerate --check` も失敗する (oracle は `dev/docs/test-design/harness/L7-unit/L7-derived-regeneration-test-design.md`) |
 | 例外をほかの対象 path に広げる | review が一覧と L6 の例外の path を照合する |
 
 | ID | 関数 | oracle |
 |---|---|---|
-| CANDIDATE-U-HPG-042 | `runPolicyStageACommand` | 正例。移動表どおりに file が動き、baseline の key (`code-size` 型) と文字列値 (`design-doc-owner` 型) の path だけが新しい名前に変わる。baseline 自体も移動する → HP-002 の finding なし。同じ fixture で pin を `null` にすると HP-002 (今の挙動のまま) |
-| CANDIDATE-U-HPG-043 | `runPolicyStageACommand` | **移動に見せかけた許容量の増加**。042 の head で、(a) 移した key の数値を 1 増やす、(b) 新しい entry を 1 件足す、(c) 移した entry を 1 件消して別の entry を 1 件足す (件数は同じ)、(d) 旧 path の entry を残したまま新 path の entry も置く → それぞれ HP-002。反例: 新 path の entry を無条件に許す実装 |
-| CANDIDATE-U-HPG-044 | `runPolicyStageACommand` | **移動表に無い rename**。file と baseline の path を同時に改名し、git は類似度 100% の rename と判定するが、merge-base の移動表に行が無い → HP-002。移動先が移動表と違う名前のときも同じ。反例: git の rename 検出や配置の定数を証拠にする実装 |
-| CANDIDATE-U-HPG-045 | `readProvenMoves` | **PR が用意した移動表**。head だけに有る移動表・pin・許可した pin の一覧・RP の行に改名を足す → `M` に入らず HP-002。merge-base の移動表の digest が pin と違う、許可した一覧の行が無い、RP の行が無い場合も、それぞれ `M` は空 |
-| CANDIDATE-U-HPG-046 | `readProvenMoves` | **1 対 1 でない移動**。(a) 旧 path が head に残る (copy)、(b) 新 path が head に無い (削除)、(c) 新 path が merge-base に既に有る、(d) 移動表に有るがこの PR では動いていない → その組は `M` に入らず、baseline の path だけを変えた分は HP-002。成立している他の組は `M` に残る |
-| CANDIDATE-U-HPG-047 | `projectBaselineMoves` | 移動先の名前が base 側の baseline に既に有る → 1 件も写さない。旧 path を部分文字列として含む key、dir、glob は写さない。数値・真偽値は変わらない。同じ入力は同じ結果で、`moves` の順序に依らない |
-| CANDIDATE-U-HPG-048 | `runPolicyStageACommand` | **移動と同時の本文変更**。ポリシー文書を移動表どおりに移し、台帳の行は対象 path をすべて名指しする。(a) 本文が行の `target_digest` と一致 → HP-008 の finding なし、(b) 参照 path の書き換えに加えて本文を 1 字変える → HP-008、(c) 行が無い → HP-008 (pin が有効でも、移動だけを理由に通さない) |
-| CANDIDATE-U-HPG-049 | `runPolicyStageACommand` | **一括移動の行の範囲**。変わる対象 path のうち 1 つでも行に無い → HP-008。欠ける path が (a) 移動する文書の旧 path、(b) 新 path、(c) 移動しないが参照が書き換わる `CLAUDE.md` のどれでも落ちる。全 path を 2 つの行に分けた台帳も HP-008。行に余分な path が有るだけなら通る |
-| CANDIDATE-U-HPG-050 | `runPolicyStageACommand` | 一括移動の行が、(a) 別の PR 番号、(b) `superseded`、(c) `verified: false`、(d) head の台帳にだけ有る → それぞれ HP-008 |
 | CANDIDATE-U-HPG-055 | 決定台帳の移動前後の比較 (`v4-ledger-check.mjs`) と、解決表・変換器の実経路 | **承認の記録の不変** (L6 §12)。fixture の台帳は、合流済みの PR を承認した既存の行と、移動の旧・新 path を載せた新しい行を持ち、両方に同じ path が出る。全行の `policy_changes[].path` を出現の位置ごとに `keep` → (`decision_id`, `pr`, `path`, `target_digest`) の多重集合が一致し、合格。負例はどれも**変換器は成功するが比較は失敗**: (a) 新 path だけ `keep` (旧 path が新 path に変わって重複し、名指しした path が減る)、(b) 新しい行だけ `keep` (既存の行が変わる)、(c) 既存の行の path が 1 件だけ書き換わる。比較だけの負例: `pr`・`target_digest`・`decision_id` の 1 つが違う、同じ組の重複の数だけが違う → 失敗。`out_of_scope_reason` の path だけが書き換わる → 合格。反例: 変換器の成功を合格と読む実装、新しい行だけを比べる実装、重複を除いた集合で比べる実装 |
 | CANDIDATE-U-HPG-056 | `v4-ledger-check.mjs` を子 process で実行 | **基点の 3 経路 × 2 配置** (L6 §12)。`.git` を持つ一時の repo に、script と 4 file を旧配置 (`docs/governance/candidates/`) と新配置 (`dev/docs/governance/candidates/`) で置く。それぞれ引数なし・repo root からの相対引数・絶対引数で実行 → 6 通りの終了コードと出力がすべて同じ。新配置は、既定 path の文字列を変換器の規則で書き換えた script と、書き換えない script の両方で行う。repo の外の cwd、`.git` が file の worktree、repo の dir 名が `dev` の場合も同じ。台帳に誤りを 1 件入れると、どの経路も同じ失敗になる (常に成功する実装を落とす) |
 | CANDIDATE-U-HPG-057 | 同上 | **二重参照の負例**。新配置で既定 path が `dev/` 付きに書き換わった script が `dev/dev/` を読まない。反例: 3 階層上を root とする今の実装は、同じ fixture の引数なしと相対引数で失敗する (先に Red を確かめる)。`.git` がどこにも無い dir では、相対引数は失敗し、引数なしと絶対引数は成功する。反例: root が無いときに cwd や階層の数で補う実装。既定 path の行を変換器の走査にかけると `path` になり、止める分類は 0 件。反例: 裸の file 名を書く実装 |
@@ -76,8 +67,6 @@ issue: 2556
 | CANDIDATE-U-HPG-011 | `buildPolicyReviewSection` + request 生成の実経路 | 対象の PR の review request の本文に、ポリシー文書の digest が含まれる。**変異**: digest を落とすと赤になる |
 | CANDIDATE-U-HPG-012 | 同上 | request の本文に、変更された対象 path の本文が含まれる。**変異**: 本文を落とす (空にする) と赤になる |
 | CANDIDATE-U-HPG-013 | 同上 | request の本文に、判定を最初に行い、抵触なら早期終了する指示が含まれ、`POLICY:` 行の形式の例 (字下げ) がある。**変異**: 指示を落とすと赤になる。対象外の PR の request には、この節が入らない |
-| CANDIDATE-U-HPG-051 | 同上 | 再編の移動 PR の request に、`M` に入る対象 path の旧・新の組と、変わった行がすべて含まれ、変わらない本文は含まれない。差分が空の移動も組が載る。**変異**: 差分の 1 行を落とすと赤、組を 1 つ落とすと赤 |
-| CANDIDATE-U-HPG-052 | 同上 | `M` に入らない対象 path (移動表に無い rename、新設、移動しない文書) と `policyPath` は全文が入る。pin が `null` なら全件が全文。反例: 移動に見える path をすべて差分だけにする実装 |
 | CANDIDATE-U-HPG-053 | 同上 | `policyPath` を変える PR の request に、判定に使う台帳の行 (`source` と、`po_chat` なら `quotes`・`context`) と、行の原文と変更する対象の対応を確かめて、確かめられなければ `POLICY: VIOLATION HP-008` と書く指示が入る。**変異**: 行または指示を落とすと赤 |
 | CANDIDATE-U-HPG-054 | request 生成から `evaluatePolicyGate` まで | **再編一般の決定だけを引いた行**。V4D-110 型の行 (再編の実施と順序だけを指示し、ポリシー文書に触れない) に、対象 path の全件・正しい PR 番号・正しい digest を載せ、段 A の機械の照合をすべて通す。段 B の判定が `VIOLATION HP-008`、または無い → `harness-policy` は `success` にならず、merge は拒否。反例: 段 A の合格や、一覧と digest の一致を段 B の PASS の代わりにする実装。reviewer が対応の無さを見抜くことは CANDIDATE-ST-HPG-003 で見る |
 | CANDIDATE-U-HPG-014 | `extractPolicyJudgement` | `POLICY:` 行が無い → `policy_judgement_absent` (PASS と読まない)。`PASS` と `VIOLATION` の両方 → `policy_judgement_ambiguous`。id の無い `VIOLATION`、固定 `POLICY_TEXT` fixture の許可集合 `{HP-001, HP-002, HP-008}` に対する同じ HP 文法の `HP-009` → `policy_judgement_unknown`。このfixtureは実 policy と独立なので、#2618 が実 policy に HP-009 を追加した後も維持する。字下げされた模範行は候補にならない。単一 custody receipt 内の `VIOLATION` と `VERDICT: PASS` の組み合わせ → `policy_judgement_ambiguous` |

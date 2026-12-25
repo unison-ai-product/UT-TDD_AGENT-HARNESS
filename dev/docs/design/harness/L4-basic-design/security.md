@@ -76,7 +76,7 @@ Bearer token、password / credential 直書きのような文書混入リスク�
 | Spoofing (なりすまし) | AI runtime / `gh` token を harness が代理保持し漏えい時に第三者が resource へなりすます | harness core は provider API key / token を保持しない境界を §2 の表で固定。認証は Claude Code / Codex CLI / `gh` CLI 自己管理に委譲 | AI runtime / GitHub 認証面 |
 | Tampering (改ざん) | hooks 設定 (`.claude/settings.json`) や CLI 経路を迂回して直接 `codex exec` / raw `claude` を叩き gate を無効化する | `.claude/CLAUDE.md` Native Tool Invocation + Runtime And Delegation で raw invocation を非正規経路と明記。agent-guard hook が allowlist/model floor を fail-close 検証 | hooks / CLI / escalation gate |
 | Tampering (改ざん) | 他 runtime (Claude/Codex) の未コミット成果を書き換え・破棄する | `PreToolUse(Edit\|Write\|MultiEdit)` の work-guard が foreign 未コミットファイルの上書きを既定 fail-close、one-shot marker か env override のみ許容 (`.claude/CLAUDE.md` Guard Rules) | hooks / hybrid runtime 協調面 |
-| Repudiation (否認) | 誰がどの PLAN 判断・review evidence を残したか後から否認される | PLAN frontmatter の `review_evidence` (reviewer / review_kind / verdict / anchor_commit) を必須化、`doctor checkReviewEvidence` が欠落を fail-close (ST-DATA-05) | docs (PLAN) / harness.db |
+| Repudiation (否認) | 誰がどの判断・review をしたか後から否認される | review の依頼と判定は PR 単位で現在の head と結んだ記録 (`.ut-tdd/review/requests`・`receipts`) に残し、`ut-tdd pr merge` は同じ head の判定が `merge_ready` でなければ merge しない。旧 PLAN frontmatter `review_evidence` と `doctor checkReviewEvidence` (ST-DATA-05) は #2040 / PR #2703 で退役した | PR / review 記録 |
 | Information Disclosure (情報漏えい) | 秘密情報・PII が docs / harness.db / Pack 配布物へ混入し外部流出する | `src/secret.ts` narrow guard (DB/memory/audit/search 取り込み時) + `PLAN-L6-62` docs 横断 secret-scan + 配布前 preflight (§6.2 に固定) | docs / harness.db / Pack 配布物 |
 | Information Disclosure (情報漏えい) | audit / memory evidence に実クレデンシャル例が残る | CLAUDE.md 禁止事項 (API key/secret/PII/credential を書かない) + secret-scan gate が fail-close | docs / audit / memory |
 | Denial of Service (可用性侵害) | hook 誤動作・fail-open 化により gate が無効化されワークフロー全体が信頼できなくなる | fail-close をデフォルト方針とし (architecture.md §2/§5)、hook 失敗を無視しない (`.claude/CLAUDE.md` Guard Rules)。ST-ARCH-02 で machine 検証 | hooks / CLI / gate |
@@ -158,13 +158,13 @@ Code / Codex CLI / `gh` CLI / GitHub Actions secrets が自己管理する。こ
 |---|---|---|---|
 | agent-guard 判定 (allow/deny) | subagent_type / 要求 model / 判定結果 / bypass 有無 | `.ut-tdd/logs/` (hook 実行時) | Elevation of Privilege 検出 |
 | foreign-edit override 行使 | 対象ファイル / 理由文字列 / one-shot 消費有無 | `.ut-tdd/logs/foreign-edit-overrides.jsonl` (既存) | Tampering / hybrid 協調監査 |
-| PLAN review evidence | reviewer / review_kind / verdict / anchor_commit / green_commands | PLAN frontmatter (`review_evidence`) → `harness.db` projection | Repudiation 防止 (ST-DATA-05) |
+| PR review 記録 | PR 番号 / exact head / reviewer family / verdict / merge の可否と理由 | `.ut-tdd/review/requests`・`receipts`、`.ut-tdd/logs/review-merge-gate.jsonl` | Repudiation 防止 |
 | secret-scan 検出 (violation) | path:line:marker / dummy 例外判定根拠 | doctor 出力 / CI 実行ログ | Information Disclosure 検出 |
 | distribution preflight 結果 | violation 件数 / materialize 可否 | CLI 出力 (`sync-pack`/`package` 実行ログ) | Information Disclosure (配布面) 防止 |
 | hook 失敗 (fail-close 発火) | hook 名 / exit code / fail-close/fail-open 区分 | セッションログ / CI ログ | Denial of Service (可用性) 監査 |
 
 記録の機械強制 (schema/lint/doctor での必須化) は本節が要求する範囲を確定するのみであり、既存項目
-(review_evidence 必須化 = ST-DATA-05、foreign-edit-overrides.jsonl = 既存実装) は実装済み evidence として
+(PR review 記録と merge gate、foreign-edit-overrides.jsonl = 既存実装) は実装済み evidence として
 参照する。未実装の記録経路 (agent-guard 判定の恒常ログ化等) は L6/L7 契約として後続 PLAN が降下する。
 
 ## 9. 非採用 (not_applicable) の明文化
