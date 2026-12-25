@@ -370,10 +370,24 @@ export function migrateCanary7RecordingHooks(
   return written;
 }
 
-export function replayCanary7ClaudeGuardMigration(repoRoot: string): void {
+/** 書いた path を、Claude、Codex の順に 1 回ずつ返す。 */
+export function migrateCanary7Hooks(
+  repoRoot: string,
+  fault?: (barrier: string) => void,
+): readonly string[] {
+  const guardsMigrated = migrateCanary7ClaudeGuards(repoRoot);
+  const recording = migrateCanary7RecordingHooks(repoRoot, fault);
+  return [
+    ...(guardsMigrated || recording.includes(".claude/settings.json")
+      ? [consumerClaudeSettingsPath]
+      : []),
+    ...(recording.includes(".codex/hooks.json") ? [consumerCodexHooksPath] : []),
+  ];
+}
+
+export function replayCanary7ClaudeGuardMigration(repoRoot: string): readonly string[] {
   try {
-    migrateCanary7ClaudeGuards(repoRoot);
-    migrateCanary7RecordingHooks(repoRoot);
+    return migrateCanary7Hooks(repoRoot);
   } catch (error) {
     throw new Error(`consumer_runtime_indeterminate:settings_migration=${String(error)}`);
   }

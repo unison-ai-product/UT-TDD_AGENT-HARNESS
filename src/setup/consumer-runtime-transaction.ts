@@ -11,12 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import {
-  consumerClaudeSettingsPath,
-  consumerCodexHooksPath,
-  migrateCanary7ClaudeGuards,
-  migrateCanary7RecordingHooks,
-} from "./consumer-claude-guard-migration.ts";
+import { migrateCanary7Hooks } from "./consumer-claude-guard-migration.ts";
 import {
   type ConsumerNodeRuntimeIdentity,
   renderConsumerNodeWrapper,
@@ -26,8 +21,10 @@ import type {
   SetupConsumerRuntimeInstall,
   SetupResult,
 } from "./consumer-runtime-contracts.ts";
-import { consumerRuntimeInstallFailure } from "./consumer-runtime-failure.ts";
-import { isConsumerRuntimeUntouched } from "./consumer-runtime-lock.ts";
+import {
+  consumerRuntimeInstallFailure,
+  isConsumerRuntimeUntouched,
+} from "./consumer-runtime-failure.ts";
 
 export const COMMIT_UPDATED_FILES_NOTICE =
   "上のファイルを新しい版に合わせて更新しました。確認して commit してください (commit しないと CI の差分検査で止まります)。";
@@ -271,14 +268,7 @@ export function createConsumerRuntimeOnlyInstaller<TSnapshot>(ports: {
     if (!consumerRuntime.result.ok) throw consumerRuntimeInstallFailure(consumerRuntime.result);
     try {
       fault?.("afterRuntimePublish");
-      const guardsMigrated = migrateCanary7ClaudeGuards(repoRoot);
-      const recording = migrateCanary7RecordingHooks(repoRoot, fault);
-      const migrated = [
-        ...(guardsMigrated || recording.includes(".claude/settings.json")
-          ? [consumerClaudeSettingsPath]
-          : []),
-        ...(recording.includes(".codex/hooks.json") ? [consumerCodexHooksPath] : []),
-      ];
+      const migrated = migrateCanary7Hooks(repoRoot, fault);
       const written = [...new Set([...migrated, ...(refreshFiles?.() ?? [])])];
       return {
         phase: "0-A",
