@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 sub_doc: function-spec
 artifact_role: topic_restructure_upgrade_acceptance
 pair_artifact: dev/docs/test-design/harness/L7-unit/L7-restructure-upgrade-acceptance-test-design.md
