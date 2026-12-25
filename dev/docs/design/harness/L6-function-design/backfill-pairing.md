@@ -21,7 +21,7 @@ ADR-001 準拠: 旧 Python コードを port せず TypeScript (Node) で全面�
 
 # UT-TDD Agent Harness — L6 機能設計: backfill-pairing lint (IMP-051)
 
-> 本改訂 R1038 (2026-12-24、Issue #1038、Codex / GPT-6): `parent` を含む PLAN pairing を実装と U-BACKFILL-004a に合わせ、退役済み U-BACKFILL-006 の現行宣言を除いた。既存の conditional backfill 改訂は commit `334d6c3d642990e8ddd9e6beb82c23f3166a9791` (Author model: gpt-6-luna) の内容を維持している。
+> 本改訂 R1038 (2026-12-24、Issue #1038、Codex / GPT-6): `parent` を含む PLAN pairing を実装と U-BACKFILL-004a に合わせ、退役済み U-BACKFILL-006 の現行宣言を除いた。既存の conditional backfill 改訂は commit `docs: align conditional backfill contract` (Author model: gpt-6-luna) の内容を維持している。
 
 ## §0 位置づけ・動機
 
@@ -117,7 +117,7 @@ kind の key と分類値の正本は [`src/lint/backfill-pairing.ts`](../../../
 
 ## §3 テスト指針 (V-pair)
 
-generates pair: `dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md` **§1.11 U-BACKFILL-001〜005**。本書 §2.3 の全関数を被覆 (孤児 0)。trace は G7 で双方向凍結。
+generates pair: `dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md` **§1.11 U-BACKFILL-001〜005 と U-BACKFILL-004a〜004c**。本書 §2.3 の全関数を被覆 (孤児 0)。trace は G7 で双方向凍結。
 
 | U-ID | 対象関数 | 観点 |
 |------|----------|------|
