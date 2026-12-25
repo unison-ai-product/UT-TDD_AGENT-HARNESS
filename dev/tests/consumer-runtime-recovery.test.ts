@@ -77,10 +77,12 @@ describe("consumer runtime recovery (B11 / B12)", () => {
         leaveLock(consumerRoot, { pid: dead, host: hostname() });
         const stage = join(runtimeOf(consumerRoot), "staging", operation, "attempt-1");
         mkdirSync(stage, { recursive: true });
-        writeFileSync(join(stage, "marker.json"), "{");
+        // どちらも公開の前に読み取り専用になる。
+        writeFileSync(join(stage, "marker.json"), "{", { mode: 0o444 });
         writeFileSync(
           join(runtimeOf(consumerRoot), "activation", `.active-${operation}-1.tmp`),
           "{",
+          { mode: 0o444 },
         );
         // Windows の置き換えの直前に落ちた形。
         chmodSync(priorPointer.path, 0o644);
