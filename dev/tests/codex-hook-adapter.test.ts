@@ -305,7 +305,6 @@ describe("codex-hook-adapter — Codex hooks.json parity (PLAN-L7-139, PLAN-L7-6
   });
 
   it("U-CXHOOK-012: 共有 guard ロジックは runtime 非依存 — Codex 発火時も同じ判定になる", () => {
-    // work-guard: foreign uncommitted file は block (Codex の apply_patch|write_file 経由でも同一純関数)。
     expect(
       evaluateWorkGuard({
         targetPath: "src/plan/lint.ts",

@@ -378,9 +378,7 @@ export async function installConsumerRuntimeRelease(
         throw new Error("generation_receipt_mismatch");
       const replay = { runtimeRoot, generationId: previous.generation_id, operationId };
       ensureReplayForSetup(recordSchemaOptions(input), replay);
-      // main root では launcher も書き直す。版上げが pointer の切り替えの後で止まっても、再実行で直る。
-      if (input.runtimeOnly || (!input.expectedPin && !input.isLinkedWorktree))
-        ensureConsumerRuntimeLauncher(consumerRoot);
+      if (input.runtimeOnly || !input.isLinkedWorktree) ensureConsumerRuntimeLauncher(consumerRoot);
       let written: readonly string[] = [];
       if (!input.expectedPin && !input.isLinkedWorktree) {
         replayCanary7ClaudeGuardMigration(consumerRoot);
@@ -392,7 +390,6 @@ export async function installConsumerRuntimeRelease(
     if ((input.expectedPin || input.isLinkedWorktree) && !input.updateWorktree)
       throw new Error("consumer_runtime_update_unsupported");
   }
-
   const { admission, identity } = admitConsumerRuntimeIdentity({
     release,
     consumerRoot,

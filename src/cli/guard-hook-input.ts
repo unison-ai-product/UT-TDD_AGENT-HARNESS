@@ -1,14 +1,22 @@
 import {
   appendFileSync,
+  closeSync,
   existsSync,
+  fstatSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
   rmSync,
-  statSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { extractEditTargets, normalizeRepoRelative } from "../runtime/work-guard.ts";
+import {
+  evaluateWorkGuardTargets,
+  extractEditTargets,
+  normalizeRepoRelative,
+  resolveForeignEditOverride,
+  type WorkGuardTargetsResult,
+} from "../runtime/work-guard.ts";
 
 export function parseHookInput<T>(raw: string): T | null {
   try {
@@ -88,9 +96,7 @@ export function otherSessionActive(
   const own = `${(sessionId ?? "").replace(/[\\/]+/g, "_")}.jsonl`;
   return readdirSync(dir).some((name) => {
     if (!name.endsWith(".jsonl") || name === own || NON_SESSION_LOGS.has(name)) return false;
-    const file = join(dir, name);
-    if (now - statSync(file).mtimeMs > ACTIVE_SESSION_MS) return false;
-    const lines = readFileSync(file, "utf8").split("\n").reverse();
+    const lines = readRecentLog(join(dir, name), now).split("\n").reverse();
     for (const line of lines) {
       try {
         const ev = JSON.parse(line) as { ts?: string; event_type?: string };
@@ -103,6 +109,16 @@ export function otherSessionActive(
     }
     return false;
   });
+}
+
+/** 30 分以内に書かれた log の本文。それより古い file は読まずに空を返す。 */
+function readRecentLog(file: string, now: number): string {
+  const handle = openSync(file, "r");
+  try {
+    return now - fstatSync(handle).mtimeMs > ACTIVE_SESSION_MS ? "" : readFileSync(handle, "utf8");
+  } finally {
+    closeSync(handle);
+  }
 }
 
 function overrideMarkerPath(repoRoot: string): string {
@@ -139,4 +155,36 @@ export function consumeForeignEditMarker(
   } catch {
     // 削除の失敗は通す。
   }
+}
+
+/** CLI の work-guard (hook と preflight) の判定。`marker` が真なら one-shot の marker も使う。 */
+export function evaluateRepoWorkGuard(input: {
+  repoRoot: string;
+  targetPaths: string[];
+  uncommittedFiles: string[];
+  sessionId: string | undefined;
+  env: string | undefined;
+  marker: boolean;
+}): { result: WorkGuardTargetsResult; override: ReturnType<typeof resolveForeignEditOverride> } {
+  const { repoRoot, targetPaths, sessionId } = input;
+  const override = resolveForeignEditOverride({
+    env: input.env,
+    markerReason: input.marker ? readForeignEditMarker(repoRoot) : null,
+  });
+  const result = evaluateWorkGuardTargets({
+    targetPaths,
+    uncommittedFiles: input.uncommittedFiles,
+    sessionTouchedFiles: sessionTouchedFilesForGuard(repoRoot, sessionId),
+    bypass: override.bypass,
+    otherSessionActive: otherSessionActive(repoRoot, sessionId),
+  });
+  if (override.source === "marker" && targetPaths.length > 0) {
+    consumeForeignEditMarker(repoRoot, {
+      target: targetPaths.join(", "),
+      reason: override.reason,
+      sessionId: sessionId ?? "unknown",
+    });
+  }
+  if (result.warning) process.stderr.write(`${result.warning}\n`);
+  return { result, override };
 }

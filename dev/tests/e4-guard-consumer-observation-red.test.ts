@@ -336,7 +336,7 @@ describe("consumer registered guard observation", () => {
         decision: test.code === 0 ? "allow" : "deny",
         exitCode: test.code,
         message:
-          test.code === 0 ? "" : test.guard === "work-guard" ? /uncommitted/ : /fable を使えない/,
+          test.code === 0 ? "" : test.guard === "work-guard" ? /uncommitted/ : /agent denied/,
       });
       const receipt = receipts[0] as { startedAt: number; endedAt: number };
       const serialized = JSON.stringify(receipt);

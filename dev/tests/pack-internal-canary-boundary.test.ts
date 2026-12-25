@@ -312,8 +312,7 @@ describe("#418 Pack-only internal canary boundary (PR-1 / first layer)", () => {
         bundle_path: string;
         entry_path: string;
       };
-      // Mutation probe for U-ST-PACKCANARY-004: preserve the read-only
-      // activation state, but test its real JSON shape with a leaked path.
+      // Mutation probe for U-ST-PACKCANARY-004: preserve the read-only activation state, but test its real JSON shape with a leaked path.
       const activationProbeRoot = mkdtempSync(
         join(tmpdir(), "ut-tdd-packcanary-pr1-active-probe-"),
       );
@@ -414,8 +413,7 @@ describe("#418 Pack-only internal canary boundary (PR-1 / first layer)", () => {
       expect(setupSmoke.status, processDiagnostic(setupSmoke)).toBe(0);
       expect(setupSmoke.stdout).toContain("doctor: setup-smoke - OK");
 
-      // The clean consumer has no product package/lock yet. Verify the named
-      // consumer health profile independently of the --setup-smoke alias.
+      // The clean consumer has no product package/lock yet. Verify the named consumer health profile independently of the --setup-smoke alias.
       const doctor = wrapperRun(["doctor", "--profile", "consumer-setup-smoke"]);
       expect(doctor.status, processDiagnostic(doctor)).toBe(0);
 
@@ -594,7 +592,6 @@ describe("#418 Pack-only internal canary boundary (PR-1 / first layer)", () => {
         ["pr", "merge", "418", "--merge", "--match-head-commit", consumerHead],
       ]);
       expect(ghCalls.some((args) => args[1] === "comment" && args[2] === "418")).toBe(true);
-
       const hookCommands = registeredWorkGuardCommands(fixture.consumerRoot);
       const normalPayload = {
         session_id: "canary-normal",
@@ -605,7 +602,6 @@ describe("#418 Pack-only internal canary boundary (PR-1 / first layer)", () => {
         const normal = runRegisteredWorkGuard(command, fixture.consumerRoot, env, normalPayload);
         expect(normal.status, `${normal.stderr}\n${normal.stdout}`).toBe(0);
       }
-
       const forbiddenPath = join(fixture.consumerRoot, "foreign-uncommitted.ts");
       writeFileSync(forbiddenPath, "export const foreign = true;\n", "utf8");
       seedOtherSession(fixture.consumerRoot);

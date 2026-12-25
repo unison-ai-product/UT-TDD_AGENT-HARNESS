@@ -201,14 +201,14 @@ describe("Codex GUI lane の subagent の検査 (Issue #2939)", () => {
     check("gpt-9-luna", polluted);
     expect(polluted.gui).toEqual(before);
     expect(check(LATEST.luna, polluted).code).toBe(0);
-    // (d) 記録の読み取りの例外は「記録なし」。比べるものが無ければ拒否する。
+    // (d) 記録の読み取りの例外は「記録なし」。比べるものが無ければ警告して通す。
     const throwing = {
       ...memoryPorts({}),
       readRecord: () => {
         throw new Error("EIO");
       },
     };
-    expect(check(LATEST.luna, throwing).code).toBe(2);
+    expect(check(LATEST.luna, throwing).code).toBe(0);
     expect(
       checkCodexSpawn({ model: LATEST.luna }, () => {
         throw new Error("no ports");

@@ -28,14 +28,7 @@ import { registerDistributionCommands } from "./cli/distribution.ts";
 import { registerFeedbackCommands } from "./cli/feedback.ts";
 import { loadGateChecklist, resolveGateModes } from "./cli/gate-support.ts";
 import { registerGithubGuardCommands } from "./cli/github-guards.ts";
-import {
-  consumeForeignEditMarker,
-  hookTargetPaths,
-  otherSessionActive,
-  parseHookInput,
-  readForeignEditMarker,
-  sessionTouchedFilesForGuard,
-} from "./cli/guard-hook-input.ts";
+import { evaluateRepoWorkGuard, hookTargetPaths, parseHookInput } from "./cli/guard-hook-input.ts";
 import { registerGuardrailCommands } from "./cli/guardrail.ts";
 import { registerIssueCommands } from "./cli/issue.ts";
 import { registerLintGateCommands } from "./cli/lint-gates.ts";
@@ -173,10 +166,8 @@ import {
 import { dispatch, nodeDeps, type SessionHookInput } from "./runtime/session-log.ts";
 import {
   evaluateProviderMemoryTargets,
-  evaluateWorkGuardTargets,
   extractEditTargets,
   normalizeRepoRelative,
-  resolveForeignEditOverride,
 } from "./runtime/work-guard.ts";
 import { findReference } from "./search/index.ts";
 import {
@@ -1160,26 +1151,14 @@ hook
       process.exitCode = 2;
       return;
     }
-    const override = resolveForeignEditOverride({
-      env: process.env.UT_TDD_ALLOW_FOREIGN_EDIT,
-      markerReason: readForeignEditMarker(repoRoot),
-    });
-    const targetPaths = hookTargetPaths(input, repoRoot);
-    const result = evaluateWorkGuardTargets({
-      targetPaths,
+    const { result } = evaluateRepoWorkGuard({
+      repoRoot,
+      targetPaths: hookTargetPaths(input, repoRoot),
       uncommittedFiles: loadChangedFiles(repoRoot),
-      sessionTouchedFiles: sessionTouchedFilesForGuard(repoRoot, input.session_id),
-      bypass: override.bypass,
-      otherSessionActive: otherSessionActive(repoRoot, input.session_id),
+      sessionId: input.session_id,
+      env: process.env.UT_TDD_ALLOW_FOREIGN_EDIT,
+      marker: true,
     });
-    if (override.source === "marker" && targetPaths.length > 0) {
-      consumeForeignEditMarker(repoRoot, {
-        target: targetPaths.join(", "),
-        reason: override.reason,
-        sessionId: input.session_id ?? "unknown",
-      });
-    }
-    if (result.warning) process.stderr.write(`${result.warning}\n`);
     if (result.blocked) process.stderr.write(`${result.blocked.message}\n`);
     const exitCode = result.decision === "block" ? 2 : 0;
     finishReceipt?.(input, exitCode, result.blocked?.message);
@@ -1235,17 +1214,14 @@ guard
       if (opts.stdin) {
         targetPaths.push(...guardTargetsFromPatchText(readStdin(), repoRoot));
       }
-      const override = resolveForeignEditOverride({
-        env: opts.allowForeignEdit ? "1" : process.env.UT_TDD_ALLOW_FOREIGN_EDIT,
-      });
-      const result = evaluateWorkGuardTargets({
+      const { result, override } = evaluateRepoWorkGuard({
+        repoRoot,
         targetPaths,
         uncommittedFiles: loadChangedFiles(repoRoot),
-        sessionTouchedFiles: sessionTouchedFilesForGuard(repoRoot, opts.session),
-        bypass: override.bypass,
-        otherSessionActive: otherSessionActive(repoRoot, opts.session),
+        sessionId: opts.session,
+        env: opts.allowForeignEdit ? "1" : process.env.UT_TDD_ALLOW_FOREIGN_EDIT,
+        marker: false,
       });
-      if (result.warning) process.stderr.write(`${result.warning}\n`);
       if (opts.json) {
         process.stdout.write(
           `${JSON.stringify(

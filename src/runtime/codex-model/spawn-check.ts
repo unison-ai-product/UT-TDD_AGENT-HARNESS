@@ -74,7 +74,7 @@ export function evaluateCodexSpawn(
     message: `${PREFIX} WARN: ${message}`,
   });
   if (!parsed) {
-    if (/^gpt-\d+(\.\d+)*-[a-z]+$/i.test(requested)) {
+    if (/^gpt-\d+(\.\d+)*-[a-z]+$/.test(requested)) {
       return warn(`model=${requested} は系列の表に無いので、最新かを確かめずに続けます。`);
     }
     return block(`model=${requested} は Codex の世代付き ID ではありません。${useInstead(latest)}`);

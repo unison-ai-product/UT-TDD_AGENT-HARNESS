@@ -81,9 +81,7 @@ issue: 1002
 7. **G6**: 正規化した family が `fable` → BLOCK (`Agent tool では fable を使えない`)。Agent tool の subagent は手を動かす層であり、最上位 tier は判断の層 (委譲経路) に残す。
 8. それ以外 → code 0。
 
-G3〜G6 の「BLOCK」は §3.4 の bypass の対象で、G1 は対象外である。
-
-導入先の hook (`ut-tdd hook agent-guard`、`ctx.warnOnType`) は G3 と G4 を BLOCK せず警告にする。利用者自身の `.claude/agents` と plugin の agent を止めないためである (Issue #3088 B17)。G5・G6 は同じ。開発 repo の hook (`.claude/hooks/agent-guard.ts`) は G3・G4 も拒否する。
+G3〜G6 の「BLOCK」は §3.4 の bypass の対象で、G1 は対象外である。導入先の hook (`ut-tdd hook agent-guard`、`ctx.warnOnType`) は G3 と G4 を BLOCK せず警告にする。利用者自身の `.claude/agents` と plugin の agent を止めないためである (Issue #3088 B17)。G5・G6 は同じ。開発 repo の hook (`.claude/hooks/agent-guard.ts`) は G3・G4 も拒否する。
 
 ### 3.3 floor を置かない
 

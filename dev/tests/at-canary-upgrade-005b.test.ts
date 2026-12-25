@@ -67,7 +67,7 @@ const attempt = {
 
 // Stub guard: exit 2 for the deny inputs, otherwise exit 0.
 const STUB = `let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{const p=JSON.parse(d);const t=p.tool_input||{};
-const deny=(t.file_path||"").endsWith("README.md")||t.subagent_type==="at-005b-not-allowlisted-type";
+const deny=(t.file_path||"").endsWith("README.md")||t.model==="fable";
 if(deny){process.stderr.write("BLOCK stub");process.exit(2)}process.exit(0)});`;
 
 // Fake host: emits the tool_use, starts the registered hook with the inherited env, kills it at the registered

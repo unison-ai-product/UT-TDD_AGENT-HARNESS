@@ -103,9 +103,7 @@ function lineFinding(input: {
 }
 
 function scanLine(
-  path: string,
-  line: string,
-  lineNo: number,
+  { path, line, lineNo }: { path: string; line: string; lineNo: number },
   shellBucket: QualityAuditBucket,
 ): QualityAuditFinding[] {
   const findings: QualityAuditFinding[] = [];
@@ -199,7 +197,9 @@ export function analyzeQualityText(
   const findings = files.flatMap((file) =>
     file.text
       .split(/\r?\n/)
-      .flatMap((line, index) => scanLine(file.path, line, index + 1, shellBucket)),
+      .flatMap((line, index) =>
+        scanLine({ path: file.path, line, lineNo: index + 1 }, shellBucket),
+      ),
   );
   const byBucket: Record<QualityAuditBucket, number> = { gate: 0, actionable: 0, telemetry: 0 };
   const byCode: Record<string, number> = {};

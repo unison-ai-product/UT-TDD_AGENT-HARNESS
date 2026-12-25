@@ -119,7 +119,7 @@ export function probeSpecs(
       stdin: {
         session_id: `${sessionPrefix}-agent`,
         tool_name: "Agent",
-        tool_input: { subagent_type: "fable", prompt: "x" },
+        tool_input: { subagent_type: "general-purpose", model: "fable", prompt: "x" },
       },
     },
     {

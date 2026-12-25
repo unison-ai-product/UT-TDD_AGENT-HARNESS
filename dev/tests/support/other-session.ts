@@ -5,6 +5,8 @@ import { join } from "node:path";
 export function seedOtherSession(repoRoot: string): void {
   const dir = join(repoRoot, ".ut-tdd", "logs", "session");
   mkdirSync(dir, { recursive: true });
+  // fixture の git status に log を出さない。
+  writeFileSync(join(dir, "..", ".gitignore"), "*\n");
   writeFileSync(
     join(dir, "other-session.jsonl"),
     `${JSON.stringify({ ts: new Date().toISOString(), event_type: "tool_use" })}\n`,
