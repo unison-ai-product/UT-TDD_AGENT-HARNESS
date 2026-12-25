@@ -26,6 +26,7 @@ import {
   readE4Receipts,
 } from "./support/e4-guard-observation.ts";
 import { describe, expect, heavyAfterAll, heavyBeforeAll, it } from "./support/hook-bounds.ts";
+import { seedOtherSession } from "./support/other-session.ts";
 import {
   createCleanPack,
   createConsumerProject,
@@ -204,6 +205,7 @@ describe("consumer registered guard observation", () => {
     setupConsumerFromPack(pack, consumer, await writeConsumerRuntimeInput(pack, consumer));
     removeFixtureTree(pack);
     writeFileSync(join(consumer, "foreign.md"), "foreign edit\n");
+    seedOtherSession(consumer);
     entries = (
       JSON.parse(readFileSync(join(consumer, ".claude", "settings.json"), "utf8")) as {
         hooks: { PreToolUse: Entry[] };

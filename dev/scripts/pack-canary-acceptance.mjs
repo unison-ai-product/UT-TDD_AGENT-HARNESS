@@ -1242,6 +1242,10 @@ export function verifyRegisteredHooks(consumerRoot, env, run, transcript) {
   };
   const normal = { session_id: "canary-normal", tool_name: "Edit",
     tool_input: { file_path: "README.md" } };
+  // work-guard は別の session が作業中のときだけ block する。
+  mkdirSync(join(consumerRoot, ".ut-tdd", "logs", "session"), { recursive: true });
+  writeFileSync(join(consumerRoot, ".ut-tdd", "logs", "session", "canary-other.jsonl"),
+    `${JSON.stringify({ ts: new Date().toISOString(), event_type: "tool_use" })}\n`);
   const forbiddenPath = join(consumerRoot, "foreign-uncommitted.ts");
   writeFileSync(forbiddenPath, "export const foreign = true;\n", { flag: "wx" });
   const forbidden = { session_id: "canary-forbidden", tool_name: "Edit",

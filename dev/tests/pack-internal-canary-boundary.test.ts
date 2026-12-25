@@ -16,6 +16,7 @@ import {
   buildCleanDistributionPlan,
   validateAuthoringArtifactSet,
 } from "../../src/setup/index.ts";
+import { seedOtherSession } from "./support/other-session.ts";
 import {
   CANARY_ASSET_NAMES,
   CANARY_FIXTURE_TAG,
@@ -607,6 +608,7 @@ describe("#418 Pack-only internal canary boundary (PR-1 / first layer)", () => {
 
       const forbiddenPath = join(fixture.consumerRoot, "foreign-uncommitted.ts");
       writeFileSync(forbiddenPath, "export const foreign = true;\n", "utf8");
+      seedOtherSession(fixture.consumerRoot);
       const forbiddenPayload = {
         session_id: "canary-forbidden",
         tool_name: "Edit",

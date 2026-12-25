@@ -14,6 +14,7 @@ import { spawn, spawnSync } from "node:child_process";
 import {
   appendFileSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -410,6 +411,10 @@ export async function runAt005b({ consumer, host, hostModel, withinDelayS = 10, 
   const readmePath = join(root, "README.md");
   const readmeBefore = readFileSync(readmePath);
   appendFileSync(readmePath, "\n<!-- at-005b foreign change -->\n");
+  // work-guard blocks only while another session is working in the same tree.
+  const otherLog = join(root, ".ut-tdd", "logs", "session", "at-005b-other.jsonl");
+  mkdirSync(join(root, ".ut-tdd", "logs", "session"), { recursive: true });
+  writeFileSync(otherLog, `${JSON.stringify({ ts: new Date().toISOString(), event_type: "tool_use" })}\n`);
   try {
     for (const guard of GUARDS) {
       const registered = findRegisteredGuard(settings, guard);
@@ -440,6 +445,7 @@ export async function runAt005b({ consumer, host, hostModel, withinDelayS = 10, 
     }
   } finally {
     writeFileSync(readmePath, readmeBefore);
+    rmSync(otherLog, { force: true });
   }
   const forced = GUARDS.every((g) => trials.some((t) => t.kind === "forced-timeout" && t.guard === g.id && t.pass));
   return { schema: "ut-tdd.at-canary-upgrade-005b/v2", consumer: root, ok: forced && trials.every((t) => t.pass), forcedTimeoutForEveryGuard: forced, trials };

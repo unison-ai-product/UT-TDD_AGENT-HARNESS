@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { seedOtherSession } from "./support/other-session.ts";
 import {
   gitFixture,
   workGuardEntrypoints,
@@ -78,6 +79,7 @@ describe("HGIT-005 hook Git runner runtime contract", () => {
     git(["add", "--", "ut-tdd.project.json"]);
     git(["commit", "-qm", "fixture baseline"]);
     writeFileSync(join(repo, "foreign.txt"), "uncommitted fixture change\n");
+    seedOtherSession(repo);
 
     const executionRoot = process.env.UT_TDD_TEST_EXECUTION_ROOT;
     if (!executionRoot) throw new Error("The test execution snapshot is required");

@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { seedOtherSession } from "./support/other-session.ts";
 import {
   gitFixture,
   interruptWorkGuardStatus,
@@ -48,6 +49,7 @@ describe("work-guard decisions for real Git porcelain", () => {
     git(["add", "--", "staged.txt"]);
     writeFileSync(join(repo, "unstaged.txt"), "working tree modification\n");
     writeFileSync(join(repo, "new.txt"), "untracked file\n");
+    seedOtherSession(repo);
     git(["mv", "--", "rename.txt", "moved.txt"]);
     rmSync(join(repo, "removed.txt"));
 

@@ -130,7 +130,7 @@ node -e "const fs=require('fs'),d='.ut-tdd/logs/session';let n=0;for(const f of 
 ## Guard Rules の本文
 
 - 認証・認可・決済・PII・ライセンス・本番基盤・破壊的操作・外部 API の前提を変える前に、エスカレーションする。
-- `PreToolUse(Edit|Write|MultiEdit)` は、現在の Claude session が触れていない未 commit のファイルへの編集をブロックする。一方のランタイムが他方の作業中の変更を上書きするのを防ぐためである。迂回は `UT_TDD_ALLOW_FOREIGN_EDIT=1` (env、人間が管理する out-of-band) か、session の途中で `.ut-tdd/state/foreign-edit-override` へ空でない理由を書くことで行う。marker による迂回は `.ut-tdd/logs/foreign-edit-overrides.jsonl` に監査記録される。空の marker は迂回にならない (理由の記録がない silent override を作らない)。marker は **one-shot** で、許可した foreign edit で消費 (削除) されるので、古い marker が guard を迂回し続けることはない。env の迂回は人間が管理し、消費されない。
+- `PreToolUse(Edit|Write|MultiEdit)` は、別の session が作業中 (session log の最後の記録が 30 分以内で turn が終わっていない) のとき、現在の session が触れていない未 commit のファイルへの編集をブロックし、それ以外は警告して通す。一方のランタイムが他方の作業中の変更を上書きするのを防ぐためである。迂回は `UT_TDD_ALLOW_FOREIGN_EDIT=1` (env、人間が管理する out-of-band) か、session の途中で `.ut-tdd/state/foreign-edit-override` へ空でない理由を書くことで行う。marker による迂回は `.ut-tdd/logs/foreign-edit-overrides.jsonl` に監査記録される。空の marker は迂回にならない (理由の記録がない silent override を作らない)。marker は **one-shot** で、許可した foreign edit で消費 (削除) されるので、古い marker が guard を迂回し続けることはない。env の迂回は人間が管理し、消費されない。
 - foreign-edit-override の marker は **書いた session に紐付かない**。消費される前にこれを読んだ任意のプロセスが使える。同時に動く session 間の first-come, first-served であり、書いた側の次の foreign edit だけを許可する承認ではない (2026-07-17T01:33:51 に観測。別の session が他の session の marker を消費した。`.ut-tdd/logs/foreign-edit-overrides.jsonl` を参照)。
 - `legacy local state/` を現行の runtime state として扱わない。
 - 秘密情報・PII・認証情報を docs・例・監査証跡に書かない。

@@ -29,8 +29,11 @@ import { registerFeedbackCommands } from "./cli/feedback.ts";
 import { loadGateChecklist, resolveGateModes } from "./cli/gate-support.ts";
 import { registerGithubGuardCommands } from "./cli/github-guards.ts";
 import {
+  consumeForeignEditMarker,
   hookTargetPaths,
+  otherSessionActive,
   parseHookInput,
+  readForeignEditMarker,
   sessionTouchedFilesForGuard,
 } from "./cli/guard-hook-input.ts";
 import { registerGuardrailCommands } from "./cli/guardrail.ts";
@@ -1159,13 +1162,24 @@ hook
     }
     const override = resolveForeignEditOverride({
       env: process.env.UT_TDD_ALLOW_FOREIGN_EDIT,
+      markerReason: readForeignEditMarker(repoRoot),
     });
+    const targetPaths = hookTargetPaths(input, repoRoot);
     const result = evaluateWorkGuardTargets({
-      targetPaths: hookTargetPaths(input, repoRoot),
+      targetPaths,
       uncommittedFiles: loadChangedFiles(repoRoot),
       sessionTouchedFiles: sessionTouchedFilesForGuard(repoRoot, input.session_id),
       bypass: override.bypass,
+      otherSessionActive: otherSessionActive(repoRoot, input.session_id),
     });
+    if (override.source === "marker" && targetPaths.length > 0) {
+      consumeForeignEditMarker(repoRoot, {
+        target: targetPaths.join(", "),
+        reason: override.reason,
+        sessionId: input.session_id ?? "unknown",
+      });
+    }
+    if (result.warning) process.stderr.write(`${result.warning}\n`);
     if (result.blocked) process.stderr.write(`${result.blocked.message}\n`);
     const exitCode = result.decision === "block" ? 2 : 0;
     finishReceipt?.(input, exitCode, result.blocked?.message);
@@ -1229,7 +1243,9 @@ guard
         uncommittedFiles: loadChangedFiles(repoRoot),
         sessionTouchedFiles: sessionTouchedFilesForGuard(repoRoot, opts.session),
         bypass: override.bypass,
+        otherSessionActive: otherSessionActive(repoRoot, opts.session),
       });
+      if (result.warning) process.stderr.write(`${result.warning}\n`);
       if (opts.json) {
         process.stdout.write(
           `${JSON.stringify(

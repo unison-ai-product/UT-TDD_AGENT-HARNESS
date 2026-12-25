@@ -4,9 +4,9 @@
  * hybrid 多ランタイム (Claude ↔ Codex) では working tree を双方が同時に書き換える。
  * doc 規律「相手のファイルに触れない」だけでは盲目的なクロバー (互いの未コミット成果の
  * 上書き) を防げなかった (実際に surface.ts / PLAN を相互 adopt して衝突した)。本ガードは
- * その機械強制: **このセッションが触っていない uncommitted ファイル (= 他ランタイムの
- * in-flight 成果と推定) への Edit/Write を block** し、意図的な編集は override (+evidence)
- * を要求する。これにより「相手の成果の上に積む / 触る前に確認」を機械で担保する。
+ * その機械強制: **別の session が作業中で、このセッションが触っていない uncommitted ファイルへの
+ * Edit/Write を block** し、意図的な編集は override (+evidence) を要求する。別の session が
+ * 作業していないときは警告して通す (利用者の手直しや formatter の出力を止めない、Issue #3088 B04)。
  *
  * 判定本体は純関数。git / session-log / env の I/O は hook 側 (source repo は .claude/hooks/work-guard.ts、
  * 導入先 (Pack consumer) は setup が生成する settings.json の command から `.ut-tdd/bin/ut-tdd.mjs hook work-guard`)。
@@ -24,15 +24,17 @@ export interface WorkGuardInput {
   uncommittedFiles: string[];
   /** このセッションが既に touch した (= 自分の作業) パス群 (正規化済)。 */
   sessionTouchedFiles: string[];
-  /** override env (UT_TDD_ALLOW_FOREIGN_EDIT=1) が立っているか。 */
+  /** override (env または marker) が立っているか。 */
   bypass: boolean;
+  /** 別の session が同じ作業木で作業中か。 */
+  otherSessionActive: boolean;
 }
 
 export interface WorkGuardResult {
   decision: "pass" | "block";
   /** 機械判定理由 (ledger / surface 用の安定キー)。 */
-  reason: "bypass" | "foreign-uncommitted" | "clean-or-own" | "no-target";
-  /** 人間向けメッセージ (block 時のみ非空)。 */
+  reason: "bypass" | "foreign-uncommitted" | "idle-uncommitted" | "clean-or-own" | "no-target";
+  /** 人間向けメッセージ (block と警告のときだけ非空)。 */
   message: string;
 }
 
@@ -45,13 +47,15 @@ export interface WorkGuardTargetsResult {
   reason: WorkGuardResult["reason"];
   results: WorkGuardTargetResult[];
   blocked: WorkGuardTargetResult | null;
+  /** 通すが知らせる対象の警告文 (無ければ空)。 */
+  warning: string;
 }
 
 /**
  * 作業衝突を評価する純関数。
  *
- * block 条件: target が uncommitted (他者 or 既存の未コミット変更) **かつ** このセッションが
- * 未 touch (= 自分が作った/触った形跡が無い = 他ランタイムの in-flight と推定) **かつ** 未 bypass。
+ * block 条件: target が uncommitted **かつ** このセッションが未 touch **かつ** 別の session が
+ * 作業中 **かつ** 未 bypass。別の session が作業していなければ警告して通す。
  * 自分が今セッションで作成/編集中のファイル (session-touched) や、クリーンな (uncommitted でない)
  * ファイルへの編集は pass する (誤検知で自分の作業を止めない)。
  */
@@ -65,14 +69,23 @@ export function evaluateWorkGuard(input: WorkGuardInput): WorkGuardResult {
   const uncommitted = new Set(input.uncommittedFiles);
   const touched = new Set(input.sessionTouchedFiles);
   if (uncommitted.has(input.targetPath) && !touched.has(input.targetPath)) {
+    if (!input.otherSessionActive) {
+      return {
+        decision: "pass",
+        reason: "idle-uncommitted",
+        message:
+          `[ut-tdd-work-guard] WARN: ${input.targetPath} はこのセッションが触っていない uncommitted ファイルです。` +
+          " 残したい変更が無いか git diff で確かめてください。",
+      };
+    }
     return {
       decision: "block",
       reason: "foreign-uncommitted",
       message:
         `[ut-tdd-work-guard] BLOCK: ${input.targetPath} はこのセッションが触っていない uncommitted ファイルです` +
-        ` (他ランタイムの in-flight 成果の可能性)。盲目的に編集すると相手の未コミット成果をクロバーします。` +
+        `。別の session が作業中なので、その未コミット成果の可能性があります。` +
         ` git log / git status で出所を確認し、相手の commit の上に積む / 自分の意図ファイルのみ編集すること。` +
-        ` 意図的に編集する場合のみ UT_TDD_ALLOW_FOREIGN_EDIT=1 (理由を記録) で override。`,
+        ` 意図的に編集する場合は .ut-tdd/state/foreign-edit-override に理由を書くと 1 回だけ通ります。`,
     };
   }
   return { decision: "pass", reason: "clean-or-own", message: "" };
@@ -83,6 +96,7 @@ export function evaluateWorkGuardTargets(input: {
   uncommittedFiles: string[];
   sessionTouchedFiles: string[];
   bypass: boolean;
+  otherSessionActive: boolean;
 }): WorkGuardTargetsResult {
   const uniqueTargets = [...new Set(input.targetPaths.filter((target) => target.length > 0))];
   if (uniqueTargets.length === 0) {
@@ -91,6 +105,7 @@ export function evaluateWorkGuardTargets(input: {
       reason: "no-target",
       results: [],
       blocked: null,
+      warning: "",
     };
   }
   const results = uniqueTargets.map((targetPath): WorkGuardTargetResult => {
@@ -99,6 +114,7 @@ export function evaluateWorkGuardTargets(input: {
       uncommittedFiles: input.uncommittedFiles,
       sessionTouchedFiles: input.sessionTouchedFiles,
       bypass: input.bypass,
+      otherSessionActive: input.otherSessionActive,
     });
     return { ...result, targetPath };
   });
@@ -109,13 +125,18 @@ export function evaluateWorkGuardTargets(input: {
       reason: blocked.reason,
       results,
       blocked,
+      warning: "",
     };
   }
+  const warned = results.filter((result) => result.reason === "idle-uncommitted");
   return {
     decision: "pass",
-    reason: results.some((result) => result.reason === "bypass") ? "bypass" : "clean-or-own",
+    reason: results.some((result) => result.reason === "bypass")
+      ? "bypass"
+      : (warned[0]?.reason ?? "clean-or-own"),
     results,
     blocked: null,
+    warning: warned.map((result) => result.message).join("\n"),
   };
 }
 

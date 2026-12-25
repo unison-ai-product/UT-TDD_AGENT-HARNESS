@@ -312,6 +312,7 @@ describe("codex-hook-adapter — Codex hooks.json parity (PLAN-L7-139, PLAN-L7-6
         uncommittedFiles: ["src/plan/lint.ts"],
         sessionTouchedFiles: [],
         bypass: false,
+        otherSessionActive: true,
       }).decision,
     ).toBe("block");
     // agent-guard の判定ロジックは共有。Codex は spawn_agent 面を実際に持つので、agent-guard 相当を

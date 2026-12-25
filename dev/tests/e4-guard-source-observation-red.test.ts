@@ -16,6 +16,7 @@ import {
   readE4Receipts,
 } from "./support/e4-guard-observation.ts";
 import { gitTextTrimmed } from "./support/git.ts";
+import { seedOtherSession } from "./support/other-session.ts";
 import { gitFixture, workGuardEntrypoints } from "./support/runtime-hook-git-fixture.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
@@ -131,6 +132,7 @@ describe("E4 real source guards", () => {
     box.git(["add", "--", "clean.txt", "foreign.txt", "ut-tdd.project.json"]);
     box.git(["commit", "-qm", "source guard baseline"]);
     writeFileSync(join(box.repo, "foreign.txt"), "uncommitted foreign\n");
+    seedOtherSession(box.repo);
     for (const item of cases) {
       const baseline = invoke(item);
       if (baseline.status !== item.code)

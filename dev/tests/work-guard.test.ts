@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
+import { otherSessionActive } from "../../src/cli/guard-hook-input.ts";
 import {
   evaluateProviderMemoryWrite,
   evaluateWorkGuard,
@@ -11,6 +12,7 @@ import {
   normalizeRepoRelative,
   resolveForeignEditOverride,
 } from "../../src/runtime/work-guard.ts";
+import { seedOtherSession } from "./support/other-session.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const hookRepoRoot = process.cwd();
@@ -35,6 +37,7 @@ describe("work guard (PLAN-L7-114) — 作業衝突ガードレール", () => {
       uncommittedFiles: ["src/plan/lint.ts", "src/feedback/surface.ts"],
       sessionTouchedFiles: ["src/feedback/surface.ts"],
       bypass: false,
+      otherSessionActive: true,
     });
     expect(result.decision).toBe("block");
     expect(result.reason).toBe("foreign-uncommitted");
@@ -47,6 +50,7 @@ describe("work guard (PLAN-L7-114) — 作業衝突ガードレール", () => {
       uncommittedFiles: ["src/feedback/surface.ts"],
       sessionTouchedFiles: ["src/feedback/surface.ts"],
       bypass: false,
+      otherSessionActive: true,
     });
     expect(result.decision).toBe("pass");
     expect(result.reason).toBe("clean-or-own");
@@ -58,6 +62,7 @@ describe("work guard (PLAN-L7-114) — 作業衝突ガードレール", () => {
       uncommittedFiles: ["src/plan/lint.ts"],
       sessionTouchedFiles: [],
       bypass: false,
+      otherSessionActive: true,
     });
     expect(result.decision).toBe("pass");
   });
@@ -68,9 +73,46 @@ describe("work guard (PLAN-L7-114) — 作業衝突ガードレール", () => {
       uncommittedFiles: ["src/plan/lint.ts"],
       sessionTouchedFiles: [],
     };
-    expect(evaluateWorkGuard({ ...base, bypass: false }).decision).toBe("block");
-    expect(evaluateWorkGuard({ ...base, bypass: true }).decision).toBe("pass");
-    expect(evaluateWorkGuard({ ...base, bypass: true }).reason).toBe("bypass");
+    expect(evaluateWorkGuard({ ...base, bypass: false, otherSessionActive: true }).decision).toBe(
+      "block",
+    );
+    expect(evaluateWorkGuard({ ...base, bypass: true, otherSessionActive: true }).decision).toBe(
+      "pass",
+    );
+    expect(evaluateWorkGuard({ ...base, bypass: true, otherSessionActive: true }).reason).toBe(
+      "bypass",
+    );
+  });
+
+  it("warns and passes when no other session is working (利用者の手直し・formatter の出力)", () => {
+    const result = evaluateWorkGuardTargets({
+      targetPaths: ["src/hand-edited.ts"],
+      uncommittedFiles: ["src/hand-edited.ts"],
+      sessionTouchedFiles: [],
+      bypass: false,
+      otherSessionActive: false,
+    });
+    expect(result.decision).toBe("pass");
+    expect(result.warning).toContain("src/hand-edited.ts");
+  });
+
+  it("counts only a recently working other session", () => {
+    const cwd = mkdtempSync(join(tmpdir(), "ut-tdd-workguard-active-"));
+    try {
+      const dir = join(cwd, ".ut-tdd", "logs", "session");
+      mkdirSync(dir, { recursive: true });
+      const log = (name: string, event_type: string, ts = new Date().toISOString()) =>
+        writeFileSync(join(dir, name), `${JSON.stringify({ ts, event_type })}\n`);
+      log("own.jsonl", "tool_use");
+      log("ut-tdd-cli.jsonl", "tool_use");
+      log("ended.jsonl", "session_end");
+      log("old.jsonl", "tool_use", "2026-01-01T00:00:00.000Z");
+      expect(otherSessionActive(cwd, "own")).toBe(false);
+      log("codex.jsonl", "tool_use");
+      expect(otherSessionActive(cwd, "own")).toBe(true);
+    } finally {
+      removeTestTree(cwd);
+    }
   });
 
   it("passes when there is no target path (fail-open, not our concern)", () => {
@@ -80,6 +122,7 @@ describe("work guard (PLAN-L7-114) — 作業衝突ガードレール", () => {
         uncommittedFiles: ["src/plan/lint.ts"],
         sessionTouchedFiles: [],
         bypass: false,
+        otherSessionActive: true,
       }).decision,
     ).toBe("pass");
   });
@@ -112,6 +155,7 @@ describe("work guard (PLAN-L7-114) — 作業衝突ガードレール", () => {
       uncommittedFiles: ["src/plan/lint.ts", "dev/tests/plan-lint.test.ts"],
       sessionTouchedFiles: ["CLAUDE.md", "AGENTS.md", "src/cli.ts"],
       bypass: false,
+      otherSessionActive: true,
     });
     expect(result.decision).toBe("block");
   });
@@ -122,6 +166,7 @@ describe("work guard (PLAN-L7-114) — 作業衝突ガードレール", () => {
       uncommittedFiles: ["src/own.ts", "src/foreign.ts"],
       sessionTouchedFiles: ["src/own.ts"],
       bypass: false,
+      otherSessionActive: true,
     });
     expect(result.decision).toBe("block");
     expect(result.blocked?.targetPath).toBe("src/foreign.ts");
@@ -133,6 +178,7 @@ describe("work guard (PLAN-L7-114) — 作業衝突ガードレール", () => {
       uncommittedFiles: ["src/foreign.ts"],
       sessionTouchedFiles: [],
       bypass: false,
+      otherSessionActive: true,
     });
     expect(result.decision).toBe("pass");
     expect(result.reason).toBe("no-target");
@@ -232,6 +278,7 @@ describe("work-guard hook marker is one-shot (stale marker は恒久バイパス
       const markerPath = join(cwd, ".ut-tdd", "state", "foreign-edit-override");
       mkdirSync(join(cwd, ".ut-tdd", "state"), { recursive: true });
       writeFileSync(markerPath, "completing Codex orphan-impl per review");
+      seedOtherSession(cwd);
 
       const input = { session_id: "s-test", tool_input: { file_path: "foreign.ts" } };
 

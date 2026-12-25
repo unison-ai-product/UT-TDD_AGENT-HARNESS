@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { seedOtherSession } from "./support/other-session.ts";
 import {
   gitFixture,
   workGuardEntrypoints,
@@ -54,6 +55,7 @@ describe("environment isolation of work-guard Git subprocesses", () => {
     fixture = gitFixture();
     const { root, repo, git } = fixture;
     writeFileSync(join(repo, "foreign.txt"), "uncommitted foreign edit\n");
+    seedOtherSession(repo);
     const preload = join(root, "observe-hook-parent.mjs");
     const parentJson = join(root, "hook-parent.json");
     writeFileSync(
