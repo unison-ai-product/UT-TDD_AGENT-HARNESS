@@ -339,6 +339,8 @@ describe("review merge gate baseline conflict (Issue #1423)", { timeout: 120_000
         const doc = join(fx.work, dirname(DOC_SPLIT.target), "added.md");
         writeFileSync(doc, `---\nstatus: ${status}\n---\nbody\n`, "utf8");
         writeFile(fx.work, "docs/governance/gate-design.md", "| G6 | PASS | fixture |");
+        // 合流の直前の検査は、l6-completion の入力 (テスト設計の置き場) がある repo だけで働く。
+        writeFile(fx.work, `${resolveVModelRoots(process.cwd()).testDesignRoot}/L7.md`, "body");
         git(fx.work, "add", "-A");
         git(fx.work, "commit", "-q", "-m", status);
         return git(fx.work, "rev-parse", "HEAD");
