@@ -1,7 +1,7 @@
 ---
 layer: L6
 sub_doc: function-spec
-status: confirmed
+status: draft
 pair_artifact: dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md
 related_l0: dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 related_br: dev/docs/design/harness/L1-requirements/business-requirements.md

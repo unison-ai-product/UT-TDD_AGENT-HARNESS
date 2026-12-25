@@ -4,7 +4,7 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: dev/docs/design/harness/L6-function-design/consumer-runtime-update.md
-status: confirmed
+status: draft
 updated: 2026-12-07
 issue: 930
 ---

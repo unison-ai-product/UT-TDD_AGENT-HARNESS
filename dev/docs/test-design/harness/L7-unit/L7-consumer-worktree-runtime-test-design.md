@@ -4,7 +4,7 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: dev/docs/design/harness/L6-function-design/consumer-worktree-runtime.md
-status: confirmed
+status: draft
 updated: 2026-11-27
 issue: 1525
 ---
