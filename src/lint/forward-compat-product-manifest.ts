@@ -1,6 +1,6 @@
 /**
  * UTV4-AC-111 (d) / U-FCR-015: repository 直下の `ut-tdd.product.json` の存在・形・home の検査 (純関数)。
- * 契約: dev/docs/design/harness/L6-function-design/forward-compat-reservation.md §7。
+ * 契約: docs/design/harness/L6-function-design/forward-compat-reservation.md §7。
  * file・git・時刻には触れず、入力の `files` と `projectIdentity` だけを見る。例外は投げず finding で返す。
  * 1 repo の最小の形だけを見る。複数 repo の双方向の登録検査は L4 §6 の範囲で、ここでは扱わない。
  */

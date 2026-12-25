@@ -39,7 +39,7 @@ function nodeConfirm(message: string): boolean {
   }
 }
 
-/** product/parts/templates/github/{common,team}/ 配下を TemplateSet (相対名→内容) に読み込む。 */
+/** docs/templates/github/{common,team}/ 配下を TemplateSet (相対名→内容) に読み込む。 */
 export function loadTemplates(repoRoot: string): TemplateSet {
   const set: TemplateSet = { ...BUILTIN_GITHUB_TEMPLATES };
   const makeWalker = (root: string) => {

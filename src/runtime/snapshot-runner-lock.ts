@@ -1,5 +1,5 @@
 // snapshot runner の同時実行の排他 (issue #1665) の公開の入口。
-// 契約: dev/docs/design/harness/L6-function-design/snapshot-runner-lock.md と
+// 契約: docs/design/harness/L6-function-design/snapshot-runner-lock.md と
 // snapshot-runner-lock-protocol.md (以下「手順書」)。
 // 判定は純関数が持ち (I9)、ファイル操作と process の観測は deps で注入する。
 // 型と定数は snapshot-runner-lock-model.ts、lock dir の読み書きは snapshot-runner-lock-store.ts にある。

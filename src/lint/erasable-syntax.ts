@@ -2,7 +2,7 @@
  * erasable-syntax lint — 全 `.ts` が Node type-stripping (strip-only) で実行可能であることを
  * 機械検証する gate (PLAN-L7-462 PR-B、AC-5 後半)。
  *
- * 契約: 対象 4 ディレクトリ (src/ dev/tests/ dev/scripts/ .claude/hooks/) の `.ts` は erasable syntax
+ * 契約: 対象 4 ディレクトリ (src/ tests/ scripts/ .claude/hooks/) の `.ts` は erasable syntax
  * のみで書く。parameter properties / enum / namespace 等の non-erasable 構文は fail-close
  * (vitest は esbuild 経由で transform するため strip-only 違反を検出できない — 独立 gate 必須)。
  *
@@ -15,7 +15,7 @@
 import { spawnSync } from "node:child_process";
 import { listScopeFiles } from "../shared/logical-scan.ts";
 
-export const ERASABLE_SYNTAX_SCOPES = ["src", "dev/tests", "dev/scripts", ".claude/hooks"] as const;
+export const ERASABLE_SYNTAX_SCOPES = ["src", "tests", "scripts", ".claude/hooks"] as const;
 
 export interface ErasableSyntaxViolation {
   path: string;

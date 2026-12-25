@@ -10,11 +10,11 @@ Separation of responsibilities:
 
 ## コミュニケーション (報連相)
 
-本文は dev/docs/governance/operating-rules-codex.md §コミュニケーション (報連相) (chat と docs の言語を決めるとき)。
+本文は docs/governance/operating-rules-codex.md §コミュニケーション (報連相) (chat と docs の言語を決めるとき)。
 
 ### 設計判断エリシテーション (PO ルール 2026-07-13)
 
-本文は dev/docs/governance/operating-rules-codex.md §設計判断エリシテーション (PO ルール 2026-07-13) (PO へ設計判断を質問するとき)。
+本文は docs/governance/operating-rules-codex.md §設計判断エリシテーション (PO ルール 2026-07-13) (PO へ設計判断を質問するとき)。
 
 ## Core Reads
 
@@ -25,15 +25,15 @@ their workflow.
   convention, design and issue workflow, EOD close-out, model/effort routing). Rules that
   hold for both Codex and Claude live there and are not duplicated here, so this
   file is not self-sufficient — read it.
-- `dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md` - concept for internal rollout
-- `dev/docs/governance/ut-tdd-agent-harness-requirements_v1.2.md` - requirements and acceptance criteria
-- `dev/docs/governance/ut-tdd-agent-harness-extraction-plan_v0.1.md` - extraction / cutover plan from the source snapshot
+- `docs/governance/ut-tdd-agent-harness-concept_v3.1.md` - concept for internal rollout
+- `docs/governance/ut-tdd-agent-harness-requirements_v1.2.md` - requirements and acceptance criteria
+- `docs/governance/ut-tdd-agent-harness-extraction-plan_v0.1.md` - extraction / cutover plan from the source snapshot
 - `docs/adr/ADR-001-ut-tdd-harness-redesign-and-language.md` - redesign policy and TypeScript/Node implementation language
-- `dev/docs/governance/README.md` - canonical / reference / archive boundary under governance
-- `dev/docs/governance/operating-rules-review-merge.md` / `operating-rules-delegation-routing.md` / `operating-rules-general.md` - rule text moved verbatim out of `CLAUDE.md` (PO 2026-11-26); `CLAUDE.md` keeps headings and one-line pointers. Read the one a pointer names when its condition applies; they are canonical for both runtimes.
-- `dev/docs/governance/operating-rules-codex.md` - Codex-specific rule text moved verbatim out of this file (PO 2026-11-26); `AGENTS.md` keeps headings, one-line pointers, Core Reads, Session Start, Hooks, and the adapter markers.
+- `docs/governance/README.md` - canonical / reference / archive boundary under governance
+- `docs/governance/operating-rules-review-merge.md` / `operating-rules-delegation-routing.md` / `operating-rules-general.md` - rule text moved verbatim out of `CLAUDE.md` (PO 2026-11-26); `CLAUDE.md` keeps headings and one-line pointers. Read the one a pointer names when its condition applies; they are canonical for both runtimes.
+- `docs/governance/operating-rules-codex.md` - Codex-specific rule text moved verbatim out of this file (PO 2026-11-26); `AGENTS.md` keeps headings, one-line pointers, Core Reads, Session Start, Hooks, and the adapter markers.
 
-Core Reads の補足 (migration の読み方・roadmap・ADR-001・archive) は dev/docs/governance/operating-rules-codex.md §Core Reads の補足段落 (Core Reads を超えて読むとき)。
+Core Reads の補足 (migration の読み方・roadmap・ADR-001・archive) は docs/governance/operating-rules-codex.md §Core Reads の補足段落 (Core Reads を超えて読むとき)。
 
 ## Session Start
 
@@ -46,23 +46,23 @@ Core Reads の補足 (migration の読み方・roadmap・ADR-001・archive) は 
 
 ## TL Driven Mode
 
-本文は dev/docs/governance/operating-rules-codex.md §TL Driven Mode (Codex が他ランタイム無しで指揮するとき)。
+本文は docs/governance/operating-rules-codex.md §TL Driven Mode (Codex が他ランタイム無しで指揮するとき)。
 
 ## UT-TDD Workflow
 
-本文は dev/docs/governance/operating-rules-codex.md §UT-TDD Workflow (工程の流れを確かめるとき)。
+本文は docs/governance/operating-rules-codex.md §UT-TDD Workflow (工程の流れを確かめるとき)。
 
 ## Codex / Claude Code Harness
 
-本文は dev/docs/governance/operating-rules-codex.md §Codex / Claude Code Harness (runtime mode・正規コマンド・creation/judgement 分離を確かめるとき)。
+本文は docs/governance/operating-rules-codex.md §Codex / Claude Code Harness (runtime mode・正規コマンド・creation/judgement 分離を確かめるとき)。
 
 ### あなたが○○なら (Codex 指揮モデル別の振る舞い、PO ルール 2026-10-09)
 
-本文は dev/docs/governance/operating-rules-codex.md §あなたが○○なら (Codex 指揮モデル別の振る舞い、PO ルール 2026-10-09) (自分の指揮モデルの行動と相談先を確かめるとき)。
+本文は docs/governance/operating-rules-codex.md §あなたが○○なら (Codex 指揮モデル別の振る舞い、PO ルール 2026-10-09) (自分の指揮モデルの行動と相談先を確かめるとき)。
 
 ### Blind review role (`--role blind-reviewer`)
 
-本文は dev/docs/governance/operating-rules-codex.md §Blind review role (`--role blind-reviewer`) (blind review・FLAG 是正・model/effort routing・advisor を扱うとき)。
+本文は docs/governance/operating-rules-codex.md §Blind review role (`--role blind-reviewer`) (blind review・FLAG 是正・model/effort routing・advisor を扱うとき)。
 
 ## Hooks (Codex orchestrator parity)
 
@@ -113,11 +113,11 @@ calls.
 
 ## Skills
 
-本文は dev/docs/governance/operating-rules-codex.md §Skills (skill を読み込むとき)。
+本文は docs/governance/operating-rules-codex.md §Skills (skill を読み込むとき)。
 
 ## Distribution Repository
 
-本文は dev/docs/governance/operating-rules-codex.md §Distribution Repository (Pack を配布するとき)。
+本文は docs/governance/operating-rules-codex.md §Distribution Repository (Pack を配布するとき)。
 
 ## 設計と作業の正本
 
@@ -125,23 +125,23 @@ calls.
 
 ## Editing Rules
 
-本文は dev/docs/governance/operating-rules-codex.md §Editing Rules (編集・UTF-8 読み取りをするとき)。
+本文は docs/governance/operating-rules-codex.md §Editing Rules (編集・UTF-8 読み取りをするとき)。
 
 ## Git Rules (hybrid 多ランタイム協調)
 
-本文は dev/docs/governance/operating-rules-codex.md §Git Rules (hybrid 多ランタイム協調) (commit・merge・memory 記録をするとき)。
+本文は docs/governance/operating-rules-codex.md §Git Rules (hybrid 多ランタイム協調) (commit・merge・memory 記録をするとき)。
 
 ## GitHub Issue Hierarchy
 
-本文は dev/docs/governance/operating-rules-codex.md §GitHub Issue Hierarchy (Issue を起票・分割するとき)。
+本文は docs/governance/operating-rules-codex.md §GitHub Issue Hierarchy (Issue を起票・分割するとき)。
 
 ## Doctor Invocation Discipline (PLAN-L7-442)
 
-本文は dev/docs/governance/operating-rules-codex.md §Doctor Invocation Discipline (PLAN-L7-442) (doctor を実行するとき)。
+本文は docs/governance/operating-rules-codex.md §Doctor Invocation Discipline (PLAN-L7-442) (doctor を実行するとき)。
 
 ## Test Rules
 
-本文は dev/docs/governance/operating-rules-codex.md §Test Rules (検証手順を選ぶとき)。
+本文は docs/governance/operating-rules-codex.md §Test Rules (検証手順を選ぶとき)。
 
 ## Local Overrides
 

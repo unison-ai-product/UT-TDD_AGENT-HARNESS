@@ -20,7 +20,7 @@ const WRAPPER_PATH = "src/runtime/windows-hide.ts";
 const STATIC_ENTRIES = ["src/cli.ts"];
 const SOURCE_EXTENSIONS = new Set([".ts", ".mts", ".mjs", ".cjs", ".js"]);
 const SOURCE_FILE = /\.(?:ts|mts|mjs|cjs|js)$/;
-const SCAN_ROOTS = ["src", "dev/scripts", ".claude/hooks", "dev/tests"];
+const SCAN_ROOTS = ["src", "scripts", ".claude/hooks", "tests"];
 // config の名前は、再編の変換で置き場が付いても file 名だけを使う。
 const VITEST_CONFIG = posix.basename("vitest.config.ts");
 
@@ -244,8 +244,8 @@ export function loadWindowsHideInput(repoRoot: string): WindowsHideInput {
   const hookEntries = sources
     .filter((source) => source.path.startsWith(".claude/hooks/"))
     .map((source) => source.path);
-  const scriptsDir = logicalName("dev/scripts/");
-  const acceptance = logicalName("dev/scripts/pack-canary-acceptance.mjs");
+  const scriptsDir = logicalName("scripts/");
+  const acceptance = logicalName("scripts/pack-canary-acceptance.mjs");
   const scriptEntries = sources
     .filter((source) => {
       const logical = toLogicalPath(source.path, harness);

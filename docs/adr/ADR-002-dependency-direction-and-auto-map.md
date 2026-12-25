@@ -3,7 +3,7 @@
 - **Status**: accepted
 - **Date**: 2026-05-29
 - **Deciders**: PM (Opus) + PO (ユーザー)
-- **関連**: `dev/docs/design/harness/L4-basic-design/architecture.md` §3 / `dev/docs/design/harness/L5-detailed-design/module-decomposition.md` §4・§7 / `docs/adr/ADR-001-ut-tdd-harness-redesign-and-language.md` / improvement-backlog IMP-032
+- **関連**: `docs/design/harness/L4-basic-design/architecture.md` §3 / `docs/design/harness/L5-detailed-design/module-decomposition.md` §4・§7 / `docs/adr/ADR-001-ut-tdd-harness-redesign-and-language.md` / improvement-backlog IMP-032
 
 ## 背景
 
@@ -83,7 +83,7 @@ relation graph は `harness.db` に投影し、diagram へ export できるよ�
 
 ### 初回実装 slice
 
-1. `src/**/*.ts` と `dev/tests/**/*.ts` から source import graph を作る。
+1. `src/**/*.ts` と `tests/**/*.ts` から source import graph を作る。
 2. Markdown の path/ID reference から doc reference graph を作る。
 3. 両方を `graph_nodes` と `dependency_edges` に投影する。
 4. `impact_results` を算出する `ut-tdd graph impact --changed <path>` を追加する。

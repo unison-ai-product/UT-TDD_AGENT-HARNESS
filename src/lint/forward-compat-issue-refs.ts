@@ -1,6 +1,6 @@
 /**
  * AC-111 (c): `#N` だけの Issue 参照を拒否する lint (純関数)。
- * 契約は dev/docs/design/harness/L6-function-design/forward-compat-reservation.md §6。
+ * 契約は docs/design/harness/L6-function-design/forward-compat-reservation.md §6。
  * file・process・時刻に触れず、入力を書き換えず、例外を投げない。
  */
 export type IssueRefRule =

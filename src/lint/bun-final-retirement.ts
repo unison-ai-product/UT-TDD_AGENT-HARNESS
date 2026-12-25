@@ -54,17 +54,17 @@ const INSTRUCTION_PATHS = new Set([
 // mirrors the distribution boundary rather than a list of individual "clean"
 // Bun entries.
 const PACK_DOCUMENT_PREFIXES = [
-  "dev/docs/process/",
+  "docs/process/",
   "docs/reference/",
   "docs/skills/",
   "docs/templates/adapter/",
-  "product/parts/templates/github/",
+  "docs/templates/github/",
 ].map(logicalName);
 
 // 分類は論理名で行う。本体の移動後の path も、定数の書き換え後の値も同じ名前にそろえる。
-const TESTS = logicalName("dev/tests/");
-const SCRIPTS = logicalName("dev/scripts/");
-const SKILLS = logicalName("product/parts/skills/");
+const TESTS = logicalName("tests/");
+const SCRIPTS = logicalName("scripts/");
+const SKILLS = logicalName("skills/");
 const EXCLUDED_HISTORY_PREFIXES = [
   "docs/plans/",
   "docs/design/",

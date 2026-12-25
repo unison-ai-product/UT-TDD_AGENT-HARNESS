@@ -1,0 +1,12 @@
+{
+  "schema_version": "derived-registry.v1",
+  "entries": [
+    {
+      "id": "registry-index",
+      "output": "docs/governance/DERIVED_REGISTRY.md",
+      "sources": ["docs/governance/derived-registry.json"],
+      "generator": "registry-index@1",
+      "format": "markdown"
+    }
+  ]
+}

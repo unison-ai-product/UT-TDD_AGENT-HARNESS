@@ -1,6 +1,6 @@
 /**
  * GUI に同梱の engine の場所と、一覧の取得の実行 (Issue #2939)。
- * 契約: dev/docs/design/harness/L6-function-design/codex-gui-lane-model-currency.md §5.3
+ * 契約: docs/design/harness/L6-function-design/codex-gui-lane-model-currency.md §5.3
  *
  * 入力のたびに動く hook が読み込むので、CLI の委譲 (`adapter.ts`) には依存しない。
  */

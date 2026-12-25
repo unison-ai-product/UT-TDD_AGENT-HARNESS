@@ -221,7 +221,7 @@ function readTrustedInputs(
   request: Parameters<RestructureCodemodPort["buildExpectedTree"]>[0],
 ): { ok: true; baseCommit: string } | { ok: false; exitCode: number; stopReasons: string[] } {
   if (codemodEntryKind(request.codemodEntryPath) === "rejected")
-    return fail(2, "pinned codemod entry must be a separate script under dev/scripts/");
+    return fail(2, "pinned codemod entry must be a separate script under scripts/");
   const tree = readTree(git, request.codemodCommit);
   const entry = tree.get(request.codemodEntryPath);
   if (!entry || entry.type !== "blob" || !["100644", "100755"].includes(entry.mode))

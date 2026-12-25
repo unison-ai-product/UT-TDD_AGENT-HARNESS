@@ -33,10 +33,10 @@ export interface DocConsistencySource {
 export function loadDocConsistencyDocs(repoRoot: string = ROOT): DocConsistencySource {
   const read = (p: string) => readFileSync(resolve(repoRoot, logicalDocPath(repoRoot, p)), "utf-8");
   return {
-    l1Functional: read("dev/docs/design/harness/L1-requirements/functional-requirements.md"),
-    l3Functional: read("dev/docs/design/harness/L3-functional/functional-requirements.md"),
-    screen: read("dev/docs/design/harness/L1-requirements/screen-requirements.md"),
-    nfr: read("dev/docs/design/harness/L1-requirements/nfr.md"),
+    l1Functional: read("docs/design/harness/L1-requirements/functional-requirements.md"),
+    l3Functional: read("docs/design/harness/L3-functional/functional-requirements.md"),
+    screen: read("docs/design/harness/L1-requirements/screen-requirements.md"),
+    nfr: read("docs/design/harness/L1-requirements/nfr.md"),
   };
 }
 

@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import YAML from "yaml";
 import { logicalDocPath } from "../../shared/logical-scan.ts";
 
-export const DISCREPANCY_REGISTER_PATH = "dev/docs/process/l8-discrepancy-register.yaml";
+export const DISCREPANCY_REGISTER_PATH = "docs/process/l8-discrepancy-register.yaml";
 
 export class DiscrepancyRegisterUnreadable extends Error {
   constructor(message: string) {
