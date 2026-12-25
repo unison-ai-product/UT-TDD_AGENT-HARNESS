@@ -24,13 +24,7 @@ import {
   checkTypedSpecTraceClosure,
 } from "./db-projection.ts";
 import { checkDependencyDrift, checkRegressionExpansion } from "./dependency-regression.ts";
-import {
-  checkDocConsistency,
-  checkEntityCoverage,
-  checkFrRegistryAudit,
-  checkResourceKernelFixtureManifest,
-  checkResourceKernelPairMapping,
-} from "./doc-registry.ts";
+import { checkDocConsistency, checkEntityCoverage, checkFrRegistryAudit } from "./doc-registry.ts";
 import { checkFilePlacementForRepo } from "./file-placement.ts";
 import {
   checkAssetDrift,
@@ -171,10 +165,6 @@ function dependencyAndDbGroup(
       full("doc-consistency", () => checkDocConsistency(deps.repoRoot)),
       full("entity-coverage", () => checkEntityCoverage(deps.repoRoot)),
       full("fr-registry-audit", () => checkFrRegistryAudit(deps.repoRoot)),
-      full("resource-kernel-fixture-manifest", () =>
-        checkResourceKernelFixtureManifest(deps.repoRoot),
-      ),
-      full("resource-kernel-pair-mapping", () => checkResourceKernelPairMapping(deps.repoRoot)),
     ],
   };
 }

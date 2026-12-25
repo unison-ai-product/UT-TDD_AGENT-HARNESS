@@ -11,7 +11,7 @@ plan: docs/plans/PLAN-L5-25-resource-kernel-physical-protocol.md
 ---
 # Resource Kernel ワイヤ・カストディ設計と対応契約
 
-> **V-pair**: 本書のL5物理契約・58行の写像表は[L9 integration test design](../../../test-design/harness/L9-integration/L9-integration-test-design.md)のfreeze表と対を成す。PLAN非依存の対応検査候補は[L7 test design](../../../test-design/harness/L7-unit/L7-resource-kernel-planless-mapping-test-design.md)で定義する。旧PLANは履歴・locatorの由来であり、検査入力やfallbackではない。
+> **V-pair**: 本書のL5物理契約・58行の写像表は[L9 integration test design](../../../test-design/harness/L9-integration/L9-integration-test-design.md)のfreeze表と対を成す。旧PLANは履歴・locatorの由来であり、検査入力やfallbackではない。
 
 ### D.5 L5物理契約からL8 oracleへの全数写像
 
@@ -22,30 +22,11 @@ plan: docs/plans/PLAN-L5-25-resource-kernel-physical-protocol.md
 
 **出典 locator の解決**: 表の「出典」列 `§1`〜`§6` は旧source section locatorであり、対応する詳細本文を
 本書付録D.6の同番号見出しへ移設した。付録D.1〜D.4は概観で、D.6が各locatorの詳細な規範本文である。
-`resource-kernel-fixture-manifest.yaml` の42件の `contract_ref` も同locatorを保持し、D.6の詳細本文を参照する。
+
 参照の件数は `§1` 5件、`§2` 4件、`§3` 9件、`§4` 6件、`§4.1` 6件、`§5` 2件、`§6` 10件である。
-実装・検証が両検査のcanonical inputとして読むのは本書のD.5/D.6とL8、およびfixture manifestであり、
+契約の正本は本書のD.5/D.6とL8であり、
 `docs/plans/`内の文書を入力またはfallbackとして読んではならない。
-PLAN非依存の対応検査候補oracleは、[L7-resource-kernel-planless-mapping-test-design.md](../../../test-design/harness/L7-unit/L7-resource-kernel-planless-mapping-test-design.md) に置く。
-これは本書D.5/D.6に対する追加のL5→L7対応検査用 test-design であり、`dev/docs/process/vmodel-contract.yaml` v2 の L5 `pair_layers` に定める L5↔L9 integration pair を置換しない。`src/schema/index.ts` の `V_MODEL_PAIRS` は別の6組の対応表であり、本書のL5↔L9 integration pair の出典ではない。
-
-#### 対応検査の凍結受入条件
-
-既存の対応検査が fail-close する条件を列挙する。ここで記載する条件は、既存の契約を本書へ移設するものであり、実装済み・Green済みを主張しない。
-
-1. **契約側 exact 集合**: `C-RGK-01..58` の欠番・未知 ID・重複・出典 (§1〜§6) 逸脱を検出する。
-2. **oracle 側 exact 集合**: `IT-RGK-PHYS-001..042` の欠番・未知 ID・重複を検出する。freeze 行を集合化する前の生行列を検査し、重複を吸収しない。
-3. **lane 分布 (宣言 ↔ 表)**: L8 §freeze 属性節の `mock` / `real-OS` / `mock+real-OS` 件数と ID 列を表の `lane` 列と集合として突合する。片側だけの変更、宣言削除、同一 lane の宣言重複を違反とする。
-4. **lane 固定件数**: `mock=27` / `real-OS=6` / `mock+real-OS=9` の各件数と実数を一致させる。宣言と表を同時に再分配しても固定件数で検出する。lane 設計を正当に変更する場合は code (`EXPECTED_LANE_COUNTS`) / 本書 / L8 の3箇所を同時更新する。
-5. **実 runner lane の非空性**: `real-OS` と `mock+real-OS` の合計が宣言値と一致し、かつ0件でないことを要求する。現在の合計は15件で、§7.2 (B) の confirmed 昇格を律速する。
-6. **属性の実在性**: 空セルに加え、`&nbsp;` / `&#160;` / `&#xa0;` / NBSP / zero-width / BOM / `<br>` / 空 HTML 要素 (`<span></span>`、`<span title=">"></span>` 等) を充填済みとして扱わない。
-7. **rendered contract 限定の解析**: fenced code block / HTML comment / HTML block の中身を正本表・見出しの解析対象から除外し、宣言を fence/comment 等に隠した場合は欠番として fail-close する。
-
-**17個の production `ok` 条件**は、上記7系統を次の個別判定として固定する: `oracleIdsMissing` / `oracleIdsUnknown` / `oracleIdsDuplicated`; `laneDeclarationsMissing` / `laneDeclarationsDuplicated`; `laneCountMismatch`; `laneDeclarationMismatch`; `realRunnerTotalMismatch`; `oraclesMissingFromMapping` / `oraclesMissingFromFreeze`; `rowsWithEmptyAttribute` / `rowsWithUnknownLane`; `contractsWithoutOracle`; `contractIdsUnknown` / `contractIdsMissing` / `contractIdsDuplicated`; `contractsWithInvalidSource`. doctor 配線経路 (`checkResourceKernelPairMapping`) と実 repo 回帰の双方で判定する。
-
-これとは別に、2026-07-30、artifact 固定 commit `2c862cdc` に対する independent attack 17本の実測記録がある。対象は見えない placeholder 6形式 / fence 隠蔽 / HTML comment 隠蔽 / 重複 oracle 行 / 未知 ID `043` / 27-15-0 再分配 / 全 mock 化 / lane 宣言削除 / lane 宣言重複 / 契約行削除 / 出典範囲外 / doc 空である。これは17個の `ok` 条件とは別の実測数である。
-
-**既知の fail-open 1件**: 属性セルを `&#34;&#8203;` のように記号1文字だけにすると充填済みとして通過する。entity decode 後に `"` が残るため非空判定され、visible に英数字・仮名・漢字が1文字も無ければ空扱いする substance 検査が未実装であることが原因である。これは issue #199 の follow-up とし、他16攻撃は fail-close 実測済みと記録されている。したがって freeze の機械強制範囲は exact 集合・lane 分布・rendered contract 限定解析であり、記号1文字セルの substance は未強制である。
+本書と L8 の対応を機械で照合する検査と、fixture の一覧は置かない。Resource Kernel の実装はまだ無く、実装するときに検査を決める (#3088 C-25)。
 
 | 契約 ID | 出典 | L5 物理契約 | L8 oracle |
 |---|---|---|---|
@@ -110,7 +91,7 @@ PLAN非依存の対応検査候補oracleは、[L7-resource-kernel-planless-mappi
 
 ### D.6 D5 source locatorの詳細契約本文 (旧 source §1〜§6)
 
-D.5の「出典」列と `resource-kernel-fixture-manifest.yaml` の42件の `contract_ref` は、下記の旧 source locator `§1`〜`§6` を示す。locator値と契約本文は内容不変で保持し、対応する詳細本文を本節内に移設する。D.1〜D.4は概観であり、本節の詳細本文を置き換えない。gate/testが読む契約正本は本書とL8であり、旧PLANは入力にもfallbackにも使わない。
+D.5の「出典」列は、下記の旧 source locator `§1`〜`§6` を示す。locator値と契約本文は内容不変で保持し、対応する詳細本文を本節内に移設する。D.1〜D.4は概観であり、本節の詳細本文を置き換えない。gate/testが読む契約正本は本書とL8であり、旧PLANは入力にもfallbackにも使わない。
 
 #### source §1 — 責務配置と非重複境界
 

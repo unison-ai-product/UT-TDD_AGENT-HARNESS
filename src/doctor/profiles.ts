@@ -146,8 +146,6 @@ export const FULL_DOCTOR_OUTPUT_IDS = [
   "doc-consistency",
   "entity-coverage",
   "fr-registry-audit",
-  "resource-kernel-fixture-manifest",
-  "resource-kernel-pair-mapping",
   "improvement-backlog",
   "right-lung-doc-governance",
   "g8-integration-workflow",
