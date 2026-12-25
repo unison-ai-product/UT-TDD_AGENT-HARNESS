@@ -154,10 +154,11 @@ describe("CANDIDATE-U-REDTERUN-003 surfacePaths 欠落", () => {
 });
 
 describe("CANDIDATE-U-REDTERUN-004 attacker family の機械決定", () => {
-  it("codex と claude だけを通し、上書き欄を無視する", () => {
+  it("codex・claude・gemini だけを通し、上書き欄を無視する", () => {
     expect(rerunAttackerFamily({ provider: "codex" })).toBe("codex");
     expect(rerunAttackerFamily({ provider: "claude" })).toBe("claude");
-    for (const p of ["gemini", "", undefined]) {
+    expect(rerunAttackerFamily({ provider: "gemini" })).toBe("gemini");
+    for (const p of ["antigravity", "mistral", "", undefined]) {
       expect(rerunAttackerFamily({ provider: p })).toBeUndefined();
     }
     const withOverride = { provider: "codex", attackerFamily: "claude" };
