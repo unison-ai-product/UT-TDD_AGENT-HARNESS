@@ -4,7 +4,7 @@ import { isIndependentReviewer } from "../shared/review-family.ts";
 import { resolveClaudeProjectDir } from "../state-db/token-tracker.ts";
 
 // author と reviewer が private memory の保存先 (store) を共有していないかの判定 (AC-063 c、#2480)。
-// 契約: docs/design/harness/L6-function-design/self-review-denial.md §3 §4.2 §4.3
+// 契約: dev/docs/design/harness/L6-function-design/self-review-denial.md §3 §4.2 §4.3
 //
 // 業務用 memory (`request.memoryId`) は共有してよい入力であり、private な review context の識別子には
 // ならない。族が違っても保存先が同じなら blind の前提が崩れるため、family の検査と別に拒否する。

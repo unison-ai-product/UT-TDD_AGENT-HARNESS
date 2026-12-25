@@ -12,8 +12,8 @@ import {
 } from "./git-diff.ts";
 
 /* L3 / L4 設計文書の freeze を owner 以外に許さない gate (AC-040 (b)、issue #2479)。
- * 契約: docs/design/harness/L6-function-design/design-freeze-owner-gate.md
- * oracle: docs/test-design/harness/L7-design-freeze-owner-gate-test-design.md (CANDIDATE-U-DFRZ-001〜012)
+ * 契約: dev/docs/design/harness/L6-function-design/design-freeze-owner-gate.md
+ * oracle: dev/docs/test-design/harness/L7-unit/L7-design-freeze-owner-gate-test-design.md (CANDIDATE-U-DFRZ-001〜012)
  */
 
 export type DesignFreezeFamily = "claude" | "codex" | "unknown";
