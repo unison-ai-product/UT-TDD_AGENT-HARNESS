@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { loadReviewInputs } from "../../src/feedback/review-merge-gate.ts";
+import { loadReviewInputs } from "../src/feedback/review-merge-gate.ts";
 import {
   cleanupGuiReviewRoots,
   dispatch,

@@ -77,8 +77,14 @@ function consumePorts(runReview: () => never) {
 }
 
 describe("live review author model (CANDIDATE-U-RVAUM)", () => {
-  it("CANDIDATE-U-RVAUM-001: authorModel が不在・空白なら request を書かず拒否する", () => {
-    for (const authorModel of [undefined, "", "   "]) {
+  it("CANDIDATE-U-RVAUM-001: authorModel の不在は request を発行し、空白は発行せず拒否する", () => {
+    const { authorModel: _omit, ...undeclared } = live;
+    const issued = dispatchPorts();
+    expect(dispatchLiveReview({ repoRoot: "repo", request: undeclared, ports: issued }).ok).toBe(
+      true,
+    );
+    expect(issued.issueRequest).toHaveBeenCalledTimes(1);
+    for (const authorModel of ["", "   "]) {
       const ports = dispatchPorts();
       expect(
         dispatchLiveReview({ repoRoot: "repo", request: { ...live, authorModel }, ports }),

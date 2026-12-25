@@ -3,10 +3,10 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { loadReviewInputs } from "../../src/feedback/review-merge-gate.ts";
-import { readReviewCustodyAudit } from "../../src/feedback/review-verdict-custody.ts";
-import { resolveReviewerSession } from "../../src/runtime/reviewer-session.ts";
-import { claudeProjectSlug } from "../../src/state-db/token-tracker.ts";
+import { loadReviewInputs } from "../src/feedback/review-merge-gate.ts";
+import { readReviewCustodyAudit } from "../src/feedback/review-verdict-custody.ts";
+import { resolveReviewerSession } from "../src/runtime/reviewer-session.ts";
+import { claudeProjectSlug } from "../src/state-db/token-tracker.ts";
 import { prepareReviewFixtureRoot } from "./support/delegation-record-fixture.ts";
 import {
   CLAUDE_ID,

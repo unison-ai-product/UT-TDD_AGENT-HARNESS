@@ -15,6 +15,7 @@ import { reviewOutputContract } from "../feedback/review-verdict-contract.ts";
 import { reviewIdentityDigest } from "../feedback/review-verdict-custody.ts";
 import { extractPolicyJudgement } from "../github/policy-guard-review.ts";
 import { resolveReviewerSession } from "../runtime/reviewer-session.ts";
+import { authorFamiliesOf } from "../shared/review-family.ts";
 import type { LiveReviewCommandDeps } from "./review-live.ts";
 import {
   createGhReviewPolicyPorts,
@@ -48,7 +49,7 @@ export function reviewSubmitCommand(pr: number, head: string, requestId?: string
 function candidateLines(candidates: readonly ReviewRequestCandidate[]): string[] {
   return candidates.map(
     ({ digest, request }) =>
-      `  --request ${digest}  author=${request.authorFamily} author_model=${request.authorModel ?? "-"} memory=${request.memoryId} requested_at=${request.requestedAt}`,
+      `  --request ${digest}  author=${authorFamiliesOf(request).join(",")} author_model=${request.authorModel ?? "-"} memory=${request.memoryId} requested_at=${request.requestedAt}`,
   );
 }
 
@@ -142,7 +143,9 @@ function runSubmit(opts: SubmitOptions, json: boolean, deps: SubmitDeps): void {
 export function registerReviewSubmit(review: Command, deps: SubmitDeps): void {
   review
     .command("submit")
-    .description("record the verdict of the current Claude or Codex session for a review request")
+    .description(
+      "record the verdict of the current Claude, Codex, or Antigravity session for a review request",
+    )
     .requiredOption("--pr <number>", "pull request number")
     .requiredOption("--head <sha>", "exact reviewed HEAD")
     .option("--verdict-file <path>", "verdict text; omit it to print the output contract")

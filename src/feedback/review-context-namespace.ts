@@ -1,5 +1,6 @@
 import { realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { isIndependentReviewer } from "../shared/review-family.ts";
 import { resolveClaudeProjectDir } from "../state-db/token-tracker.ts";
 
 // author と reviewer が private memory の保存先 (store) を共有していないかの判定 (AC-063 c、#2480)。
@@ -121,11 +122,16 @@ export function resolveReviewContextNamespaces(input: {
  * reason に値は含めない。
  */
 export function strictReviewerDenial(
-  request: { readonly authorFamily: string; readonly memoryId: string },
+  request: {
+    readonly authorFamily: string;
+    readonly coAuthorFamilies?: readonly string[];
+    readonly memoryId: string;
+  },
   attestation: { readonly provider: string } & Partial<ReviewContextNamespaces>,
 ): string | undefined {
-  const expectedProvider = request.authorFamily === "codex" ? "claude" : "codex";
-  if (attestation.provider !== expectedProvider) return "same_family_reviewer_denied";
+  if (!isIndependentReviewer(request, attestation.provider)) return "same_family_reviewer_denied";
+  // 保存先の比較は Claude と Codex の間の規則で、Gemini には当てない (#2274)。
+  if (request.authorFamily === "gemini" || attestation.provider === "gemini") return undefined;
   return reviewMemoryNamespaceDenial({
     workMemoryId: request.memoryId,
     authorContextNamespace: attestation.authorContextNamespace,

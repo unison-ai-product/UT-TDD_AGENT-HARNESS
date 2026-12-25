@@ -430,7 +430,7 @@ describe("live-dispatch の author model (CLI 入口, #2522)", () => {
     }
   }
 
-  function storedAuthorModel(root: string): string {
+  function storedAuthorModel(root: string): string | undefined {
     const directory = join(root, ".ut-tdd", "review", "requests");
     const [name] = readdirSync(directory).filter((file) => file.endsWith(".json"));
     return JSON.parse(readFileSync(join(directory, name as string), "utf8")).authorModel;
@@ -443,10 +443,10 @@ describe("live-dispatch の author model (CLI 入口, #2522)", () => {
     expect(storedAuthorModel(root)).toBe("gpt-6.1-sol");
   });
 
-  it("CANDIDATE-U-AMREC-004: record が無ければ request を書かず止まる (申告値では代用しない)", async () => {
+  it("CANDIDATE-U-AMREC-004: record が無ければ author model の無い request を作る (申告値では代用しない)", async () => {
     const root = liveFixture(false, "gpt-6.1-sol");
     expect(await dispatch(root, ["--author-model=gpt-6.1-sol"])).toBe(1);
-    expect(() => readdirSync(join(root, ".ut-tdd", "review", "requests"))).toThrow();
+    expect(storedAuthorModel(root)).toBeUndefined();
   });
 
   it("CANDIDATE-U-AMREC-009: 申告値が record と違えば拒否し、request を書かない", async () => {

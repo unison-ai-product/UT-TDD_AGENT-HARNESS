@@ -261,7 +261,7 @@ export const recommendedCommandV1Schema = z.object({
 });
 export type RecommendedCommandV1 = z.infer<typeof recommendedCommandV1Schema>;
 
-export type ModelProvider = "claude" | "codex" | "unknown";
+export type ModelProvider = "claude" | "codex" | "gemini" | "unknown";
 
 export type CrossAgentModelIssue =
   | "missing_model"
@@ -284,6 +284,7 @@ export function isCodexSeriesAlias(model: string): boolean {
 
 export function modelProviderFromId(modelId: string | undefined): ModelProvider {
   const normalized = modelId?.trim().toLowerCase() ?? "";
+  if (normalized.startsWith("gemini-")) return "gemini";
   if (!normalized) return "unknown";
   if (
     normalized.startsWith("claude") ||

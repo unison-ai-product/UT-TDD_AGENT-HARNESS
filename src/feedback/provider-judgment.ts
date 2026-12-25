@@ -1,3 +1,8 @@
+import {
+  authorFamiliesOf,
+  isIndependentReviewer,
+  isReviewAuthorship,
+} from "../shared/review-family.ts";
 import type {
   ProviderEvidenceReadResult,
   ProviderFamily,
@@ -40,6 +45,7 @@ export interface ProviderJudgmentPayload {
   readonly provider: ProviderFamily;
   readonly model: string;
   readonly author_family: ProviderFamily;
+  readonly co_author_families?: readonly ProviderFamily[];
   readonly reviewer_family: ProviderFamily;
   readonly invocation_nonce: string;
   readonly verdict: Verdict;
@@ -82,6 +88,7 @@ function validIdentity(value: ProviderJudgmentAttemptIdentity): boolean {
     hasExactKeys(value, [
       "attempt",
       "authorFamily",
+      ...("coAuthorFamilies" in value ? ["coAuthorFamilies"] : []),
       "headSha",
       "invocationNonce",
       "prNumber",
@@ -99,7 +106,7 @@ function validIdentity(value: ProviderJudgmentAttemptIdentity): boolean {
     REVISION.test(value.reviewRevision) &&
     Number.isSafeInteger(value.attempt) &&
     value.attempt > 0 &&
-    (value.authorFamily === "claude" || value.authorFamily === "codex") &&
+    isReviewAuthorship(value) &&
     isText(value.invocationNonce)
   );
 }
@@ -109,7 +116,7 @@ function sameIdentity(
   right: ProviderJudgmentAttemptIdentity,
 ): boolean {
   return (Object.keys(left) as (keyof ProviderJudgmentAttemptIdentity)[]).every(
-    (key) => left[key] === right[key],
+    (key) => String(left[key]) === String(right[key]),
   );
 }
 
@@ -133,10 +140,6 @@ function decodeEvidence(bytes: Uint8Array): ProviderEvidenceDocument | null {
   if (findings.some((entry, index) => index > 0 && findings[index - 1] >= entry)) return null;
   if (record.verdict === "FLAG" ? findings.length === 0 : findings.length !== 0) return null;
   return record as unknown as ProviderEvidenceDocument;
-}
-
-function opposite(family: ProviderFamily): ProviderFamily {
-  return family === "codex" ? "claude" : "codex";
 }
 
 export function providerJudgmentIdentityDigest(payload: ProviderJudgmentPayload): string | null {
@@ -175,11 +178,11 @@ export async function produceProviderJudgment(input: {
   if (!validIdentity(read.identity) || !sameIdentity(input.attempt, read.identity)) {
     return { ok: false, reason: "identity_mismatch" };
   }
-  const reviewerFamily = opposite(input.attempt.authorFamily);
-  if (read.provider === input.attempt.authorFamily) {
+  const reviewerFamily = read.provider;
+  if (authorFamiliesOf(input.attempt).includes(reviewerFamily)) {
     return { ok: false, reason: "same_family_reviewer" };
   }
-  if (read.provider !== reviewerFamily || !isText(read.model)) {
+  if (!isIndependentReviewer(input.attempt, reviewerFamily) || !isText(read.model)) {
     return { ok: false, reason: "identity_mismatch" };
   }
   const evidence = decodeEvidence(read.bytes);
@@ -197,6 +200,9 @@ export async function produceProviderJudgment(input: {
     provider: read.provider,
     model: read.model,
     author_family: input.attempt.authorFamily,
+    ...(input.attempt.coAuthorFamilies
+      ? { co_author_families: input.attempt.coAuthorFamilies }
+      : {}),
     reviewer_family: reviewerFamily,
     invocation_nonce: input.attempt.invocationNonce,
     verdict: evidence.verdict,

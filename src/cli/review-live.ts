@@ -29,14 +29,17 @@ import {
   resolveLiveClaudeTarget,
 } from "../runtime/claude-memory-wake.ts";
 import { detectMode } from "../runtime/detect.ts";
+import { detectAntigravity } from "../runtime/optional-adapters.ts";
 import { requireProjectMemoryRoot } from "../runtime/project-memory-root.ts";
+import { parseReviewAuthorship, type ReviewFamily } from "../shared/review-family.ts";
 import { resolveRuntimeSessionId } from "../skill-engine/recommend.ts";
 import { resolveDispatchAuthorModel } from "../team/delegation-reap.ts";
+import { DELEGATION_RECORD_REASONS } from "../team/delegation-record.ts";
 import { registerReviewSubmit, reviewSubmitCommand } from "./review-submit.ts";
 
 export interface LiveReviewCommandDeps {
   readonly repoRoot: () => string;
-  readonly providerAvailable: (provider: "codex" | "claude") => boolean;
+  readonly providerAvailable: (provider: ReviewFamily) => boolean;
   readonly validateReviewSubject: (
     repoRoot: string,
     pr: number,
@@ -309,7 +312,33 @@ function publishClaudeReviewWake(input: {
   publishClaudeInboxEntry(input.repoRoot, notification);
 }
 
-/** Codex には wake の配線が無い。request は保存済みなので、Codex のセッションが打つ command を示す (#907)。 */
+/**
+ * author model は委譲の記録から導く。記録が無い PR は GUI の会話が書いたものなので、author model の無い
+ * 依頼を出し、GUI の会話が `review submit` で判定を出せるようにする (#2274)。`live-consume` は、author
+ * model の無い依頼を従来どおり拒否する。
+ */
+function dispatchAuthorModel(input: {
+  readonly repoRoot: string;
+  readonly authorFamily: ReviewFamily;
+  readonly exactHead: string;
+  readonly declared?: string;
+}):
+  | { readonly ok: true; readonly model?: string }
+  | { readonly ok: false; readonly reason: string } {
+  const { authorFamily } = input;
+  if (authorFamily === "gemini") return { ok: true };
+  const derived = resolveDispatchAuthorModel({ ...input, authorFamily });
+  if (!derived.ok && derived.reason === DELEGATION_RECORD_REASONS.missing) return { ok: true };
+  return derived;
+}
+
+/** wake の配線が無い lane。 */
+const SUBMIT_LANE_BY_WAKE_FAILURE: ReadonlyMap<string, string> = new Map([
+  ["codex_review_wake_unavailable", "Codex"],
+  ["gemini_review_wake_unavailable", "Antigravity"],
+]);
+
+/** request は保存済みなので、その lane のセッションが打つ command を示す (#907、#2274)。 */
 function reportLiveDispatch(input: {
   readonly result: LiveReviewDispatchResult;
   readonly requestedAt: string;
@@ -318,12 +347,13 @@ function reportLiveDispatch(input: {
   readonly json: boolean | undefined;
 }): void {
   const { result, requestedAt } = input;
+  const lane = result.ok ? undefined : SUBMIT_LANE_BY_WAKE_FAILURE.get(result.reason);
   const next =
-    !result.ok && result.backlog && result.reason === "codex_review_wake_unavailable"
+    !result.ok && result.backlog && lane
       ? reviewSubmitCommand(Number(input.pr), input.head, result.backlog.requestDigest)
       : undefined;
   const summary = next
-    ? `request stored, no Codex wake; run in the Codex session: ${next}`
+    ? `request stored, no ${lane} wake; run in the ${lane} session: ${next}`
     : result.ok
       ? "published"
       : result.reason;
@@ -340,7 +370,8 @@ export function registerLiveReviewCommands(
 ): void {
   const deps: LiveReviewCommandDeps = {
     repoRoot: () => resolveRepositoryRoot(process.cwd()),
-    providerAvailable: (provider) => detectMode()[provider],
+    providerAvailable: (provider) =>
+      provider === "gemini" ? detectAntigravity().configured : detectMode()[provider],
     validateReviewSubject: (repoRoot, pr, exactHead) =>
       validateLiveReviewSubject({ repoRoot, pr, head: exactHead }),
     runReview: ({ repoRoot, provider, args }) =>
@@ -357,7 +388,10 @@ export function registerLiveReviewCommands(
     .requiredOption("--pr <number>", "pull request number")
     .requiredOption("--head <sha>", "exact pull request HEAD")
     .requiredOption("--revision <id>", "review revision identity")
-    .requiredOption("--author-family <family>", "author family (codex|claude)")
+    .requiredOption(
+      "--author-family <family>",
+      "author families (codex|claude|gemini, comma-separated)",
+    )
     .option(
       "--author-model <model>",
       "optional cross-check; the author model is derived from the delegation record",
@@ -393,9 +427,11 @@ export function registerLiveReviewCommands(
             memoryId: opts.memoryId,
           });
           if (!memory) throw new Error("review_memory_identity_mismatch");
-          const author = resolveDispatchAuthorModel({
+          const authorship = parseReviewAuthorship(opts.authorFamily);
+          if (!authorship) throw new Error("unknown_author_family");
+          const author = dispatchAuthorModel({
             repoRoot,
-            authorFamily: opts.authorFamily as "codex" | "claude",
+            authorFamily: authorship.authorFamily,
             exactHead: opts.head,
             declared: opts.authorModel,
           });
@@ -409,7 +445,7 @@ export function registerLiveReviewCommands(
               pr: Number(opts.pr),
               exactHead: opts.head,
               reviewRevision: opts.revision,
-              authorFamily: opts.authorFamily as "codex" | "claude",
+              ...authorship,
               authorModel: author.model,
               requestedAt,
             },
@@ -418,6 +454,8 @@ export function registerLiveReviewCommands(
               issueRequest: issueReviewRequest,
               providerAvailable: deps.providerAvailable,
               publishReviewWake: (wake) => {
+                if (wake.reviewer === "gemini")
+                  throw new LiveReviewWakeError("gemini_review_wake_unavailable");
                 if (wake.reviewer === "codex") {
                   if (!deps.publishCodexReviewWake) {
                     throw new LiveReviewWakeError("codex_review_wake_unavailable");
