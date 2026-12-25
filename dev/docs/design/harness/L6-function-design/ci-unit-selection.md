@@ -196,7 +196,7 @@ AtRunRecord = { head_sha, run_id, run_attempt,
 
 Issue #2321 案2 の `design` lane の分類、Windows compensation shard、Windows prerequisites は、専用の対文書 `ci-unit-selection-design-lane.md` と `L7-ci-unit-selection-design-lane-test-design.md` に分ける。
 
-実測 (設計の入力): 2026-11-30 の PR #2050 は `dev/docs/design/harness/L6-function-design/unused-export-lint.md` と `dev/docs/test-design/harness/L7-unit/L7-unused-export-lint-test-design.md` だけを変えて `lane = full` になった。この判定は fail-close どおりで、誤りではない。windows 3/3 で `dev/tests/doc-split-integration.test.ts` の `beforeAll` が 60 秒で時間切れになったのは、選択の誤りではなく、Windows の準備 hook が時間切れになる既存の問題 (#1809、#1956) である。本書は、この flaky を隠すために doc lane の prefix を広げない。なお、全単位が回る限り、この種の flaky は選択案の外では起きない。選択を有効にした後に、選択の外の単位で flaky が落ちた場合は、見逃しとして数える (§12.2)。
+実測 (設計の入力): 2026-11-30 の PR #2050 は `dev/docs/design/harness/L6-function-design/unused-export-lint.md` と `dev/docs/test-design/harness/L7-unit/L7-unused-export-lint-test-design.md` だけを変えて `lane = full` になった。この判定は fail-close どおりで、誤りではない。windows 3/3 で `dev/tests/doc-split-integration.test.ts` の `beforeAll` が 60 秒で時間切れになったのは、選択の誤りではなく、Windows の準備 hook が時間切れになる既存の問題 (#1809、#1956) である。本書は、この flaky を隠すために doc lane の prefix を広げない。なお、全単位が回る限り、この種の flaky は選択案の外では起きない。選択を有効にした後に、選択の外の単位で flaky が落ちた場合の数え方は §12.2 による。
 
 ## 12. 全回帰との一致の証跡
 
@@ -229,9 +229,9 @@ EquivalenceRecord = {
 
 `EquivalenceEvidence` は、現行の `rule_digest` に一致する記録の集合である。次をすべて満たすときだけ有効とする。
 
-- **見逃しが 0**: 失敗した (`failure`) 単位が、すべてその run の `proposed_units` に入っていた。選択案の外で単位が落ちた場合は、見逃し (miss) として数える。flaky であっても、手で除外しない (除外の入力を持たない)。
+- **見逃しが 0**: 失敗した (`failure`) 単位が、すべてその run の `proposed_units` に入っていた。選択案の外で単位が落ちた場合は、見逃し (miss) として数える。ただし、同じ `head_sha` の別の記録 (再実行を含む) で同じ単位が `success` なら、失敗は変更の影響ではなく flaky なので数えない。手で除外する入力は持たない。
 - **失敗した run を別に数える**: 緑の run は弱い証拠である。合格には、記録の数 (`min_runs`) と、失敗を含む run の数 (`min_failed_runs`) の両方が、閾値以上であることを求める。
-- 閾値が未設定のときは無効とする (fail-close)。閾値の値は本書では決めない。有効化の Issue (§14) が、実測に基づいて決める。
+- 閾値が未設定のときは無効とする (fail-close)。閾値の値は Issue #2392 が、蓄積した記録の実測に基づいて 2027-01-31 までに決める。
 
 ## 13. 単位の結果の受け入れ `admitUnitRun`
 
@@ -326,7 +326,7 @@ PO の決定 (2026-12-01、#530 に記録、案 B) に従い、UTV4-AC-077 の�
 shadow mode の内容:
 
 - `deriveUnitSelection` は、選択案と除外の根拠を計算し、`EquivalenceRecord` に書く。`enabled` は workflow から常に `false` で渡され、実行する単位は常に全 6 単位である。
-- `enabled = true` を workflow に書く変更は、検査を弱める変更であり、本書の範囲外とする。後の版の Issue で、閾値 (§12.2) を実測に基づいて決め、本書と L7 を改訂し、非著者の review を通してから行う。
+- `enabled = true` を workflow に書く変更は、検査を弱める変更であり、本書の範囲外とする。Issue #2392 で、閾値 (§12.2) を実測に基づいて決め、本書と L7 を改訂し、非著者の review を通してから行う。
 - `CANDIDATE-U-CISPLIT-023` が、workflow が `enabled` に `true` を渡さないこと、記録が書かれること、`rule_digest` が束縛されることを固定する。
 - 記録の蓄積先 (run をまたいで `min_runs` を数える置き場) は、本書では決めない。後の版の Issue が決める。canary.13 の出口は、記録が run ごとに書かれることまでである。
 

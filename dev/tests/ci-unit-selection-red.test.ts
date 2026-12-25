@@ -185,6 +185,17 @@ function check016(impl: Impl): void {
     const out = impl.admitUnitRun(partialRun(evidence), expectInput);
     expect(out, name).toMatchObject({ ok: false, reason: "omitted_without_equivalence" });
   }
+  // 同じ HEAD の別の記録で成功した単位の失敗は flaky であり、見逃しに数えない
+  const missed = invalidEvidences().miss as ReturnType<typeof makeEvidence>;
+  const rerun = {
+    ...makeEvidence().records[0],
+    head_sha: "9".repeat(40),
+    run_id: 9,
+    run_attempt: 2,
+  };
+  expect(
+    impl.admitUnitRun(partialRun({ ...missed, records: [...missed.records, rerun] }), expectInput),
+  ).toEqual({ ok: true });
   // flaky の除外を渡す欄は存在しない: 見逃しの記録を除外する欄を足しても、無効のまま
   const missing = invalidEvidences().miss as ReturnType<typeof makeEvidence>;
   for (const extra of [

@@ -125,8 +125,17 @@ function isEquivalenceValid(evidence: EquivalenceEvidence | null): boolean {
   if (typeof min_runs !== "number" || typeof min_failed_runs !== "number") return false;
   const current = evidence.records.filter((r) => r.rule_digest === evidence.current_rule_digest);
   const failedRuns = current.filter((r) => r.results.some((x) => x.result === "failure"));
+  // 同じ HEAD の別の記録で成功した単位の失敗は、変更の影響ではなく flaky なので見逃しに数えない。
+  const flaky = (head: string, unit: Unit) =>
+    current.some(
+      (r) =>
+        r.head_sha === head && r.results.some((x) => x.unit === unit && x.result === "success"),
+    );
   const miss = current.some((r) =>
-    r.results.some((x) => x.result === "failure" && !r.proposed_units.includes(x.unit)),
+    r.results.some(
+      (x) =>
+        x.result === "failure" && !r.proposed_units.includes(x.unit) && !flaky(r.head_sha, x.unit),
+    ),
   );
   return !miss && current.length >= min_runs && failedRuns.length >= min_failed_runs;
 }

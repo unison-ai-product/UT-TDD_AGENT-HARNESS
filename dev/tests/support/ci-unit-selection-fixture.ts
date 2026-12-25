@@ -203,6 +203,8 @@ export function invalidEvidences(): Record<string, Evidence | null> {
   const staleRecords = valid.records.map((r) => ({ ...r, rule_digest: "d0" }));
   const missRecord = {
     ...valid.records[0],
+    // 同じ HEAD で成功した記録は無い (あれば flaky であり、見逃しではない)
+    head_sha: "9".repeat(40),
     run_id: 9,
     // 選択案 (linux だけ) の外の単位が落ちた = 見逃し
     results: UNITS.map((unit) => ({
