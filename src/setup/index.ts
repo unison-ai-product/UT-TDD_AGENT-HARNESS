@@ -168,28 +168,6 @@ export {
   runPackAuthoringSmoke,
 } from "./pack-authoring-smoke.ts";
 export {
-  admitPackPublication,
-  derivePackPublicationAdmissionApprovalBinding,
-  derivePackPublicationAdmissionIntentIdentity,
-  derivePackPublicationAdmissionRecordDigest,
-  derivePackPublicationPreparationReceiptDigest,
-  PACK_PUBLICATION_ADMISSION_COVERAGE,
-  type PackPublicationAdmissionApprovalReference,
-  type PackPublicationAdmissionConfiguration,
-  type PackPublicationAdmissionInput,
-  type PackPublicationAdmissionLedger,
-  type PackPublicationAdmissionLedgerRecord,
-  type PackPublicationAdmissionObserver,
-  type PackPublicationAdmissionResult,
-  type PackPublicationAdmissionSealedValues,
-  type PackPublicationCheckObservation,
-  type PackPublicationMergeBaseObservation,
-  type PackPublicationPullRequestAdmissionObservation,
-  type PackPublicationRepositoryObservation,
-  type PackPublicationReviewObservation,
-  type PackPublicationSealedStagingObservation,
-} from "./pack-publication-admission.ts";
-export {
   bootstrapProjectIdentity,
   canonicalProjectIdentityBytes,
   PROJECT_IDENTITY_PATH,
@@ -220,27 +198,6 @@ export {
   type ReleaseMaterializerDependencies,
   type ReleaseSourceEntry,
 } from "./release-materializer.ts";
-export {
-  type CanonicalCiEvidence,
-  classifyRollbackApply,
-  evaluatePromotionGate,
-  type GateLegStatus,
-  type PromotionEvidenceBinding,
-  type PromotionGateInput,
-  type PromotionGateReason,
-  type PromotionGateResult,
-  type QaGateStatus,
-  type QaReleaseGateEvidence,
-  type ReviewEvidenceBinding,
-  type ReviewGateEvidence,
-  type RollbackApplyResult,
-  type RollbackCandidate,
-  type RollbackGateReason,
-  type RollbackPointerDelta,
-  type RollbackSelectionInput,
-  type RollbackSelectionResult,
-  selectRollbackCandidate,
-} from "./release-promotion-rollback-gate.ts";
 
 import type { EnsureHooksPathResult } from "../git/hooks-path.ts";
 import {
