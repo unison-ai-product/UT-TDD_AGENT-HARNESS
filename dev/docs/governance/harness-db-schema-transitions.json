@@ -32,81 +32,81 @@
     "dataPreservation": "dropped automatically with retired table review_evidence_registry"
   },
   {
-    "fromVersion": 33,
-    "toVersion": 34,
-    "migration": "migrate@v34",
+    "fromVersion": 32,
+    "toVersion": 33,
+    "migration": "migrate@v33",
     "object": "document_export_artifacts",
     "disposition": "retire",
-    "dataPreservation": "projection table rebuilt and discarded every rebuild; dropped on migration from v33 or earlier"
+    "dataPreservation": "projection table rebuilt and discarded every rebuild; dropped on migration from v32 or earlier"
   },
   {
-    "fromVersion": 33,
-    "toVersion": 34,
-    "migration": "migrate@v34",
+    "fromVersion": 32,
+    "toVersion": 33,
+    "migration": "migrate@v33",
     "object": "document_export_datasets",
     "disposition": "retire",
-    "dataPreservation": "projection table rebuilt and discarded every rebuild; dropped on migration from v33 or earlier"
+    "dataPreservation": "projection table rebuilt and discarded every rebuild; dropped on migration from v32 or earlier"
   },
   {
-    "fromVersion": 33,
-    "toVersion": 34,
-    "migration": "migrate@v34",
+    "fromVersion": 32,
+    "toVersion": 33,
+    "migration": "migrate@v33",
     "object": "document_export_runs",
     "disposition": "retire",
-    "dataPreservation": "projection table rebuilt and discarded every rebuild; dropped on migration from v33 or earlier"
+    "dataPreservation": "projection table rebuilt and discarded every rebuild; dropped on migration from v32 or earlier"
   },
   {
-    "fromVersion": 33,
-    "toVersion": 34,
-    "migration": "migrate@v34",
+    "fromVersion": 32,
+    "toVersion": 33,
+    "migration": "migrate@v33",
     "object": "document_export_triggers",
     "disposition": "retire",
-    "dataPreservation": "projection table rebuilt and discarded every rebuild; dropped on migration from v33 or earlier"
+    "dataPreservation": "projection table rebuilt and discarded every rebuild; dropped on migration from v32 or earlier"
   },
   {
-    "fromVersion": 33,
-    "toVersion": 34,
-    "migration": "migrate@v34",
+    "fromVersion": 32,
+    "toVersion": 33,
+    "migration": "migrate@v33",
     "object": "document_export_profiles",
     "disposition": "retire",
-    "dataPreservation": "projection table rebuilt and discarded every rebuild; dropped on migration from v33 or earlier"
+    "dataPreservation": "projection table rebuilt and discarded every rebuild; dropped on migration from v32 or earlier"
   },
   {
-    "fromVersion": 33,
-    "toVersion": 34,
-    "migration": "migrate@v34",
+    "fromVersion": 32,
+    "toVersion": 33,
+    "migration": "migrate@v33",
     "object": "idx_document_export_run_family",
     "disposition": "retire",
     "dataPreservation": "dropped automatically with retired table document_export_runs"
   },
   {
-    "fromVersion": 33,
-    "toVersion": 34,
-    "migration": "migrate@v34",
+    "fromVersion": 32,
+    "toVersion": 33,
+    "migration": "migrate@v33",
     "object": "idx_document_export_run_snapshot",
     "disposition": "retire",
     "dataPreservation": "dropped automatically with retired table document_export_runs"
   },
   {
-    "fromVersion": 33,
-    "toVersion": 34,
-    "migration": "migrate@v34",
+    "fromVersion": 32,
+    "toVersion": 33,
+    "migration": "migrate@v33",
     "object": "idx_document_export_artifact_format",
     "disposition": "retire",
     "dataPreservation": "dropped automatically with retired table document_export_artifacts"
   },
   {
-    "fromVersion": 33,
-    "toVersion": 34,
-    "migration": "migrate@v34",
+    "fromVersion": 32,
+    "toVersion": 33,
+    "migration": "migrate@v33",
     "object": "idx_document_export_profile_family",
     "disposition": "retire",
     "dataPreservation": "dropped automatically with retired table document_export_profiles"
   },
   {
-    "fromVersion": 33,
-    "toVersion": 34,
-    "migration": "migrate@v34",
+    "fromVersion": 32,
+    "toVersion": 33,
+    "migration": "migrate@v33",
     "object": "idx_document_export_triggers_signal",
     "disposition": "retire",
     "dataPreservation": "dropped automatically with retired table document_export_triggers"

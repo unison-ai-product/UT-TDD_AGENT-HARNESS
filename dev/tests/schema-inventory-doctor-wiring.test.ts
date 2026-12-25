@@ -165,40 +165,30 @@ describe("schema-inventory doctor wiring (AC-036 b / #1128)", () => {
       tables: typeof HARNESS_DB_TABLES;
       indexes: typeof HARNESS_DB_INDEXES;
     }>;
-    const retiredV34Tables = new Set([
+    const retiredV33Tables = new Set([
+      "review_evidence_registry",
       "document_export_profiles",
       "document_export_runs",
       "document_export_datasets",
       "document_export_artifacts",
       "document_export_triggers",
     ]);
-    const retiredV34Indexes = new Set([
+    const retiredV33Indexes = new Set([
+      "idx_review_evidence_plan",
       "idx_document_export_profile_family",
       "idx_document_export_run_family",
       "idx_document_export_run_snapshot",
       "idx_document_export_artifact_format",
       "idx_document_export_triggers_signal",
     ]);
-    const v33 = manifests.find((entry) => entry.version === 33);
-    expect(v33).toBeDefined();
-    expect(v33?.tables.filter((table) => !retiredV34Tables.has(table.name))).toEqual(
-      HARNESS_DB_TABLES,
-    );
-    expect(v33?.indexes.filter((index) => !retiredV34Indexes.has(index.name))).toEqual(
-      HARNESS_DB_INDEXES,
-    );
     const v32 = manifests.find((entry) => entry.version === 32);
     expect(v32).toBeDefined();
-    expect(
-      v32?.tables.filter(
-        (table) => table.name !== "review_evidence_registry" && !retiredV34Tables.has(table.name),
-      ),
-    ).toEqual(HARNESS_DB_TABLES);
-    expect(
-      v32?.indexes.filter(
-        (index) => index.name !== "idx_review_evidence_plan" && !retiredV34Indexes.has(index.name),
-      ),
-    ).toEqual(HARNESS_DB_INDEXES);
+    expect(v32?.tables.filter((table) => !retiredV33Tables.has(table.name))).toEqual(
+      HARNESS_DB_TABLES,
+    );
+    expect(v32?.indexes.filter((index) => !retiredV33Indexes.has(index.name))).toEqual(
+      HARNESS_DB_INDEXES,
+    );
     const v31 = manifests.find((entry) => entry.version === 31);
     expect(v31).toBeDefined();
     for (const name of ["vmodel_source_target_edges", "vmodel_item_target_edges"]) {
