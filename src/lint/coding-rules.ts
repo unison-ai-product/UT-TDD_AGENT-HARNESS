@@ -3,7 +3,7 @@ import { basename, join } from "node:path";
 import ts from "typescript";
 import { dualRootDirs, placedDocId, unionDualRootDocs } from "../shared/dual-root-docs.ts";
 import { listScopeFiles } from "../shared/logical-scan.ts";
-import { importedSourceModule, lineOf, normalizePath, sourceModule } from "./shared.ts";
+import { lineOf, normalizePath } from "./shared.ts";
 
 export type CodingRulesScope = "source" | "test";
 
@@ -52,7 +52,6 @@ const REQUIRED_RULE_IDS = [
   "no-suppression-comment",
   "file-name-kebab",
   "structured-error-handling",
-  "module-boundary",
   "machine-surface-language",
 ];
 const REQUIRED_WORKFLOW_DOCS: WorkflowDocRequirement[] = [
@@ -125,32 +124,6 @@ const MACHINE_SURFACE_LINE_PATTERN =
 const NON_ASCII_DECISION_WORD_PATTERN = /警告|成功|失敗|承認|却下|未完了|完了/;
 const ASCII_DECISION_TOKEN_PATTERN =
   /\b(OK|violation|warning|skipped|note|error|ready|not ready|completed|confirmed|draft|accepted|rejected|blocked|PASS|FAIL|green|red)\b/i;
-const DISALLOWED_SOURCE_IMPORTS: Record<string, Set<string>> = {
-  lint: new Set([
-    "cli",
-    "doctor",
-    "gate",
-    "handover",
-    "plan",
-    "runtime",
-    "setup",
-    "team",
-    "vmodel",
-  ]),
-  runtime: new Set(["cli", "doctor", "handover", "lint", "plan", "setup", "team", "vmodel"]),
-  schema: new Set([
-    "cli",
-    "doctor",
-    "gate",
-    "handover",
-    "lint",
-    "plan",
-    "runtime",
-    "setup",
-    "team",
-    "vmodel",
-  ]),
-};
 
 function firstMatchingLine(text: string, pattern: RegExp): number {
   const lines = text.split(/\r?\n/);
@@ -391,21 +364,6 @@ export function analyzeCodingRules(
 
     const sourceFile = ts.createSourceFile(doc.path, doc.text, ts.ScriptTarget.Latest, true);
     const visit = (node: ts.Node): void => {
-      if (doc.scope === "source" && ts.isImportDeclaration(node)) {
-        const specifier = node.moduleSpecifier;
-        if (ts.isStringLiteral(specifier)) {
-          const fromModule = sourceModule(doc.path);
-          const toModule = importedSourceModule(doc.path, specifier.text);
-          if (fromModule && toModule && DISALLOWED_SOURCE_IMPORTS[fromModule]?.has(toModule)) {
-            violations.push({
-              path: doc.path,
-              line: lineOf(sourceFile, specifier.getStart(sourceFile)),
-              rule: "module-boundary",
-              message: `Module ${fromModule} must not import ${toModule}; move shared code to a lower-level module.`,
-            });
-          }
-        }
-      }
       if (node.kind === ts.SyntaxKind.AnyKeyword) {
         violations.push({
           path: doc.path,

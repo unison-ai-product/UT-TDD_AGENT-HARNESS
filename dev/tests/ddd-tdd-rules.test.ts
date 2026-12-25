@@ -12,7 +12,6 @@ import { logicalName } from "../../src/shared/logical-scan.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const RULE_IDS = [
-  "domain-boundary",
   "invariant-test-trace",
   "test-oracle-strength",
   "integration-gwt",
@@ -28,7 +27,6 @@ function createDddTddSplitL7Fixture(): string {
   writeFileSync(
     join(governance, "ddd-tdd-rules.md"),
     [
-      "- id: domain-boundary",
       "- id: invariant-test-trace",
       "- id: test-oracle-strength",
       "- id: integration-gwt",
@@ -57,7 +55,6 @@ function baseInputs(overrides: Partial<DddTddInputs> = {}): DddTddInputs {
     policy: {
       path: "dev/docs/governance/ddd-tdd-rules.md",
       text: `
-- id: domain-boundary
 - id: invariant-test-trace
 - id: test-oracle-strength
 - id: integration-gwt
@@ -123,8 +120,8 @@ describe("U-DDDTDD DDD/TDD strictness lint", () => {
       baseInputs({
         policy: {
           path: "dev/docs/governance/ddd-tdd-rules.md",
-          text: "- id: domain-boundary\n- id: unknown-rule\n",
-          ruleIds: ["domain-boundary", "unknown-rule"],
+          text: "- id: integration-gwt\n- id: unknown-rule\n",
+          ruleIds: ["integration-gwt", "unknown-rule"],
         },
       }),
     );
@@ -137,27 +134,6 @@ describe("U-DDDTDD DDD/TDD strictness lint", () => {
     const result = analyzeDddTddRules(baseInputs({ workflowDocs: [] }));
     expect(result.ok).toBe(false);
     expect(result.violations.map((v) => v.rule)).toContain("ddd-tdd-workflow-missing-doc");
-  });
-
-  it("detects domain boundary reverse imports", () => {
-    const result = analyzeDddTddRules(
-      baseInputs({
-        docs: [
-          {
-            path: "src/lint/bad-boundary.ts",
-            scope: "source",
-            text: 'import { detectMode } from "../runtime/detect";\nexport const x = detectMode;',
-          },
-          {
-            path: "dev/tests/strong.test.ts",
-            scope: "test",
-            text: 'import { it, expect } from "vitest";\nit("checks value", () => { expect(1).toBe(1); });',
-          },
-        ],
-      }),
-    );
-    expect(result.ok).toBe(false);
-    expect(result.violations.map((v) => v.rule)).toContain("domain-boundary");
   });
 
   it("detects invariant rows without L7 oracle trace", () => {
@@ -226,8 +202,7 @@ describe("U-DDDTDD DDD/TDD strictness lint", () => {
       baseInputs({
         policy: {
           path: "dev/docs/governance/ddd-tdd-rules.md",
-          text: `- id: domain-boundary
-- id: invariant-test-trace
+          text: `- id: invariant-test-trace
 - id: test-oracle-strength
 - id: integration-gwt
 - id: unit-oracle-substance

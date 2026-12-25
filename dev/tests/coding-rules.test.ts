@@ -32,7 +32,6 @@ describe("U-CODE coding-rules lint", () => {
         "- id: no-suppression-comment",
         "- id: file-name-kebab",
         "- id: structured-error-handling",
-        "- id: module-boundary",
         "- id: machine-surface-language",
         "",
       ].join("\n");
@@ -40,7 +39,7 @@ describe("U-CODE coding-rules lint", () => {
       const movedPolicyPath = join(root, "dev", "docs", "governance", "coding-rules.md");
       mkdirSync(join(movedPolicyPath, ".."), { recursive: true });
       writeFileSync(movedPolicyPath, policyText);
-      expect(loadCodingRulePolicy(root)?.ruleIds).toHaveLength(7);
+      expect(loadCodingRulePolicy(root)?.ruleIds).toHaveLength(5);
       rmSync(movedPolicyPath);
       expect(loadCodingRulePolicy(root)?.path).toBe("docs/governance/coding-rules.md");
       writeFileSync(movedPolicyPath, policyText);
@@ -180,7 +179,6 @@ export function tooMany(a: string, b: string, c: string, d: string): unknown {
           "no-suppression-comment",
           "file-name-kebab",
           "structured-error-handling",
-          "module-boundary",
           "machine-surface-language",
         ],
       },
@@ -241,18 +239,6 @@ export function parse(): never {
       },
     ]);
     expect(result.violations).toEqual([]);
-  });
-
-  it("detects source module boundary drift", () => {
-    const result = analyzeCodingRules([
-      {
-        path: "src/lint/bad-boundary.ts",
-        scope: "source",
-        text: 'import { detectMode } from "../runtime/detect";\nexport const x = detectMode;',
-      },
-    ]);
-    expect(result.ok).toBe(false);
-    expect(result.violations.map((v) => v.rule)).toContain("module-boundary");
   });
 
   it("U-CODE-010: detects machine-facing status messages without ASCII decision tokens", () => {

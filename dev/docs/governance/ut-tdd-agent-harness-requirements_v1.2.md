@@ -2020,7 +2020,7 @@ ADR-001 により `src/` core は TypeScript/Node で実装する。coding rules
 
 DDD/TDD strictness は `dev/docs/governance/ddd-tdd-rules.md` を SSoT とし、domain boundary / invariant trace / Red-first evidence / test oracle strength / integration GWT を doctor で機械検出する。
 
-- [x] Domain boundary: governance/lint/schema/runtime の逆向き依存を `domain-boundary` として検出する。
+- [x] Domain boundary: governance/lint/schema/runtime の逆向き依存を `dependency-drift` の `disallowed-module-dependency` として検出する (#3088 C-24)。
 - [x] Invariant trace: DDD invariant は L7 U-* oracle を持たなければならない。
 - [x] Red-first evidence: `tdd_red_required: true` の confirmed PLAN は `red_at <= green_at` を満たす。
 - [x] Test oracle strength: test case は `expect` / `assert` を持ち、truthiness のみの oracle を禁止する。

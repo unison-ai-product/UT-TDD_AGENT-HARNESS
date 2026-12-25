@@ -51,10 +51,6 @@ coding_rules:
       severity: error
       scope: ["source"]
       description: "catch block は記録、変換、明示的な失敗 state の返却、または fail-open intent の文書化を行う。未文書化の空 catch と rethrow-only catch は禁止する。"
-    - id: module-boundary
-      severity: error
-      scope: ["source"]
-      description: "core module は定義済み依存方向に反する import をしてはならない。共有 logic は lower-level module へ移す。"
     - id: machine-surface-language
       severity: error
       scope: ["source", "test"]
@@ -238,6 +234,6 @@ token 自体は ASCII のままにする。
 - `npm run typecheck`、`npm run lint`、`npx vitest run`、`ut-tdd doctor` は TypeScript core 変更の最小 verification set である。
 - source の関数の引数が 4 個以上なら input object にまとめることを review で勧める。gate は落とさない。
 - fail-open は catch block が明示 state を返す/記録する、または fail-open intent をその場に文書化する場合だけ許可する。silent catch block と rethrow-only catch block は例外ではない。
-- boundary rules は v2 では意図的に最小とする。`lint` は pure、`runtime` は governance checks より下位、`schema` は feature modules より下位に置く。
+- import の境界は `dependency-drift` (`src/lint/dependency-drift.ts`) の 1 か所で検査する (#3088 C-24)。
 - 例外の必要性と適用条件を policy の GitHub Issue に記録し、この SSoT と lint tests を同時に更新する。
 - **変動点外部化 (左肺設計義務、定義 = `dev/docs/design/harness/L5-detailed-design/internal-processing.md` C.7)**: 設計 doc の変動点 (変更・追加が頻出する箇所 = project 差 / 増える集合 / 差し替え実装 / 閾値対応表) は設計時に外部化 (config/registry/policy) し、外部化設計 (何が変わる/機構/固定契約/未知キー fail-close) を doc に内包する。ハードコード→後日 retrofit の発生源を潰す。変動しない箇所の外部化は禁止 (過大外部化 = YAGNI)。他 layer 設計 author も本義務に従う。

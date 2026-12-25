@@ -32,10 +32,8 @@ import { removeTestTree } from "./support/temp-tree.ts";
 const ok = (text: string): ToolText => ({ kind: "ok", text });
 const passthrough: AutofixTools = {
   format: (_path, text) => ok(text),
-  safeFix: (_path, text) => ok(text),
-  hasDiagnostics: () => false,
 };
-const biomeClasses = ["A", "B", "C"] as const;
+const biomeClasses = ["A", "B"] as const;
 const UNFORMATTED = "export const a   =  'x'\n";
 
 type Json = {
@@ -87,7 +85,7 @@ describe("U-AUTOFIX pure: syntax signature, class A, targets, plan", () => {
       isSymlink: false,
       generated: false,
     };
-    expect(classifyTarget("src/a.ts", ctx)).toEqual({ eligible: true, classes: ["A", "B", "C"] });
+    expect(classifyTarget("src/a.ts", ctx)).toEqual({ eligible: true, classes: ["A", "B"] });
     expect(classifyTarget("notes/a.txt", ctx)).toEqual({ eligible: true, classes: ["A"] });
     for (const [path, override] of [
       ["src/a.ts", { isBinary: true }],
@@ -151,31 +149,13 @@ describe("U-AUTOFIX pure: syntax signature, class A, targets, plan", () => {
     }
   });
 
-  it("CANDIDATE-U-AUTOFIX-014: a diagnostic that needs --unsafe stays a biome-lint failure", () => {
-    const tools: AutofixTools = { ...passthrough, hasDiagnostics: () => true };
-    const plan = planFile("src/a.ts", "debugger;\n", { classes: biomeClasses, tools: tools });
-    expect(plan.fixedText).toBeNull();
-    expect(plan.unfixable).toEqual([{ path: "src/a.ts", rule: "biome-lint" }]);
+  it("CANDIDATE-U-AUTOFIX-014: a syntax error stays a biome-lint failure", () => {
     const rejected: AutofixTools = { ...passthrough, format: () => ({ kind: "rejected" }) };
     const syntaxError = planFile("src/a.ts", "export function f( {\n", {
       classes: biomeClasses,
       tools: rejected,
     });
     expect(syntaxError.unfixable).toEqual([{ path: "src/a.ts", rule: "biome-lint" }]);
-  });
-
-  it("CANDIDATE-U-AUTOFIX-027: a safe lint fix is applied as class C", () => {
-    const tools: AutofixTools = {
-      ...passthrough,
-      safeFix: (_p, text) => ok(text.replace("let z", "const z")),
-    };
-    const plan = planFile("src/a.ts", "let z = 1;\nexport { z };\n", {
-      classes: biomeClasses,
-      tools: tools,
-    });
-    expect(plan.fixedText).toBe("const z = 1;\nexport { z };\n");
-    expect(plan.classes).toEqual(["C"]);
-    expect(plan.unfixable).toEqual([]);
   });
 
   it("CANDIDATE-U-AUTOFIX-018: an unavailable formatter fails closed and writes nothing", () => {

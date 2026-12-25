@@ -198,12 +198,10 @@ export function makeTools(root: string): AutofixTools {
       rmSync(dir, { recursive: true, force: true });
     }
   };
-  const writeTool =
-    (sub: string[]) =>
-    (path: string, text: string): ToolText => {
+  const format = (path: string, text: string): ToolText => {
       if (bin === null) return { kind: "unavailable" };
       return inTempDir(path, text, (dir) => {
-        const out = run([...sub, "--write", path], dir);
+        const out = run(["format", "--write", path], dir);
         if (out.error !== undefined || out.status === null) return { kind: "unavailable" };
         return out.status === 0
           ? { kind: "ok", text: readFileSync(join(dir, path), "utf8") }
@@ -211,15 +209,7 @@ export function makeTools(root: string): AutofixTools {
       });
     };
   return {
-    format: writeTool(["format"]),
-    safeFix: writeTool(["check"]),
-    hasDiagnostics: (path, text) => {
-      if (bin === null) return null;
-      return inTempDir(path, text, (dir) => {
-        const out = run(["check", "--error-on-warnings", path], dir);
-        return out.error !== undefined || out.status === null ? null : out.status !== 0;
-      });
-    },
+    format,
   };
 }
 

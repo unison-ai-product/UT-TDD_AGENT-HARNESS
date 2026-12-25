@@ -41,10 +41,9 @@ UTV4-FR-084: 機械で直せる違反 (整形、lint の自動修正の対象、
 |---|---|---|
 | A: バイト正規化 | 末尾改行の欠落 (text file の最後が改行で終わらない)。足す改行は、その file の checkout 時の行末 (`.gitattributes` の `eol`、既定は LF)。blob へ入る text は常に LF である | 直した text と元の text の差が、末尾の改行 1 つだけ |
 | B: 構文を保つ整形 | `biome.json` の `files.includes` (`src/**/*.ts`、`dev/tests/**/*.ts`) に入る file の Biome format (`biome format --stdin-file-path`) | **構文署名 (§3.1) が直す前後で一致する** |
-| C: Biome の safe な lint 修正 | 同じ file 集合に対する `biome check --write` (`--unsafe` を付けない)。Biome が safe と分類した fix と assist (import の並べ替えを含む) だけ | 構文署名は変わりうるので比較しない。修正後の text に対し、読み取り専用の `biome check` が safe な診断を 1 件も残さず、構文として parse できること。B を先に適用して検証し、その後に C を適用する |
 | D: 派生物の再生成 (予約) | UTV4-FR-080 の再生成コマンド | 未実装。実装されたとき、本書を改訂して「再生成して差分が出ない」ことを検証に足す。v1 では対象にしない |
 
-C は「整形だけ」ではない。結果は `classes` に `"C"` として出し、変わった file とともに利用者へ示す (整形ではなく lint 修正を含むと分かる)。Biome の `--unsafe` が要る fix は適用せず、残った診断を `biome-lint` で報告する。
+自動で直すのは書式 (A と B) だけである。Biome の lint の診断は、CI の lint step (`npm run lint`) の 1 か所で報告し、autofix は直しも報告もしない (#3088 C-24)。
 
 ### 3.1 構文署名 (クラス B の比較値)
 
@@ -62,7 +61,7 @@ C は「整形だけ」ではない。結果は `classes` に `"C"` として出
 | rule | 内容 |
 |---|---|
 | `autofix-not-format-only` | クラス B の整形が構文署名を変えた (整形ツールの異常)。書かない |
-| `biome-lint` | A、B、C を適用した後も残る Biome の診断 (`--unsafe` が要る fix の対象を含む) |
+| `biome-lint` | Biome の整形が入力を拒否した (構文エラーなど) |
 | `eol-blob-mismatch` | コミット済みの blob が CR を含む (blob は LF に正規化されている前提に反する)。working tree を書いても差分が出ないので直せない。手順 `git add --renormalize <path>` を案内する (autofix は stage しない)。`.gitattributes` が `eol=crlf` の file の blob が LF であることは正常で、違反ではない |
 | `readability` | mojibake (`U+FFFD`)、制御文字、半角カナなど (`src/lint/readability.ts` の marker) |
 | `autofix-tool-unavailable` | Biome を起動できない。fail-close で、何も書かない |
@@ -156,8 +155,8 @@ tracked hook は `core.hooksPath` が `dev/scripts/git-hooks` を指さないと
 
 ## 9. 論点の決定と未決
 
-- 決定 (advisor claude-fable-5-2 に design で相談、2026-11-30、および非著者 review r1 の指摘の反映): 検証の分類 (A / B / C)、blob 基準の評価、書く前の hash 再確認と退避による非上書き、push 範囲を stdin または `--base` から決める、対象 sha が HEAD でないときは check-only、終了コードの優先順。
-- 決定 (r1 の指摘で改訂): FR-084 本文が「lint の自動修正の対象」を挙げているので、Biome の safe な lint 修正はクラス C として自動で直す。`--unsafe` が要る fix は直さない。
+- 決定 (advisor claude-fable-5-2 に design で相談、2026-11-30、および非著者 review r1 の指摘の反映): 検証の分類 (A / B)、blob 基準の評価、書く前の hash 再確認と退避による非上書き、push 範囲を stdin または `--base` から決める、対象 sha が HEAD でないときは check-only、終了コードの優先順。
+- 決定 (#3088 C-24): lint の修正は自動で適用しない。同じ指摘が 2 か所で出ないようにする。
 - 観測と未決を分ける: 現在の workflow は `permissions: contents: read` である (観測)。CI が自動修正を branch へ push するか、その権限と token を持たせるかは **本書では何も決めない**。`--check` が書かないのはコマンドの仕様であり、権限の決定ではない。必要になった場合は、別 Issue で PO 判断を仰ぐ (branch への書き込み権限と token (secret) に関わる)。
 - FR-064 との調整: `--check` の step の置き場は FR-064 の job 構造に従い、本書は決めない。
 

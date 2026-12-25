@@ -12,10 +12,6 @@ pair_artifact: dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md
 
 ```yaml
 ddd_tdd_rules:
-  - id: domain-boundary
-    enforcement: hard
-    owner: src/lint/ddd-tdd-rules.ts
-    intent: source module は governance/domain boundary を越えて higher-level runtime または CLI module を import してはならない。
   - id: invariant-test-trace
     enforcement: hard
     owner: src/lint/ddd-tdd-rules.ts

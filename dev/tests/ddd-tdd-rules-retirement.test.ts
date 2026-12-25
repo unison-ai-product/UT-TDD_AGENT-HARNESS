@@ -18,7 +18,6 @@ function createDddTddSplitL7Fixture(): string {
   writeFileSync(
     join(governance, "ddd-tdd-rules.md"),
     [
-      "- id: domain-boundary",
       "- id: invariant-test-trace",
       "- id: red-first-evidence",
       "- id: test-oracle-strength",
@@ -120,7 +119,6 @@ describe("U-PLANRET-013: red-first evidence retirement", () => {
     expect(existsSync(withPlanFixture.planPath)).toBe(true);
     expect(existsSync(withoutPlanFixture.planPath)).toBe(false);
     expect(withPlan.policy?.ruleIds).toEqual([
-      "domain-boundary",
       "invariant-test-trace",
       "test-oracle-strength",
       "integration-gwt",

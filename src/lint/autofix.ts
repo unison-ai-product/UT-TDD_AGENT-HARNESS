@@ -8,7 +8,7 @@ import { analyzeArtifacts } from "./readability.ts";
 
 export const AUTOFIX_SCHEMA = "autofix-result.v1";
 
-export type AutofixClass = "A" | "B" | "C";
+export type AutofixClass = "A" | "B";
 export interface Fixed {
   path: string;
   classes: AutofixClass[];
@@ -159,7 +159,7 @@ export function classifyTarget(
   if (skipped) return { eligible: false, classes: [] };
   const status = biomeStatus(path, ctx.biomeIncludes);
   if (status === "ignored") return { eligible: false, classes: [] };
-  return { eligible: true, classes: status === "included" ? ["A", "B", "C"] : ["A"] };
+  return { eligible: true, classes: status === "included" ? ["A", "B"] : ["A"] };
 }
 
 /** Biome を呼ぶ I/O。失敗 (起動不能) は null。 */
@@ -171,9 +171,6 @@ export type ToolText =
 export interface AutofixTools {
   /** rejected: Biome が入力を診断つきで拒否した (構文エラーなど)。unavailable: 起動できない。 */
   format: (path: string, text: string) => ToolText;
-  safeFix: (path: string, text: string) => ToolText;
-  /** 読み取り専用の `biome check`。診断が残れば true、起動不能は null。 */
-  hasDiagnostics: (path: string, text: string) => boolean | null;
 }
 
 export interface FilePlan {
@@ -223,20 +220,8 @@ export function planFile(
       text = formatted.text;
       used.push("B");
     }
-    const fixed = tools.safeFix(path, text);
-    if (fixed.kind === "unavailable") return none("autofix-tool-unavailable");
-    if (fixed.kind === "rejected") return none("biome-lint");
-    if (fixed.text !== text) {
-      text = fixed.text;
-      used.push("C");
-    }
   }
   const unfixable: Unfixable[] = readabilityRules(path, text).map((rule) => ({ path, rule }));
-  if (classes.includes("B")) {
-    const diagnostics = tools.hasDiagnostics(path, text);
-    if (diagnostics === null) return none("autofix-tool-unavailable");
-    if (diagnostics) unfixable.push({ path, rule: "biome-lint" });
-  }
   const unique = [...new Map(unfixable.map((u) => [`${u.path}\0${u.rule}`, u])).values()];
   if (unique.length > 0) return { fixedText: null, classes: [], unfixable: unique };
   return { fixedText: text === blobText ? null : text, classes: used, unfixable: [] };

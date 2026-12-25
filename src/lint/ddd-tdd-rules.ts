@@ -5,7 +5,7 @@ import { resolveVModelRoots } from "../shared/design-root.ts";
 import { listRootFiles, placedDocId } from "../shared/dual-root-docs.ts";
 import { listScopeFiles } from "../shared/logical-scan.ts";
 import { callbackOracleStrength, oracleHelperIndex } from "./oracle-helper-strength.ts";
-import { importedSourceModule, lineOf, normalizePath, sourceModule } from "./shared.ts";
+import { lineOf, normalizePath } from "./shared.ts";
 
 export type DddTddDocScope = "source" | "test";
 
@@ -59,7 +59,6 @@ const DDD_TDD_POLICY_PATH = "docs/governance/ddd-tdd-rules.md";
 const L8_INTEGRATION_TEST_DESIGN_PATH = "docs/test-design/harness/L8-integration-test-design.md";
 
 const REQUIRED_RULE_IDS = [
-  "domain-boundary",
   "invariant-test-trace",
   "test-oracle-strength",
   "integration-gwt",
@@ -112,12 +111,6 @@ const REQUIRED_WORKFLOW_DOCS: WorkflowRequirement[] = [
     ],
   },
 ];
-
-const DISALLOWED_DOMAIN_IMPORTS: Record<string, Set<string>> = {
-  lint: new Set(["cli", "doctor", "handover", "runtime", "setup", "team"]),
-  runtime: new Set(["cli", "doctor", "lint", "plan", "team", "vmodel"]),
-  schema: new Set(["cli", "doctor", "gate", "handover", "lint", "plan", "runtime", "team"]),
-};
 
 function collectDocs(repoRoot: string, relDir: string, scope: DddTddDocScope): DddTddDoc[] {
   return listScopeFiles(repoRoot, relDir, /\.ts$/)
@@ -234,32 +227,6 @@ function workflowViolations(docs: DddTddWorkflowDoc[]): DddTddViolation[] {
         message: patternRequirement.message,
       });
     }
-  }
-  return violations;
-}
-
-function domainBoundaryViolations(docs: DddTddDoc[]): DddTddViolation[] {
-  const violations: DddTddViolation[] = [];
-  for (const doc of docs.filter((d) => d.scope === "source")) {
-    const sourceFile = ts.createSourceFile(doc.path, doc.text, ts.ScriptTarget.Latest, true);
-    const visit = (node: ts.Node): void => {
-      if (!ts.isImportDeclaration(node) || !ts.isStringLiteral(node.moduleSpecifier)) {
-        ts.forEachChild(node, visit);
-        return;
-      }
-      const fromModule = sourceModule(doc.path);
-      const toModule = importedSourceModule(doc.path, node.moduleSpecifier.text);
-      if (fromModule && toModule && DISALLOWED_DOMAIN_IMPORTS[fromModule]?.has(toModule)) {
-        violations.push({
-          path: doc.path,
-          line: lineOf(sourceFile, node.moduleSpecifier.getStart(sourceFile)),
-          rule: "domain-boundary",
-          message: `Module ${fromModule} must not import ${toModule}; keep domain/governance boundaries acyclic.`,
-        });
-      }
-      ts.forEachChild(node, visit);
-    };
-    visit(sourceFile);
   }
   return violations;
 }
@@ -420,7 +387,6 @@ export function analyzeDddTddRules(inputs: DddTddInputs): DddTddResult {
   const violations: DddTddViolation[] = [];
   violations.push(...policyViolations(inputs.policy));
   violations.push(...workflowViolations(inputs.workflowDocs));
-  violations.push(...domainBoundaryViolations(inputs.docs));
   violations.push(...invariantTraceViolations(inputs.policy, inputs.l7Text));
   violations.push(...testOracleViolations(inputs.docs));
   violations.push(...integrationGwtViolations(inputs.l8Text));
