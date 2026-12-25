@@ -2,7 +2,7 @@
 layer: L6
 executed_at_layer: L7
 artifact_type: test_design
-status: confirmed
+status: draft
 pair_artifact: dev/docs/design/harness/L6-function-design/
 parent_doc: dev/docs/design/harness/L6-function-design/function-spec.md
 related_l0: dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md
@@ -11,7 +11,7 @@ related_l6_edge_case: dev/docs/design/harness/L6-function-design/edge-case.md
 next_pair_freeze: L6
 v2_import: docs/migration/v2-import-ledger.md
 created: 2026-05-29
-updated: 2026-12-18
+updated: 2026-12-25
 ---
 
 ## 2026-06-09 L6 pair-scope addendum
@@ -942,6 +942,8 @@ This addendum pairs `screen-spec.md` with L7 unit-test oracles. It covers the L6
 | U-DESIGNDB-R2 | `projectDesignPairFreezeFindings(repoRoot, db)` | design sub-doc の `pair_artifact` 欠落、参照不実在、逆参照欠落を `findings.kind=design-pair-orphan:<reason>`、source=`vmodel-pair-freeze`、status=`open` として投影する。 |
 | U-DESIGNDB-R3 | `collectDesignDetectionStats` / `analyzeDesignDetectionStats` | design-quality coverage の欠落、blocked coverage、open pair orphan finding のいずれかがあると `ok=false`。すべて揃い passed なら `ok=true`。 |
 | U-DESIGNDB-R4 | `checkDesignDetection(repoRoot)` | doctor は DB 集約結果を `design-detection` として 1 surface で報告する。既存 file-driven check の詳細 message を重複出力せず、DB fact の欠落/blocked/open だけを hard gate 化する。 |
+| U-DESIGNDB-R5 | `projectDesignQualityCoverage(repoRoot, db)` (#889) | harness 配置の設計 root (`docs/design/harness` / `dev/docs/design/harness`) が無い repo では、coverage 行も `design-quality-load-error` も出さない。root があり入力が欠ける場合は `design-quality-load-error` を残す。 |
+| U-DESIGNDB-R6 | `loadL6FrCoverageDocs(repoRoot)` (#889) | FR registry を harness の install 先ではなく `repoRoot` から読む。 |
 
 ## PLAN-L6-40 Route Filing Review Surface Addendum (2026-07-08)
 
