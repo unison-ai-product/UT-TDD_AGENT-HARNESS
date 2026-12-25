@@ -1,16 +1,12 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { verifyConsumerRuntimeReleaseAssets } from "../../src/setup/consumer-runtime-release.ts";
 import * as setupApi from "../../src/setup/index.ts";
 import {
-  copyRuntimeUpdateInstallerCase,
   createRuntimeUpdateFixture,
   type RuntimeFixture,
   removeRuntimeUpdateFixtureTree,
-  runtimeUpdateActivePointer,
-  snapshotRuntimeUpdateTree,
 } from "./support/consumer-runtime-update-fixture.ts";
 import { createRuntimeUpdateOracleRunner } from "./support/consumer-runtime-update-red-helper.ts";
 import { describe, heavyAfterAll, heavyBeforeAll } from "./support/hook-bounds.ts";
@@ -85,66 +81,7 @@ function addHistoryFormatV2(bytes: Uint8Array): Buffer {
   return Buffer.from(source, "utf8");
 }
 
-async function proveHistoryFormatV2Candidate(input: {
-  readonly consumerRoot: string;
-  readonly priorPointer: ReturnType<typeof runtimeUpdateActivePointer>;
-  readonly nextFixture: RuntimeFixture;
-}): Promise<string[]> {
-  const treeBefore = snapshotRuntimeUpdateTree(input.consumerRoot);
-  const priorLauncher = readFileSync(join(input.consumerRoot, ".ut-tdd", "bin", "ut-tdd.mjs"));
-  const compiledPath = join(
-    input.nextFixture.releaseDir,
-    setupApi.releaseArtifactFileNames(input.nextFixture.tag).compiledEsm,
-  );
-  const verified = verifyConsumerRuntimeReleaseAssets({
-    releaseDirectory: input.nextFixture.releaseDir,
-    tag: input.nextFixture.tag,
-    expectedConsumerDigest: input.nextFixture.anchor,
-    executingModulePath: compiledPath,
-  });
-  expect(verified.document.release.tag).toBe(input.nextFixture.tag);
-
-  const probe = copyRuntimeUpdateInstallerCase(fixture);
-  try {
-    const freshInstall = invokeReleaseSetup(input.nextFixture, probe.consumerRoot);
-    expect(`${freshInstall.stdout}\n${freshInstall.stderr}`).toContain(
-      "identity_repository_unbound",
-    );
-    expect(freshInstall.status).toBe(2);
-    const bundle = runtimeUpdateActivePointer(probe.consumerRoot);
-    const history = readFileSync(join(bundle.bundlePath, "history.jsonl"), "utf8")
-      .trim()
-      .split("\n")
-      .map((line) => JSON.parse(line) as Record<string, unknown>);
-    expect(history.at(-1)?.history_format_version).toBe(2);
-    const bLauncher = join(probe.consumerRoot, ".ut-tdd", "bin", "ut-tdd.mjs");
-    const bStatus = spawnSync(process.execPath, [bLauncher, "status", "--json"], {
-      cwd: probe.consumerRoot,
-      encoding: "utf8",
-      windowsHide: true,
-      env: { ...process.env, CI: "true" },
-    });
-    expect(bStatus.status, bStatus.stderr).toBe(0);
-    rmSync(bLauncher);
-    writeFileSync(bLauncher, priorLauncher, { mode: 0o444 });
-    const aStatus = spawnSync(process.execPath, [bLauncher, "status", "--json"], {
-      cwd: probe.consumerRoot,
-      encoding: "utf8",
-      windowsHide: true,
-      env: { ...process.env, CI: "true" },
-    });
-    expect(aStatus.status).not.toBe(0);
-    expect(`${aStatus.stdout}\n${aStatus.stderr}`).toMatch(
-      /consumer_runtime_(?:digest_mismatch|resolution_denied)/,
-    );
-  } finally {
-    removeRuntimeUpdateFixtureTree(probe.root);
-  }
-  expect(readFileSync(input.priorPointer.path)).toEqual(input.priorPointer.bytes);
-  return treeBefore;
-}
-
-describe("consumer runtime launcher compatibility Red", () => {
+describe("consumer runtime launcher update", () => {
   heavyBeforeAll(["pack", 300_000], async () => {
     fixture = await createRuntimeUpdateFixture();
   });
@@ -168,26 +105,8 @@ describe("consumer runtime launcher compatibility Red", () => {
       }),
   );
 
-  it("control: versioned B is valid and its history is rejected by the A launcher", async () => {
-    let treeBefore: string[] = [];
-    await runOracle({
-      updateCompiledBytes: addHistoryFormatV2,
-      beforeUpdate: async (input) => {
-        treeBefore = await proveHistoryFormatV2Candidate(input);
-      },
-      installUpdate: async () => {
-        throw new Error("control stopped after candidate proof");
-      },
-      expectUpdateError: (error, { consumerRoot, priorPointer }) => {
-        expect(readFileSync(priorPointer.path)).toEqual(priorPointer.bytes);
-        expect(snapshotRuntimeUpdateTree(consumerRoot)).toEqual(treeBefore);
-        expect(String(error)).toContain("control stopped after candidate proof");
-      },
-    });
-  }, 120_000);
-
-  it("U-RTUPD-008: incompatible B history is refused before pointer switch", async () => {
-    let treeBefore: string[] = [];
+  it("U-RTUPD-008: a release that changes the history format updates the launcher with the pointer", async () => {
+    let priorLauncher = Buffer.alloc(0);
     await runOracle({
       updateCompiledBytes: addHistoryFormatV2,
       installUpdate: async (releaseFixture, { consumerRoot }) => {
@@ -195,14 +114,19 @@ describe("consumer runtime launcher compatibility Red", () => {
         if (result.status !== 0) throw new Error(`${result.stdout}\n${result.stderr}`);
         return { status: "installed" };
       },
-      beforeUpdate: async (input) => {
-        treeBefore = await proveHistoryFormatV2Candidate(input);
+      beforeUpdate: ({ consumerRoot }) => {
+        priorLauncher = readFileSync(join(consumerRoot, ".ut-tdd", "bin", "ut-tdd.mjs"));
       },
-      expectUpdateError: (error, { consumerRoot, priorPointer }) => {
-        expect(readFileSync(priorPointer.path)).toEqual(priorPointer.bytes);
-        expect(snapshotRuntimeUpdateTree(consumerRoot)).toEqual(treeBefore);
-        expect(String(error)).toContain("consumer_runtime_identity_mismatch");
-        expect(String(error)).not.toContain("consumer_runtime_update_unsupported");
+      afterUpdate: ({ consumerRoot }) => {
+        const launcher = join(consumerRoot, ".ut-tdd", "bin", "ut-tdd.mjs");
+        expect(readFileSync(launcher)).not.toEqual(priorLauncher);
+        const status = spawnSync(process.execPath, [launcher, "status", "--json"], {
+          cwd: consumerRoot,
+          encoding: "utf8",
+          windowsHide: true,
+          env: { ...process.env, CI: "true" },
+        });
+        expect(status.status, status.stderr).toBe(0);
       },
     });
   }, 120_000);

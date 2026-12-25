@@ -148,7 +148,6 @@ export function createSetupConsumerRuntimeInput(input: {
     ...(input.rebuild ? { rebuild: input.rebuild } : {}),
     ...(input.prior
       ? {
-          prior_bundle: input.prior.bundle,
           prior_bundle_digest: input.prior.bundle.bundle_digest,
           prior_history_tip_digest: input.prior.historyTipDigest,
           history_sequence: input.prior.historySequence + 1,

@@ -35,7 +35,7 @@ issue: 481
 ## 2. 実測 (origin/main `0394be4a2`、2026-12-04)
 
 1. **setup は新しい版自身のコードで動く**。`verifyConsumerRuntimeReleaseAssets` は、実行中の module の bytes が Release の compiled ESM と一致することを確かめる (`src/setup/consumer-runtime-release.ts:179`、`executingModulePath` は `src/cli.ts:3607`)。したがって setup 経路で「新しい版の登録簿」は、**実行中のコードに組み込まれた登録簿**である。Release に新しい asset を足す必要は無い。
-2. **bundle のファイル集合は 7 つで固定**。版上げで集合が変わると launcher の互換が崩れ、切り替えの前に拒否される (`consumer-runtime-update.md` §9.1、`assertLauncherCompatible` は `src/setup/index.ts:465`)。登録簿を bundle の中に置くことはできない。
+2. **bundle のファイル集合は 7 つで固定**。bundle の検査と launcher がこの集合を前提にする (`consumer-runtime-update.md` §9.1)。登録簿を bundle の中に置くことはできない。
 3. **install の port の順序** (`src/setup/consumer-node-runtime.ts:1304-1320`): `readConsumerIdentity` → `verifySealedAggregate` → `verifyNodeGeneration` → `acquireConsumerLock` → `snapshotPriorActivePointer` → `createPrivateStaging` → `writeGenerationAndReceipt` → `fsyncStaging` → `sealActivationBundle` → `atomicRenameActivePointerCAS` → `verifyActiveBundle` → reconcile。consumer tree への最初の書き込みは `createPrivateStaging` である (lock を除く)。
 4. **登録簿の family は 0 件** (本書の初版時点。最初の family は §13 で登録する)。既存の 31 種の記録には envelope (`schema_id` / `schema_revision`) が無い (`record-schema-compat.md` §1)。
 5. **Windows では読み取り専用で開いた directory の fd を fsync できない** (r4 で追加。2026-12-07、Node v24.22.3、win32 / Windows 11、NTFS の C: ドライブ)。`openSync(dir, "r")` は成功し、続く `fsyncSync(fd)` が `EPERM` (errno -4048、syscall `fsync`) で失敗する。数値と、方式を決めた経緯は §12。

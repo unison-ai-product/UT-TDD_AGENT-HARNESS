@@ -40,7 +40,6 @@ import { isConsumerLocalRuntimeAdmission } from "./consumer-local-runtime-admiss
 import {
   buildConsumerNodeRuntimeBundle,
   buildConsumerNodeRuntimePayloads,
-  type ConsumerNodeRuntimeBundle,
   type ConsumerNodeRuntimeIdentity,
   installConsumerNodeRuntimeOnFilesystem,
   renderConsumerNodeWrapper,
@@ -379,7 +378,9 @@ export async function installConsumerRuntimeRelease(
         throw new Error("generation_receipt_mismatch");
       const replay = { runtimeRoot, generationId: previous.generation_id, operationId };
       ensureReplayForSetup(recordSchemaOptions(input), replay);
-      if (input.runtimeOnly) ensureConsumerRuntimeLauncher(consumerRoot);
+      // main root では launcher も書き直す。版上げが pointer の切り替えの後で止まっても、再実行で直る。
+      if (input.runtimeOnly || (!input.expectedPin && !input.isLinkedWorktree))
+        ensureConsumerRuntimeLauncher(consumerRoot);
       let written: readonly string[] = [];
       if (!input.expectedPin && !input.isLinkedWorktree) {
         replayCanary7ClaudeGuardMigration(consumerRoot);
@@ -470,33 +471,6 @@ export const setupConsumerWorktreeRuntime = (
     }),
   );
 
-function assertLauncherCompatible(
-  prior: { readonly bundle: ConsumerNodeRuntimeBundle; readonly history: Uint8Array },
-  next: { readonly bundle: ConsumerNodeRuntimeBundle; readonly history: Uint8Array },
-): void {
-  const keys = (value: object) => Object.keys(value).sort().join("\0");
-  if (keys(prior.bundle.files) !== keys(next.bundle.files))
-    throw new Error("consumer_runtime_identity_mismatch");
-  try {
-    const tip = (bytes: Uint8Array): Record<string, unknown> => {
-      const lines = Buffer.from(bytes).toString("utf8").trim().split(/\r?\n/);
-      const value: unknown = JSON.parse(lines.at(-1) ?? "null");
-      if (!value || typeof value !== "object" || Array.isArray(value))
-        throw new Error("invalid history tip");
-      return value as Record<string, unknown>;
-    };
-    const priorTip = tip(prior.history);
-    const nextTip = tip(next.history);
-    if (
-      keys(priorTip) !== keys(nextTip) ||
-      Object.keys(priorTip).some((key) => typeof priorTip[key] !== typeof nextTip[key])
-    )
-      throw new Error("consumer_runtime_identity_mismatch");
-  } catch {
-    throw new Error("consumer_runtime_identity_mismatch");
-  }
-}
-
 /**
  * Production setup ingress for a sealed release aggregate.  The caller must
  * provide the actual compiled bytes and the producer's NodeBootstrapReceipt;
@@ -531,11 +505,6 @@ export async function installConsumerRuntimeFromSetup(
       : { prior_history_tip_digest: input.prior_history_tip_digest }),
     ...(input.history_sequence === undefined ? {} : { history_sequence: input.history_sequence }),
   });
-  if (input.prior_bundle && input.prior_history)
-    assertLauncherCompatible(
-      { bundle: input.prior_bundle, history: input.prior_history },
-      { bundle, history: payloads.history },
-    );
   const result = await installConsumerNodeRuntimeOnFilesystem({
     identity: input.identity,
     bundle,

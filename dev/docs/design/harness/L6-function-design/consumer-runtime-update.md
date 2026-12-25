@@ -33,7 +33,7 @@ issue: 930
 2. 新 generation の bundle を、旧 generation と別の path へ実体化する (`generation_id` が bundle の置き場を分ける)。旧 bundle には書かない。
 3. 新 bundle の identity・receipt・ファイル digest を、新規 install と同じ検査で確かめる。
 4. 上の全てが成功した後にだけ、active pointer (`.ut-tdd/runtime/activation/active.json`) を新 generation へ切り替える。切り替えは 1 回の atomic な置き換え (同一 directory の一時ファイル + rename) とし、半端な内容の pointer を観測させない。
-5. launcher (`.ut-tdd/bin/ut-tdd.mjs`) は pointer を介して bundle を解決するので、版上げで launcher を書き換えない (互換の判定は §9.1)。
+5. main root の版上げは、pointer の切り替えの後に launcher (`.ut-tdd/bin/ut-tdd.mjs`) も新しい版の内容へ置き換える (§9.1)。
 6. 同じ版 (release_id・artifact_set_digest・compiled_esm_digest・generation_id が全て一致) の再実行は `already-installed` とし、bundle・pointer・history を書き換えない。未移行の旧 guard 登録があれば、§3.2 の処理で移行する。
 
 ### 3.1 契約上の関数シグネチャ
@@ -43,7 +43,6 @@ issue: 930
 - `verifyConsumerRuntimeReleaseAssets(assets, anchorDigest) => VerifiedRelease`: 既存。外部 anchor の digest に対して新 asset を検証する。失敗は既存の検証失敗の符号 (§3 手順 1、§9 決定 b)。
 - `isLinkedWorktreeCheckout(root) => boolean`: 既存。setup の入口で 1 回だけ main root か否かを判定し、結果は明示の引数で下層へ渡す (§9 決定 b)。
 - `installConsumerNodeRuntime(input, isMainRoot) => InstallResult`: 既存の setup の本体に、判定済みの `isMainRoot` を渡すよう拡張する。main root では別の版を `updated` として通し、worktree に別の版がある場合だけ `consumer_runtime_update_unsupported` で拒否する。同じ版の再実行は `already-installed` (§3 手順 6、§9 決定 b)。
-- `assertLauncherCompatible(priorBundle, newBundle) => void` (新設): bundle のファイル集合と history の field の形式が変わらないことを、切り替えの前に確かめる。非互換は既存の検証失敗の符号で拒否する (§9.1)。
 - `publishActivePointer(activation, newBundle) => ActivePointerResult` (新設): 手順 4 の atomic な置き換え (一時ファイル + rename)。rename の前の失敗は旧 pointer と mode を保つ。復元できない失敗と rename の後の失敗は `consumer_runtime_indeterminate` (§4、§9 技術 4)。
 - `deriveOperationId(tag, generationId) => string` (新設の名前。実体は `consumer-runtime-install.ts` の operationId 生成): `hash(tag + NUL + generationId)` の決定的な生成を新 generation でも使う (§9 技術 2)。
 
@@ -153,19 +152,18 @@ control の指示にあった `setup-guide.md` の `:108`・`:158` は、2026-11
 
 **技術**
 
-1. **launcher**: 既存 launcher と互換な更新に限り据え置く。非互換なら **切り替えの前に** 拒否する。launcher に版の固定は無く、pointer から entry を解決する (`src/setup/consumer-node-runtime.ts:628-642`。pointer の読みは `:637`、`spawnSync` は `:702`)。ただし receipt / history の検証ロジックを内蔵する (`:697-701`) ので、互換性の判定を契約に書く (§9.1)。行は control の範囲 (`:628-642,702`) と一致した。
+1. **launcher**: 版上げで置き換える (§9.1)。
 2. **`operation_id`**: 既存の決定的な生成 `hash(tag + NUL + generationId)` (`src/setup/consumer-runtime-install.ts:104-107`) を新 generation でも使う。ランダム採番や旧 ID の流用はしない。旧との連続性は `prior_bundle_digest`・`prior_history_tip_digest`・history の sequence で束縛する (`src/setup/consumer-node-runtime.ts:298-315`。実測の該当は `:301-303` と `:307-314`)。
 3. **同じ `release_id` で artifact が違う場合**: #930 では拒否し、新しい `release_id` を求める。consumer が `generation_id` を採番し直して通してはいけない (`src/setup/consumer-runtime-release.ts:403-407`、`generation_receipt_mismatch`。同じ検査が `:517` にもある)。
 4. **Windows の EPERM**: 自動で再試行しない。rename の前の失敗なら旧 pointer と mode を保って失敗を返す。復元できない場合と rename の後の失敗は indeterminate とする (`src/setup/consumer-node-runtime.ts:1186-1217`。fault 注入点 `atomicRenameActivePointerCAS` は `:1203`、rename は `:1204`。control の範囲 `:1188-1217` は pointer の temp 書き込み (`:1186`) の 2 行後から始まっていたので、`:1186` から数えた)。
 
-### 9.1 launcher の互換判定
+### 9.1 launcher の更新
 
-launcher は pointer の 3 つの key (`bundle_digest`・`bundle_path`・`entry_path`) を読み、bundle の 7 ファイルの存在と、marker / consumer receipt / history / operation の検証 (`history_sequence`・`prior_bundle_digest`・`history_tip_digest` の形式を含む) を内蔵する (`src/setup/consumer-node-runtime.ts:637-701`)。
+launcher は pointer の 3 つの key (`bundle_digest`・`bundle_path`・`entry_path`) を読み、bundle の 7 ファイルと marker / consumer receipt / history / operation を検証する。bundle の形式は版で変わり得るので、版上げは launcher も置き換える。互換の判定と、非互換な版の拒否はしない (Issue #3088 B14)。
 
-- **互換の定義**: 版上げが、(1) bundle のファイル集合 (7 ファイル) を変えず、(2) launcher が検査する history の field の形式を変えないこと。この 2 つを満たす更新に限り、launcher は据え置く。
-- **非互換の扱い**: どちらかを変える Release は、**切り替えの前に** 既存の検証失敗の符号で拒否する (§9 決定 b。新しい符号は足さない)。
-- **観測 (固定値ではない)**: 公開済みの canary.8 と canary.9 の asset では、`.ut-tdd/bin/ut-tdd.mjs` の bytes が同一だった (11310 bytes、sha256 `3b1c3d67…`、control の実測、2026-11-27)。launcher は版に依らない汎用の実装で、版ごとの違いは bundle 側の `ut-tdd.mjs` にある。この sha256 は観測であり、契約の定数にしない (launcher の実装が変われば値は変わる)。互換の判定は byte 同一ではなく、上の定義で行う。
-- **版の同一性の確かめ方**: `active.json` は `bundle_digest`・`bundle_path`・`entry_path` だけを持ち、`bundle_digest` は導入先の path を含む。同じ版でも導入先ごとに値が違うので、**版の同一性の判定に `bundle_digest` を使わない**。bundle の `ut-tdd.mjs` の bytes (compiled ESM の digest) か receipt で確かめる。対の L7 の 001・006・009 はこの方法で版を見る。
+- 置き換えは pointer の切り替えの後に行う。失敗は `consumer_runtime_indeterminate` とし、同じ Release の再実行 (`already-installed`) が launcher を書き直す。
+- 版の同一性の判定に `bundle_digest` を使わない。`bundle_digest` は導入先の path を含むので、bundle の `ut-tdd.mjs` の bytes (compiled ESM の digest) か receipt で確かめる。対の L7 の 001・006・009 はこの方法で版を見る。
+- linked worktree の launcher は、その worktree の版上げでだけ置き換わる。
 
 ## 10. 凍結前の実測
 

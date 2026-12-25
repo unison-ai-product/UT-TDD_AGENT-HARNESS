@@ -264,13 +264,15 @@ export function createConsumerRuntimeOnlyInstaller<TSnapshot>(ports: {
     { fault = input.fault, refreshFiles }: ConsumerRuntimeUpdateOptions = {},
   ): Promise<SetupResult> => {
     ports.assertSetupRuntimeRoot(input.identity, repoRoot);
-    const launcher = captureRuntimeLauncher(repoRoot).launcher;
-    if (!launcher) throw new Error("consumer_runtime_setup_snapshot:launcher");
+    const launcherSnapshot = captureRuntimeLauncher(repoRoot);
+    if (!launcherSnapshot.launcher) throw new Error("consumer_runtime_setup_snapshot:launcher");
 
     const consumerRuntime = await ports.installConsumerRuntimeFromSetup({ ...input, fault });
     if (!consumerRuntime.result.ok) throw consumerRuntimeInstallFailure(consumerRuntime.result);
     try {
       fault?.("afterRuntimePublish");
+      // launcher は bundle の形式を検査するので、版と一緒に新しくする。
+      writeRuntimeLauncher(launcherSnapshot);
       const guardsMigrated = migrateCanary7ClaudeGuards(repoRoot);
       const recording = migrateCanary7RecordingHooks(repoRoot, fault);
       const migrated = [
