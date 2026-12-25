@@ -1,0 +1,8 @@
+{
+  "pairs": [
+    {
+      "design": "dev/docs/design/harness/L6-function-design/redteam-rerun-tool.md",
+      "testDesign": "dev/docs/test-design/harness/L7-unit/L7-redteam-rerun-tool-test-design.md"
+    }
+  ]
+}
