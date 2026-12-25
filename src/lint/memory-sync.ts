@@ -16,9 +16,9 @@ import { execFileSync } from "node:child_process";
  * 相手から見えるが、永続性・別 worktree・branch 切替に耐えるのは origin 到達のみであり、
  * これは「引き継ぎ・検証の基準点 = HEAD」規律と整合する。
  *
- * 段階:
- * - untracked / 未コミット変更 = **error** (配達経路が無い、または内容が届いていない)
- * - commit 済みだが origin 未到達 = **warn** (in-flight ブランチの正常運用を止めない)
+ * 段階 (doctor はどれも赤にしない。別 lane の書きかけで自分の作業を止めないため、#3088 C-16):
+ * - untracked / 未コミット変更 = **warning** (配達経路が無い、または内容が届いていない)
+ * - commit 済みだが origin 未到達 = **note** (in-flight ブランチの正常運用)
  */
 
 export type MemorySyncState =
@@ -76,7 +76,7 @@ export function memorySyncMessages(result: MemorySyncResult): string[] {
       .join(", ");
     const more = result.violations.length > 5 ? ` (+${result.violations.length - 5}件)` : "";
     messages.push(
-      `memory-sync - violation: 共有 memory が未共有 ${result.violations.length}件 — ${sample}${more}。` +
+      `memory-sync - warning: 共有 memory が未共有 ${result.violations.length}件 — ${sample}${more}。` +
         `.ut-tdd/memory は Claude/Codex 共有の正本であり、commit + push されない限り相手ランタイム・` +
         `別 worktree・branch 切替後には存在しない (書いた側だけが「共有した」と認識する沈黙欠落)`,
     );
@@ -94,8 +94,8 @@ export function memorySyncMessages(result: MemorySyncResult): string[] {
   }
   if (!result.originResolved) {
     messages.push(
-      `memory-sync - violation: ${result.originRef} を解決できず共有到達を判定不能 ` +
-        "(origin 到達を証明できないため hard gate は fail-close)",
+      `memory-sync - warning: ${result.originRef} を解決できず共有到達を判定不能 ` +
+        "(origin 到達は未確認)",
     );
   }
   // origin を解決できない環境で「すべて到達」と言わない (未評価と OK を混同しない)。

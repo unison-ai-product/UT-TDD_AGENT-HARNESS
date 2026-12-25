@@ -65,9 +65,8 @@ export function checkOracleTestTrace(repoRoot: string): { messages: string[]; ok
 }
 
 /**
- * memory-sync hard gate (PLAN-L7-468 PR-B、issue #175): 共有 memory が commit / push されず
- * 「共有したつもり」で沈黙する欠落を fail-close 検出する。実測 (2026-07-28) では引き継ぎ目的で
- * 書かれた 15 件が未コミットのまま残り、同時に origin 追跡分 32 件がローカルに欠落していた。
+ * memory-sync (PLAN-L7-468 PR-B、issue #175): 共有 memory が commit / push されず沈黙する欠落を
+ * 警告する。未共有と origin 未解決は赤にしない (#3088 C-16)。
  */
 export function checkMemorySync(repoRoot: string): { messages: string[]; ok: boolean } {
   if (!existsSync(repoRoot)) {
@@ -75,7 +74,7 @@ export function checkMemorySync(repoRoot: string): { messages: string[]; ok: boo
   }
   try {
     const r = analyzeMemorySync(loadMemorySyncInput(repoRoot));
-    return { messages: memorySyncMessages(r), ok: r.ok && r.originResolved };
+    return { messages: memorySyncMessages(r), ok: true };
   } catch {
     return {
       messages: ["memory-sync - violation: 共有 memory の同期状態を読めなかった"],

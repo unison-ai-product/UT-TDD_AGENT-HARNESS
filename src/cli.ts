@@ -3349,6 +3349,7 @@ memory
           },
         });
         process.stdout.write(`memory: wrote ${entry.source_path}\n`);
+        process.stderr.write("memory: commit して push するまで、ほかの lane には届かない\n");
         const operationId = opts.operationId?.trim() || entry.content_hash.slice(0, 16);
         if (opts.notifyClaude) {
           const deliveryPath = notifyClaudeFromMemory({

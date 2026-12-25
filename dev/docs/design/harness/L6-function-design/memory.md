@@ -159,8 +159,9 @@ entry は再配送しない。新しい ledger、hook、利用者操作は追加
   **無音では終わらせない**。DB 由来の段を読めなかった場合は劣化 digest (理由 + HEAD + 正本ファイル由来の
   memory) を出力する。「引き継ぎ情報が無い」と「読めなかった」を呼び手が区別できることが契約であり、
   完全無出力は違反 (PLAN-L7-189 §5、issue #175)。
-- 共有 memory の同期は `memory-sync` gate が判定する。「共有済み」= **origin 到達**。untracked と
-  未コミット変更は error、commit 済み origin 未到達は note。origin を解決できない環境では
+- 共有 memory の同期は `memory-sync` が判定する。「共有済み」= **origin 到達**。untracked と
+  未コミット変更は warning、commit 済み origin 未到達は note とし、doctor は赤にしない (#3088 C-16)。`memory add` は
+  書いた側へ、commit と push まで届かないことを出力する。origin を解決できない環境では
   「すべて到達」と主張しない (未評価と OK を混同しない)。
 
 ## §4 エッジケース

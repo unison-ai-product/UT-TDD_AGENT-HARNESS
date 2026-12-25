@@ -49,7 +49,7 @@ describe("memory-sync (PLAN-L7-468 PR-B)", () => {
       expect(result.violations[0]?.state).toBe("untracked");
       expect(result.violations[0]?.source_path).toBe(".ut-tdd/memory/project-untracked.md");
       const messages = memorySyncMessages(result);
-      expect(messages.join("\n")).toContain("memory-sync - violation");
+      expect(messages.join("\n")).toContain("memory-sync - warning");
       expect(messages.join("\n")).toContain("project-untracked.md(untracked)");
     } finally {
       removeTestTree(repo);
@@ -117,7 +117,7 @@ describe("memory-sync (PLAN-L7-468 PR-B)", () => {
       expect(result.originResolved).toBe(false);
       expect(result.ok).toBe(false);
       const joined = memorySyncMessages(result).join("\n");
-      expect(joined).toContain("violation");
+      expect(joined).toContain("warning");
       expect(joined).toContain("判定不能");
       expect(joined).not.toContain("memory-sync — OK");
     } finally {
