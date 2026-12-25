@@ -26,7 +26,8 @@ AC-040 (b) は「owner 以外が L3 / L4 の文書を freeze する」ことを 
 freeze は repo 内に専用の入口を持たない。`operating-rules-review-merge.md` §設計 doc の status を confirmed にする条件のとおり、著者が `status: draft` から `status: confirmed` へ 1 行だけを変える freeze commit を積む運用である。したがって検査点は、その commit を含む PR の diff に置く。既存の CI step `github design-protection` (`.github/workflows/harness-check.yml`) は base と head を既に受け取っているので、同じ入口から呼ぶ (§5)。
 
 - 対象 path は `docs/design/harness/L3-*/**/*.md` と `docs/design/harness/L4-*/**/*.md` (AC-040 の文言どおり L3 / L4 に限る。L0〜L2 と L5 以降は対象外で、AC-040 (a) の lint が別に見る)。
-- freeze と見なす条件は、merge-base..head の区間で path に触れる commit を古い順にたどり、commit の親側の blob の `status` が `confirmed` でなく (または path が無い)、その commit の blob の `status` が `confirmed` である遷移 1 つ 1 つである。merge-base と head の両端だけを比べない。base が `confirmed` の文書を PR 内で `draft` に戻し、再び `confirmed` にした場合も、再び `confirmed` にした commit が freeze 遷移として検査される (両端が `confirmed` でも素通りさせない)。`status` を変えない編集は freeze ではない。
+- 判定は head の状態で行う (#3088 A09)。対象は、merge-base と head の差分に現れ、head で `confirmed` の文書のうち、区間内の commit が `confirmed` でない状態から `confirmed` に変えたものである。freeze した者は、最後にそう変えた commit で見る。途中の commit の不備は、後の commit で `draft` に戻して freeze し直せば直る。両端が `confirmed` でも、区間内で freeze し直していれば検査する。`status` を変えない編集は freeze ではない。
+- merge commit は freeze と数えない (CI が作る PR の merge commit と、main の取り込みを誤って拒まない)。merge の解決で作った freeze は commit を特定できないので deny になる。
 - rename は旧 path と新 path の両方で判定する (改名で対象外の path へ逃がせない)。
 
 ### 2.1 confirmed 文書の本文保護 (Issue #2784)
@@ -46,19 +47,19 @@ freeze は repo 内に専用の入口を持たない。`operating-rules-review-m
 
 | 項目 | 内容 |
 | --- | --- |
-| freeze commit | `git log --format=%H%x00%B merge-base..head -- <path>` のうち、区間内の各 freeze 遷移について、status 行を `confirmed` へ変えた commit (遷移ごとに 1 つ)。各遷移を §3 の規則で別々に検査し、1 つでも不適合なら deny。特定できなければ deny (`dfrz.freeze_commit_unresolved`) |
+| freeze commit | 区間内で最後に status を `confirmed` へ変えた、merge でない commit。特定できなければ deny (`dfrz.freeze_commit_unresolved`) |
 | freeze した者の family | freeze commit の本文の `Co-Authored-By:` trailer を読む。値が `Claude` で始まれば `claude`、`Codex` または `OpenAI` または `GPT` で始まれば `codex`。trailer が無い・どちらでもない・両方ある場合は `unknown` |
 | owner の family | 文書 frontmatter の `owner:` の値の丸括弧の中の語 (`owner: PM (claude)` なら `claude`、`PM (codex)` なら `codex`)。丸括弧が無い・どちらでもない場合は `unknown` |
 
-- `owner: PM` を新たに割り当てた文書を次に freeze するときは、実担当 family を括弧内に記す (`owner: PM (claude)` または `owner: PM (codex)`)。
 - owner の数は既存の `countOwners` を再利用し、数が 1 でなければ deny (`dfrz.owner_count_invalid`)。`countOwners` は丸括弧の中を数えないので、AC-040 (a) の判定は変わらない (CANDIDATE-U-DOWN-006 / 018 が固定済み)。
-- freeze した者または owner のどちらかの family が `unknown` なら deny (`dfrz.family_unknown`)。判定できないことを通過扱いにしない。
+- owner の family が `unknown` (`owner: PM` など、family を書いていない) なら finding なし。照合する相手が無い。
+- owner に family があり、freeze した者の family が `unknown` なら deny (`dfrz.family_unknown`)。
 - 両方が既知で一致しなければ deny (`dfrz.freezer_not_owner`)。
 - 一致すれば finding なし。
 
 ## 4. 既存 owner 欠落文書の扱い
 
-AC-040 は猶予を認めない。この gate は猶予の一覧を持たない。freeze の瞬間だけを見るので、既に `confirmed` で `owner:` を持たない文書は、status を変えない限り評価されない。そうした文書が再び freeze される (draft に戻して confirmed へ) ときは、その PR で `owner:` を 1 名付与し、実担当 family を記さなければ deny になる。
+AC-040 は猶予を認めない。この gate は猶予の一覧を持たない。freeze の瞬間だけを見るので、既に `confirmed` で `owner:` を持たない文書は、status を変えない限り評価されない。そうした文書が再び freeze される (draft に戻して confirmed へ) ときは、その PR で `owner:` を 1 名付与しなければ deny になる。
 
 AC-040 (a) は別で、owner lint は `design-doc-owner-baseline.json` の縮小のみの一覧を使う。今回 L0〜L4 の既存文書 30 件へ `owner: PM` を付け、該当 path を一覧から除いた。残る owner 欠落文書は一覧の対象であり、新しい文書を追加して一覧を増やすことはできない。
 
@@ -79,7 +80,7 @@ AC-040 (a) は別で、owner lint は `design-doc-owner-baseline.json` の縮小
 
 - freeze commit の family は commit trailer の自己申告である。`provider-family-authority.ts` は commit trailer を custody の信頼根として受理しないと定めており、本 gate も custody ではない。CI を通すための lint であり、故意の偽装は防げない (「運用を支える」方針。偽装の防止は provider 別 GitHub App などの外部権限設計で、PO の承認を要する別件)。
 - 実 repo の commit author と committer は全て同一の GitHub user で、runtime を区別できるのは trailer だけである。
-- owner の値は `PM` のような役割名で、family を含まない。AC-040 (b) を機械で見るには、freeze される文書が owner の family を `owner: PM (claude)` の形で宣言する新しい書式を要する。この書式は新規 freeze にだけ求め、既存の `owner: PM` の 72 件は freeze し直すときに直す。
+- owner の値は `PM` のような役割名で、family を含まない。AC-040 (b) を機械で見られるのは、`owner: PM (claude)` の形で family を宣言した文書だけである。書いていない文書は検査しない。
 
 ## 7. 非スコープ
 

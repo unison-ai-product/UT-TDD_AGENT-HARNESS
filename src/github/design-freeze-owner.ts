@@ -30,7 +30,7 @@ export interface DesignFreezeTransition {
   ownerText: string;
   /** owner の人数。frontmatter の元の値から数える (配列を連結した ownerText からは数えない)。省略時は ownerText から数える。 */
   ownerCount?: number;
-  /** freeze を積んだ commit の本文。特定できなければ null。 */
+  /** 最後に confirmed にした commit の本文。特定できなければ null。 */
   freezeCommitMessage: string | null;
 }
 
@@ -106,13 +106,18 @@ export function checkDesignFreezeOwner(input: {
 function findingCodesOf(freeze: DesignFreezeTransition): DesignFreezeOwnerCode[] {
   if (freeze.freezeCommitMessage === null) return ["dfrz.freeze_commit_unresolved"];
   if ((freeze.ownerCount ?? namesIn(freeze.ownerText)) !== 1) return ["dfrz.owner_count_invalid"];
-  const freezer = familyOfCommit(freeze.freezeCommitMessage);
   const owner = ownerFamily(freeze.ownerText);
-  if (freezer === "unknown" || owner === "unknown") return ["dfrz.family_unknown"];
+  // family を書いていない owner は役割名だけの文書で、照合する相手が無い。
+  if (owner === "unknown") return [];
+  const freezer = familyOfCommit(freeze.freezeCommitMessage);
+  if (freezer === "unknown") return ["dfrz.family_unknown"];
   return freezer === owner ? [] : ["dfrz.freezer_not_owner"];
 }
 
-/** merge-base..head の区間で、L3 / L4 文書を `status: confirmed` にした遷移を古い順に集める。 */
+/**
+ * head で confirmed の L3 / L4 文書のうち、この PR が freeze したものを集める。owner は head の値、freeze した者は
+ * 区間で最後に confirmed にした commit で見る。途中の commit の不備は、後の commit で直せる (#3088 A09)。
+ */
 export function readDesignFreezes(
   git: GitCommandPort,
   baseRef: string,
@@ -125,12 +130,34 @@ export function readDesignFreezes(
   const mergeBase = decodeUtf8(git.run(["merge-base", "--end-of-options", base, head])).trim();
   if (!/^[0-9a-f]{40,64}$/i.test(mergeBase))
     throw new GitDiffAdapterError("git-command-failed", "git merge-base returned no commit");
+  const confirmed = confirmedDocs(git, [mergeBase, head]);
+  if (confirmed.length === 0) return [];
+  // merge commit は取り込んだ側の freeze を含むので数えない。merge の解決で作った freeze は commit を特定できず拒否になる。
   const commits = decodeUtf8(
-    git.run(["rev-list", "--reverse", "--topo-order", `${mergeBase}..${head}`]),
+    git.run(["rev-list", "--topo-order", "--no-merges", `${mergeBase}..${head}`]),
   )
     .split("\n")
     .filter((line) => line !== "");
-  return commits.flatMap((commit) => freezesInCommit(git, commit));
+  const lastFreeze = new Map<string, string>();
+  for (const commit of commits) {
+    for (const doc of confirmedDocs(git, [commit])) {
+      if (doc.wasConfirmed) continue;
+      for (const id of doc.ids) if (!lastFreeze.has(id)) lastFreeze.set(id, commit);
+    }
+  }
+  return confirmed.flatMap(({ path, ids, text, wasConfirmed }) => {
+    const commit = ids.map((id) => lastFreeze.get(id)).find((sha) => sha !== undefined);
+    if (commit === undefined && wasConfirmed) return [];
+    return [
+      {
+        path,
+        ownerText: ownerTextOf(text),
+        ownerCount: namesIn(frontmatterData(text)?.owner),
+        freezeCommitMessage:
+          commit === undefined ? null : decodeUtf8(git.run(["log", "-1", "--format=%B", commit])),
+      },
+    ];
+  });
 }
 
 interface RawChange {
@@ -141,34 +168,38 @@ interface RawChange {
   to: string;
 }
 
-function freezesInCommit(git: GitCommandPort, commit: string): DesignFreezeTransition[] {
-  // -m: merge commit は各 parent との差分を別々に出す (無指定だと空になり検査を素通りする)。
-  const raw = git.run(["diff-tree", "-m", "--root", "--no-commit-id", "-r", "-M", "-z", commit]);
+interface ConfirmedDoc {
+  path: string;
+  /** 移動の前後の文書 ID。 */
+  ids: string[];
+  text: string | null;
+  wasConfirmed: boolean;
+}
+
+/** commit 1 つの変更、または 2 つの commit の差分のうち、変更後が confirmed の L3 / L4 文書。 */
+function confirmedDocs(git: GitCommandPort, range: readonly string[]): ConfirmedDoc[] {
+  const raw = git.run(["diff-tree", "--root", "--no-commit-id", "-r", "-M", "-z", ...range]);
   const changes = parseRawChanges(splitNul(raw));
   // 本文が大きく変わった移動は rename にならず削除と追加に分かれる。移動元の status と比べるため、文書 ID で対にする。
   const deletedShas = new Map(
     changes.filter((c) => c.status === "D").map((c) => [placedDocId(c.from), c.oldSha]),
   );
-  const transitions: DesignFreezeTransition[] = [];
-  const seenPaths = new Set<string>();
-  let message: string | undefined;
-  for (const change of changes) {
-    const scopedPath = [change.from, change.to].find(isScopedPath);
-    if (scopedPath === undefined || change.status === "D" || seenPaths.has(scopedPath)) continue;
-    const after = blobTextOf(git, change.newSha);
+  return changes.flatMap((change) => {
+    const path = [change.from, change.to].find(isScopedPath);
+    if (path === undefined || change.status === "D") return [];
+    const text = blobTextOf(git, change.newSha);
+    if (statusOf(text) !== "confirmed") return [];
     const movedFrom = change.status === "A" ? deletedShas.get(placedDocId(change.to)) : undefined;
     const before = blobTextOf(git, movedFrom ?? change.oldSha);
-    if (statusOf(after) !== "confirmed" || statusOf(before) === "confirmed") continue;
-    seenPaths.add(scopedPath);
-    message ??= decodeUtf8(git.run(["log", "-1", "--format=%B", commit]));
-    transitions.push({
-      path: scopedPath,
-      ownerText: ownerTextOf(after),
-      ownerCount: namesIn(frontmatterData(after)?.owner),
-      freezeCommitMessage: message,
-    });
-  }
-  return transitions;
+    return [
+      {
+        path,
+        ids: [placedDocId(change.from), placedDocId(change.to)],
+        text,
+        wasConfirmed: statusOf(before) === "confirmed",
+      },
+    ];
+  });
 }
 
 function parseRawChanges(fields: readonly string[]): RawChange[] {

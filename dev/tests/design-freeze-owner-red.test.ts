@@ -180,7 +180,7 @@ describe("design freeze owner gate: checkDesignFreezeOwner", () => {
     expect(result.findings).toEqual([{ path: L3_PATH, code: "dfrz.freezer_not_owner" }]);
   });
 
-  it("U-DFRZ-007: family が unknown なら family_unknown (通さない)", async () => {
+  it("U-DFRZ-007: freeze した者が不明なら family_unknown、owner に family が無ければ通す", async () => {
     const { checkDesignFreezeOwner } = await freezeModule();
     const result = checkDesignFreezeOwner({
       freezes: [
@@ -189,10 +189,7 @@ describe("design freeze owner gate: checkDesignFreezeOwner", () => {
       ],
     });
     expect(result.ok).toBe(false);
-    expect(result.findings).toEqual([
-      { path: L3_PATH, code: "dfrz.family_unknown" },
-      { path: L4_PATH, code: "dfrz.family_unknown" },
-    ]);
+    expect(result.findings).toEqual([{ path: L3_PATH, code: "dfrz.family_unknown" }]);
   });
 
   it("U-DFRZ-008: owner が 0 名または 2 名なら owner_count_invalid", async () => {
@@ -211,7 +208,7 @@ describe("design freeze owner gate: checkDesignFreezeOwner", () => {
     const violationB = {
       ...DFRZ_OK,
       path: L4_PATH,
-      ownerText: "PM",
+      ownerText: "",
     };
     const ok = { ...DFRZ_OK, path: "dev/docs/design/harness/L4-basic-design/c.md" };
     const forward = checkDesignFreezeOwner({ freezes: [violationA, violationB, ok] });
@@ -219,7 +216,7 @@ describe("design freeze owner gate: checkDesignFreezeOwner", () => {
     expect(forward).toEqual(reverse);
     expect(forward.findings.map((f) => `${f.path}:${f.code}`)).toEqual([
       `${L3_PATH}:dfrz.freezer_not_owner`,
-      `${L4_PATH}:dfrz.family_unknown`,
+      `${L4_PATH}:dfrz.owner_count_invalid`,
     ]);
   });
 });
@@ -294,7 +291,7 @@ describe("design freeze owner gate: CLI wiring (実 git repo)", () => {
       const head = commit(root, `docs(design): refreeze a\n\n${CLAUDE_TRAILER}`);
       expect(designProtectionJson(root, base, head).status).toBe(0);
     });
-    // 変種: 非 owner の freeze (commit 1) を後の owner の再 freeze (commit 3) で打ち消さない → 1
+    // 変種: 非 owner の freeze (commit 1) は、後の owner の再 freeze (commit 3) で直せる → 0
     withRepo({ [L3_PATH]: doc("PM (claude)", "draft") }, (root, base) => {
       writeRepoFile(root, L3_PATH, doc("PM (claude)", "confirmed"));
       commit(root, `docs(design): freeze a\n\n${CODEX_TRAILER}`);
@@ -302,8 +299,24 @@ describe("design freeze owner gate: CLI wiring (実 git repo)", () => {
       commit(root, "docs(design): reopen a");
       writeRepoFile(root, L3_PATH, doc("PM (claude)", "confirmed"));
       const head = commit(root, `docs(design): refreeze a\n\n${CLAUDE_TRAILER}`);
-      expect(designProtectionJson(root, base, head).status).toBe(1);
+      expect(designProtectionJson(root, base, head).status).toBe(0);
     });
+    // CI が作る PR の merge commit は freeze と数えない。owner に family が無い文書も通す → 0
+    withRepo(
+      { [L3_PATH]: doc("PM (claude)", "draft"), [L4_PATH]: doc("PM", "draft", "L4") },
+      (root) => {
+        git(root, "checkout", "--quiet", "-b", "pr");
+        writeRepoFile(root, L3_PATH, doc("PM (claude)", "confirmed"));
+        writeRepoFile(root, L4_PATH, doc("PM", "confirmed", "L4"));
+        commit(root, `docs(design): freeze\n\n${CLAUDE_TRAILER}`);
+        git(root, "checkout", "--quiet", "-");
+        writeRepoFile(root, "main.txt", "main\n");
+        const main = commit(root, "chore: main");
+        git(root, "merge", "--quiet", "--no-ff", "-m", "Merge pr into main", "pr");
+        const head = git(root, "rev-parse", "HEAD").trim();
+        expect(designProtectionJson(root, main, head).status).toBe(0);
+      },
+    );
     // merge commit: 両 parent で draft の文書を merge 結果で confirmed にした非 owner の遷移を検査する → 1
     withRepo({ [L3_PATH]: doc("PM (claude)", "draft") }, (root, base) => {
       git(root, "checkout", "--quiet", "-b", "side");
