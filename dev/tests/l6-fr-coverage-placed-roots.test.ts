@@ -88,7 +88,13 @@ describe("L6 FR coverage: 旧配置と新配置 (dev/docs/) の両方で spec �
 
   it("coverage matrix をどちらの配置からも読む", () => {
     for (const dir of [L6_DIR, placed(L6_DIR)]) {
-      const root = fixture({ [`${dir}/fr-unit-coverage.md`]: `matrix ${dir}\n` });
+      const design = "docs/design/harness";
+      const root = fixture({
+        [`${dir}/fr-unit-coverage.md`]: `matrix ${dir}\n`,
+        [`${design}/L1-requirements/functional-requirements.md`]: "# L1\n",
+        [`${design}/L1-requirements/screen-requirements.md`]: "# screen\n",
+        [`${design}/L3-functional/functional-requirements.md`]: "# L3\n",
+      });
       expect(loadL6FrCoverageDocs(root).coverageText).toBe(`matrix ${dir}\n`);
     }
   });

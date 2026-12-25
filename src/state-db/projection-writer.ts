@@ -52,7 +52,7 @@ import { projectModelEvaluations as projectModelEvaluationsApplication } from ".
 import { projectOperationalMetrics as projectOperationalMetricsApplication } from "../projection/application/project-operational-metrics.ts";
 import type { ProjectionEvent } from "../projection/contracts/projection-store.ts";
 import { HARNESS_DB_TABLES } from "../schema/harness-db.ts";
-import { resolveDesignRoot } from "../shared/design-root.ts";
+import { isHarnessDesignRoot, resolveDesignRoot } from "../shared/design-root.ts";
 import { materializeSkillAssets, resolveSkillFiles } from "../shared/embedded-skills.ts";
 import { listLogicalRootFiles } from "../shared/logical-roots.ts";
 import { normalizePath } from "../shared/source-text.ts";
@@ -267,6 +267,9 @@ function projectOneDesignQualityCoverage(
 }
 
 export function projectDesignQualityCoverage(repoRoot: string, db: HarnessDb): void {
+  // 8 検査の入力は harness 配置の設計文書。その root が無い repo は対象が無い (#889)。
+  // 本体で root が失われた場合は、design-detection が coverage の欠落として止める。
+  if (!isHarnessDesignRoot(resolveDesignRoot(repoRoot))) return;
   const expected = new Set<DesignQualityCheckId>(DESIGN_QUALITY_CHECK_IDS);
   const checks: Record<DesignQualityCheckId, () => number> = {
     "doc-consistency": () => {
