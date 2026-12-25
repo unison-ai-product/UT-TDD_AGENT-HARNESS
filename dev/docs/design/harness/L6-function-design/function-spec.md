@@ -80,7 +80,7 @@ hardcode/security/debt detection と large branch cleanup は、まず read-only
 
 | 関数 | signature | 前提 | 事後 / oracle |
 |---|---|---|---|
-| `runQualityAudit` | `(repoRoot, opts) => QualityAuditResult` | repo root は読込可能で、archive/migration/runtime-state paths は既定で除外する。 | secret-like または危険な実行 risk は `gate` findings、hardcoded path/endpoint/model/provider と legacy runtime references は `actionable` findings、TODO/FIXME markers は `telemetry` findings として返す。text output は要約し、JSON は tooling に十分な raw 情報を残す。 |
+| `runQualityAudit` | `(repoRoot, opts) => QualityAuditResult` | repo root は読込可能で、archive/migration/runtime-state paths は既定で除外する。 | secret-like または危険な実行 risk は `gate` findings (harness の開発 repo でない場合、shell:true は `actionable`)、hardcoded path/endpoint/model/provider と legacy runtime references は `actionable` findings、TODO/FIXME markers は `telemetry` findings として返す。text output は要約し、JSON は tooling に十分な raw 情報を残す。 |
 | `loadBranchAudit` | `(repoRoot, opts) => BranchAuditResult` | git local refs は読込可能である。 | current/protected/gone/merged/stale evidence により local branches を `keep`、`delete-candidate`、`review` に分類する。branch の削除や rewrite は行わない。 |
 
 ## 2026-06-09 MCP profile config / safety 追補 (A-125 / PLAN-L6-32)

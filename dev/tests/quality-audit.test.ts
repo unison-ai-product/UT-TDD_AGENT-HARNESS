@@ -33,4 +33,13 @@ describe("quality audit", () => {
     expect(result.ok).toBe(true);
     expect(result.total).toBe(0);
   });
+
+  it("warns on shell:true instead of failing when the bucket is relaxed for consumers", () => {
+    const result = analyzeQualityText(
+      [{ path: "src/x.ts", text: 'spawnSync("a", [], { shell: true });' }],
+      "actionable",
+    );
+    expect(result.ok).toBe(true);
+    expect(result.byCode.dangerous_shell_execution).toBe(1);
+  });
 });

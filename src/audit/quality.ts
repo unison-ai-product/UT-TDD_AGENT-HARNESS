@@ -102,7 +102,12 @@ function lineFinding(input: {
   return input;
 }
 
-function scanLine(path: string, line: string, lineNo: number): QualityAuditFinding[] {
+function scanLine(
+  path: string,
+  line: string,
+  lineNo: number,
+  shellBucket: QualityAuditBucket,
+): QualityAuditFinding[] {
   const findings: QualityAuditFinding[] = [];
   if (SECRET_PATTERN.test(line)) {
     findings.push(
@@ -121,7 +126,7 @@ function scanLine(path: string, line: string, lineNo: number): QualityAuditFindi
   ) {
     findings.push(
       lineFinding({
-        bucket: "gate",
+        bucket: shellBucket,
         code: "dangerous_shell_execution",
         path,
         line: lineNo,
@@ -189,9 +194,12 @@ function scanLine(path: string, line: string, lineNo: number): QualityAuditFindi
 
 export function analyzeQualityText(
   files: Array<{ path: string; text: string }>,
+  shellBucket: QualityAuditBucket = "gate",
 ): QualityAuditResult {
   const findings = files.flatMap((file) =>
-    file.text.split(/\r?\n/).flatMap((line, index) => scanLine(file.path, line, index + 1)),
+    file.text
+      .split(/\r?\n/)
+      .flatMap((line, index) => scanLine(file.path, line, index + 1, shellBucket)),
   );
   const byBucket: Record<QualityAuditBucket, number> = { gate: 0, actionable: 0, telemetry: 0 };
   const byCode: Record<string, number> = {};
@@ -225,7 +233,8 @@ export function runQualityAudit(
     .map((path) => norm(relative(repoRoot, path)))
     .filter((path) => shouldScan(path, { includeDocs, includeTests, harness }))
     .map((path) => ({ path, text: readFileSync(join(repoRoot, path), "utf8") }));
-  const result = analyzeQualityText(files);
+  // 導入先の shell:true は利用者の code なので警告にする (Issue #3088 B20)。秘密情報は変えない。
+  const result = analyzeQualityText(files, harness ? "gate" : "actionable");
   const limit = opts.limit ?? 50;
   return { ...result, findings: result.findings.slice(0, limit) };
 }
