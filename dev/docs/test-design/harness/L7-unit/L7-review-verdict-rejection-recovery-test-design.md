@@ -36,7 +36,7 @@ issue: 1986
 | `CANDIDATE-U-RVREJ-005` | 同じ request の次の attempt で取り直せる | 入力: `attempt_verdict_rejected` が 1 件記録された後、同じ identity (memoryId / pr / exactHead / authorFamily) で `ut-tdd claude\|codex --role <reviewer role> --review-*` を再実行する。期待: `superseded_attempt` (`reason: "retry"`、`oldAttemptDigest` つき) が追記され、attempt が 1 進む。旧 attempt の verdict.txt は残る。反例: 新しい request を別の digest で作る実装、旧 verdict.txt を消す実装。レベル: integration (委譲 CLI + custody)。 |
 | `CANDIDATE-U-RVREJ-006` | 再試行の開始は pending を解かない | 入力: 005 の再実行の直後 (新 attempt の verdict はまだ無い)。期待: request の projection は `requested` のまま。`evaluateMergeGate` が `pending_request_for_head` で拒否する (gate を弱めない)。反例: 再試行の開始で request を完了扱いにする実装。レベル: integration。 |
 | `CANDIDATE-U-RVREJ-007` | 旧 verdict の改変は再試行を止める | 入力: `attempt_verdict_rejected` の後、旧 attempt の verdict.txt を 1 byte 変えてから再実行する (digest 不一致)。加えて、outcome 2 件以上・`attempt_outcome_conflict` の 2 状態 (outcome 0 件は 011 と 012)。期待: すべて `attempt_outcome_indeterminate` (fail-close) で、`superseded_attempt` は追記されない。反例: digest を検証せず再試行を許す実装。レベル: unit。 |
-| `CANDIDATE-U-RVREJ-008` | 別 request の PASS は古い pending を閉じない | 入力: 同じ PR・同じ exactHead で memoryId が違う request B を作り、PASS と receipt まで通す。request A (verdict 無し) は残す。期待: A と B は別 digest の別 entry。`evaluateMergeGate` は A のために `pending_request_for_head` で拒否する。反例: 同じ head の PASS で A を閉じる実装。レベル: integration。 |
+| `CANDIDATE-U-RVREJ-008` | 別 request の PASS と古い依頼 | 入力: 同じ PR・同じ exactHead で memoryId が違う request B を PASS と receipt まで通す。request A (verdict 無し) は残す。期待: gate は ok (023 と同じ規則)。反例: A の審査か file の手動削除を要する実装。レベル: integration。 |
 | `CANDIDATE-U-RVREJ-009` | receipt の後は再試行も metadata 更新も拒否 | 入力: valid な `attempt_completed` と receipt が揃った request に対し、同じ identity で再実行する。期待: `review_receipt_already_exists` で拒否し、request の `requestedAt` と file の bytes が変わらない。反例: 成功後の再実行で request を更新する実装。レベル: unit。 |
 | `CANDIDATE-U-RVREJ-010` | 再試行を経ても履歴が残る | 入力: 拒否 → 再試行 → 成功の流れを通す。期待: 拒否された verdict の本文 (attempt-1 の verdict.txt) と `attempt_verdict_rejected` event が audit に残り、`superseded_attempt` と並ぶ。最終の receipt は最後の attempt の verdict に束縛される。反例: 再試行で旧履歴を消す・書き換える実装。レベル: integration。 |
 | `CANDIDATE-U-RVREJ-011` | 途中で止まった審査を同じ head でやり直せる | 入力: attempt を始め、verdict も outcome も残さずに、同じ依頼をもう一度出す。期待: attempt 2 が始まり、完了までは `pending_request_for_head`、PASS の後は merge gate が ok。反例: outcome 0 件を一律に拒否する実装。レベル: integration。 |
@@ -49,8 +49,9 @@ issue: 1986
 | `CANDIDATE-U-RVREJ-018` | 失敗の後に worktree を畳む | 入力: 別の worktree の attempt 1 を exit 7 で終え、畳んでから、残った checkout でやり直す。期待: attempt 2 が始まり、PASS で gate が ok。反例: 番号を 1 から数え直して前の記録と競合する実装、畳んだことを改変とみなす実装。レベル: integration。 |
 | `CANDIDATE-U-RVREJ-019` | 控えの改変 | 入力: FLAG の控えの receipt 本文を PASS に書き換える。期待: digest が合わないので使わず、gate は拒否。反例: digest を照合しない実装。レベル: unit。 |
 | `CANDIDATE-U-RVREJ-020` | 誤った依頼の置き換え | 入力: 著者 family を誤った依頼を始めて放置し、同じ memoryId の正しい依頼を後から PASS させる。期待: PASS の前は `pending_request_for_head`、後は ok。反例: 依頼 file の手動削除を要する実装。レベル: integration。 |
-| `CANDIDATE-U-RVREJ-021` | 置き換えない依頼 | 入力: (a) 誤った依頼に記録済みの FLAG、(b) 未記録の FLAG、(c) PASS より後に出た依頼、(d) memoryId の違う依頼。期待: どれも gate が拒否する。反例: 同じ head の PASS で他の依頼をすべて外す実装。レベル: integration。 |
+| `CANDIDATE-U-RVREJ-021` | FLAG の付いた依頼は外さない | 入力: (a) 誤った依頼に記録済みの FLAG、(b) 未記録の FLAG。同じ head の別の依頼は PASS。期待: どちらも gate が拒否する。反例: 同じ head の PASS で他の依頼をすべて外す実装。レベル: integration。 |
 | `CANDIDATE-U-RVREJ-022` | 壊れた記録 | 入力: 書きかけの依頼 file と receipt file、監査の書きかけの行がある状態で審査を PASS させる。期待: gate は ok で、一時 file が残らない。反例: 1 件の破損で無関係な PR を止める実装。レベル: integration。 |
+| `CANDIDATE-U-RVREJ-023` | 余分な依頼 | 入力: (a) PASS より後に出た依頼、(b) memoryId の違う依頼を、どちらも未着手で残す。期待: PASS の前は `pending_request_for_head`、後は ok。反例: 同じ memoryId の前の依頼だけを外す実装。レベル: integration。 |
 
 ## 4. 既存テストとの関係
 

@@ -120,22 +120,21 @@ request・receipt・verdict の file は審査した worktree にあり、worktr
 
 控えの無い古い `attempt_completed` は、従来の規則 (receipt file の有無と digest) で扱う。
 
-### 4.7 誤った依頼の置き換え
+### 4.7 余分な依頼と誤った依頼
 
-著者 family や author model を誤った依頼は、正しい依頼と digest が違うので、正しい依頼の PASS では閉じない。取り下げの command は作らず、merge gate の入力を作るときに、次をすべて満たす依頼を外す。
+同じ head に依頼が 2 件以上あるとき (著者 family を誤った依頼、memoryId の違う重複) に、余分な 1 件も審査させない。取り下げの command は作らず、merge gate の入力を作るときに、次を両方満たす依頼を外す。出た順と memoryId は問わない。
 
-1. 同じ PR・head・`memoryId` の別の依頼があり、別 family の PASS か PASS-WEAK の receipt を持つ。
-2. その依頼は、外す依頼より後に出された。
-3. 外す依頼に receipt が無く、どの attempt の verdict file にも FLAG が無い。
+1. 同じ PR・head の別の依頼が、別 family の PASS か PASS-WEAK の receipt を持つ。
+2. 外す依頼に receipt が無く、どの attempt の verdict file にも FLAG が無い。
 
-PASS より後に出た依頼は、前の PASS の著者 family を疑う依頼でありうるので外さない。`memoryId` が違う依頼も外さない (`review-request-split.md`)。どちらも、同じ依頼を §4.5 でやり直して閉じられる。
+合流の後の検出 (`scanPostMergeBackstop`) も、同じ head に判定があれば残った依頼を `merged_without_verdict` にしない。
 
 ## 5. 不変条件
 
 1. **拒否は承認にならない**: 拒否された verdict に receipt は作られず、理由は stderr に出て、終了コードは非 0 である。
 2. **再試行は同じ request の中だけ**: 根拠は検証可能な拒否の outcome (`attempt_verdict_rejected`) と改変されていない旧 verdict 本文 (digest 一致)、または判定が無いこと (§4.5) である。audit の欠落・改ざん・競合は fail-close (`attempt_outcome_indeterminate`) とする。
 3. **再試行の開始は pending を解かない**: attempt が完了して receipt ができるまで、merge は `pending_request_for_head` で拒否される。
-4. **memoryId の違う request の PASS は古い pending を置き換えない**: 別 entry であり、古い pending は残る。同じ memoryId の依頼の置き換えは §4.7 に限る。
+4. **判定の無い余分な依頼は、同じ head の PASS があれば merge を止めない** (§4.7)。FLAG の付いた依頼は残る。
 5. **成功は終端**: receipt と `attempt_completed` が揃ったあと、さらなる再試行や metadata 更新は `review_receipt_already_exists` で拒否される。
 6. **履歴を消さない**: 拒否された verdict 本文と audit 履歴は保持する。supersede、置き換え、worktree の撤去で FLAG を消さない。
 7. 新しい source_module、設定項目、環境変数、reason の種類を足さない (§4.1 の `detail` と `auditFailure` は既存 reason の補足であり、判定に使わない)。
@@ -170,7 +169,7 @@ oracle は L7 pair で固定する。正式 ID への昇格は src を含まな�
 | CANDIDATE-U-RVREJ-005 | `attempt_verdict_rejected` の後、同じ request で再実行すると `superseded_attempt` が追記され attempt+1 になる。旧 verdict.txt は残る |
 | CANDIDATE-U-RVREJ-006 | 再試行の開始直後、request の projection は `requested` のままで、merge gate は `pending_request_for_head` で拒否する |
 | CANDIDATE-U-RVREJ-007 | 旧 verdict.txt を改変すると (digest 不一致) 再試行は `attempt_outcome_indeterminate` |
-| CANDIDATE-U-RVREJ-008 | memoryId が違う request の PASS (receipt あり) は、古い pending を閉じず、merge は拒否される |
+| CANDIDATE-U-RVREJ-008 | memoryId が違う request の PASS (receipt あり) があれば、判定の無い古い依頼は merge を止めない |
 | CANDIDATE-U-RVREJ-009 | receipt と `attempt_completed` の後の再実行は `review_receipt_already_exists`。`requestedAt` も変わらない |
 | CANDIDATE-U-RVREJ-010 | 再試行を経ても、拒否された verdict の本文と `attempt_verdict_rejected` event が audit に残る |
 | CANDIDATE-U-RVREJ-011〜025 | 正本: L7 |

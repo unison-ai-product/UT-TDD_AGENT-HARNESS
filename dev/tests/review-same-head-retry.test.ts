@@ -366,16 +366,17 @@ describe("A02: 著者 family を誤った依頼", () => {
     }
   });
 
-  it("CANDIDATE-U-RVREJ-021: PASS より後に出た依頼と、memoryId の違う依頼は置き換わらない", () => {
+  it("CANDIDATE-U-RVREJ-023: 同じ head に PASS があれば、未着手の余分な依頼は出た順や memoryId によらず止めない", () => {
     for (const pending of [
       request("claude", "2026-12-24T02:00:00.000Z"),
       request("claude", "2026-12-24T00:00:00.000Z", "memory:other"),
     ]) {
       const root = repo();
       const value = right();
-      finish({ root, value, started: start(root, value), verdict: "PASS" });
       start(root, pending);
       expect(gate(root).reasons).toContain("pending_request_for_head");
+      finish({ root, value, started: start(root, value), verdict: "PASS" });
+      expect(gate(root)).toMatchObject({ ok: true, verdict: "PASS" });
     }
   });
 });

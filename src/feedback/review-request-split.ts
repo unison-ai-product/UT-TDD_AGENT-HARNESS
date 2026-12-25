@@ -4,7 +4,6 @@ import type { ReviewReceipt, ReviewRequest } from "./review-dispatch.ts";
 import { readReviewRecords, reviewInputRoots } from "./review-input-roots.ts";
 import {
   isReceiptAcceptedForRequest,
-  parseZonedTimestamp,
   receiptMatchesRequestIdentity,
 } from "./review-receipt-match.ts";
 import {
@@ -112,34 +111,25 @@ export function findSplitReviewRequest(input: {
 }
 
 /**
- * 著者 family などを誤った依頼は、同じ PR / HEAD / memoryId の正しい依頼が後から PASS したら
- * 置き換わったものとして merge の判定から外す。receipt か FLAG の本文がある依頼は判定を持つので
- * 外さない。PASS より後に出た依頼と、memoryId の違う依頼も外さない。
+ * 同じ PR / HEAD に別 family の PASS があれば、receipt も FLAG の本文も無い依頼を merge の判定から外す。
  */
 export function withoutReplacedRequests(
   roots: readonly string[],
   requests: readonly ReviewRequest[],
   receipts: readonly ReviewReceipt[],
 ): ReviewRequest[] {
+  const now = Date.now();
   const passed = requests.filter((request) =>
     receipts.some(
       (receipt) =>
-        receiptMatchesRequestIdentity(request, receipt) &&
-        isReceiptAcceptedForRequest(request, receipt, Date.now()) &&
-        (receipt.verdict === "PASS" || receipt.verdict === "PASS-WEAK"),
+        (receipt.verdict === "PASS" || receipt.verdict === "PASS-WEAK") &&
+        isReceiptAcceptedForRequest(request, receipt, now),
     ),
   );
-  return requests.filter((request) => {
-    if (receipts.some((receipt) => receiptMatchesRequestIdentity(request, receipt))) return true;
-    const replaced = passed.some(
-      (later) =>
-        later.memoryId === request.memoryId &&
-        later.pr === request.pr &&
-        later.exactHead === request.exactHead &&
-        later.reviewRevision !== request.reviewRevision &&
-        Number(parseZonedTimestamp(later.requestedAt)) >
-          Number(parseZonedTimestamp(request.requestedAt)),
-    );
-    return !replaced || hasWrittenFlag(roots, reviewIdentityDigest(request));
-  });
+  return requests.filter(
+    (request) =>
+      receipts.some((receipt) => receiptMatchesRequestIdentity(request, receipt)) ||
+      !passed.some(({ pr, exactHead }) => pr === request.pr && exactHead === request.exactHead) ||
+      hasWrittenFlag(roots, reviewIdentityDigest(request)),
+  );
 }

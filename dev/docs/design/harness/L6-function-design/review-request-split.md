@@ -25,7 +25,7 @@ PR #417 の closing review で、同じ `(pr, exactHead, reviewRevision)` に対
 - 同一 identity の timestamp だけが違う replay (Issue #412、PR #417 で PASS 済み)。再実装しない。
 - live Claude workspace への wake の配送 (Issue #416)。配送は変えない。
 - request identity の弱体化。memoryId を無視する方式は採らない。別 memoryId は別 request のままである。
-- merge gate の判定規則 (pending を数える規則)。同じ memoryId の誤った依頼の置き換えは `review-verdict-rejection-recovery.md` §4.7 が定める。
+- merge gate の判定規則 (pending を数える規則)。余分な依頼の扱いは `review-verdict-rejection-recovery.md` §4.7 が定める。
 
 ## 2. 検査の関数契約
 

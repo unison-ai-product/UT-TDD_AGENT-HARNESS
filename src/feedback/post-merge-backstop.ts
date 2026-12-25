@@ -212,11 +212,12 @@ function hasMergedWithoutVerdict(
     prs: [observation],
     now,
   });
-  return result.entries.some(
-    (entry) =>
-      entry.pr === pr.pr &&
-      entry.exactHead === pr.headSha &&
-      entry.reasons.includes("merged_without_verdict"),
+  const entries = result.entries.filter(
+    (entry) => entry.pr === pr.pr && entry.exactHead === pr.headSha,
+  );
+  // 同じ head に判定があれば、残った未着手の依頼は merge gate も数えない。
+  return (
+    entries.length > 0 && entries.every((entry) => entry.reasons.includes("merged_without_verdict"))
   );
 }
 
