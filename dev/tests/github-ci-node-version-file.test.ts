@@ -149,4 +149,14 @@ describe("Issue #1873 node-version-file Red oracles", () => {
       );
     }
   });
+
+  it("Action の版上げと commit SHA の固定は通し、branch の参照は拒否する (#3088 C-13)", () => {
+    const pin = (ref: string) =>
+      mutate("runtime", (c) => c.replaceAll(/(uses: "?actions\/[a-z-]+)@v\d+/g, `$1@${ref}`));
+    expect(pin("v9")).not.toEqual(greenDocs());
+    for (const ref of ["v9", "v9.1.2", "a".repeat(40)])
+      expect(analyzeGithubCiPolicy(pin(ref)).violations, ref).toEqual([]);
+    for (const ref of ["main", "a".repeat(7)])
+      expect(analyzeGithubCiPolicy(pin(ref)).ok, ref).toBe(false);
+  });
 });

@@ -9,6 +9,11 @@ import {
 export { REQUIRED_AGGREGATE_COMMAND } from "./github-ci-linux-split.ts";
 
 import {
+  nodeVersionReferenceProblems,
+  PACK_REQUIRED_STEPS,
+  SOURCE_REQUIRED_STEPS,
+} from "./github-ci-required-steps.ts";
+import {
   failFastContract,
   githubExpression,
   harnessLaneEvidenceSteps,
@@ -22,7 +27,6 @@ import {
   windowsShardAggregateSuccessSteps,
 } from "./github-ci-windows-shard.ts";
 import type { GithubWorkflowDoc } from "./load-github-ci-policy-docs.ts";
-import { NODE_TOOLCHAIN_POLICY } from "./toolchain-pin.ts";
 
 export type {
   GithubWorkflowDoc,
@@ -149,36 +153,6 @@ const PULL_REQUEST_ACTIVITY_TYPES = new Set(
   review_requested review_request_removed auto_merge_enabled auto_merge_disabled`.split(/\s+/),
 );
 
-const SOURCE_REQUIRED_STEPS = [
-  { label: "checkout", any: ["actions/checkout (pinned)"] },
-  // Issue #472 (S1-c, PLAN-L7-522): source CI の harness 実行系は node/npm route のみを
-  // required step とする。setup-bun は撤去済み。tests 側の実 bun spawn は Issue #506 /
-  // PR #508 で退役済みで、残存 debt は src/cli/distribution.ts の 2 件のみ
-  // (Issue #134 / PLAN-L7-462 の別 exit criteria に帰属する)。
-  { label: "setup-node", any: ["actions/setup-node (pinned)"] },
-  { label: "frozen install", any: ["npm ci"] },
-  { label: "github guard", any: ["github guard"] },
-  { label: "design protection", any: ["github design-protection"] },
-  { label: "typecheck", any: ["npm run typecheck"] },
-  { label: "db rebuild", any: ["db rebuild"] },
-  { label: "full tests", any: ["npm run test"] },
-  { label: "lint", any: ["npm run lint"] },
-  { label: "audit quality", any: ["audit quality"] },
-  { label: "full doctor", any: ["src/cli.ts doctor"] },
-] as const;
-
-const PACK_REQUIRED_STEPS = [
-  { label: "checkout", any: ["actions/checkout (pinned)"] },
-  { label: "setup-node", any: ["actions/setup-node (pinned)"] },
-  { label: "frozen install", any: ["npm ci --no-audit --no-fund"] },
-  { label: "typecheck", any: ["npm run typecheck"] },
-  { label: "pack tests", any: ["npm run test:pack"] },
-  { label: "lint", any: ["npm run lint"] },
-  { label: "setup projection", any: ["node src/cli.ts setup --solo"] },
-  { label: "source setup smoke doctor", any: ["node src/cli.ts doctor --setup-smoke"] },
-  { label: "setup smoke doctor", any: ["node .ut-tdd/bin/ut-tdd.mjs doctor --setup-smoke"] },
-] as const;
-
 const BUN_EXECUTION_PATTERN = /\b(?:bun|bunx)(?:\.(?:cmd|exe))?(?=\s|$|["'`]|@)/i;
 
 // Issue #504: `npx bun@1.3 run build` 型は EVA-1 で、`bun` 直後に version pin `@` が続く
@@ -270,31 +244,14 @@ function hasStep(steps: WorkflowStep[], needles: readonly string[]): boolean {
   });
 }
 
-/**
- * setup-node の版の参照 (Issue #1873)。source と Pack は `.node-version` だけを読み、consumer template は
- * 配り先に `.node-version` が無いので審査済みの版の literal を持つ。source runtime は step の完全一致が見る。
- */
 function checkNodeVersionReference(
   steps: WorkflowStep[],
   doc: GithubWorkflowDoc,
   violations: GithubCiPolicyViolation[],
 ): void {
   const consumer = doc.role === "source_template" || doc.role === "setup_builtin";
-  const expected = consumer ? NODE_TOOLCHAIN_POLICY.nodeVersion : ".node-version";
-  for (const step of steps.filter((candidate) =>
-    candidate.uses?.startsWith("actions/setup-node@"),
-  )) {
-    const literal = step.with?.["node-version"];
-    const file = step.with?.["node-version-file"];
-    const [value, other] = consumer ? [literal, file] : [file, literal];
-    if (value === expected && other === undefined) continue;
-    pushViolation({
-      violations,
-      doc,
-      reason: "missing_step",
-      detail: `setup-node must read ${expected} (node-version=${literal ?? "none"}, node-version-file=${file ?? "none"})`,
-    });
-  }
+  for (const detail of nodeVersionReferenceProblems(steps, consumer))
+    pushViolation({ violations, doc, reason: "missing_step", detail });
 }
 
 function pushViolation({
@@ -988,17 +945,16 @@ function checkAttestationRuntime(input: {
   }
 }
 
+function expectedProfileOf(doc: GithubWorkflowDoc): GithubWorkflowDoc["profile"] {
+  if (doc.role === "pack_template") return "pack";
+  const sourceOnly = ["source_template", "setup_builtin", "attestation_runtime"];
+  return sourceOnly.includes(doc.role) ? "source" : doc.profile;
+}
+
 export function analyzeGithubCiPolicy(docs: GithubWorkflowDoc[]): GithubCiPolicyResult {
   const violations: GithubCiPolicyViolation[] = [];
   for (const doc of docs) {
-    const expectedProfile =
-      doc.role === "pack_template"
-        ? "pack"
-        : doc.role === "source_template" ||
-            doc.role === "setup_builtin" ||
-            doc.role === "attestation_runtime"
-          ? "source"
-          : doc.profile;
+    const expectedProfile = expectedProfileOf(doc);
     if (doc.profile !== expectedProfile) {
       pushViolation({
         violations,
