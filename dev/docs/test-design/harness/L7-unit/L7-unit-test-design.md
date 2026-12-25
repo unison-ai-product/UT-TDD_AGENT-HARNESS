@@ -2,7 +2,7 @@
 layer: L6
 executed_at_layer: L7
 artifact_type: test_design
-status: confirmed
+status: draft
 pair_artifact: dev/docs/design/harness/L6-function-design/
 parent_doc: dev/docs/design/harness/L6-function-design/function-spec.md
 related_l0: dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md
@@ -11,7 +11,7 @@ related_l6_edge_case: dev/docs/design/harness/L6-function-design/edge-case.md
 next_pair_freeze: L6
 v2_import: docs/migration/v2-import-ledger.md
 created: 2026-05-29
-updated: 2026-12-18
+updated: 2026-12-25
 ---
 
 ## 2026-06-09 L6 pair-scope addendum
@@ -2584,7 +2584,7 @@ L6設計正本: `dev/docs/design/harness/L6-function-design/doctor-result-envelo
 | ID | fixture / mutation | expected |
 | --- | --- | --- |
 | `U-PACKASSET-001` | single regular entry literal golden | exact tar.gz/checksum/inventory digest |
-| `U-PACKASSET-002` | UTF-8 ustar split path + 65536-byte content | OS非依存の同一stored-block gzip bytes |
+| `U-PACKASSET-002` | UTF-8 ustar split path + 65536-byte content | OS非依存の同一gzip bytes (圧縮方式は `pack-publication-gzip.md`) |
 | `U-PACKASSET-003` | order/path/mode/size/content/duplicateを各単独変異 | `artifact_mismatch`、asset bytes 0 |
 | `U-PACKASSET-004` | ustar表現不能path / mode 120000 | typed deny、extension fallback 0 |
 | `U-PACKASSET-005` | gzip header / tar header / zero trailer | fixed byte fieldsを直接照合 |
