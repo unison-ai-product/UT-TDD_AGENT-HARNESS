@@ -19,7 +19,7 @@ describe("merge-hold async GitHub facts adapter", () => {
     expect(asyncResult).toEqual(sync);
     expect(asyncResult).toEqual({
       prLabels: ["hold"],
-      issues: [{ number: 7, state: "OPEN", labels: ["hold"] }],
+      issues: [{ number: 7, state: "OPEN", labels: ["hold"], closing: false }],
       unreadable: [],
       labelsReadable: true,
     });
