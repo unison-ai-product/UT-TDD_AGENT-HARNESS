@@ -25,7 +25,7 @@ import {
 } from "./review-policy.ts";
 
 // `ut-tdd review submit`: 開いている GUI セッションが、自分の審査の判定を 1 回で custody へ入れる (#907)。
-// 契約: docs/design/harness/L6-function-design/gui-review-submit.md §3.1
+// Issue #907
 
 interface SubmitOptions {
   readonly pr: string;

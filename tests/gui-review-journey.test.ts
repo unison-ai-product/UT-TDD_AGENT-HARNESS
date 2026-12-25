@@ -16,8 +16,7 @@ import {
 import { ensureTrackedProjectIdentity } from "./support/project-identity-fixture.ts";
 
 // 導入先の利用者の手順 (Pack #48) を、依頼から合流の判定まで通す。
-// 契約: docs/design/harness/L6-function-design/gui-review-submit.md §7
-// oracle: docs/test-design/harness/L7-gui-review-submit-test-design.md (CANDIDATE-U-GUIRV-015, 016)
+// Issue #907
 // 依頼の著者 model を求めない変更 (#2480) と、誤った依頼を後の PASS が置き換える変更 (#3088) を前提とする。
 
 afterEach(cleanupGuiReviewRoots);

@@ -33,8 +33,7 @@ import { detectAntigravity } from "../runtime/optional-adapters.ts";
 import { requireProjectMemoryRoot } from "../runtime/project-memory-root.ts";
 import { parseReviewAuthorship, type ReviewFamily } from "../shared/review-family.ts";
 import { resolveRuntimeSessionId } from "../skill-engine/recommend.ts";
-import { resolveDispatchAuthorModel } from "../team/delegation-reap.ts";
-import { DELEGATION_RECORD_REASONS } from "../team/delegation-record.ts";
+import { dispatchAuthorModel } from "../team/delegation-reap.ts";
 import { registerReviewSubmit, reviewSubmitCommand } from "./review-submit.ts";
 
 export interface LiveReviewCommandDeps {
@@ -310,26 +309,6 @@ function publishClaudeReviewWake(input: {
     authorFamily: input.wake.request.authorFamily,
   });
   publishClaudeInboxEntry(input.repoRoot, notification);
-}
-
-/**
- * author model は委譲の記録から導く。記録が無い PR は GUI の会話が書いたものなので、author model の無い
- * 依頼を出し、GUI の会話が `review submit` で判定を出せるようにする (#2274)。`live-consume` は、author
- * model の無い依頼を従来どおり拒否する。
- */
-function dispatchAuthorModel(input: {
-  readonly repoRoot: string;
-  readonly authorFamily: ReviewFamily;
-  readonly exactHead: string;
-  readonly declared?: string;
-}):
-  | { readonly ok: true; readonly model?: string }
-  | { readonly ok: false; readonly reason: string } {
-  const { authorFamily } = input;
-  if (authorFamily === "gemini") return { ok: true };
-  const derived = resolveDispatchAuthorModel({ ...input, authorFamily });
-  if (!derived.ok && derived.reason === DELEGATION_RECORD_REASONS.missing) return { ok: true };
-  return derived;
 }
 
 /** wake の配線が無い lane。 */

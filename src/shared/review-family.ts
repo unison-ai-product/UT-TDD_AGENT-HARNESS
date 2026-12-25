@@ -1,6 +1,6 @@
 /**
  * review の family (実際に動いた model の提供元) と、著者と審査者の分離の規則 (Issue #2274)。
- * 契約: dev/docs/design/harness/L6-function-design/review-family-antigravity.md §3
+ * Issue #2274
  *
  * 依存を持たない純粋な module。family の列挙と「著者と違う family」の判定はここだけに置く。
  * family は起動した runtime の名前ではない。Antigravity の中で動いた Claude の family は claude である。
