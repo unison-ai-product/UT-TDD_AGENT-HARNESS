@@ -1,4 +1,6 @@
 /** review custody の audit (JSONL) に追記する 1 行の形。 */
+import type { ReviewFamily } from "../shared/review-family.ts";
+
 export interface ReviewCustodyAuditEvent {
   readonly kind:
     | "attempt_execution_failed"
@@ -13,7 +15,7 @@ export interface ReviewCustodyAuditEvent {
   readonly verdictPath: string;
   readonly recordedAt: string;
   readonly reason: string;
-  readonly provider?: "codex" | "claude";
+  readonly provider?: ReviewFamily;
   readonly model?: string;
   readonly receiptDigest?: string;
   readonly exitCode?: number;

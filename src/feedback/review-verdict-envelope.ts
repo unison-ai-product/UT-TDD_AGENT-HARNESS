@@ -1,4 +1,5 @@
 /** verdict file 先頭の custody envelope の読み取り。 */
+import { isReviewFamily } from "../shared/review-family.ts";
 import type {
   REVIEW_VERDICT_SCHEMA_VERSION,
   ReviewVerdictEnvelope,
@@ -35,8 +36,7 @@ export function parseReviewVerdictEnvelope(
     return { ok: false, reason: "verdict_identity_mismatch" };
   }
   const provider = values.get("reviewer_provider");
-  if (provider !== "codex" && provider !== "claude")
-    return { ok: false, reason: "verdict_identity_mismatch" };
+  if (!isReviewFamily(provider)) return { ok: false, reason: "verdict_identity_mismatch" };
   return {
     ok: true,
     value: {

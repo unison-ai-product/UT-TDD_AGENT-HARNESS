@@ -6,6 +6,7 @@
 import { resolveMergeBase } from "../github/design-protection.ts";
 import { type GitCommandPort, resolveCommit, SystemGitCommandPort } from "../github/git-diff.ts";
 import { dualRootDirs } from "../shared/dual-root-docs.ts";
+import type { ReviewAuthorship, ReviewFamily } from "../shared/review-family.ts";
 import { buildRereviewSection, deriveRereviewTarget } from "./blind-rereview.ts";
 import { buildBlindReviewPacketForReviewer } from "./blind-review-packet.ts";
 
@@ -20,9 +21,9 @@ export interface BlindDelegationInput {
   readonly lane: string | undefined;
   readonly task: string;
   readonly request:
-    | { readonly pr: number; readonly exactHead: string; readonly authorFamily: "codex" | "claude" }
+    | (ReviewAuthorship & { readonly pr: number; readonly exactHead: string })
     | undefined;
-  readonly provider: "codex" | "claude";
+  readonly provider: ReviewFamily;
   readonly model: string;
   readonly authorModel?: string;
 }
@@ -120,6 +121,7 @@ function assemble(input: BlindDelegationInput): BlindDelegationResult {
   const packet = buildBlindReviewPacketForReviewer({
     packet: { diff, oracle, exactHead: request.exactHead },
     authorFamily: request.authorFamily,
+    coAuthorFamilies: request.coAuthorFamilies,
     provider: input.provider,
     model: input.model,
     authorModel: input.authorModel,
