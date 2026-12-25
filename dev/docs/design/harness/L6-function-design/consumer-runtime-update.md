@@ -10,7 +10,7 @@ next_pair_freeze: L7
 issue: 930
 ---
 
-> **L6 contract marker**: 本書は consumer の main root で runtime の版を上げる入口 (setup の流し直し) と、active pointer の切り替え、失敗時の挙動、旧 generation の保持、canary.7 Claude guard の移行を凍結する契約である。対応 oracle は対の L7 の `U-RTUPD-001`〜`014` と、中断・破損からの復旧の `CANDIDATE-U-RTRECOV-001`〜`008`。共有の `function-spec.md` と L7 unit-test index への登録は #2016 (#1970 の契約) の merge 後に行う。#481 (自動検出・rollback ほか) の範囲は §8 に分け、切り替えの方式は本書を #481 が再利用する。行番号は 2026-11-26 の `origin/main` で測った。
+> **L6 contract marker**: 本書は consumer の main root で runtime の版を上げる入口 (setup の流し直し) と、active pointer の切り替え、失敗時の挙動、旧 generation の保持、canary.7 Claude guard の移行を凍結する契約である。対応 oracle は対の L7 の `U-RTUPD-001`〜`014` と、中断・破損からの復旧の `CANDIDATE-U-RTRECOV-001`〜`012`。共有の `function-spec.md` と L7 unit-test index への登録は #2016 (#1970 の契約) の merge 後に行う。#481 (自動検出・rollback ほか) の範囲は §8 に分け、切り替えの方式は本書を #481 が再利用する。行番号は 2026-11-26 の `origin/main` で測った。
 
 # consumer runtime の版上げ — 関数設計 (issue #930)
 
@@ -59,7 +59,7 @@ issue: 930
 
 ### 3.3 生成物の更新
 
-- §3.2 の移行の後に、main root の版上げと同版再実行で、新しい版の非対話 setup と同じ規則で生成物を書く。生成 CI は新しい checkout で同じ setup を流して差分を検査するので、書いた結果を commit すれば差分は出ない。
+- §3.2 の移行の後に、main root の版上げと同版再実行で、新しい版の非対話 setup と同じ規則で生成物を書く (無い任意の生成物だけは扱いが違う。下の 3 つ目の項)。生成 CI は新しい checkout で同じ setup を流して差分を検査するので、書いた結果を commit すれば差分は出ない。
 - 書くのは `AGENTS.md` / `CLAUDE.md` / `.claude/CLAUDE.md` の管理ブロックの中、`.gitignore` の管理範囲、無くなっている生成ファイル、skill assets と、harness の hook が 1 つも無い `.claude/settings.json` / `.codex/hooks.json` への harness の hook の追記だけとする。追記は利用者の設定を残し、harness の hook が 1 つでもある設定と読めない設定には行わない (`mergeHarnessHooks`)。追記しないと、生成 CI の setup だけが追記して差分の検査で止まる。launcher と、既にあるほかのファイルは書き換えない。
 - 新しい版で増えた file と利用者が消した file は区別できないので、無い生成ファイルはどちらも作る。任意の生成物 (`setup-solo-team.md` の再生成規則) は、要らなければ消したまま commit してよく、CI の新しい checkout では作り直されない。
 - 書いた path を出力し、commit を案内する。失敗は §4 の設定の置換の失敗と同じ扱いとし、同じ Release の再実行で完了できる。

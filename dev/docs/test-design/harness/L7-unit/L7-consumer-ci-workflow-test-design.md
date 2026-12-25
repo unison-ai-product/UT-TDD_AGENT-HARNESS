@@ -15,7 +15,7 @@ issue: 1522
 
 正本は `dev/docs/design/harness/L6-function-design/setup-solo-team.md` の「2026-11-04 consumer CI workflow の
 fail-close 化と guard 範囲導出」節。本書はその契約を検証する唯一の詳細 oracle 正本であり、
-`U-CICONS-001..019` を正式 ID として定義する。登録済み Red は `dev/tests/consumer-ci-workflow-red.test.ts`
+`U-CICONS-001..018` を正式 ID として定義する。`019` と `020` は昇格前なので `CANDIDATE-` を付ける。登録済み Red は `dev/tests/consumer-ci-workflow-red.test.ts`
 と `dev/tests/consumer-ci-guard-red.test.ts` に対応する。本書の ID 昇格は source / 実装を変更せず、Red assertion
 と通常 control の期待動作も変更しない。
 
