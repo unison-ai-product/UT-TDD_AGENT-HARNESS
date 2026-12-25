@@ -33,6 +33,16 @@ export interface L6CompletionResult {
   g6Status: string | null;
   freezeInputReady: boolean;
   ready: boolean;
+  /** 足りないのが status の confirmed だけの状態。review 中の設計 PR はここで止めない。 */
+  onlyDraft: boolean;
+}
+
+/**
+ * 設計文書の confirmed は合流までに済ませればよい (operating-rules-review-merge.md)。手元と PR では draft を許し、
+ * main の CI (push など PR 以外の event) では許さない。合流の直前の検査は `ut-tdd pr merge` が持つ。
+ */
+export function allowsDraftDesign(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.GITHUB_EVENT_NAME === undefined || env.GITHUB_EVENT_NAME === "pull_request";
 }
 
 // L7 test-design の置き場は、旧配置の直下と新配置の L7 dir の 2 形だけ (再帰しない)。
@@ -82,7 +92,7 @@ function statusOf(text: string): string | null {
   return typeof status === "string" ? status : null;
 }
 
-function frontmatterStatusOf(text: string): string | null {
+export function frontmatterStatusOf(text: string): string | null {
   const status = frontmatterOf(text)?.status;
   return typeof status === "string" ? status : null;
 }
@@ -223,15 +233,8 @@ export function analyzeL6Completion(inputs: L6CompletionInputs): L6CompletionRes
     missingL7DocRefs.length === 0 &&
     weakContractDocs.length === 0;
 
-  const ready =
-    inputs.l6Docs.length > 0 &&
-    draftDocs.length === 0 &&
-    missingDocIssues.length === 0 &&
-    missingDocPairArtifacts.length === 0 &&
-    missingL7DocRefs.length === 0 &&
-    weakContractDocs.length === 0 &&
-    draftPairDocs.length === 0 &&
-    isPassStatus(g6Status);
+  const readyExceptStatus = freezeInputReady && isPassStatus(g6Status);
+  const ready = readyExceptStatus && draftDocs.length === 0 && draftPairDocs.length === 0;
 
   return {
     totalDocs: inputs.l6Docs.length,
@@ -245,6 +248,7 @@ export function analyzeL6Completion(inputs: L6CompletionInputs): L6CompletionRes
     g6Status,
     freezeInputReady,
     ready,
+    onlyDraft: readyExceptStatus && !ready,
   };
 }
 

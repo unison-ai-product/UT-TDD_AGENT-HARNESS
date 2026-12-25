@@ -12,8 +12,9 @@ import { CODE_SIZE_BASELINE_PATH, classifyCodeFile } from "../lint/code-size.ts"
 import { CODE_SIZE_SOURCE_ROOTS, checkCodeSize } from "../lint/code-size-inputs.ts";
 import { classifyDoc } from "../lint/doc-split.ts";
 import { checkDocSplit, DOC_SPLIT_BASELINE_PATH } from "../lint/doc-split-inputs.ts";
+import { canLoadL6CompletionInputs, frontmatterStatusOf } from "../lint/l6-completion.ts";
 import { resolveVModelRoots, V_MODEL_ROOT_CANDIDATES } from "../shared/design-root.ts";
-import { dualRootDirs, dualRootPlacements } from "../shared/dual-root-docs.ts";
+import { dualRootDirs, dualRootPlacements, placedDocId } from "../shared/dual-root-docs.ts";
 import { toLogicalPath } from "../shared/logical-roots.ts";
 import {
   type BaselinePreview,
@@ -176,6 +177,39 @@ function changedPaths(repoRoot: string, from: string, to: string): string[] {
 }
 
 /**
+ * PR が draft で足した、または confirmed から draft へ戻した設計文書。PR の CI は draft を許すので、合流すると
+ * main の l6-completion が赤になる分をここで止める。base から draft のままの文書は数えない。
+ */
+function draftDesignDocs(
+  repoRoot: string,
+  range: { mergeBase: string; headSha: string },
+  prChanged: readonly string[],
+): string[] {
+  if (!canLoadL6CompletionInputs(repoRoot)) return [];
+  const roots = V_MODEL_ROOT_CANDIDATES.map((root) => `${root}/`);
+  const docs = prChanged.filter(
+    (path) => path.endsWith(".md") && roots.some((root) => path.startsWith(root)),
+  );
+  if (docs.length === 0) return [];
+  const isDraftAt = (sha: string): ((path: string) => boolean) => {
+    const listed = git(
+      repoRoot,
+      ["ls-tree", "-r", "-z", "--name-only", "--full-tree", sha, "--", ...roots],
+      { step: "ls_tree" },
+    );
+    const present = new Set(listed.split("\0"));
+    return (path) =>
+      present.has(path) &&
+      frontmatterStatusOf(git(repoRoot, ["show", `${sha}:${path}`], { step: "show" })) === "draft";
+  };
+  const drafts = docs.filter(isDraftAt(range.headSha));
+  if (drafts.length === 0) return [];
+  // 移動しただけの draft も「元から draft」と数えるため、文書 ID で比べる。
+  const before = new Set(docs.filter(isDraftAt(range.mergeBase)).map(placedDocId));
+  return drafts.filter((path) => !before.has(placedDocId(path)));
+}
+
+/**
  * deny の reason を返す。競合なしは null。
  * git の起動・fetch・merge-base・diff の失敗はすべて `baseline_conflict_unknown` で返す (L6 §6.2。競合なしにしない)。
  */
@@ -207,10 +241,14 @@ export function checkBaselineConflictWithPreview(
     );
     const mainSha = git(repoRoot, ["rev-parse", `${target}^{commit}`], { step: "rev_parse" });
     const mergeBase = git(repoRoot, ["merge-base", headSha, mainSha], { step: "merge_base" });
+    const prChanged = changedPaths(repoRoot, mergeBase, headSha);
+    const drafts = draftDesignDocs(repoRoot, { mergeBase, headSha }, prChanged);
+    if (drafts.length > 0)
+      return { reason: `design_status_draft:${drafts.join("|")}`, preview: null };
     const gates = options.gates ?? applicableGates(repoRoot, mainSha);
     if (gates.length === 0) return { reason: null, preview: null, notApplicable: true };
     const { conflicts } = evaluateBaselineConflict(
-      changedPaths(repoRoot, mergeBase, headSha),
+      prChanged,
       changedPaths(repoRoot, mergeBase, mainSha),
       gates,
     );

@@ -25,6 +25,7 @@ import { lintG1Trace } from "../lint/g1-trace.ts";
 import { lintG3Trace } from "../lint/g3-trace.ts";
 import { analyzeGateRunCoverage, gateRunCoverageMessages } from "../lint/gate-run-coverage.ts";
 import {
+  allowsDraftDesign,
   analyzeL6Completion,
   canLoadL6CompletionInputs,
   l6CompletionMessages,
@@ -283,7 +284,10 @@ export function checkFeedbackLog(repoRoot: string): { messages: string[]; ok: bo
   }
 }
 
-export function checkL6Completion(repoRoot: string): { messages: string[]; ok: boolean } {
+export function checkL6Completion(
+  repoRoot: string,
+  env: NodeJS.ProcessEnv = process.env,
+): { messages: string[]; ok: boolean } {
   if (!canLoadL6CompletionInputs(repoRoot)) {
     return {
       messages: ["l6-completion - violation: L6 completion inputs could not be read"],
@@ -292,7 +296,10 @@ export function checkL6Completion(repoRoot: string): { messages: string[]; ok: b
   }
   try {
     const r = analyzeL6Completion(loadL6CompletionInputs(repoRoot));
-    return { messages: l6CompletionMessages(r), ok: r.ready };
+    return {
+      messages: l6CompletionMessages(r),
+      ok: r.ready || (r.onlyDraft && allowsDraftDesign(env)),
+    };
   } catch {
     return {
       messages: ["l6-completion - violation: L6 completion readiness could not be read"],

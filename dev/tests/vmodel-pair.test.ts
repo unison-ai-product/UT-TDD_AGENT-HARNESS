@@ -4,6 +4,7 @@
  * L7-unit-test-design §1.13 U-VPAIR-001〜006 を被覆 + 実 repo 完全性ガード。
  */
 import { describe, expect, it } from "vitest";
+import { allowsDraftDesign } from "../../src/lint/l6-completion.ts";
 import {
   analyzePairFreeze,
   analyzeVerificationGroups,
@@ -423,14 +424,15 @@ describe("verification trigger (U-VTRIG、層群 freeze の機械発火、IMP-06
     const design = groups.find((g) => g.id === "L4-L6");
     expect(upstream).toBeDefined();
     expect(upstream?.confirmed).toBeGreaterThan(0);
-    expect(upstream?.draft).toBe(0);
     expect(upstream?.hasOrphan).toBe(false);
-    expect(upstream?.frozen).toBe(true);
     expect(design).toBeDefined();
     expect(design?.confirmed).toBeGreaterThan(0);
-    expect(design?.draft).toBe(0);
     expect(design?.hasOrphan).toBe(false);
-    expect(design?.frozen).toBe(true);
+    // review 中の設計 PR は draft を含む。main では許さない (#3088 C-01)。
+    if (!allowsDraftDesign()) {
+      expect(upstream?.frozen).toBe(true);
+      expect(design?.frozen).toBe(true);
+    }
     // 全 3 検証サイクルゲート名が実 repo の surface に出る (PLAN-REVERSE-36、命名の壊れを CI で検知)。
     const surface = verificationGroupMessages(groups).join("\n");
     expect(surface).toContain("L3 検証サイクルゲート");
@@ -445,7 +447,8 @@ describe("verification trigger (U-VTRIG、層群 freeze の機械発火、IMP-06
     const groups = analyzeVerificationGroups(docs, orphans);
     const implementation = groups.find((g) => g.id === "L0-L7");
     expect(implementation).toBeDefined();
-    expect(implementation?.frozen).toBe(true);
+    expect(implementation?.hasOrphan).toBe(false);
+    if (!allowsDraftDesign()) expect(implementation?.frozen).toBe(true);
     expect(verificationGroupMessages(groups).join("\n")).toContain("実装検証サイクルゲート");
   });
 });

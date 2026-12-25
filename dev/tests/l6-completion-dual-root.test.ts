@@ -186,6 +186,23 @@ describe("L6 completion reads L7 test designs in the old and the new placement",
     });
   });
 
+  it("Issue #3088 C-01: a draft design passes on a PR and fails on main; a missing pair fails on both", () => {
+    const files = layout(NEW_L6, NEW_L7);
+    const onPr = { GITHUB_EVENT_NAME: "pull_request" };
+    const onMain = { GITHUB_EVENT_NAME: "push" };
+    for (const path of [`${NEW_L6}/alpha.md`, `${NEW_L7}/L7-alpha-test-design.md`])
+      files[path] = (files[path] ?? "").replace("status: confirmed", "status: draft");
+    withTree(files, (root) => {
+      const pr = checkL6Completion(root, onPr);
+      expect(pr.ok).toBe(true);
+      expect(pr.messages.join("\n")).toContain("draft docs");
+      expect(checkL6Completion(root, {}).ok).toBe(true);
+      expect(checkL6Completion(root, onMain).ok).toBe(false);
+    });
+    delete files[`${NEW_L7}/L7-beta-test-design.md`];
+    withTree(files, (root) => expect(checkL6Completion(root, onPr).ok).toBe(false));
+  });
+
   it("CANDIDATE-U-VROOT-014: the L7 directories come from the placement rows or fail", () => {
     expect(layerFileDirs(OLD_ROOT, 7)).toEqual([`${OLD_ROOT}/`, `${NEW_L7}/`]);
     expect(() => layerFileDirs(OLD_ROOT, 99)).toThrow(/layer_file_dir_unresolved/);

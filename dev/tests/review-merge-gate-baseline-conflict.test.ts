@@ -332,6 +332,24 @@ function expectUnknownDeny(run: ReturnType<typeof runMerge>): void {
 const untouched: Plan = { pr: { touch: [OUT_OF_SCOPE] }, main: { touch: [OUT_OF_SCOPE] } };
 
 describe("review merge gate baseline conflict (Issue #1423)", { timeout: 120_000 }, () => {
+  it(
+    "Issue #3088 C-01: draft で足した設計文書は合流の直前に拒否し、confirmed にすれば合流する",
+    withFixture(untouched, (fx) => {
+      const commitDoc = (status: string): string => {
+        const doc = join(fx.work, dirname(DOC_SPLIT.target), "added.md");
+        writeFileSync(doc, `---\nstatus: ${status}\n---\nbody\n`, "utf8");
+        writeFile(fx.work, "docs/governance/gate-design.md", "| G6 | PASS | fixture |");
+        git(fx.work, "add", "-A");
+        git(fx.work, "commit", "-q", "-m", status);
+        return git(fx.work, "rev-parse", "HEAD");
+      };
+      const draft = runMerge(fx, commitDoc("draft"));
+      expect(draft.result.reason).toBe(`design_status_draft:${dirname(DOC_SPLIT.target)}/added.md`);
+      expect(draft.merges).toBe(0);
+      expect(runMerge(fx, commitDoc("confirmed")).merges).toBe(1);
+    }),
+  );
+
   for (const gate of [DOC_SPLIT, CODE_SIZE]) {
     const conflicts: Array<[string, Plan, string]> = [
       [

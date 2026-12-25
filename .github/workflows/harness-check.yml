@@ -192,10 +192,6 @@ jobs:
       - name: install deps (frozen)
         run: npm ci --no-audit --no-fund
 
-      - name: l6-completion-early
-        if: ${{ needs.classify.outputs.lane == 'full' }}
-        run: node --input-type=module -e 'import { checkL6Completion } from "./src/doctor/process-quality.ts"; const result = checkL6Completion(process.cwd()); for (const message of result.messages) console.log(message); if (!result.ok) process.exitCode = 1;'
-
       - name: typecheck (tsc --noEmit)
         if: ${{ needs.classify.outputs.lane == 'full' }}
         run: npm run typecheck

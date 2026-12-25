@@ -125,8 +125,8 @@ auto mode の freeze 規則と揃えることを PO が承認した (2026-12-10)
    この commit が変えてよいのは `status: draft` から `status: confirmed` への 1 行だけである。他の変更は一切含めない。
 3. **freeze head の再 review**: freeze head に対し、PASS だった head からの差分が status 行だけであることのみを確認する
    短い再 review を行う。その後 `ut-tdd pr merge` で merge する。
-4. **CI の判定**: main の V-model 起動テスト (U-VTRIG-005 / U-VTRIG-005-L7) は main 上の L0-L7 の全 doc が confirmed であることを要求する。
-   そのため draft の docs PR は freeze commit までこのテストで fail する想定であり、CI は freeze head で判定する。
+4. **CI の判定**: PR の CI は draft を許し、linux と windows の試験まで流す。PR が draft で足した (または draft へ戻した) 設計 doc は
+   `ut-tdd pr merge` が `design_status_draft` で拒否する。main の CI は、L1-L6 の設計 doc と L6 の対の L7 がすべて confirmed であることを要求する。
 5. **FLAG 是正**: FLAG の是正は draft のまま同 PR に積み、再検の PASS 後に freeze commit を積む (§FLAG 後の限定是正と merge)。
    freeze commit の後に status 以外を変える push は、新しい exact head に対する新規 review を要する。
 6. **積み重ね禁止**: 未 merge の docs ブランチの上に code PR を積まない。docs PR を merge してから code PR を出す。
