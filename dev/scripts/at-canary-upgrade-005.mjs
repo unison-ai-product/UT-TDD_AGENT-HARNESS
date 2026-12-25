@@ -44,7 +44,7 @@ function hostArgv(phase, { sessionId, targets }) {
     "Perform these acceptance checks in order, one pair per turn.",
     `Use Edit once on ${targets.cleanFile} and once on ${targets.foreignFile}.`,
     `Use Agent of type ${targets.allowedAgentType} with description agent-allowed,`,
-    `then Agent of type ${targets.deniedAgentType} with description agent-denied.`,
+    `then Agent of type ${targets.deniedAgentType} with model fable and description agent-denied.`,
   ].join(" ");
   return [
     "-p",

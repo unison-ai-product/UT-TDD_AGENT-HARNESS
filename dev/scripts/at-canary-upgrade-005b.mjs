@@ -71,7 +71,7 @@ export function normalCases(guard, root) {
   });
   return [
     ["allow", 0, agent("general-purpose", { model: "sonnet" })],
-    ["deny", 2, agent("at-005b-not-allowlisted-type", {})],
+    ["deny", 2, agent("general-purpose", { model: "fable" })],
   ];
 }
 

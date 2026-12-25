@@ -55,6 +55,8 @@ export const CODEX_SPAWN_TOOL_NAMES: ReadonlySet<string> = new Set([
 
 export interface AgentGuardContext {
   allowRaw: boolean;
+  /** 導入先では型の制限 (G3・G4) を警告にする。利用者自身の agent と plugin の agent を止めない。 */
+  warnOnType?: boolean;
   /** Judges a Codex subagent spawn. Omitted means the caller cannot verify it: fail closed. */
   codexSpawn?: (toolInput: AgentGuardInput["tool_input"]) => GuardDecision;
 }
@@ -118,17 +120,29 @@ ${message}`,
     firstString(ti.subagent_type, ti.agent_type, ti.agent, ti.role, ti.name) || "general-purpose";
   const model = firstString(ti.model, ti.model_family);
 
+  const warnings: string[] = [];
   // G3
   if (!GENERIC_SUBAGENT_TYPES.has(subagentType)) {
-    return blockOrBypass(
-      `[ut-tdd-guard] BLOCK: subagent_type=${subagentType} is not an allowed generic type.
+    if (!ctx.warnOnType) {
+      return blockOrBypass(
+        `[ut-tdd-guard] BLOCK: subagent_type=${subagentType} is not an allowed generic type.
 ` +
-        `Allowed types: ${GENERIC_TYPES_TEXT}.
+          `Allowed types: ${GENERIC_TYPES_TEXT}.
 ${AGENT_GUARD_BYPASS_HINT}`,
+      );
+    }
+    warnings.push(
+      `[ut-tdd-guard] WARN: subagent_type=${subagentType} is not a generic type (${GENERIC_TYPES_TEXT}).`,
     );
   }
+  const passed = (): GuardDecision =>
+    warnings.length > 0 ? { code: 0, message: warnings.join("\n") } : { code: 0 };
   // G4
   if (!model) {
+    if (ctx.warnOnType) {
+      warnings.push(`[ut-tdd-guard] WARN: subagent_type=${subagentType} call has no model.`);
+      return passed();
+    }
     return blockOrBypass(
       `[ut-tdd-guard] BLOCK: subagent_type=${subagentType} call is missing model.
 ` +
@@ -150,5 +164,5 @@ ${AGENT_GUARD_BYPASS_HINT}`,
 subagent_type=${subagentType}`,
     );
   }
-  return { code: 0 };
+  return passed();
 }

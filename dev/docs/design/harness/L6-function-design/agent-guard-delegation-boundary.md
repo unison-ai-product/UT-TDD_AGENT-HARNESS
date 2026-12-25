@@ -83,6 +83,8 @@ issue: 1002
 
 G3〜G6 の「BLOCK」は §3.4 の bypass の対象で、G1 は対象外である。
 
+導入先の hook (`ut-tdd hook agent-guard`、`ctx.warnOnType`) は G3 と G4 を BLOCK せず警告にする。利用者自身の `.claude/agents` と plugin の agent を止めないためである (Issue #3088 B17)。G5・G6 は同じ。開発 repo の hook (`.claude/hooks/agent-guard.ts`) は G3・G4 も拒否する。
+
 ### 3.3 floor を置かない
 
 agent-guard は「model の下限」を判定しない。haiku の subagent を `Explore` に渡してよい。review の質は subagent の model では守らない。review の結果は委譲経路の role と review custody (exact head・非著者 family・receipt) でだけ有効になり、Agent tool の subagent の出力は verdict にも merge の根拠にもならない (§9)。floor が要る判断は `REVIEW_GATE_ROLES` (§5) にある。
@@ -146,7 +148,7 @@ DELEGATION_ROLE_ALLOWLIST =
 
 ## 7. 不変条件 (DbC)
 
-- **evaluateAgentGuard** — Pre: `input` は hook の envelope、`ctx = { allowRaw: boolean }`。ファイルシステムを読まず、環境変数を読まず、書かない。Post: 返り値は `{ code: 0 | 2, message?, bypassed? }`。`code === 0 && bypassed !== true` は「G2 で対象外」または「G3〜G6 の全てを満たした」ときだけ。Invariant: 同じ `(input, ctx)` に同じ結果を返す。判定は型の集合・model の存在・正規化・fable の 4 点だけで、定義ファイルの有無に依存しない。
+- **evaluateAgentGuard** — Pre: `input` は hook の envelope、`ctx = { allowRaw: boolean, warnOnType?: boolean }`。ファイルシステムを読まず、環境変数を読まず、書かない。Post: 返り値は `{ code: 0 | 2, message?, bypassed? }`。`code === 0 && bypassed !== true` は「G2 で対象外」または「G3〜G6 の全てを満たした」ときだけ。Invariant: 同じ `(input, ctx)` に同じ結果を返す。判定は型の集合・model の存在・正規化・fable の 4 点だけで、定義ファイルの有無に依存しない。
 - **resolveDelegationRouting** — Pre: `role` は任意の文字列 (trim + lowercase で正規化)。Post: `DELEGATION_ROLE_ALLOWLIST` に無い role は `ok: false`。`REVIEW_GATE_ROLES` の role は `model_source` が `review-lane` または `explicit` (explicit は floor 以上に限る、§5.1)。Invariant: 判断ゲート role の model は、明示指定でも `isReviewFloorModel(provider, model)` を満たす (満たさなければ `ok: false`)。許可 role の集合は agent-guard の許可集合 (`GENERIC_SUBAGENT_TYPES`) と交わらない (両者は別の層の語彙である)。`REVIEW_GATE_ROLES ⊆ DELEGATION_ROLE_ALLOWLIST`、`CODEX_WORKSPACE_WRITE_ROLES ⊆ DELEGATION_ROLE_ALLOWLIST`。
 - **集合の SSoT**: agent-guard の許可型は `GENERIC_SUBAGENT_TYPES`、委譲 role の floor は `REVIEW_GATE_ROLES`、Codex の書き込み role は `CODEX_WORKSPACE_WRITE_ROLES`。同じ事実を 2 か所に書かない。`.claude/CLAUDE.md` §Subagent Guard の型の一覧は `GENERIC_SUBAGENT_TYPES` と機械照合する (§8.7)。
 

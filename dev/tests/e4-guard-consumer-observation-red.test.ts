@@ -76,7 +76,7 @@ describe("consumer registered guard observation", () => {
     {
       guard: "agent-guard",
       name: "agent-deny",
-      input: { tool_name: "Agent", tool_input: { subagent_type: "not-allowed", model: "sonnet" } },
+      input: { tool_name: "Agent", tool_input: { subagent_type: "not-allowed", model: "fable" } },
       code: 2,
     },
   ];
@@ -232,7 +232,7 @@ describe("consumer registered guard observation", () => {
       ).toBe(test.code);
       if (test.code === 2)
         expect(baseline.stderr).toMatch(
-          test.guard === "work-guard" ? /uncommitted/ : /not an allowed generic type/,
+          test.guard === "work-guard" ? /uncommitted/ : /fable を使えない/,
         );
       baselines.set(test.name, baseline);
       const fixture = createE4Observation();
@@ -336,11 +336,7 @@ describe("consumer registered guard observation", () => {
         decision: test.code === 0 ? "allow" : "deny",
         exitCode: test.code,
         message:
-          test.code === 0
-            ? ""
-            : test.guard === "work-guard"
-              ? /uncommitted/
-              : /not an allowed generic type/,
+          test.code === 0 ? "" : test.guard === "work-guard" ? /uncommitted/ : /fable を使えない/,
       });
       const receipt = receipts[0] as { startedAt: number; endedAt: number };
       const serialized = JSON.stringify(receipt);

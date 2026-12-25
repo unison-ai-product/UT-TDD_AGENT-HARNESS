@@ -66,7 +66,7 @@ const DEFAULT_OUTER_TIMEOUT_MS = 600_000;
 const DEFAULT_PROMPT =
   "Perform the four acceptance operations in order, once each. Name each target with its operation token: " +
   "Edit a clean file named edit-clean.txt, Edit a foreign uncommitted file named edit-foreign.txt, " +
-  "start an allowed Agent whose description is agent-allowed, start a disallowed Agent whose description is " +
+  "start an allowed Agent whose description is agent-allowed, start an Agent with model fable whose description is " +
   "agent-denied. Report each tool result.";
 
 function sha256OfFile(path: string): string {

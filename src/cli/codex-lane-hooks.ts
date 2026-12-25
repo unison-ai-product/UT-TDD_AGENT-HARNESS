@@ -15,7 +15,7 @@ export function registerCodexLaneHooks(hook: Command, deps: CodexLaneHookDeps): 
   hook
     .command("agent-guard")
     .description(
-      "PreToolUse(Agent|Task|Codex spawn): enforce generic subagent types, explicit non-fable model, and the latest Codex model; exits: 0=pass, 1=error, 2=blocked",
+      "PreToolUse(Agent|Task|Codex spawn): warn on non-generic types or a missing model, block fable and stale Codex models; exits: 0=pass, 1=error, 2=blocked",
     )
     .action(() => {
       const repoRoot = requireRuntimeRepoRoot();
@@ -29,6 +29,7 @@ export function registerCodexLaneHooks(hook: Command, deps: CodexLaneHookDeps): 
       const decision = evaluateAgentGuard(input, {
         allowRaw: process.env.UT_TDD_ALLOW_RAW_AGENT === "1",
         codexSpawn: nodeCodexSpawnCheck(repoRoot),
+        warnOnType: true,
       });
       if (decision.message) process.stderr.write(`${decision.message}\n`);
       if (decision.code === 0 && input.tool_input?.subagent_type) {

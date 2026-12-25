@@ -44,13 +44,16 @@ function readReservation(evidenceDir: string, env: NodeJS.ProcessEnv) {
 
 export const E4_DENIAL_MESSAGE = {
   "work-guard": "BLOCK: uncommitted file",
-  "agent-guard": "BLOCK: not an allowed generic type",
+  "agent-guard": "BLOCK: agent denied",
 } as const;
 
 function receiptMessage(guard: Guard, exitCode: number, message?: string): string {
   if (exitCode === 0) return "";
   if (guard === "work-guard" && message?.includes("uncommitted")) return E4_DENIAL_MESSAGE[guard];
-  if (guard === "agent-guard" && message?.includes("is not an allowed generic type.")) {
+  if (
+    guard === "agent-guard" &&
+    /is not an allowed generic type\.|fable を使えない/.test(message ?? "")
+  ) {
     return E4_DENIAL_MESSAGE[guard];
   }
   return "BLOCK";

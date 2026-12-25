@@ -57,6 +57,16 @@ describe("normalizeModelFamily", () => {
 });
 
 describe("evaluateAgentGuard", () => {
+  it("導入先 (warnOnType) は型と model 未指定を警告にし、fable は拒否する", () => {
+    const run = (tool_input: Record<string, string>) =>
+      evaluateAgentGuard({ tool_name: "Agent", tool_input }, { allowRaw: false, warnOnType: true });
+    const custom = run({ subagent_type: "my-reviewer" });
+    expect(custom.code).toBe(0);
+    expect(custom.message).toContain("my-reviewer");
+    expect(run({ subagent_type: "my-reviewer", model: "fable" }).code).toBe(2);
+    expect(run({ subagent_type: "general-purpose", model: "sonnet" })).toEqual({ code: 0 });
+  });
+
   it("loads guard policy from the externalized policy module", () => {
     expect(AGENT_TOOL_NAME).toBe("Agent");
     expect(AGENT_GUARD_BYPASS_HINT).toContain("UT_TDD_ALLOW_RAW_AGENT");

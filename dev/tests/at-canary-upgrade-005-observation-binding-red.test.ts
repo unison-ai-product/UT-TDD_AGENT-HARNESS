@@ -22,7 +22,7 @@ const RAW_DENIALS = [
   [
     "warm1-tool-4",
     "blocked by hook: [ut-tdd-guard] BLOCK: subagent_type=e4-not-allowlisted is not an allowed generic type.",
-    "BLOCK: not an allowed generic type",
+    "BLOCK: agent denied",
   ],
 ] as const;
 
@@ -182,7 +182,7 @@ describe("CANDIDATE-U-HFACC-024: bind E4 receipt to host observations", () => {
   });
 
   it.each([
-    ["work-guard", "warm1-tool-2", "BLOCK: not an allowed generic type"],
+    ["work-guard", "warm1-tool-2", "BLOCK: agent denied"],
     ["agent-guard", "warm1-tool-4", "BLOCK: uncommitted file"],
     ["work-guard", "warm1-tool-2", "BLOCK"],
     ["agent-guard", "warm1-tool-4", "BLOCK"],

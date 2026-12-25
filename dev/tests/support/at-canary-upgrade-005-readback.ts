@@ -40,7 +40,7 @@ export const E4_SLOTS = (["before", "cold", "warm1", "warm2"] as const).flatMap(
 function fixtureReceiptMessage(guard: "work-guard" | "agent-guard", decision: "allow" | "deny") {
   if (decision === "allow") return "";
   if (guard === "work-guard") return "BLOCK: uncommitted file";
-  return "BLOCK: not an allowed generic type";
+  return "BLOCK: agent denied";
 }
 
 type ReceiptMutation =
