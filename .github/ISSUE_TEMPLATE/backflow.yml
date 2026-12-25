@@ -1,5 +1,5 @@
 # Backflow (還流) チケット。同じ契約 path の open な backflow は 1 件にする (UTV4-AC-060 (a))。
-# 契約: docs/design/harness/L6-function-design/label-control-hold-backflow.md §3 / §4。
+# 契約: dev/docs/design/harness/L6-function-design/label-control-hold-backflow.md §3 / §4。
 # `hold` は影響を受けるチケットか PR に付ける。この Issue 自身には付けない。
 name: Backflow
 description: 下流の発見を上流の契約へ還流する episode を起票する

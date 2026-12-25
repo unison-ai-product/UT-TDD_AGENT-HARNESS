@@ -103,8 +103,8 @@ function hasSubstanceMarker(specText: string, ref: string): boolean {
     });
 }
 
-const REGISTRY_REL = "docs/design/harness/L1-requirements/functional-requirements.md";
-const L7_UNIT_REL = "docs/test-design/harness/L7-unit-test-design.md";
+const REGISTRY_REL = "dev/docs/design/harness/L1-requirements/functional-requirements.md";
+const L7_UNIT_REL = "dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md";
 const CANDIDATE_ORACLE_RE = /^CANDIDATE-U-[A-Z0-9-]+$/;
 const FORMAL_ORACLE_RE = /^U-[A-Z0-9-]+$/;
 
@@ -245,13 +245,13 @@ function declarationRows(repoRoot: string, oracle: string): string[][] {
   return rows;
 }
 
-/** 第 2 列以降の cell から `tests/` 始まり `.ts` 終わりの path token を取り出す (`:行番号` は除く)。 */
+/** 第 2 列以降の cell から `dev/tests/` 始まり `.ts` 終わりの path token を取り出す (`:行番号` は除く)。 */
 function testPathTokens(cells: string[]): string[] {
   return cells
     .slice(1)
     .flatMap((c) => c.split(/[\s,;、`()（）]+/))
     .map((t) => t.replace(/:\d+$/, ""))
-    .filter((t) => logicalName(t).startsWith(logicalName("tests/")) && t.endsWith(".ts"));
+    .filter((t) => logicalName(t).startsWith(logicalName("dev/tests/")) && t.endsWith(".ts"));
 }
 
 /** 退役行の oracle 証拠 (宣言行 + 対象 FR 集合 + 実 test 引用) を検証し、欠落キーを返す。 */
