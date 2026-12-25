@@ -1359,7 +1359,7 @@ debt routeを扱う後続5件は、後続sliceでIDを再採番してfreezeす�
 | `U-TESTHYGIENE-001` | `vitest-config.test.ts` | config fixture | cache/include/exclude/timeout/globalSetupが固定値 |
 | `U-TESTHYGIENE-002` | `runtime-repo-root.test.ts` | nested hook cwd | root解決失敗は`runtime state write blocked` |
 | `U-TESTHYGIENE-004` | `doctor-runtime-state-location.test.ts` | canonical state | canonicalはgreen |
-| `U-TESTHYGIENE-005` | `doctor-runtime-state-location.test.ts` | nested state | 誤配置はfail-close |
+| `U-TESTHYGIENE-005` | `doctor-runtime-state-location.test.ts` | nested state | 誤配置はfail-close。`tests/fixtures/` と `dev/tests/fixtures/` の下の見本は対象外 (#3088 C-19) |
 | `U-TESTHYGIENE-006` | `doctor-runtime-state-location.test.ts` | scan-error state | scan errorはfail-close |
 | `U-TESTHYGIENE-008` | `temp-tree.test.ts` | DB handle | retry optionsを維持 |
 | `U-TESTHYGIENE-009` | `temp-tree.test.ts` | cleanup error | `EBUSY`を伝播 |

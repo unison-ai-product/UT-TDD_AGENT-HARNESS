@@ -27,6 +27,7 @@ describe("doctor runtime state location", () => {
       mkdirSync(join(root, "docs", "plans", ".ut-tdd"), { recursive: true });
       mkdirSync(join(root, ".git", ".ut-tdd"), { recursive: true });
       mkdirSync(join(root, "node_modules", "pkg", ".ut-tdd"), { recursive: true });
+      mkdirSync(join(root, "dev", "tests", "fixtures", "x", ".ut-tdd"), { recursive: true });
       expect(findRuntimeStateLocationFindings(root)).toEqual([
         { kind: "misplaced", path: "docs/plans/.ut-tdd" },
       ]);

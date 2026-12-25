@@ -8,6 +8,8 @@ export interface RuntimeStateLocationFinding {
 }
 
 const EXCLUDED_DIRECTORIES = new Set([".git", "node_modules"]);
+// test の見本は、わざと .ut-tdd を持つ (#3088 C-19)。
+const FIXTURE_DIRECTORIES = new Set(["tests/fixtures", "dev/tests/fixtures"]);
 
 function repoRelative(repoRoot: string, path: string): string {
   const value = relative(repoRoot, path).replaceAll("\\", "/");
@@ -40,6 +42,7 @@ export function findRuntimeStateLocationFindings(repoRoot: string): RuntimeState
       if (EXCLUDED_DIRECTORIES.has(entry.name) || !entry.isDirectory() || entry.isSymbolicLink()) {
         continue;
       }
+      if (FIXTURE_DIRECTORIES.has(repoRelative(repoRoot, child))) continue;
       pending.push({ path: child, depth: current.depth + 1 });
     }
   }
