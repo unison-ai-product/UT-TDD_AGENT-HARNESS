@@ -1366,9 +1366,8 @@ debt routeを扱う後続5件は、後続sliceでIDを再採番してfreezeす�
 | `U-TESTHYGIENE-010` | `git-workspace-fingerprint.test.ts` | dirty baseline | baselineはgreen |
 | `U-TESTHYGIENE-011` | `git-workspace-fingerprint.test.ts` | fingerprint mutation | `workspace fence violation` |
 | `U-TESTHYGIENE-012` | `workspace-roots.test.ts` | head root capability | `head_snapshot` rootはcwdと異なる |
-| `U-TESTHYGIENE-013` | `doctor-test-repository-isolation.test.ts` | 台帳行の無い隔離read／live root read | 台帳行の無いfileが`process.cwd()`起点の読みだけを持つ場合は`ok=true` (modeは導出)。同じ形のfileが`process.env.INIT_CWD`等のlive rootを読むと`forbidden-live-root-source:<path>`、exit 1。誤実装「台帳に無いfileは全て通す」「台帳行が無いことだけで失敗させる」の両方を落とす。台帳行の無いfileが`headSnapshotRoot()`起点と`process.cwd()`起点の読みを両方持つと`mixed-mode-undeclared:<path>` (`mode_calls`と固有reasonを持つ行を足すと通る)。誤実装「導出したmodeの混在を黙って通す」を落とす |
-| `U-TESTHYGIENE-014` | 同上 | 台帳行のmode件数／stale契約 | 台帳行を持つfileは`callsite-drift:<path>:<mode>:expected=N:actual=M`、実測0件の行は`stale-contract`、exit 1。誤実装「例外行の件数を導出値で上書きして照合を省く」「消えたpathの行を黙認する」を落とす。台帳行を持つfileにlive root読み又はHEAD rootへのwriteを足しても`forbidden-live-root-source`が残る (誤実装「台帳行のあるpathはforbiddenを免除する」を落とす) |
-| `U-TESTHYGIENE-015` | 同上 | 実repoの性質 | `checkTestRepositoryIsolation(...).ok=true`。実repoで台帳に載るのは固有reasonを持つ行だけで、reasonの重複は0件である。同一reasonの2行を持つ台帳は`duplicate-reason:<reason>` (誤実装「導出できる件数を定型reasonの行で再び複写する」を落とす)。既存forbidden検出の穴を閉じる回帰fixtureとして、`const env = process.env; readFileSync(resolve(process.cwd(), env.INIT_CWD, "dev/docs/governance/README.md"), "utf8")` (envのalias経由の`INIT_CWD`が絶対pathでlive rootを読む) と直接`process.env.INIT_CWD`の同形、`const { INIT_CWD } = process.env`の分割代入形は、単一modeでも`forbidden-live-root-source`で失敗する (analyzerはenv aliasの`INIT_CWD`をlive root源として正規化する。誤実装「cwd起点を`isolated_fixture`に数えるだけでenv alias経由を通す」を落とす)。既知の`isolated_fixture` read (`readFileSync(resolve(process.cwd(), "a.txt"))`) と、分類できないread sink (例: 解決できない変数pathのread) を同一fileに置く入力は、既知のreadがあっても未分類sinkで`unclassified-read:<path>`として個別に失敗する (総件数が非0であることで通さない。誤実装「1件でも分類できれば成功」を落とす)。sink種別ごとの最小fixture (import alias、分割代入、`join`／`resolve`の静的path、`headSnapshotRoot`のalias、constant-false dead) で期待するmode別件数を検出し、fileを1件も分類できない入力は`ok=true`にしない (誤実装「alias追跡が壊れてsinkを0件と数え、導出後は何も赤くならない」「空入力で緑」を落とす) |
+| `U-TESTHYGIENE-013` | `doctor-test-repository-isolation.test.ts` | 隔離read／live root read | `process.cwd()`起点の読みと`headSnapshotRoot()`起点の読みは、混在しても`ok=true`。`process.env.INIT_CWD`等のlive rootを読むと`forbidden-live-root-source:<path>`、exit 1 |
+| `U-TESTHYGIENE-015` | 同上 | 実repoの性質 | `checkTestRepositoryIsolation(...).ok=true`。回帰fixtureとして、`const env = process.env; readFileSync(resolve(process.cwd(), env.INIT_CWD, "dev/docs/governance/README.md"), "utf8")` (envのalias経由の`INIT_CWD`が絶対pathでlive rootを読む) と直接`process.env.INIT_CWD`の同形、`const { INIT_CWD } = process.env`の分割代入形は、単一modeでも`forbidden-live-root-source`で失敗する (analyzerはenv aliasの`INIT_CWD`をlive root源として正規化する。誤実装「cwd起点を`isolated_fixture`に数えるだけでenv alias経由を通す」を落とす)。既知の`isolated_fixture` read (`readFileSync(resolve(process.cwd(), "a.txt"))`) と、分類できないread sink (例: 解決できない変数pathのread) を同一fileに置く入力は、既知のreadがあっても未分類sinkで`unclassified-read:<path>`として個別に失敗する (総件数が非0であることで通さない。誤実装「1件でも分類できれば成功」を落とす)。sink種別ごとの最小fixture (import alias、分割代入、`join`／`resolve`の静的path、`headSnapshotRoot`のalias、constant-false dead) でreadを検出し、fileを1件も分類できない入力は`ok=true`にしない (誤実装「alias追跡が壊れてsinkを0件と数え、何も赤くならない」「空入力で緑」を落とす) |
 | `U-TESTHYGIENE-016` | `git-workspace-fingerprint.test.ts` | ignored／empty directory | inventory digest差分を検出 |
 | `U-TESTHYGIENE-017` | `doctor-test-repository-isolation.test.ts` | root alias | `forbidden-live-root-source` |
 | `U-TESTHYGIENE-018` | `doctor-test-repository-isolation.test.ts` | 文字列decoy | 文字列は非検出 |
@@ -1384,13 +1383,13 @@ debt routeを扱う後続5件は、後続sliceでIDを再採番してfreezeす�
 | `U-TESTHYGIENE-028` | `doctor.test.ts` | aggregate blocker | Draft中の遷移oracle。confirm時は0 blocker／`ok=true`へ更新 |
 | `U-TESTHYGIENE-029` | `doctor-test-repository-isolation.test.ts` | read alias | alias・element・asyncをcanonical化 |
 | `U-TESTHYGIENE-030` | `persistent-db-cleanup-contract.test.ts` | rm alias | alias・elementをcanonical化 |
-| `U-TESTHYGIENE-031` | `doctor-test-repository-isolation.test.ts` | bare HEAD root | `stale-contract`、exit 1 |
+| `U-TESTHYGIENE-031` | `doctor-test-repository-isolation.test.ts` | bare HEAD root | readに数えず`no-classified-file`、exit 1 |
 | `U-TESTHYGIENE-032` | `vitest-snapshot-runner.test.ts` | 親Git配下Pack | copy mode、全階層`.git`／`.ut-tdd`／`node_modules`除外 |
 | `U-TESTHYGIENE-033` | `persistent-db-cleanup-contract.test.ts` | alias chain／constant-dead | dead cleanupは証拠外 |
 | `U-TESTHYGIENE-034` | `vitest-snapshot-runner.test.ts` | non-Git capture | referenceはexecution captureと一致 |
-| `U-TESTHYGIENE-035` | `doctor-test-repository-isolation.test.ts` | provenance alias／decoy | sink到達だけ計上、decoyは`stale-contract` |
+| `U-TESTHYGIENE-035` | `doctor-test-repository-isolation.test.ts` | provenance alias／decoy | sink到達したfileだけを分類に数える |
 | `U-TESTHYGIENE-036` | `vitest-snapshot-runner.test.ts` | reference seal lifecycle | 実行区間はwrite拒否、unseal後cleanup可能、failureはexit 1 |
-| `U-TESTHYGIENE-037` | `doctor-test-repository-isolation.test.ts` | mode provenance／derived HEAD mutation sink | mode exact、derived write sinkは`forbidden-live-root-source`、dead rootは`stale-contract`、exit 1 |
+| `U-TESTHYGIENE-037` | `doctor-test-repository-isolation.test.ts` | derived HEAD mutation sink | derived write sinkは`forbidden-live-root-source`、exit 1 |
 | `U-TESTHYGIENE-038` | `doctor-test-repository-isolation.test.ts` | Node/Bun mutation sink destination | `open('w')`、stream、metadata、copy/link/symlink destination、`Bun.write`はderived HEAD pathで`forbidden-live-root-source`、`open('r')`は非違反 |
 | `U-TESTHYGIENE-039` | `vitest-snapshot-runner.test.ts` | captured Git OID | source HEADが進んでも、execution/referenceは同一捕捉OIDの内容を保持 |
 | `U-TESTHYGIENE-040` | `vitest-snapshot-runner.test.ts` | non-Git capture fingerprint | referenceがexecution captureから乖離すれば`snapshot content mismatch`でfail-close |
@@ -1921,7 +1920,7 @@ GitHubは正本ではなく冪等projectionであり、通常ForwardはIssueを�
 `dev/tests/hook-native-launcher.test.ts` は `process.cwd()` を 1 回だけ使用し、snapshot runner が
 準備した writable execution snapshot で source / Pack template の parity を検証する
 `isolated_fixture` 分類とする。live checkout の検証に切り替えたり、root 参照を
-追加した場合は `test-repository-isolation` の `callsite-drift` で fail-close する。
+読み取りの件数は検査しない (#3088 C-04)。
 
 - U-HOOKEXEC-010 / Windows custody debt boundary: **退役 (PLAN 機構撤去 = #1168 A4 / #1078)**: hook PLAN の Windows debt 注記 (Issue #134 / Windows Job Object / 未解消境界) を読んで照合する検査は要求から外す。既存の非 PLAN 設計文書に同 debt 事実の記述は無いため、移管先は設けない。維持するのは U-HOOKEXEC-001..009 の launcher argv / Node floor / native spawn (`windowsHide: true`) の製品回帰。
 

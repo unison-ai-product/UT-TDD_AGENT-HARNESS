@@ -81,7 +81,6 @@ updated: 2026-10-21
 | Candidate | 所有 PR | Stimulus / mutation | 独立 oracle |
 | --- | --- | --- | --- |
 | `U-MEMCUT-012` | PR-1 | `src/`・`dev/scripts/`・`.claude/hooks/` の import graph を、TypeScript の module 解決で走査する。mutation として、任意の production module に migration module の import を 1 行戻す | `project-memory-migration` への edge が 0、module file が不在、`ProjectMemoryMigration` symbol の出現が 0。mutation で Red |
-| `U-MEMCUT-013` | PR-1 | `src/doctor/test-repository-isolation.ts` の `CONTRACT_ROWS` を test file の集合と照合する。負例として、test file だけを削除して行を残す | 行が 0 件で `test-repository-isolation` が OK。負例は `stale-contract:dev/tests/project-memory-migration.test.ts` で Red |
 | `U-MEMCUT-014` | PR-1 | migration test の削除後に、oracle-test-trace を実 repository に対して実行する。負例として、test だけを削除して宣言を残す | `U-PMEMINV-*` (8 件) と `U-PMEMQUAR-*` (5 件) の宣言 site が 0、orphan が 0、baseline への退避が 0 (baseline は縮小のみ)。負例は該当 13 件の orphan で Red |
 | `U-MEMCUT-016` | PR-1 | PR-1 の diff と継承 test を検査する | `src/runtime/project-memory-root.ts` と `src/runtime/claude-provider-envelope.ts` の diff が 0。`dev/tests/project-memory-root.test.ts`・`dev/tests/project-memory-pack-parity.test.ts`・`dev/tests/claude-memory-wake.test.ts` の label 集合が不変で、かつ Green。`src/`・`dev/tests/`・`dev/scripts/` での `project-memory-migration` の出現が 0 (docs に残るのは correction note / 非適用注記 / archive だけ) |
 
