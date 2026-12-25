@@ -7,8 +7,8 @@ import {
 } from "./git-diff.ts";
 
 /* 機能退役 PR の分類 (Issue #1084)。
- * 契約: docs/design/harness/L6-function-design/design-protection-retirement.md
- * oracle: docs/test-design/harness/L7-design-protection-retirement-test-design.md (CANDIDATE-U-DPROT-067〜076)
+ * 契約: dev/docs/design/harness/L6-function-design/design-protection-retirement.md
+ * oracle: dev/docs/test-design/harness/L7-unit/L7-design-protection-retirement-test-design.md (CANDIDATE-U-DPROT-067〜076)
  */
 
 export type RetirementReasonCode =

@@ -58,7 +58,7 @@ const REQUIRED_RULE_IDS = [
 ];
 const REQUIRED_WORKFLOW_DOCS: WorkflowDocRequirement[] = [
   {
-    path: normalizePath(join("docs", "governance", "coding-rules.md")),
+    path: normalizePath(join("dev", "docs", "governance", "coding-rules.md")),
     patterns: [
       {
         pattern: /Workflow Placement/,
@@ -260,7 +260,10 @@ function collectTsDocs(
 }
 
 export function loadCodingRuleDocs(repoRoot: string = process.cwd()): CodingRulesDoc[] {
-  return [...collectTsDocs(repoRoot, "src", "source"), ...collectTsDocs(repoRoot, "tests", "test")];
+  return [
+    ...collectTsDocs(repoRoot, "src", "source"),
+    ...collectTsDocs(repoRoot, "dev/tests", "test"),
+  ];
 }
 
 function loadDualRootMarkdown(
@@ -310,7 +313,7 @@ function policyViolations(policy: CodingRulesPolicy | null): CodingRuleViolation
   if (!policy) {
     return [
       {
-        path: normalizePath(join("docs", "governance", "coding-rules.md")),
+        path: normalizePath(join("dev", "docs", "governance", "coding-rules.md")),
         line: 1,
         rule: "coding-policy-missing",
         message: "Coding-rule SSoT document is missing.",

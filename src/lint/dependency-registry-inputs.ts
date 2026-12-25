@@ -1,6 +1,6 @@
 /**
  * 依存の登録簿 lint の I/O adapter (issue #871)。読み取りだけを行い、ネットワークを使わない。
- * 契約: docs/design/harness/L6-function-design/dependency-registry.md §3 / §10
+ * 契約: dev/docs/design/harness/L6-function-design/dependency-registry.md §3 / §10
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -16,7 +16,7 @@ import {
   type NewDependency,
 } from "./dependency-registry.ts";
 
-export const DEPENDENCY_REGISTRY_PATH = "docs/governance/dependency-registry.json";
+export const DEPENDENCY_REGISTRY_PATH = "dev/docs/governance/dependency-registry.json";
 
 const unreadable = (detail: string): { messages: string[]; ok: boolean } => ({
   messages: [`dependency-registry - violation: dependency-registry-input-unreadable ${detail}`],
