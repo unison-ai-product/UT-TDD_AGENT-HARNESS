@@ -49,11 +49,10 @@ close された)。新規機構は作らず、既存工程の遵守を規律と�
    方式判断は実装 PR の中で発明・変更しない。先に設計文書へ方式を記録し、
    その改訂を cross-review してから実装 PR を出す。実装中に方式変更が必要になったら
    PR を close して契約改訂へ戻る (積み増し禁止)。
-3. **1 PR = 1 論点**: 新規 source_module 1 個 + 対になるテスト + 最小配線まで。
-   CLI surface / audit / 別 consumer は別 PR。
-4. **scope 構造を指す FLAG は close→分割再出が既定**。同一 PR への是正 commit
-   積み増しで応じない (ここで禁じるのは scope 構造 FLAG への積み増し。軽作業の是正 commit は
-   §FLAG 後の限定是正と merge に従い author family が同 PR 内に積む)。
+3. **1 PR = 1 論点**。目安は新規 source_module 1 個 + 対になるテスト + 最小配線。
+   CLI surface / audit / 別 consumer は別 PR。個数が目安を超えただけでは FLAG にしない。
+4. **PR を閉じるのは、契約 (設計文書) が違うときだけ**。scope が広いという FLAG には、余分な変更を
+   同じ PR から外す commit で応じる (外した分は別 PR)。CI と review を最初からやり直さない。
 5. **TDD は Red → Green → Refactor の順で、Refactor を飛ばさない** (PO 指摘 2026-10-13、issue #968。
    実測: 直近の実装 PR 19 本のうち `refactor:` commit を持つのは 1 本)。Red は契約 PR + Red
    (`it.fails`、設計書保護 gate §10.2) で先に入れる。実装 PR の commit は Green (`feat:` / `fix:`、
@@ -91,9 +90,9 @@ dispatch (same-family verdict は `same_family_reviewer` で拒否) が機械強
    Codex Sol) が FLAG を出したら、**author family が同 PR 内で軽作業を是正** し、**同じ非著者
    reviewer が新 exact head を再検** する。blocking 0 なら author 側 control lane が正規経路
    (`ut-tdd pr merge`) で merge する。close→再出も、契約改訂への差し戻しも、軽作業では行わない。
-2. **軽作業の定義**: FLAG 是正のうち (a) 上位契約 (設計文書 / test-design の
-   凍結 oracle) の変更を伴わない、(b) 新規 source_module を追加しない、(c) 是正 3 回以内で
-   blocking 0 に収束する、の全てを満たすもの。(c) を超えたら close→分割再出 (§PR スコープ規律 4)。
+2. **軽作業の定義**: FLAG 是正のうち、上位契約 (設計文書 / test-design の凍結 oracle) の変更を
+   伴わないもの。是正の回数と新規 source_module の個数では区切らない。是正 3 回を目安に、
+   収束しない原因 (契約の食い違い、手順書の不足) を確かめる。
 3. **差し戻しは契約齟齬だけ**: 上位契約そのものが違うと reviewer が判定した場合は PR 内で直さず、
    契約改訂 (設計文書の pair-freeze) へ戻す。これが設計 owner へ返す唯一の経路であり、
    実装の手直しを返す経路ではない。
@@ -107,8 +106,7 @@ dispatch (same-family verdict は `same_family_reviewer` で拒否) が機械強
 6. **Codex worker の役割**: 初回実装 + 自 PR の軽作業是正 + 契約齟齬時の契約改訂。
 7. **収束規律** (PO 2026-09-17): 再検の判定対象は「前回 FINDING が直ったか」と「是正で新たに壊れた回帰」
    だけにする。再検で見つけた新規の探索指摘は non-blocking observation として記録し、別 issue へ回す
-   (blocking にできるのは前回 FINDING の未是正と是正起因の回帰だけ)。是正 3 回 (2c) で blocking 0 に
-   ならなければ close→分割再出を執行する。契約改訂は著者 family が書いて非著者 family が review し、
+   (blocking にできるのは前回 FINDING の未是正と是正起因の回帰だけ)。契約改訂は著者 family が書いて非著者 family が review し、
    依頼が再度来ても所有権を再判定せず同じ回答を返す。
 8. **rebase は GitHub が CONFLICTING を返す時だけ**行う。base が古いだけ (MERGEABLE) なら不要である。
    exact-head review は PR head の内容に束縛され、merge は現 main と結合されるので、rebase しても
