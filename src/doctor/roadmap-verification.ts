@@ -1,6 +1,4 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
-import { logicalDocFile } from "../shared/logical-scan.ts";
+import { statSync } from "node:fs";
 import {
   analyzeForwardFreezeContracts,
   analyzePairFreeze,
