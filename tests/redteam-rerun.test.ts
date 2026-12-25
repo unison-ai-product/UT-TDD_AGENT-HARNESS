@@ -221,7 +221,15 @@ describe("CANDIDATE-U-REDTERUN-006 記録の組み立て", () => {
       ok: false,
       findings: [{ rule: "same_family_attacker_denied" }],
     });
-    expect(build({ provider: "gemini" })).toMatchObject({ ok: false });
+    expect(build({ provider: "gemini", authorFamily: "gemini" })).toMatchObject({
+      ok: false,
+      findings: [{ rule: "same_family_attacker_denied" }],
+    });
+    expect(build({ provider: "antigravity" })).toMatchObject({ ok: false });
+  });
+  it("gemini が攻撃した再実行の記録を作る (#2274)", () => {
+    const r = build({ provider: "gemini" });
+    expect(r.ok && r.record.attackerFamily).toBe("gemini");
   });
 });
 

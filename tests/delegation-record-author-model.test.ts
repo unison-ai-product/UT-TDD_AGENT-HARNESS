@@ -443,9 +443,15 @@ describe("live-dispatch の author model (CLI 入口, #2522)", () => {
     expect(storedAuthorModel(root)).toBe("gpt-6.1-sol");
   });
 
-  it("CANDIDATE-U-AMREC-004: record が無ければ author model の無い request を作る (申告値では代用しない)", async () => {
+  it("CANDIDATE-U-AMREC-004: record が無ければ request を書かず止まる (申告値では代用しない)", async () => {
     const root = liveFixture(false, "gpt-6.1-sol");
     expect(await dispatch(root, ["--author-model=gpt-6.1-sol"])).toBe(1);
+    expect(() => readdirSync(join(root, ".ut-tdd", "review", "requests"))).toThrow();
+  });
+
+  it("record も申告も無ければ、author model の無い request を作る (#2274)", async () => {
+    const root = liveFixture(false, "gpt-6.1-sol");
+    await dispatch(root, []);
     expect(storedAuthorModel(root)).toBeUndefined();
   });
 
