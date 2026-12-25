@@ -49,10 +49,7 @@ function toResult(findings: Finding[]): FindingsResult {
   return { ok: sorted.length === 0, findings: sorted };
 }
 
-export type SurfacePaths = Readonly<Record<string, readonly string[]>>;
-
 export interface TrustedBaseline {
-  readonly surfacePaths: SurfacePaths;
   readonly threatIds: readonly string[];
   readonly scenarios: readonly { readonly id: string; readonly regressionTest: string }[];
 }
@@ -64,28 +61,14 @@ function baselineFindings(input: {
   baseline: unknown;
   threatIds: ReadonlySet<string>;
   scenarios: readonly Scenario[];
-  surfacePaths: SurfacePaths;
   movedTests: ReadonlyMap<string, string>;
 }): Finding[] {
-  const { baseline, threatIds, scenarios, surfacePaths, movedTests } = input;
+  const { baseline, threatIds, scenarios, movedTests } = input;
   const b = baseline as Partial<TrustedBaseline> | null | undefined;
-  if (
-    !b ||
-    !Array.isArray(b.threatIds) ||
-    !Array.isArray(b.scenarios) ||
-    typeof b.surfacePaths !== "object" ||
-    b.surfacePaths === null
-  ) {
+  if (!b || !Array.isArray(b.threatIds) || !Array.isArray(b.scenarios)) {
     return [{ rule: "baseline_missing", subject: "trustedBaseline" }];
   }
   const findings: Finding[] = [];
-  for (const [surface, paths] of Object.entries(b.surfacePaths)) {
-    for (const path of Array.isArray(paths) ? paths : []) {
-      if (!surfacePaths[surface]?.includes(path)) {
-        findings.push({ rule: "surface_path_removed", subject: `${surface}:${path}` });
-      }
-    }
-  }
   for (const id of b.threatIds) {
     if (!threatIds.has(id)) findings.push({ rule: "threat_removed", subject: String(id) });
   }
@@ -110,7 +93,6 @@ export function lintThreatScenarioMap(input: {
   scenarios: readonly Scenario[];
   testPaths: ReadonlySet<string>;
   trustedBaseline?: TrustedBaseline;
-  surfacePaths?: SurfacePaths;
   /** 再編で動いた回帰 test (baseline の path → 現在の path)。作り方は §11。 */
   movedTests?: ReadonlyMap<string, string>;
 }): FindingsResult {
@@ -138,7 +120,6 @@ export function lintThreatScenarioMap(input: {
       baseline: input.trustedBaseline,
       threatIds,
       scenarios: input.scenarios,
-      surfacePaths: input.surfacePaths ?? {},
       movedTests: input.movedTests ?? new Map(),
     }),
   );

@@ -72,7 +72,6 @@ function removedRules(movedTests: ReadonlyMap<string, string> | undefined, now =
     ],
     testPaths: new Set([now]),
     trustedBaseline: {
-      surfacePaths: {},
       threatIds: ["T1"],
       scenarios: [{ id: "S1", regressionTest: OLD }],
     },

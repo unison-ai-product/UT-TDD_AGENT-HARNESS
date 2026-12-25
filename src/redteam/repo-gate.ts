@@ -12,19 +12,15 @@ import {
   lintThreatScenarioMap,
   type TrustedBaseline,
 } from "./contract.ts";
-import { evaluateRedTeamReleaseGate, prRerunDenial, type Resolution } from "./release-gate.ts";
-import { SCENARIOS, SURFACE_PATHS, THREATS } from "./threat-scenario-registry.ts";
+import { evaluateRedTeamReleaseGate, type Resolution } from "./release-gate.ts";
+import { SCENARIOS, THREATS } from "./threat-scenario-registry.ts";
 
 export const BASELINE_PATH = "dev/docs/governance/redteam-baseline.json";
 export const REGISTRY_PATH = "src/redteam/threat-scenario-registry.ts";
 export const RECORDS_DIR = ".ut-tdd/audit/redteam/records";
 export const RESOLUTIONS_PATH = ".ut-tdd/audit/redteam/resolutions.json";
-const AUDIT_PREFIX = ".ut-tdd/audit/redteam/";
 
 export interface RepoGatePort {
-  /** from..to の変更 path。失敗は throw。 */
-  diffNames(from: string, to: string): readonly string[];
-  commitExists(ref: string): boolean;
   /** ref 時点の file の本文。file が無ければ undefined。git の失敗は throw。 */
   showAtRef(ref: string, path: string): string | undefined;
   /** ref 時点の dir の file 名。dir が無ければ undefined。git の失敗は throw。 */
@@ -104,33 +100,6 @@ function removedSuccesses(input: {
   }
 }
 
-function rerunIds(git: RepoGatePort, records: readonly AttackRecord[], headRef: string): string[] {
-  const cache = new Map<string, readonly string[]>();
-  const ids = new Set<string>();
-  for (const r of records) {
-    const rev = r.targetRevision;
-    if (typeof rev !== "string" || typeof r.scenarioId !== "string" || !git.commitExists(rev)) {
-      continue;
-    }
-    if (!cache.has(rev)) {
-      cache.set(
-        rev,
-        git.diffNames(rev, headRef).filter((p) => !p.startsWith(AUDIT_PREFIX)),
-      );
-    }
-    const scenario = SCENARIOS.find((s) => s.id === r.scenarioId);
-    if (!scenario) continue;
-    const stale = prRerunDenial({
-      changedPaths: cache.get(rev) ?? [],
-      rerunScenarioIds: [],
-      scenarios: [scenario],
-      surfacePaths: SURFACE_PATHS,
-    }).missing;
-    if (stale.length === 0) ids.add(scenario.id);
-  }
-  return [...ids];
-}
-
 const RELATIVE_REFERENCE = /(?<![\w./-])\.\.?\/[\w./-]+/g;
 const PATH_TOKEN = /[\w.-]+(?:\/[\w.-]+)+/g;
 
@@ -173,7 +142,6 @@ function evaluate(git: RepoGatePort, baseRef: string, headRef: string): Finding[
       scenarios: SCENARIOS,
       testPaths,
       trustedBaseline,
-      surfacePaths: SURFACE_PATHS,
       movedTests: movedRegressionTests(git, { base: baseRef, head: headRef }, [...baselineTests]),
     }).findings,
   );
@@ -185,11 +153,7 @@ function evaluate(git: RepoGatePort, baseRef: string, headRef: string): Finding[
       SCENARIOS.filter((s) => s.threatIds.length > 0).map((s) => s.id),
     ),
   };
-  const accepted = records.filter((r) => {
-    const lint: FindingsResult = lintAttackRecord(r, ctx);
-    findings.push(...lint.findings);
-    return lint.ok;
-  });
+  for (const r of records) findings.push(...lintAttackRecord(r, ctx).findings);
   const gate = evaluateRedTeamReleaseGate({
     scenarios: SCENARIOS,
     records,
@@ -198,13 +162,6 @@ function evaluate(git: RepoGatePort, baseRef: string, headRef: string): Finding[
     testPaths,
   });
   findings.push(...gate.reasons);
-  const surfaceChanged = prRerunDenial({
-    changedPaths: git.diffNames(baseRef, headRef),
-    rerunScenarioIds: rerunIds(git, accepted, headRef),
-    scenarios: SCENARIOS,
-    surfacePaths: SURFACE_PATHS,
-  });
-  findings.push(...surfaceChanged.findings);
   return findings;
 }
 

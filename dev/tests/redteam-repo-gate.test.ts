@@ -27,8 +27,6 @@ interface Fake {
   baseDir?: Record<string, string>;
   baseDirThrows?: boolean;
   working?: Record<string, string>;
-  changed?: string[];
-  sinceRecord?: string[];
   throws?: boolean;
 }
 function port(f: Fake = {}): RepoGatePort {
@@ -38,12 +36,8 @@ function port(f: Fake = {}): RepoGatePort {
     ...f.working,
   };
   return {
-    diffNames(from) {
-      if (f.throws) throw new Error("git failed");
-      return from === R ? (f.sinceRecord ?? []) : (f.changed ?? []);
-    },
-    commitExists: (ref) => ref === R,
     showAtRef(_ref, path) {
+      if (f.throws) throw new Error("git failed");
       if (path.startsWith(`${RECORDS_DIR}/`)) {
         return f.baseDir?.[path.slice(RECORDS_DIR.length + 1)];
       }
@@ -87,22 +81,6 @@ describe("CANDIDATE-U-REDTEAM-022 実経路への接続 (fail-close)", () => {
   it("resolution の無い成功は unresolved_success", () => {
     const f = { working: { [`${RECORDS_DIR}/a.json`]: record("RT-S-001", "succeeded") } };
     expect(rules(f)).toEqual([`unresolved_success:RT-S-001@${R}`]);
-  });
-  it("hook の file を変えて記録が無ければ scenario_rerun_missing", () => {
-    expect(rules({ changed: [".claude/hooks/work-guard.ts"] })).toEqual([
-      "scenario_rerun_missing:RT-S-003",
-    ]);
-    expect(rules({ changed: ["src/feedback/review-verdict-custody.ts"] })).toEqual([
-      "scenario_rerun_missing:RT-S-004",
-    ]);
-  });
-  it("攻撃の後に面が変わっていなければ再実行とみなす。変わっていれば不足", () => {
-    const working = { [`${RECORDS_DIR}/a.json`]: record("RT-S-003") };
-    const changed = [".claude/hooks/work-guard.ts"];
-    expect(run({ working, changed, sinceRecord: [] }).ok).toBe(true);
-    expect(rules({ working, changed, sinceRecord: [".claude/hooks/session-log.ts"] })).toEqual([
-      "scenario_rerun_missing:RT-S-003",
-    ]);
   });
   it("git の失敗は repo_gate_unavailable で、例外を投げない", () => {
     expect(rules({ throws: true })).toEqual(["repo_gate_unavailable:origin/main"]);

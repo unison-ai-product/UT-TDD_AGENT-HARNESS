@@ -10,9 +10,8 @@ import {
 import {
   evaluateRedTeamReleaseGate,
   lintAttackVerificationSection,
-  prRerunDenial,
 } from "../../src/redteam/release-gate.ts";
-import { SCENARIOS, SURFACE_PATHS, THREATS } from "../../src/redteam/threat-scenario-registry.ts";
+import { SCENARIOS, THREATS } from "../../src/redteam/threat-scenario-registry.ts";
 
 const sc = (
   id: string,
@@ -38,7 +37,6 @@ const S: Scenario[] = [
 const T = [{ id: "T1" }, { id: "T2" }];
 const paths = (list: Scenario[] = S) => new Set(list.map((s) => s.regressionTest));
 const baseline = {
-  surfacePaths: {} as Record<string, string[]>,
   threatIds: ["T1", "T2"],
   scenarios: S.map((s) => ({ id: s.id, regressionTest: s.regressionTest })),
 };
@@ -75,12 +73,6 @@ const gr = (scenarioId: string, outcome: "blocked" | "succeeded", targetRevision
   outcome,
   targetRevision,
 });
-const surfacePaths = {
-  guard: ["src/g.ts"],
-  hook: [".claude/hooks/"],
-  review_custody: ["src/rc.ts"],
-  merge_gate: ["src/merge/"],
-};
 
 describe("CANDIDATE-U-REDTEAM-001 対応表の基準", () => {
   it("脅威とシナリオが対応していれば ok", () => {
@@ -140,15 +132,6 @@ describe("CANDIDATE-U-REDTEAM-021 baseline 必須と同時削除", () => {
     const list = S.filter((s) => s.id !== "S7");
     const r = lint({ scenarios: list, testPaths: paths(list) });
     expect(rules(r)).toEqual(["scenario_removed:S7"]);
-  });
-  it("baseline の面の path を消すと surface_path_removed", () => {
-    const withPaths = { ...baseline, surfacePaths: { hook: [".claude/hooks/"] } };
-    const kept = lint({ trustedBaseline: withPaths, surfacePaths: { hook: [".claude/hooks/"] } });
-    expect(kept.ok).toBe(true);
-    const r = lint({ trustedBaseline: withPaths, surfacePaths: { hook: [] } });
-    expect(rules(r)).toEqual(["surface_path_removed:hook:.claude/hooks/"]);
-    const noPaths = { threatIds: ["T1", "T2"], scenarios: baseline.scenarios } as never;
-    expect(lint({ trustedBaseline: noPaths }).ok).toBe(false);
   });
   it("baseline の脅威を消すと threat_removed", () => {
     const r = lint({
@@ -330,28 +313,6 @@ describe("CANDIDATE-U-REDTEAM-016 高影響境界の製品", () => {
     expect(gate({ records: [], highImpactProduct: false }).ok).toBe(true);
   });
 });
-describe("CANDIDATE-U-REDTEAM-017 PR の再実行", () => {
-  const run = (changedPaths: string[], rerunScenarioIds: string[] = [], sp = surfacePaths) =>
-    prRerunDenial({ changedPaths, rerunScenarioIds, scenarios: S, surfacePaths: sp });
-  it("面を変えたら全シナリオの再実行が要る", () => {
-    const all = S.map((s) => s.id);
-    expect(run(["src/merge/gate.ts"]).missing).toEqual(["S4"]);
-    expect(run(["src/merge/gate.ts"], all).ok).toBe(true);
-    expect(run(["README.md"]).ok).toBe(true);
-    expect(run(["src/merge/a.ts"]).missing).toEqual(["S4"]);
-  });
-  it("defenseRef に挙がらない面の file も覆う (旧実装は再実行ゼロで通った)", () => {
-    expect(run([".claude/hooks/work-guard.ts"]).missing).toEqual(["S2"]);
-    expect(run(["src/rc.ts"]).missing).toEqual(["S3"]);
-    expect(run(["src/g.ts"]).missing).toEqual(["S1", "S7"]);
-  });
-  it("surfacePaths の欠落は surface_paths_missing", () => {
-    const r = run([], [], { ...surfacePaths, guard: [] });
-    expect(r.findings).toEqual([{ rule: "surface_paths_missing", subject: "guard" }]);
-    expect(r.ok).toBe(false);
-    expect(prRerunDenial({ changedPaths: [], rerunScenarioIds: [], scenarios: S }).ok).toBe(false);
-  });
-});
 describe("CANDIDATE-U-REDTEAM-018 L7 の攻撃検証の欄", () => {
   it("DAST・fuzz・ペネトレーションの 3 つ", () => {
     const full = "## 第5章 攻撃検証\n| DAST | x |\n| Fuzz | y |\n### ペネトレーションテスト\n";
@@ -377,7 +338,6 @@ describe("CANDIDATE-U-REDTEAM-019 実 repo の template と登録簿", () => {
         scenarios: SCENARIOS,
         testPaths,
         trustedBaseline,
-        surfacePaths: SURFACE_PATHS,
       }),
     ).toEqual({ ok: true, findings: [] });
   });

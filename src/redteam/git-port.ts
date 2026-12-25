@@ -23,11 +23,6 @@ export function createGitRepoGatePort(
     }
   };
   return {
-    diffNames(from, to) {
-      const base = git(["merge-base", from, to]).trim();
-      return lines(git(["diff", "--name-only", `${base}..${to}`]));
-    },
-    commitExists: (ref) => ok(["cat-file", "-e", `${ref}^{commit}`]),
     showAtRef(ref, path) {
       git(["rev-parse", "--verify", `${ref}^{commit}`]);
       const found = pathAtCommit((args) => git([...args]), ref, path);

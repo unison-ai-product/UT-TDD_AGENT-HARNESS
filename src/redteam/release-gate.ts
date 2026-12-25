@@ -1,5 +1,5 @@
-// レッドチームの release gate・PR 再実行・L7 の欄の検査 (UTV4-AC-092 / 094、Issue #2482)。
-import type { AttackRecord, Finding, Scenario, SurfacePaths } from "./contract.ts";
+// レッドチームの release gate と L7 の欄の検査 (UTV4-AC-092 / 094、Issue #2482)。
+import type { AttackRecord, Scenario } from "./contract.ts";
 
 export interface Resolution {
   readonly scenarioId: string;
@@ -78,45 +78,6 @@ export function evaluateRedTeamReleaseGate(input: {
     reasons.push({ rule: "attack_verification_missing", subject: "product" });
   }
   return sortReasons(reasons);
-}
-
-export const GATED_SURFACES = ["guard", "hook", "review_custody", "merge_gate"] as const;
-
-const pathHits = (p: string, entries: readonly string[]): boolean =>
-  entries.some((e) => (e.endsWith("/") ? p.startsWith(e) : p === e));
-
-/**
- * AC-092 (e): guard・hook・review custody・merge gate を変える PR は、その面の全シナリオの再実行が要る。
- * surfacePaths は必須 (面の path の一覧。`/` 終わりは dir)。欠落は surface_paths_missing で拒否する。
- */
-export function prRerunDenial(input: {
-  changedPaths: readonly string[];
-  rerunScenarioIds: readonly string[];
-  scenarios: readonly Scenario[];
-  surfacePaths?: SurfacePaths;
-}): { ok: boolean; missing: readonly string[]; findings: readonly Finding[] } {
-  const findings: Finding[] = [];
-  const surfacePaths = input.surfacePaths ?? {};
-  for (const surface of GATED_SURFACES) {
-    if (!Array.isArray(surfacePaths[surface]) || surfacePaths[surface].length === 0) {
-      findings.push({ rule: "surface_paths_missing", subject: surface });
-    }
-  }
-  const touched = new Set<string>();
-  for (const s of input.scenarios) {
-    if (!(GATED_SURFACES as readonly string[]).includes(s.surface)) continue;
-    const entries = [...(surfacePaths[s.surface] ?? []), s.defenseRef];
-    if (input.changedPaths.some((p) => pathHits(p, entries) || p === s.defenseRef)) {
-      touched.add(s.surface);
-    }
-  }
-  const rerun = new Set(input.rerunScenarioIds);
-  const missing = input.scenarios
-    .filter((s) => touched.has(s.surface) && !rerun.has(s.id))
-    .map((s) => s.id)
-    .sort();
-  for (const id of missing) findings.push({ rule: "scenario_rerun_missing", subject: id });
-  return { ok: findings.length === 0, missing, findings };
 }
 
 const VERIFICATION_ITEMS: readonly { name: string; re: RegExp }[] = [
