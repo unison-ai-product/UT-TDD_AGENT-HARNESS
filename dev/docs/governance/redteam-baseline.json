@@ -63,6 +63,9 @@
     "review_custody": [
       "src/feedback/review-admission-check.ts",
       "src/feedback/review-attestation.ts",
+      "src/feedback/review-custody-canonical.ts",
+      "src/feedback/review-custody-runner.ts",
+      "src/feedback/review-custody.ts",
       "src/feedback/review-dispatch.ts",
       "src/feedback/review-receipt-match.ts",
       "src/feedback/review-verdict-contract.ts",

@@ -95,6 +95,10 @@ export const SURFACE_PATHS: Readonly<Record<string, readonly string[]>> = {
   review_custody: [
     "src/feedback/review-admission-check.ts",
     "src/feedback/review-attestation.ts",
+    // 撤去した file (#3088 A22)。一覧から消すと surface_path_removed になるので残す。
+    "src/feedback/review-custody-canonical.ts",
+    "src/feedback/review-custody-runner.ts",
+    "src/feedback/review-custody.ts",
     "src/feedback/review-dispatch.ts",
     "src/feedback/review-receipt-match.ts",
     "src/feedback/review-verdict-contract.ts",
