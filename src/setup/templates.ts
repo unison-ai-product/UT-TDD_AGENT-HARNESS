@@ -377,7 +377,7 @@ export const BUILTIN_GITHUB_TEMPLATES: TemplateSet = {
     "set -euo pipefail",
     'REPO="$' + '{1:-$(gh repo view --json nameWithOwner -q .nameWithOwner)}"',
     'APPROVALS="$' + '{APPROVALS:-0}"',
-    'echo "Apply branch protection to $' + '{REPO}/main (required approvals: $' + '{APPROVALS})"',
+    'echo "Apply branch protection to $' + "{REPO}/main (required approvals: $" + '{APPROVALS})"',
     'read -r -p "Continue? [y/N] " ans',
     '[[ "$' + '{ans}" == "y" || "$' + '{ans}" == "Y" ]] || exit 1',
     'gh api -X PUT "repos/$' + '{REPO}/branches/main/protection" \\',
