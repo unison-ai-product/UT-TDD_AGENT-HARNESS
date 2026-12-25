@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 sub_doc: function-spec
 artifact_role: topic_old_vocabulary_boundary
 pair_artifact: dev/docs/test-design/harness/L7-unit/L7-old-vocabulary-boundary-test-design.md

@@ -2,7 +2,7 @@
 layer: L5
 sub_doc: internal-processing
 artifact_role: topic_resource-kernel-wire-custody
-status: draft
+status: confirmed
 pair_artifact: dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md
 related_l0: dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 related_br: dev/docs/design/harness/L1-requirements/business-requirements.md
