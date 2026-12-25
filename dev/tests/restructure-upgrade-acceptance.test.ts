@@ -14,9 +14,11 @@ import {
   changeFirstGuard,
   consumerBefore,
   consumerUpgraded,
+  currentGuardSettings,
   type FreshInstall,
   freshInstalls,
   type GuardSettings,
+  priorGuardSettings,
   RECORD_DAMAGES,
 } from "./support/restructure-upgrade-assertions.ts";
 import { emptyFileSource } from "./support/restructure-upgrade-source-fixture.ts";
@@ -25,9 +27,7 @@ import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 const moduleName = "../scripts/at-restructure-upgrade-083.mjs";
 const mod = await import(moduleName);
-const { guardBootstrapHookArgs, hookTimeoutSeconds, previousGuardBootstrapHookArgs } = await import(
-  "../../src/lint/project-hook.ts"
-);
+const { hookTimeoutSeconds } = await import("../../src/lint/project-hook.ts");
 
 // 実行する script は 1 本なので、execution snapshot の読み取りはここ 1 箇所に集める。
 const upgradeScriptPath = () =>
@@ -199,40 +199,7 @@ describe("restructure upgrade acceptance (#2421)", () => {
   // State of a consumer as the judges see it (captureState の形)。否定は、この値を 1 か所ずつ壊して与える。
   const baseState = (over: Record<string, unknown> = {}) => ({
     ...consumerBefore(),
-    settings: {
-      acceptanceSeed: "kept",
-      permissions: { allow: ["a"] },
-      hooks: {
-        PreToolUse: [
-          {
-            matcher: "Agent|Task",
-            hooks: [
-              {
-                type: "command",
-                command: "node",
-                args: [...guardBootstrapHookArgs("agent-guard")],
-                timeout: hookTimeoutSeconds("agent-guard"),
-                onFailure: "block",
-                statusMessage: "agent-guard: generic subagent type and model check",
-              },
-            ],
-          },
-          {
-            matcher: "Edit|Write|MultiEdit",
-            hooks: [
-              {
-                type: "command",
-                command: "node",
-                args: [...guardBootstrapHookArgs("work-guard")],
-                timeout: hookTimeoutSeconds("work-guard"),
-                onFailure: "block",
-                statusMessage: "work-guard: foreign edit protection",
-              },
-            ],
-          },
-        ],
-      },
-    },
+    settings: currentGuardSettings(),
     settingsText: '{"acceptanceSeed":"kept"}',
     esm: "sha256:origin",
     status: 0,
@@ -258,39 +225,6 @@ describe("restructure upgrade acceptance (#2421)", () => {
         ...extra,
       }),
     );
-  /** canary.14 が導入した guard 登録。版上げが現行の登録へ移す。 */
-  const priorGuardSettings = () => {
-    const priorSettings = baseState().settings as GuardSettings;
-    priorSettings.hooks.PreToolUse = [
-      {
-        matcher: "Agent|Task",
-        hooks: [
-          {
-            type: "command",
-            command: "node",
-            args: [...previousGuardBootstrapHookArgs("agent-guard")],
-            timeout: 60,
-            onFailure: "block",
-            statusMessage: "agent-guard: generic subagent type and model check",
-          },
-        ],
-      },
-      {
-        matcher: "Edit|Write|MultiEdit",
-        hooks: [
-          {
-            type: "command",
-            command: "node",
-            args: [...previousGuardBootstrapHookArgs("work-guard")],
-            timeout: 60,
-            onFailure: "block",
-            statusMessage: "work-guard: foreign edit protection",
-          },
-        ],
-      },
-    ];
-    return priorSettings;
-  };
   /** 起点ごとの、版上げ前の consumer。canary.15 の guard 登録は現行と同じ。 */
   const installed = (origin: string) => {
     const settings = origin === "canary14" ? priorGuardSettings() : baseState().settings;
