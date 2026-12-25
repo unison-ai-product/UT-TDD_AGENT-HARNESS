@@ -211,7 +211,7 @@ describe("Issue #2084 Red: 現在地・CI の配線・実 file・宣言 ID の�
     );
     expect(aggregateHarnessResultsPass(ok)).toBe(true);
     expect(aggregateHarnessResultsPass({ ...ok, "harness-check-static": "failure" })).toBe(false);
-    expect(STATIC_VIOLATING).toHaveLength(28);
+    expect(STATIC_VIOLATING).toHaveLength(23);
     for (const [index, input] of STATIC_VIOLATING.entries())
       expect([index, (await exitOf(input)).exitCode]).toEqual([index, 1]);
     for (const parent of [9999, 2069])

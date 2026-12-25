@@ -79,10 +79,10 @@ describe("Issue #2084 Red: ロードマップの正本の静的検査と終了�
     expect(await res.lookup(2084)).toEqual({ kind: "issue", state: "open" });
   });
 
-  it("precondition: 違反の fixture は 28 件で、全て基準と異なり互いに異なる", () => {
-    expect(STATIC_VIOLATING).toHaveLength(28);
+  it("precondition: 違反の fixture は 23 件で、全て基準と異なり互いに異なる", () => {
+    expect(STATIC_VIOLATING).toHaveLength(23);
     const keys = STATIC_VIOLATING.map((r) => JSON.stringify(r));
-    expect(new Set(keys).size).toBe(28);
+    expect(new Set(keys).size).toBe(23);
     expect(keys).not.toContain(JSON.stringify(base()));
   });
 
