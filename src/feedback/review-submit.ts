@@ -24,7 +24,7 @@ import {
 } from "./review-verdict-custody.ts";
 
 // 開いている GUI セッションの判定を custody へ入れる (#907)。custody の書き込みは既存の関数だけが行う。
-// 契約: docs/design/harness/L6-function-design/gui-review-submit.md §3.2 / §3.4
+// Issue #907
 
 /** `live-consume` と同じ審査規則 (反証の無い PASS は PASS-WEAK)。 */
 export const SUBMITTED_REVIEW_ROLE = "blind-reviewer";

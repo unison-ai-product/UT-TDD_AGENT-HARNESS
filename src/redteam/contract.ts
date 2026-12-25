@@ -2,6 +2,8 @@
 // 契約: docs/design/harness/L6-function-design/redteam-mechanism.md
 // 純粋関数。file・環境変数・時刻に触れない。判定は fail-close で、不正な入力でも例外を投げない。
 
+import { isReviewFamily, type ReviewFamily } from "../shared/review-family.ts";
+
 export const ATTACK_SURFACES = [
   "guard",
   "hook",
@@ -12,7 +14,7 @@ export const ATTACK_SURFACES = [
 ] as const;
 export type AttackSurface = (typeof ATTACK_SURFACES)[number];
 
-export type AttackFamily = "codex" | "claude";
+export type AttackFamily = ReviewFamily;
 export const ALLOWED_TARGET_KINDS = ["harness_self", "product_staging", "product_sandbox"] as const;
 
 export interface Threat {
@@ -145,16 +147,14 @@ export function lintThreatScenarioMap(input: {
   return toResult(findings);
 }
 
-const FAMILIES: readonly string[] = ["codex", "claude"];
-
 /** AC-093 / AC-094 (b): 攻撃の記録の受理条件。`reviewerAdmissionDenial` と同型 (受理なら undefined)。 */
 export function attackRecordAdmissionDenial(input: {
   attackerFamily?: unknown;
   authorFamily?: unknown;
   targetKind?: unknown;
 }): string | undefined {
-  if (!FAMILIES.includes(input.attackerFamily as string)) return "invalid_family";
-  if (!FAMILIES.includes(input.authorFamily as string)) return "invalid_family";
+  if (!isReviewFamily(input.attackerFamily)) return "invalid_family";
+  if (!isReviewFamily(input.authorFamily)) return "invalid_family";
   if (input.attackerFamily === input.authorFamily) return "same_family_attacker_denied";
   if (!(ALLOWED_TARGET_KINDS as readonly unknown[]).includes(input.targetKind)) {
     return "production_target_denied";

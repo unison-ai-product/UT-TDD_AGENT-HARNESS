@@ -9,7 +9,7 @@ import {
 
 // 判定を提出する GUI セッションの特定 (#907)。環境変数の session id だけでは受理せず、その provider 自身の
 // session 記録を引いて family と model を導く。手入力の宣言は受け取らない。
-// 契約: docs/design/harness/L6-function-design/gui-review-submit.md §3.3
+// Issue #907
 
 export type ReviewerSessionResult =
   | {

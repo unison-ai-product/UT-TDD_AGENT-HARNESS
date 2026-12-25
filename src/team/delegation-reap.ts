@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { codexModelSeriesOf } from "../shared/codex-model-series.ts";
+import type { ReviewFamily } from "../shared/review-family.ts";
 import {
   type AuthorModelDerivation,
   DELEGATION_REAP_REASON_UNCONFIRMED,
@@ -113,5 +114,25 @@ export function resolveDispatchAuthorModel(input: {
   if (input.declared !== undefined && seriesKey(input.declared) !== seriesKey(derived.model)) {
     return { ok: false, reason: DELEGATION_RECORD_REASONS.mismatch };
   }
+  return derived;
+}
+
+/**
+ * author model は委譲の記録から導く。記録が無い PR は GUI の会話が書いたものなので、author model の無い
+ * 依頼を出し、GUI の会話が `review submit` で判定を出せるようにする (#2274)。`live-consume` は、author
+ * model の無い依頼を従来どおり拒否する。
+ */
+export function dispatchAuthorModel(input: {
+  readonly repoRoot: string;
+  readonly authorFamily: ReviewFamily;
+  readonly exactHead: string;
+  readonly declared?: string;
+}):
+  | { readonly ok: true; readonly model?: string }
+  | { readonly ok: false; readonly reason: string } {
+  const { authorFamily } = input;
+  if (authorFamily === "gemini") return { ok: true };
+  const derived = resolveDispatchAuthorModel({ ...input, authorFamily });
+  if (!derived.ok && derived.reason === DELEGATION_RECORD_REASONS.missing) return { ok: true };
   return derived;
 }

@@ -12,11 +12,8 @@ import {
 } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { ensureDir } from "../shared/fs.ts";
-import {
-  isIndependentReviewer,
-  isReviewFamily,
-  type ReviewFamily,
-} from "../shared/review-family.ts";
+import type { ReviewFamily } from "../shared/review-family.ts";
+import { isIndependentReviewer, isReviewFamily } from "../shared/review-family.ts";
 import { reviewerAdmissionDenial } from "./review-admission-check.ts";
 import {
   canonicalJson,
@@ -31,13 +28,13 @@ import {
 export {
   canonicalJson,
   canonicalReviewRevision,
+  isReviewFamily as isReviewProvider,
   isStrictReviewRequest,
   REVIEW_REQUEST_SCHEMA_VERSION,
   type ReviewCustodyRequest,
   reviewIdentityDigest,
   reviewIdentityObject,
 };
-
 export const REVIEW_VERDICT_SCHEMA_VERSION = "ut-tdd.review-verdict/v1" as const;
 
 const DIGEST_PATTERN = /^[a-f0-9]{64}$/;
@@ -185,7 +182,7 @@ export function isAttemptCompletedEvent(value: ReviewCustodyAuditEvent): boolean
     value.verdictPath.length > 0 &&
     typeof value.recordedAt === "string" &&
     value.recordedAt.length > 0 &&
-    isReviewProvider(value.provider ?? "") &&
+    isReviewFamily(value.provider ?? "") &&
     typeof value.model === "string" &&
     value.model.trim().length > 0 &&
     value.exitCode === 0 &&
@@ -272,7 +269,7 @@ function isAttemptFailureEvent(input: {
     event.exactHead === request.exactHead &&
     event.verdictPath === reviewVerdictPath(repoRoot, event.requestDigest, attempt) &&
     event.provider !== undefined &&
-    isReviewProvider(event.provider) &&
+    isReviewFamily(event.provider) &&
     typeof event.model === "string" &&
     event.model.trim().length > 0 &&
     Number.isSafeInteger(event.exitCode) &&
@@ -377,7 +374,7 @@ function recordAttemptOutcome(input: {
     (input.kind === "attempt_verdict_rejected" && input.exitCode !== 0)
   )
     return { ok: false, reason: "invalid_attempt_outcome" };
-  if (!isReviewProvider(input.provider) || typeof input.model !== "string" || !input.model.trim())
+  if (!isReviewFamily(input.provider) || typeof input.model !== "string" || !input.model.trim())
     return { ok: false, reason: "invalid_attempt_outcome" };
   if (typeof input.reason === "string" && !input.reason.trim())
     return { ok: false, reason: "invalid_attempt_outcome" };
@@ -665,8 +662,4 @@ export function readReviewCustodyAudit(repoRoot: string): ReviewCustodyAuditEven
 
 export function isReviewDigest(value: string): boolean {
   return DIGEST_PATTERN.test(value);
-}
-
-export function isReviewProvider(value: string): value is ReviewFamily {
-  return isReviewFamily(value);
 }

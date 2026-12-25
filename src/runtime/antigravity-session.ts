@@ -2,7 +2,7 @@ import { join } from "node:path";
 import type { ReviewFamily } from "../shared/review-family.ts";
 
 // Antigravity (AG) の GUI の会話の記録を読む境界 (Issue #2274)。AG の記録の形に依存する知識はここだけに置く。
-// 契約: dev/docs/design/harness/L6-function-design/review-family-antigravity.md §4
+// Issue #2274
 //
 // 実測: `~/.gemini/antigravity/brain/<会話 ID>/.system_generated/logs/transcript.jsonl` の
 // `PLANNER_RESPONSE` の行が `model` を持つ (2026-12-25、250 会話、20,232 行で欠落 0)。

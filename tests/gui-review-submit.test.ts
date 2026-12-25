@@ -30,8 +30,7 @@ import {
   writeSession,
 } from "./support/gui-review-fixture.ts";
 
-// 契約: docs/design/harness/L6-function-design/gui-review-submit.md (Issue #907)
-// oracle: docs/test-design/harness/L7-gui-review-submit-test-design.md (CANDIDATE-U-GUIRV-001〜014, 017)
+// Issue #907
 
 afterEach(cleanupGuiReviewRoots);
 
