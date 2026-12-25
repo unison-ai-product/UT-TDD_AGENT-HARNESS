@@ -331,7 +331,7 @@ U-DEPD / U-REGEXP の oracle は `dev/docs/test-design/harness/L7-unit/L7-depend
 | ID | Target | Oracle |
 |---|---|---|
 | U-CODE-001 | `analyzeCodingRules` explicit any | `any` type node in source/test docs -> `no-explicit-any` violation |
-| U-CODE-002 | `analyzeCodingRules` source max params | source function/method/constructor with more than 3 params -> `max-source-params` violation |
+| U-CODE-002 | `analyzeCodingRules` source max params | source の引数 4 個以上は違反にしない (review の観点、#3088 C-18) |
 | U-CODE-003 | `analyzeCodingRules` suppression comments | `@ts-ignore` / `@ts-expect-error` / `eslint-disable` / `biome-ignore` -> `no-suppression-comment` violation |
 | U-CODE-004 | `analyzeCodingRules` file naming | TS file not kebab-case and not `index.ts` -> `file-name-kebab` violation |
 | U-CODE-005 | test scope split | test helper with more than 3 params remains OK; no-any/no-suppression/naming still apply |

@@ -31,7 +31,6 @@ describe("U-CODE coding-rules lint", () => {
         "- id: no-explicit-any",
         "- id: no-suppression-comment",
         "- id: file-name-kebab",
-        "- id: max-source-params",
         "- id: structured-error-handling",
         "- id: module-boundary",
         "- id: machine-surface-language",
@@ -111,7 +110,7 @@ describe("U-CODE coding-rules lint", () => {
       removeTestTree(root);
     }
   });
-  it("detects source naming, explicit any, suppression comments, and >3 source params", () => {
+  it("detects source naming, explicit any and suppression comments, and passes >3 source params", () => {
     const suppression = ["// @ts", "-ignore"].join("");
     const docs: CodingRulesDoc[] = [
       {
@@ -130,13 +129,12 @@ export function tooMany(a: string, b: string, c: string, d: string): unknown {
     expect(result.ok).toBe(false);
     expect(result.violations.map((v) => v.rule).sort()).toEqual([
       "file-name-kebab",
-      "max-source-params",
       "no-explicit-any",
       "no-suppression-comment",
     ]);
   });
 
-  it("allows >3 params in test helpers while keeping strict typing rules active", () => {
+  it("keeps strict typing rules active in test helpers", () => {
     const docs: CodingRulesDoc[] = [
       {
         path: "tests/runtime-hook-entrypoints.test.ts",
@@ -181,7 +179,6 @@ export function tooMany(a: string, b: string, c: string, d: string): unknown {
           "no-explicit-any",
           "no-suppression-comment",
           "file-name-kebab",
-          "max-source-params",
           "structured-error-handling",
           "module-boundary",
           "machine-surface-language",

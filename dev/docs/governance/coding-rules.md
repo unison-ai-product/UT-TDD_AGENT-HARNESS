@@ -47,10 +47,6 @@ coding_rules:
       severity: error
       scope: ["source", "test"]
       description: "TypeScript ファイル名は kebab-case、kebab-case .test.ts、または index.ts にする。"
-    - id: max-source-params
-      severity: error
-      scope: ["source"]
-      description: "source の関数、method、constructor、arrow function の引数は最大 3 個とし、それを超える場合は input object を使う。"
     - id: structured-error-handling
       severity: error
       scope: ["source"]
@@ -108,7 +104,7 @@ hard gate 化の順序:
 | 関数の行数 | 80 nonblank 行 | 本書「クラス・メソッド構造」の `max-function-lines` | gate ではない (gate 化は #1310) |
 | 循環的複雑度 | 12 | 本書「クラス・メソッド構造」の `max-cyclomatic-complexity` | gate ではない (gate 化は #1310) |
 | 制御のネスト | 3 | 本書「クラス・メソッド構造」の `max-nesting-depth` | gate ではない (gate 化は #1310) |
-| 関数の引数 | 3 | 本書「機械判定ポリシー」の `max-source-params` | hard (`src/lint/coding-rules.ts`) |
+| 関数の引数 | 3 | 本書「人間向けメモ」 | review の観点 (gate ではない、#3088 C-18) |
 | PR の量 | 1 論点 | `CLAUDE.md` §PR スコープ規律 3 (新規 source_module 1 個 + 対になるテスト + 最小配線) | 規律 |
 
 次の値は、設計上の上限ではなく、Refactor の候補を出す値である。超えたものは負債候補として登録され、Refactor の入力になる。超えたこと自体は違反ではなく、上の上限とは意味が違う。
@@ -240,7 +236,7 @@ token 自体は ASCII のままにする。
 ## 人間向けメモ
 
 - `npm run typecheck`、`npm run lint`、`npx vitest run`、`ut-tdd doctor` は TypeScript core 変更の最小 verification set である。
-- test helper の引数数は `max-source-params` の上限対象外とする。ただし tests も no-any、suppression comment 禁止、命名規則には従う。
+- source の関数の引数が 4 個以上なら input object にまとめることを review で勧める。gate は落とさない。
 - fail-open は catch block が明示 state を返す/記録する、または fail-open intent をその場に文書化する場合だけ許可する。silent catch block と rethrow-only catch block は例外ではない。
 - boundary rules は v2 では意図的に最小とする。`lint` は pure、`runtime` は governance checks より下位、`schema` は feature modules より下位に置く。
 - 例外の必要性と適用条件を policy の GitHub Issue に記録し、この SSoT と lint tests を同時に更新する。

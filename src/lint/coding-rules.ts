@@ -51,7 +51,6 @@ const REQUIRED_RULE_IDS = [
   "no-explicit-any",
   "no-suppression-comment",
   "file-name-kebab",
-  "max-source-params",
   "structured-error-handling",
   "module-boundary",
   "machine-surface-language",
@@ -164,16 +163,6 @@ function firstMatchingLine(text: string, pattern: RegExp): number {
 function fileNameAllowed(path: string): boolean {
   const name = basename(path);
   return name === "index.ts" || KEBAB_TS_FILE_PATTERN.test(name);
-}
-
-function isFunctionLike(node: ts.Node): node is ts.FunctionLikeDeclaration {
-  return (
-    ts.isFunctionDeclaration(node) ||
-    ts.isFunctionExpression(node) ||
-    ts.isArrowFunction(node) ||
-    ts.isMethodDeclaration(node) ||
-    ts.isConstructorDeclaration(node)
-  );
 }
 
 function catchOnlyRethrowsCapturedError(node: ts.CatchClause): boolean {
@@ -433,14 +422,6 @@ export function analyzeCodingRules(
           rule: "machine-surface-language",
           message:
             "Machine-facing status messages must carry ASCII English decision tokens such as OK, violation, warning, skipped, or note.",
-        });
-      }
-      if (doc.scope === "source" && isFunctionLike(node) && node.parameters.length > 3) {
-        violations.push({
-          path: doc.path,
-          line: lineOf(sourceFile, node.getStart(sourceFile)),
-          rule: "max-source-params",
-          message: "Source functions may accept at most 3 parameters; use an input object.",
         });
       }
       if (
