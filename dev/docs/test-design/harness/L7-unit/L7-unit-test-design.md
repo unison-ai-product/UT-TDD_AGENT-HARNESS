@@ -2060,6 +2060,8 @@ source-side artifact admissionを、consumer runtime隔離の代替証拠とし�
 | `CAND-NODEBOOT-030` | `dev/scripts/ut-tdd`へ先頭BOM (`EF BB BF`) を混入 | `C_posix`由来の受理4集合外としてfail-close。shebang破壊を検出規則として固定する (BOM必須を両fileへ一律適用する実装を落とす) |
 | `CAND-NODEBOOT-208` | Q0後の最終撤去で、実行・生成・配布・AI指示のreachable Bun surfaceを1件残す、または検出用retained fixtureをproduction allowlistへ混入する | reachable surfaceを全件inventoryし、1件でも残ればtyped `NonCompliant`/`Indeterminate`で撤去0。`ban_enforcement_guard`はpath+symbol単位のdeny専用を検証し、raw文字列件数では判定しない。retained fixtureは専用rootに隔離され、生成Pack/consumer/runtimeから到達不能であることを実測する |
 
+最終撤去の surface inventory と Q0 の audit (`bun-final-retirement`、`bun-permanent-ban`) は撤去した (#3088 C-27)。以下の記述は当時の記録である。
+
 `CAND-NODEBOOT-023`、`027`、`028` (最終撤去の receipt admission) は、一度限りの承認が完了済み (PR #651) のため
 admission 機構 (`admitFinalBunRetirement`、`audit bun-retirement`) ごと退役した (#1084 / #1122)。恒久 guard の `CAND-NODEBOOT-208` は残す。
 `CAND-NODEBOOT-023`、`027`、`028`、`208` の最終撤去実装とpair evidenceの所有者は

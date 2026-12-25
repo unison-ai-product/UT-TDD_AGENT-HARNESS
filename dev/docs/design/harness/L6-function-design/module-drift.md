@@ -81,7 +81,7 @@ UTV4-FR-026 の「legacy token の完全 inventory は退役ごとに限る」�
 
 **実測した gap** (改善は別 PR):
 
-- `bun-final-retirement` の surface 検査はテストからのみ呼ばれ、doctor に入っていない (CLI の `audit bun-retirement` は撤去済み)。doctor へ配線するのは別の code PR とする。
+- `bun-final-retirement` の surface 検査と `audit node-ban` は撤去した (#3088 C-27)。Bun の不在は `toolchain-pin` と `runtime-portability` が見る。
 - `asset-drift` の走査は skills / agent-memory / prompts の `.md` に限られ、`src/` や docs 本文は走査しない。`src/` 側の退役 token は `runtime-portability` が担当する。
 - oracle: CANDIDATE-U-RETINV-001..006 ([L7-module-drift-test-design.md](../../../test-design/harness/L7-unit/L7-module-drift-test-design.md) §1.16.1)。006 は inventory が `reachable_production` を検出するだけでなく、同 inventory を `verifyFinalRetirementSurfaces` に渡して `reachable_bun_surface` で reject される fail-close も検査する。
 

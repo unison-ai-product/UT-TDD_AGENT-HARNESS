@@ -266,7 +266,7 @@ B2はB1 merge後に直ちに実施する。許容pathは旧4 test fileの削除�
 | `dev/docs/governance/README.md` | 来歴の注記 (PLAN ID のみ。運用規則の記述が無いことを確認済み) | 履歴として残す | 2 |
 | `dev/docs/governance/audit-framework.md` | 来歴の注記 (PLAN ID のみ。運用規則の記述が無いことを確認済み) | 履歴として残す | 1 |
 | `dev/docs/governance/audit-lens-catalog.md` | 運用規則 (監査 prompt の `docs/plans` 検索の手順) と履歴 (PLAN-L7-310 などの由来) | 一部を直す (運用規則の行だけ。由来の注記は残す) | 10 |
-| `dev/docs/governance/bun-migration-debt.yaml` | 履歴的な記録 (負債の台帳) | 履歴として残す | 1 |
+| `dev/docs/governance/bun-migration-debt.yaml` | 履歴的な記録 (負債の台帳) | #3088 C-27 で削除した | 1 |
 | `dev/docs/governance/coding-rules.md` | 運用規則 (PLAN 凍結の言及) と履歴 (PLAN-L4-21 の見出し、計測 script の `docs/plans` の分類) | 一部を直す (運用規則の行だけ。由来の注記は残す) | 4 |
 | `dev/docs/governance/design-doc-implementation-readiness.md` | 運用規則 (設計 doc から実装 PLAN を起こす読み時と、実装 PLAN の書き方・粒度の要求) と来歴の注記の混在 | 一部を直す (運用規則の行だけ。来歴は残す) | 6 |
 | `dev/docs/governance/document-system-map.md` | 運用規則 (`ut-tdd plan lint` の言及) と履歴注記 (PLAN ID) の混在 | 一部を直す (運用規則の行だけ。履歴注記は残す) | 15 |

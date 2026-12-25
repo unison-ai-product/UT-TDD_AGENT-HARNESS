@@ -1,5 +1,5 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { loadNodeBanDocuments } from "../../src/lint/bun-permanent-ban.ts";
 import {
   analyzeDependencyDrift,
   type DependencyDriftInput,
@@ -290,9 +290,7 @@ describe("runtime dependency declaration (Issue #1720)", () => {
       runtimeImport.test(doc.text),
     );
     expect(importers.length).toBeGreaterThan(0);
-    const packageJson = loadNodeBanDocuments().toolchain.packageJson;
-    expect(packageJson).not.toBeNull();
-    const pkg = JSON.parse(packageJson ?? "") as {
+    const pkg = JSON.parse(readFileSync("package.json", "utf8")) as {
       dependencies?: Record<string, string>;
       devDependencies?: Record<string, string>;
     };

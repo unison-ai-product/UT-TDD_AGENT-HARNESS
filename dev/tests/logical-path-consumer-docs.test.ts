@@ -5,8 +5,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { checkRoadmap } from "../../src/doctor/roadmap-verification.ts";
 import { matchesZone } from "../../src/document-disposition/domain/repository-docs-snapshot.ts";
 import { analyzeBranchKind } from "../../src/lint/branch-kind.ts";
-import { classifyTrackedSurface } from "../../src/lint/bun-final-retirement.ts";
-import { loadNodeBanDocuments } from "../../src/lint/bun-permanent-ban.ts";
 import { loadDesignDocOwnerBaseline } from "../../src/lint/design-doc-owner-inputs.ts";
 import { loadDocConsistencyDocs } from "../../src/lint/doc-consistency.ts";
 import { loadDriveModelPassageDocs } from "../../src/lint/drive-model-passage.ts";
@@ -55,7 +53,6 @@ const P = {
   gateDesign: governance("gate-design.md"),
   owner: governance("design-doc-owner-baseline.json"),
   raci: governance("raci.md"),
-  debt: governance("bun-migration-debt.yaml"),
   refactorSource: governance("vmodel-refactor-qa-release-gates.md"),
   refactorProcess: process_("modes", "refactor.md"),
   gates: process_("gates.md"),
@@ -148,7 +145,6 @@ const loaders: [string, (root: string) => unknown, string[]][] = [
   ["refactor-qa", loadRefactorQaReleaseContractInput, [P.refactorSource, P.refactorProcess]],
   ["tracked-canonical", (root) => loadTrackedCanonicalInput(root).canonicalText, [P.structure]],
   ["module-drift", (root) => loadModuleDocs(root).listed, ["arch-marker"]],
-  ["bun-debt-baseline", (root) => loadNodeBanDocuments(root).debtBaseline, [P.debt]],
 ];
 
 describe("文書を読む検査", () => {
@@ -246,21 +242,6 @@ describe("文書を読む検査", () => {
       expect(matchesZone(path, "skills"), path).toBe(true);
       const result = analyzeBranchKind({ branch: "docs/x", changedPaths: [path], plans: [] });
       expect(result.findings.map((finding) => finding.code)).toContain("skill_doc_plan_missing");
-    }
-    for (const path of [
-      at("tests", "a.test.ts"),
-      at("tests", "support", "a.ts"),
-      at("scripts", "a.mjs"),
-      skill,
-      doc("process", "a.md"),
-      doc("governance", "a.md"),
-    ]) {
-      const placed = path === skill ? moved : place("moved", path);
-      for (const line of ['expect("bun run x")', "bun run x"]) {
-        expect(classifyTrackedSurface(placed, line), placed).toBe(
-          classifyTrackedSurface(path, line),
-        );
-      }
     }
   });
 });

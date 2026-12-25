@@ -5,7 +5,7 @@
  * status / doctor / vmodel lint / gate / runtime adapter を集約する。
  */
 import "./runtime/windows-hide.ts";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -15,6 +15,7 @@ import { parse as parseYaml } from "yaml";
 import { catalogAutomationAssets } from "./assets/catalog.ts";
 import { loadBranchAudit, renderBranchAudit } from "./audit/branches.ts";
 import { renderQualityAudit, runQualityAudit } from "./audit/quality.ts";
+import { registerClaudeWakeForSessionStart } from "./cli/claude-session-start-wake.ts";
 import { registerCodexLaneHooks } from "./cli/codex-lane-hooks.ts";
 import {
   advisorFallbackDecision,
@@ -42,6 +43,8 @@ import { registerPrMergeCommands } from "./cli/pr-merge.ts";
 import { registerReapCommands } from "./cli/reap.ts";
 import { registerLiveReviewCommands } from "./cli/review-live.ts";
 import { sessionStartRoadmapNext } from "./cli/roadmap-next.ts";
+import { attemptSessionStartEscalationBlock } from "./cli/session-start-escalation.ts";
+import { reportSetupProjectIdentity } from "./cli/setup-identity-report.ts";
 import { type SkillNewOptions, scaffoldFromOptions } from "./cli/skill-new.ts";
 import { contextSuggest } from "./context/doc-router.ts";
 import {
@@ -76,25 +79,7 @@ import {
   renderSessionStartDigest,
   selectSessionStartDigest,
 } from "./handover/session-start-digest.ts";
-import { collectFinalRetirementFindings } from "./lint/bun-final-retirement.ts";
-import {
-  type NodeBanF0cAggregateBinding,
-  type NodeBanTestProbeOutcome,
-  nodeBanAuditMessages,
-  runNodeBanAudit,
-} from "./lint/bun-permanent-ban.ts";
 import { loadChangedFiles, loadStagedFiles } from "./lint/change-impact.ts";
-import { parseNodeGenerationCiEvidence } from "./lint/node-generation-ci-policy.ts";
-import { emitGuardWithRedTeam } from "./redteam/guard-output.ts";
-import { writeVModelTemplates } from "./setup/vmodel-template-writer.ts";
-import { resolveLogicalRootDoc } from "./shared/dual-root-docs.ts";
-import { materializeSkillAssets } from "./shared/embedded-skills.ts";
-
-export { collectFinalRetirementFindings };
-
-import { registerClaudeWakeForSessionStart } from "./cli/claude-session-start-wake.ts";
-import { attemptSessionStartEscalationBlock } from "./cli/session-start-escalation.ts";
-import { reportSetupProjectIdentity } from "./cli/setup-identity-report.ts";
 import { computeOutstandingWork, outstandingSummaryLine } from "./lint/outstanding.ts";
 import {
   analyzeRelationImpact,
@@ -122,6 +107,7 @@ import {
   renderMemoryHealth,
   writeMemory,
 } from "./memory/service.ts";
+import { emitGuardWithRedTeam } from "./redteam/guard-output.ts";
 import type { AdapterProvider } from "./runtime/adapter.ts";
 import {
   nodeAgentSlotsDeps,
@@ -142,11 +128,7 @@ import { codexLaneNoticeForHook } from "./runtime/codex-model/lane-notice.ts";
 import { detectMode, nextActionForMode } from "./runtime/detect.ts";
 import { beginE4GuardReceipt } from "./runtime/e4-guard-receipt.ts";
 import { scanDanglingStops } from "./runtime/forced-stop.ts";
-import {
-  createNodeInvocation,
-  runNodeInvocationProbe,
-  verifyNodeGeneration,
-} from "./runtime/node-bootstrap.ts";
+import { runNodeInvocationProbe, verifyNodeGeneration } from "./runtime/node-bootstrap.ts";
 import { applyPoEscalationStopCheck } from "./runtime/po-escalation-stop.ts";
 import { createPostToolUseInput } from "./runtime/post-tool-use-input.ts";
 import {
@@ -163,10 +145,6 @@ import {
 } from "./runtime/provider-handover.ts";
 import { requireRuntimeRepoRoot } from "./runtime/repo-root.ts";
 import { summarizeStagedReview } from "./runtime/review-guard.ts";
-import {
-  classifyRuntimeImageProcess,
-  NodeOnlyProcessObserver,
-} from "./runtime/runtime-image-observer.ts";
 import { dispatch, nodeDeps, type SessionHookInput } from "./runtime/session-log.ts";
 import {
   evaluateProviderMemoryTargets,
@@ -195,6 +173,9 @@ import {
 import type { ReleaseChannelAttestation } from "./setup/release-channel-adapter.ts";
 import { collectStatusAdvisories } from "./setup/status-advisories.ts";
 import { currentCliVersion } from "./setup/update-check.ts";
+import { writeVModelTemplates } from "./setup/vmodel-template-writer.ts";
+import { resolveLogicalRootDoc } from "./shared/dual-root-docs.ts";
+import { materializeSkillAssets } from "./shared/embedded-skills.ts";
 import { ensureDir } from "./shared/fs.ts";
 import {
   bucketRecommendations,
@@ -2631,28 +2612,6 @@ team
   );
 const audit = program.command("audit").description("read-only repository audits");
 
-function spawnNodeTestProbe(
-  invocation: ReturnType<typeof createNodeInvocation>,
-  repoRoot: string,
-  input?: string,
-): NodeBanTestProbeOutcome {
-  const child = spawnSync(invocation.command, invocation.args, {
-    cwd: repoRoot,
-    ...invocation.options,
-    ...(input ? { input } : {}),
-    encoding: "utf8",
-    stdio: "pipe",
-    timeout: 30_000,
-  });
-  return {
-    stdout: child.stdout ?? "",
-    stderr: child.stderr ?? "",
-    status: child.status,
-    spawnError: child.error?.message ?? null,
-    timedOut: (child.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT",
-  };
-}
-
 audit
   .command("node-invocation-probe")
   .description("audit the production Node child-invocation contract")
@@ -2675,123 +2634,6 @@ audit
       process.exitCode = 1;
     }
   });
-
-audit
-  .command("node-ban")
-  .description("Q0 Node-only Bun permanent-ban qualification audit")
-  .requiredOption("--generation <path>", "sealed Node generation directory")
-  .requiredOption("--f0c-evidence <path>", "F0c aggregate evidence JSON")
-  .requiredOption("--f0c-lane <path...>", "Linux and Windows F0c lane evidence JSON")
-  .option("--receipt <path>", "write Q0 receipt JSON")
-  .option("--json", "JSON output")
-  .action(
-    (opts: {
-      generation: string;
-      f0cEvidence: string;
-      f0cLane: string[];
-      receipt?: string;
-      json?: boolean;
-    }) => {
-      try {
-        const repoRoot = process.cwd();
-        const subjectRevision = fullGitHead(repoRoot);
-        const generation = verifyNodeGeneration(
-          repoRoot,
-          resolve(repoRoot, opts.generation),
-          subjectRevision,
-        );
-        const observer = new NodeOnlyProcessObserver();
-        let testProbeOutcome: NodeBanTestProbeOutcome | undefined;
-        const runNodeScope = (
-          scope: "status" | "doctor" | "test" | "hook",
-          args: readonly string[],
-          input?: string,
-        ) => {
-          const invocation = createNodeInvocation(generation, args);
-          observer.invoke(
-            invocation,
-            () => {
-              if (scope === "test") {
-                testProbeOutcome = spawnNodeTestProbe(invocation, repoRoot, input);
-                return;
-              }
-              try {
-                execFileSync(invocation.command, invocation.args, {
-                  cwd: repoRoot,
-                  ...invocation.options,
-                  ...(input ? { input } : {}),
-                  stdio: "ignore",
-                  timeout: 30_000,
-                });
-              } catch {
-                // The scope is still observed as a Node invocation. A command
-                // failure is reported by its own command/gate; it must not
-                // cause an unobserved fallback to be mistaken for success.
-              }
-            },
-            scope,
-          );
-        };
-        runNodeScope("status", ["status", "--json"]);
-        runNodeScope("doctor", ["doctor", "--profile", "consumer-toolchain"]);
-        runNodeScope("test", [
-          "audit",
-          "node-invocation-probe",
-          "--generation",
-          generation.generationPath,
-          "--json",
-        ]);
-        runNodeScope("hook", ["hook", "work-guard"], "{}\n");
-        observer.proveNoFallback(
-          "descendant",
-          "child-process observer port recorded zero forbidden descendants",
-        );
-        observer.proveNoFallback(
-          "download",
-          "runtime-image acquisition port is disabled and recorded zero downloads",
-        );
-        const result = runNodeBanAudit({
-          repoRoot,
-          subjectRevision,
-          f0c: JSON.parse(readFileSync(opts.f0cEvidence, "utf8")) as NodeBanF0cAggregateBinding,
-          node: {
-            generation_id: generation.receipt.generation_id,
-            lane: process.platform === "win32" ? "windows" : "linux",
-            subject_revision: generation.receipt.subject_revision,
-            artifact_digest: `sha256:${generation.receipt.compiled_cli.sha256}`,
-            receipt_digest: generation.receipt.receipt_digest,
-            runtime: "node",
-          },
-          testProbeOutcome,
-          f0cLanes: opts.f0cLane.map((path) => {
-            const evidence = parseNodeGenerationCiEvidence(
-              JSON.parse(readFileSync(resolve(repoRoot, path), "utf8")),
-            );
-            if (!evidence) throw new Error("invalid F0c lane evidence");
-            return evidence;
-          }),
-          processObservations: observer.snapshot(),
-          observedScopes: ["status", "doctor", "test", "hook", "descendant", "download"],
-          classifyProcess: classifyRuntimeImageProcess,
-        });
-        if (opts.receipt)
-          writeFileSync(
-            resolve(repoRoot, opts.receipt),
-            `${JSON.stringify(result.receipt)}\n`,
-            "utf8",
-          );
-        process.stdout.write(
-          opts.json
-            ? `${JSON.stringify(result.receipt, null, 2)}\n`
-            : `${nodeBanAuditMessages(result).join("\n")}\n`,
-        );
-        process.exitCode = result.receipt.qualification === "qualified" ? 0 : 1;
-      } catch (error) {
-        process.stderr.write(`node-ban-audit failed: ${String(error)}\n`);
-        process.exitCode = 2;
-      }
-    },
-  );
 
 audit
   .command("quality")
