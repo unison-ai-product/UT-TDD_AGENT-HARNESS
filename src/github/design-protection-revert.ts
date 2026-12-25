@@ -12,20 +12,32 @@ export function findExactRevert(input: {
   violationPath: string;
 }): string | null {
   const text = (args: readonly string[]) => decodeUtf8(input.git.run(args)).trim();
+  // 読み取りの subcommand は退役の評価と同じ集合 (log / diff など) に留める (CANDIDATE-U-DPROT-076)。
   const rawDiff = (from: string, to: string) =>
-    decodeUtf8(input.git.run(["diff-tree", "-r", "-z", "--no-renames", "--full-index", from, to]));
+    text([
+      "diff",
+      "--raw",
+      "-z",
+      "--no-renames",
+      "--no-abbrev",
+      "--ignore-submodules=none",
+      from,
+      to,
+    ]);
   try {
     const merged = text([
-      "rev-list",
+      "log",
       "--first-parent",
       "-1",
+      "--no-show-signature",
+      "--format=%H",
       input.mergeBase,
       "--",
       `:(literal)${input.violationPath}`,
     ]);
     if (merged === "") return null;
-    const [, parent] = text(["rev-list", "--parents", "-n", "1", merged]).split(" ");
-    if (parent === undefined) return null;
+    const [parent] = text(["log", "-1", "--no-show-signature", "--format=%P", merged]).split(" ");
+    if (!parent) return null;
     return rawDiff(merged, parent) === rawDiff(input.mergeBase, input.headCommit) ? merged : null;
   } catch {
     // git が読めないときは逆差分と認めず、元の違反をそのまま残す。
