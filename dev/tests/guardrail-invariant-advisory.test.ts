@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest";
 import { inspectGuardrailInvariants } from "../../src/guardrail/ledger.ts";
 
 describe("IT-GUARDRAIL-ADVISORY-01: invariant inspection and advisory retirement", () => {
