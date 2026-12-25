@@ -198,7 +198,7 @@ export async function staticCodes(r: Json): Promise<{ phase: "load" | "check"; c
 
 export async function exitOf(
   r: Json | string,
-  extra: { offline?: boolean; io?: Io; res?: Resolver } = {},
+  extra: { offline?: boolean; io?: Io; res?: Resolver; parentsRequired?: boolean } = {},
 ): Promise<Check> {
   const run = await fn("runRoadmapCheck");
   return await run({
@@ -207,6 +207,7 @@ export async function exitOf(
     catalog: catalog(),
     resolver: extra.res ?? resolver(),
     offline: extra.offline,
+    parentsRequired: extra.parentsRequired,
   });
 }
 
@@ -310,11 +311,6 @@ export const EMBEDDED_005: [string, Json][] = [
   ["iii", with_(setTitle("S02 (#3001 を含む)"))],
   ["iv", with_(setTitle("https://github.com/o/r/issues/3001"))],
   ["v", with_(setExit(cmd("node", FIX, "#3001")))],
-  ["vii", with_(setTitle("工程の対象 Issue は 3001"))],
-  ["viii", with_(setExit(cmd("node", FIX, "--issue=3001")))],
-  ["ix", with_(setExit(cmd("node", FIX, "--issue", "3001")))],
-  ["x", with_(setTitle("S02 3001"))],
-  ["xiii", with_(setExit(cmd("node", FIX, "工程の対象 Issue は 3001")))],
 ];
 
 export const KEYED_005: [string, Json][] = [

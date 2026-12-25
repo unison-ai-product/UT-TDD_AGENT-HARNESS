@@ -166,7 +166,8 @@ describe("Issue #2084 Red: ロードマップの正本の静的検査と終了�
       }),
     );
     expect([note.phase, uniq(note.codes)]).toEqual(["load", ["RM-SHAPE"]]);
-    expect((await staticCodes(with_(setTitle("canary.14 の工程")))).codes).toEqual([]);
+    for (const title of ["canary.14 の工程", "工程の対象 Issue は 3001"])
+      expect((await staticCodes(with_(setTitle(title)))).codes).toEqual([]);
     const both = await staticCodes(
       with_((r) => {
         stages(r)[1].issues = [3001];
@@ -197,6 +198,10 @@ describe("Issue #2084 Red: ロードマップの正本の静的検査と終了�
       unresolved: [7777],
     });
     expect((await exitOf(down)).exitCode).toBe(3);
+    expect(await exitOf(down, { parentsRequired: false })).toMatchObject({
+      exitCode: 0,
+      parentsUnverified: true,
+    });
     const res = resolver();
     expect((await exitOf(down, { offline: true, res })).exitCode).toBe(4);
     expect(res.calls).toEqual([]);

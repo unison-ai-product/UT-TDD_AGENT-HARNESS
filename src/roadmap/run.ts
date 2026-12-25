@@ -11,7 +11,11 @@ import {
 } from "./remote.ts";
 import type { Catalog, Roadmap, RoadmapIo, Violation } from "./schema.ts";
 
-export type CheckResult = { exitCode: 0 | 1 | 3 | 4; violations: Violation[] };
+export type CheckResult = {
+  exitCode: 0 | 1 | 3 | 4;
+  violations: Violation[];
+  parentsUnverified?: true;
+};
 
 /** 終了符号: 0 = 違反なし、1 = 違反あり、3 = 検査不能 (fail-close)、4 = `--offline` で親を確認していない。 */
 export async function runRoadmapCheck(input: {
@@ -20,6 +24,8 @@ export async function runRoadmapCheck(input: {
   catalog: Catalog;
   resolver: IssueResolver;
   offline?: boolean;
+  /** false のとき、親 Issue を読めなくても失敗にしない (ロードマップを変えない変更。#3088 C-20)。 */
+  parentsRequired?: boolean;
   cwd?: string;
 }): Promise<CheckResult> {
   const loaded = loadRoadmap(input.path, input.io);
@@ -29,7 +35,10 @@ export async function runRoadmapCheck(input: {
   if (violations.length > 0) return { exitCode: 1, violations };
   if (input.offline) return { exitCode: 4, violations: [] };
   const parents = await verifyParents(loaded.roadmap, input.resolver);
-  if (parents.kind === "unavailable") return { exitCode: 3, violations: [] };
+  if (parents.kind === "unavailable")
+    return input.parentsRequired === false
+      ? { exitCode: 0, violations: [], parentsUnverified: true }
+      : { exitCode: 3, violations: [] };
   return parents.violations.length > 0
     ? { exitCode: 1, violations: parents.violations }
     : { exitCode: 0, violations: [] };

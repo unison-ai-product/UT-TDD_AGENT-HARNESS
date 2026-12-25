@@ -41,7 +41,7 @@ advisor `claude-fable-5-2` / decision `design` に相談し (2026-12-01)、repo 
 | 出口と入口 | 出口は 1 件以上。入口は空でもよい | 工程の完了は検査で判定できなければならない |
 | 検査の層 | 純粋な静的層 (`loadRoadmap` / `checkRoadmap`、ネットを触らない。repo の file の有無と `package.json` の読み取りだけは `catalog` 経由で行う) と、GitHub 照会層 (`verifyParents`、`IssueResolver` を注入) の 2 層 | AC-097 の oracle は、fixture の resolver で決定的に回す |
 | `command` の扱い | **検査は command を実行しない**。形 (§3.2) だけを見る。file の有無の確認と `package.json` の読み取りは実行ではない | 検査が副作用を持たないようにする |
-| 親 Issue の存在 | CI は照会できないとき fail-close。ローカルは `--offline` を明示したときだけ照会を省略し、別の終了符号で未検証と返す | 未検証を pass 扱いにすると fail-close の意味がなくなる |
+| 親 Issue の存在 | CI は照会できないとき fail-close (ロードマップの正本を変えない変更では警告)。ローカルは `--offline` を明示したときだけ照会を省略し、別の終了符号で未検証と返す | 未検証を pass 扱いにすると fail-close の意味がなくなる |
 | 現在地 | `ut-tdd roadmap status` の出力。commit しない | 手で保守する表を置かない |
 | 工程間の 4 条件 (2026-12-16 改訂、#1078) | 工程の依存を **着手条件・合流条件・完了条件・公開条件** に分ける (§3.4)。field の追加は任意の `start_after` の 1 つだけとし、`schema_version` は `v1` のまま。`depends_on` は公開条件の先行工程と読み替える。合流条件は正本に持たない | 工程の順序は守りつつ、技術的に始められる作業を完了待ちから外す。advisor の判断で、読み手の無い `merge_after` と schema v2 への再構成は採らない |
 | 共有の読み込み層 | `loadRoadmap` を 1 つだけ置く。`roadmap status` と FR-082 の `roadmap next` が同じ戻り値の型を使う | 型が分かれると、FR-082 との間で入力の解釈がずれる |
@@ -86,9 +86,8 @@ Condition = { "kind": "oracle",  "id": string }          // 例: "UTV4-AC-097"�
 
 1. `#<数字>`。
 2. `/issues/<数字>` または `/pull/<数字>`。
-3. 大文字小文字を区別せず、`issue`、`parent`、`child` を含む option の `=<数字>` (例: `--issue=3001`)。
-4. 要素が数字だけ (例: `["--issue", "3001"]` の `"3001"`)。
-5. `title` と `command` の `argv` の全要素に、**3 桁以上の数字の連なり**がある (例: title `工程の対象 Issue は 3001`、argv の要素 `工程の対象 Issue は 3001`)。版の番号 (`1.0.0`、`canary.14`) と 2 桁以下の数字は許す。
+
+`#` も URL も持たない数字 (`3001`、`--issue=3001`) は見ない (#3088 C-20)。
 
 `oracle` の `id` (`UTV4-AC-097` など) は、`catalog` に実在する ID として別に検査し、この規則の対象にしない。この規則に当たる正当な `title` や `argv` を書きたい場合は、数字を書かない (番号は Issue や script 側に置く)。
 
@@ -186,7 +185,7 @@ data (`roadmap.json`) の変更は、schema が `start_after` を受け付ける
 |---|---|
 | 0 | 静的な検査も親 Issue の確認も違反なし |
 | 1 | 違反あり (`--json` で違反コードの一覧) |
-| 3 | 検査不能: file が読めない、または (`--offline` なしで) GitHub を読めず親 Issue を確認できない。fail-close |
+| 3 | 検査不能: file が読めない、または (`--offline` なしで) GitHub を読めず親 Issue を確認できない。fail-close。親 Issue を確認できず、ロードマップの正本が origin/main との差に無いときは 0 (警告を出す) |
 | 4 | `--offline` で親 Issue を確認していない (他の静的な検査は違反なし)。pass とは別の符号 |
 
 - 2 は使わない。`doctor` が singleton の衝突 (fail-fast) で使い、CLI の usage エラーの慣用でもあるため、検査結果の符号と衝突させない (本 command 固有の方針)。

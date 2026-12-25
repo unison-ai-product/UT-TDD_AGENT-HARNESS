@@ -10,11 +10,8 @@ import {
 type Found = Violation & { index: number };
 
 const EMBEDDED_PATTERNS = [
-  /#[0-9]/, // 1. #<数字>
+  /#[0-9]/, // 1. #<数字> (番号らしき数字の並びは見ない。#3088 C-20)
   /\/(?:issues|pull)\/[0-9]/, // 2. URL
-  /(?:issue|parent|child)[^\s=]*=[0-9]/i, // 3. --issue=3001 など
-  /^[0-9]+$/, // 4. 数字だけの要素
-  /[0-9]{3,}/, // 5. 3 桁以上の数字の連なり (版の番号 1.0.0・canary.14 は許す)
 ];
 
 const hasEmbeddedNumber = (text: string): boolean =>

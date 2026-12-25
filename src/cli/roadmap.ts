@@ -13,6 +13,7 @@ import {
   runRoadmapStatus,
   type SubIssueSource,
 } from "../roadmap/canonical.ts";
+import { changedSinceCommit, mergeBaseCommit } from "../lint/bounded-git.ts";
 import { listDualRootDocPaths, resolveLogicalRootDoc } from "../shared/dual-root-docs.ts";
 import { registerRoadmapNextCommand } from "./roadmap-next.ts";
 
@@ -132,6 +133,13 @@ export function buildRepoCatalog(root: string, cliCommands: string[]): Catalog {
   };
 }
 
+/** origin/main との差にロードマップの正本があるか。判定できないときは、ある扱いにする。 */
+function roadmapChanged(root: string): boolean {
+  const commit = mergeBaseCommit(root);
+  const changed = commit === null ? null : changedSinceCommit(root, commit);
+  return changed?.has(resolveLogicalRootDoc(root, ROADMAP_RELATIVE_PATH)) ?? true;
+}
+
 /** `ut-tdd roadmap check|status` (UTV4-FR-081)。Registered from src/cli.ts. */
 export function registerRoadmapCommands(program: Command): void {
   const roadmap = program.command("roadmap").description("ロードマップの正本の検査と現在地");
@@ -158,6 +166,7 @@ export function registerRoadmapCommands(program: Command): void {
         catalog: catalog(),
         resolver: createGhIssueResolver(),
         offline: opts.offline === true,
+        parentsRequired: roadmapChanged(root()),
       });
       if (opts.json) process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
       else {
@@ -169,7 +178,10 @@ export function registerRoadmapCommands(program: Command): void {
           3: "unverifiable",
           4: "offline (parents unverified)",
         };
-        process.stdout.write(`roadmap check: ${label[result.exitCode]}\n`);
+        const note = result.parentsUnverified
+          ? " (warning: GitHub を読めず親 Issue は未確認。ロードマップは未変更)"
+          : "";
+        process.stdout.write(`roadmap check: ${label[result.exitCode]}${note}\n`);
       }
       process.exitCode = result.exitCode;
     });
