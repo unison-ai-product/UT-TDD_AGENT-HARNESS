@@ -33,13 +33,8 @@ import { dispatch, type nodeDeps, type SessionHookInput } from "../runtime/sessi
 import { routeDelegation } from "./codex-launch.ts";
 import {
   adapterExecutionEnv,
-  beginRuntimeRecord,
-  childSpawnBound,
   claudeReviewVerdictEditRule,
-  delegationExitCode,
   isOutsideRepo,
-  launchRefusal,
-  type RuntimeRecord,
   safeLoadChangedFiles,
   safeLoadUntrackedAddedFiles,
   startDelegationSession,
@@ -99,8 +94,6 @@ export interface AdapterExecutionInput {
   toolName: string;
   jsonOut?: boolean;
   reviewRole?: string;
-  /** runtime 委譲だけが持つ。開始時の HEAD を持ち、終了時に audit record を書く (#2522)。 */
-  runtime?: RuntimeRecord;
   review?: {
     request: ReviewAttestationRequest;
     verdictFile: string;
@@ -134,11 +127,7 @@ export function executeAdapterPlanForCli(
   input: AdapterExecutionInput,
   depsInput: AdapterExecutionDeps,
 ): AdapterExecutionResult {
-  return (
-    launchRefusal(input.runtime) ??
-    namespaceRefusal(plan, input) ??
-    runAdapterPlan(plan, input, depsInput)
-  );
+  return namespaceRefusal(plan, input) ?? runAdapterPlan(plan, input, depsInput);
 }
 
 function runAdapterPlan(
@@ -157,7 +146,7 @@ function runAdapterPlan(
     runSideEffects: depsInput.runSessionStartSideEffects,
   });
 
-  const reviewRole = input.reviewRole ?? input.runtime?.role;
+  const reviewRole = input.reviewRole;
   const guardActive = reviewRole !== undefined && isReadOnlyDelegationRole(reviewRole);
   const treeBefore = guardActive ? safeLoadChangedFiles(repoRoot) : [];
   const invocation = buildProviderInvocation({
@@ -177,7 +166,7 @@ function runAdapterPlan(
     env: childEnv,
     shell: invocation.shell ?? false,
     windowsVerbatimArguments: invocation.windowsVerbatimArguments ?? false,
-    ...childSpawnBound(input.runtime),
+    windowsHide: true,
   });
   const reviewResult = input.review
     ? projectDelegatedReview({
@@ -210,7 +199,6 @@ function runAdapterPlan(
     });
     for (const message of reviewGuardMessages(assessment)) process.stderr.write(`${message}\n`);
   }
-  const commit = input.runtime?.finish(child);
   dispatch(
     {
       hook_event_name: "PostToolUse",
@@ -233,7 +221,7 @@ function runAdapterPlan(
   depsInput.writeHandoverWarnings();
   return {
     executed: true,
-    exit_code: delegationExitCode(child.status, reviewResult?.ok, commit),
+    exit_code: child.status === 0 && reviewResult?.ok === false ? 1 : child.status,
     signal: child.signal ?? null,
     ...(reviewResult ? { review: reviewResult } : {}),
   };
@@ -462,7 +450,7 @@ function runtimeCommand(
             sessionPrefix: provider,
             toolName: provider,
             jsonOut,
-            runtime: beginRuntimeRecord({ provider, role: opts.role, routing, deps }),
+            reviewRole: opts.role,
             ...(reviewRequest && reviewVerdictFile
               ? {
                   review: {

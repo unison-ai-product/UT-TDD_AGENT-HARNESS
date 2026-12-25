@@ -464,7 +464,6 @@ describe("#418 Pack-only internal canary boundary (PR-1 / first layer)", () => {
       expect(memoryRegistration.content_digest).toMatch(/^sha256:[a-f0-9]{64}$/);
       expect(existsSync(join(fixture.consumerRoot, memoryRegistration.source_path))).toBe(true);
 
-      // L7 CANDIDATE-U-AMREC-010: 委譲の記録が無い consumer でも request を書く。
       const dispatched = wrapperRun([
         "review",
         "live-dispatch",

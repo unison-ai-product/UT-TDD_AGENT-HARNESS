@@ -43,7 +43,6 @@ export function namespaceRefusal(
   });
   if (!reason) return undefined;
   process.stderr.write(`${reason}\n`);
-  input.runtime?.finish({ status: 1 });
   return { executed: false, exit_code: 1, signal: null, review: { ok: false, reason } };
 }
 

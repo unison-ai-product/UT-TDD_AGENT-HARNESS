@@ -962,7 +962,6 @@ function verifySmoke(parsed, { now, run }) {
       "--revision", "canary-418-review", "--author-family", "codex",
       "--author-model", "gpt-6.1-sol"];
     const requestDir = join(consumerRoot, ".ut-tdd", "review", "requests");
-    // L7 CANDIDATE-U-AMREC-010: 委譲の記録が無くても request を書く。
     const dispatch = runCli("review-request", dispatchArgs, { status: 0 });
     if (dispatch.child.stdout.trim() !== "review live-dispatch: published")
       throw new Error(`canary-review-dispatch-not-canonical-pending:${dispatch.output.slice(-2000)}`);

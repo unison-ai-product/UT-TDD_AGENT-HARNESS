@@ -10,7 +10,6 @@ import { registerDelegationCommands } from "../../src/cli/delegation.ts";
 import { readReviewCustodyAudit } from "../../src/feedback/review-verdict-custody.ts";
 import { buildAdapterPlan } from "../../src/runtime/adapter.ts";
 import { computeCodexCostUsd } from "../../src/state-db/token-tracker.ts";
-import { deriveAuthorModel, writeDelegationRecord } from "../../src/team/delegation-record.ts";
 import {
   createCodexSandbox,
   LIST_A,
@@ -35,28 +34,6 @@ vi.mock("../../src/runtime/detect.ts", async (importOriginal) => ({
 }));
 
 const delegation = { provider: "codex", role: "blind-reviewer", task: "t" } as const;
-
-const deriveFrom = (models: readonly string[]) => {
-  const root = mkdtempSync(join(tmpdir(), "ut-cxser-author-"));
-  const head = "a".repeat(40);
-  for (const model of models) {
-    writeDelegationRecord({
-      repoRoot: root,
-      provider: "codex",
-      role: "se",
-      model,
-      reviewLane: false,
-      headAtStart: head,
-      headAtEnd: head,
-      startedAt: "2026-12-22T00:00:00.000Z",
-      completedAt: "2026-12-22T00:01:00.000Z",
-      exitCode: 0,
-    });
-  }
-  const result = deriveAuthorModel({ repoRoot: root, authorFamily: "codex", exactHead: head });
-  removeTestTree(root);
-  return result;
-};
 
 /** 取得のたびに一覧が新しくなる port。段階ごとに解決し直すと ID が食い違う。 */
 const changingPorts = () =>
@@ -211,14 +188,6 @@ describe("U-CXSER: 解決した ID の使い回しと記録 (#2939)", () => {
     advisor("--execute");
     expect(box.calls()[0]?.args).toEqual(["debug", "models"]);
   }, 120_000);
-
-  it("CANDIDATE-U-CXSER-016: 世代の違いは最新を著者とし、系列の違いは曖昧で止める", () => {
-    expect(deriveFrom(["gpt-6.1-sol", "gpt-6.2-sol"])).toEqual({ ok: true, model: "gpt-6.2-sol" });
-    expect(deriveFrom(["gpt-6.2-sol", "gpt-6-luna"])).toEqual({
-      ok: false,
-      reason: "review_author_model_record_ambiguous",
-    });
-  });
 
   it("CANDIDATE-U-CXSER-019: 価格表に無い世代へ、同じ系列の単価を流用しない", () => {
     const usage = { inputTokens: 1000, outputTokens: 1000, cachedInputTokens: 0 };

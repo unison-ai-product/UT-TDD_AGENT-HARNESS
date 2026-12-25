@@ -7,7 +7,6 @@ import { loadReviewInputs } from "../../src/feedback/review-merge-gate.ts";
 import { readReviewCustodyAudit } from "../../src/feedback/review-verdict-custody.ts";
 import { resolveReviewerSession } from "../../src/runtime/reviewer-session.ts";
 import { claudeProjectSlug } from "../../src/state-db/token-tracker.ts";
-import { prepareReviewFixtureRoot } from "./support/delegation-record-fixture.ts";
 import {
   CLAUDE_ID,
   CODEX_ID,
@@ -29,6 +28,7 @@ import {
   submit,
   writeSession,
 } from "./support/gui-review-fixture.ts";
+import { prepareReviewFixtureRoot } from "./support/review-fixture-root.ts";
 
 // 契約: dev/docs/design/harness/L6-function-design/gui-review-submit.md (Issue #907)
 // oracle: dev/docs/test-design/harness/L7-unit/L7-gui-review-submit-test-design.md (CANDIDATE-U-GUIRV-001〜014, 017)

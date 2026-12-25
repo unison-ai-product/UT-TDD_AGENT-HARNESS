@@ -28,7 +28,7 @@ import {
   claudeWorkspaceId,
 } from "../../src/runtime/claude-memory-wake.ts";
 import { resolveProjectMemoryRoot } from "../../src/runtime/project-memory-root.ts";
-import { prepareReviewFixtureRoot, withReviewHome } from "./support/delegation-record-fixture.ts";
+import { prepareReviewFixtureRoot, withReviewHome } from "./support/review-fixture-root.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const head = "a".repeat(40);
