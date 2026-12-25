@@ -42,7 +42,9 @@ describe("B09: existing hook settings", () => {
     const partly = JSON.stringify({
       hooks: { Stop: [{ hooks: [{ command: "node .ut-tdd/bin/ut-tdd.mjs session summary" }] }] },
     });
-    for (const text of [partly, "{ // comment\n}", "[]", '{"hooks":[]}'])
+    // CP932 の「テスト」を UTF-8 として読んだ文字列。書き戻すと元の文字を失う。
+    const cp932 = `{"env":{"NOTE":"${Buffer.from([0x83, 0x65, 0x83, 0x58, 0x83, 0x67]).toString("utf8")}"}}`;
+    for (const text of [partly, cp932, "{ // comment\n}", "[]", '{"hooks":[]}'])
       expect(setup({ [claudePath]: text }).text(claudePath)).toBe(text);
   });
 

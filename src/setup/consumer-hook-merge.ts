@@ -19,6 +19,8 @@ function record(value: unknown): Record<string, unknown> | null {
  */
 export function mergeHarnessHooks(path: string, existing: string, rendered: string): string | null {
   if (!HOOK_SETTINGS_PATHS.has(path)) return null;
+  // UTF-8 でない設定は U+FFFD を含んで届く。書き戻すと利用者の文字を失うので触らない。
+  if (existing.includes("\uFFFD")) return null;
   try {
     const current = record(JSON.parse(existing));
     const harness = record(record(JSON.parse(rendered))?.hooks);
