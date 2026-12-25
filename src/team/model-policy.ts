@@ -82,17 +82,26 @@ export const REVIEW_LANE_MODELS: Record<ReviewLane, { claude: string; codex: str
 /**
  * 判断ゲート role の model 下限 (L6 agent-guard-delegation-boundary §5.1)。
  * provider ごとの下限は REVIEW_LANE_MODELS の各 lane の model の rank の最小値。
- * rank 表に無い model、異なる族の model は下限未満 (未知を通さない)。routing と review custody の入口が共有する。
+ * 拒否するのは、表で下限未満と分かる model と、別の provider の model だけ。表に無い系列は通す
+ * (新しい model が出るたびに審査が止まるため)。routing と review custody の入口が共有する。
  */
 export function isReviewFloorModel(provider: "claude" | "codex", model: string): boolean {
-  const ids = providerModelIds(provider);
-  if (!ids.includes(modelTierKey(model))) return false;
-  const rank = MODEL_CAPABILITY_RANK[modelTierKey(model)];
-  if (rank === undefined) return false;
+  if (!model.trim()) return false;
+  if ((provider === "claude" ? /^(?:gpt|codex)-/ : /^claude-/).test(model)) return false;
+  if (!isListedModel(model)) return true;
+  if (!isListedModel(model, provider)) return false;
   const floor = Math.min(
     ...REVIEW_LANES.map((lane) => MODEL_CAPABILITY_RANK[REVIEW_LANE_MODELS[lane][provider]]),
   );
-  return rank >= floor;
+  return MODEL_CAPABILITY_RANK[modelTierKey(model)] >= floor;
+}
+
+/** model が表にあるか。provider を渡すと、その provider の表だけを見る。 */
+export function isListedModel(model: string, provider?: "claude" | "codex"): boolean {
+  const ids = provider
+    ? providerModelIds(provider)
+    : [...providerModelIds("claude"), ...providerModelIds("codex")];
+  return ids.includes(modelTierKey(model));
 }
 
 /**

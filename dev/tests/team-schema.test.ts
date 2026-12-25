@@ -23,6 +23,8 @@ describe("modelOverrideSchema / reasoningEffortSchema (delegation input validati
       "gpt-5.4",
       "gpt-5_4",
       "claude-opus-4-1",
+      "claude-opus-5-6[1m]",
+      "best",
       "codex-gpt-5",
       "haiku",
       "sonnet",

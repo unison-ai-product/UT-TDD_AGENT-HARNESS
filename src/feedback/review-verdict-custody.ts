@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { ensureDir } from "../shared/fs.ts";
+import { isListedModel } from "../team/model-policy.ts";
 import { reviewerAdmissionDenial } from "./review-admission-check.ts";
 import {
   canonicalJson,
@@ -468,6 +469,8 @@ export function beginReviewAttempt(input: {
     return { ok: false, reason: "invalid_review_revision" };
   const denial = reviewerAdmissionDenial({ ...input, authorFamily: input.request.authorFamily });
   if (denial) return { ok: false, reason: denial };
+  if (!isListedModel(input.model))
+    process.stderr.write(`review: warning reviewer_model_unlisted:${input.model}\n`);
   const digest = reviewIdentityDigest(input.request);
   const receiptPath = reviewReceiptPath(input.repoRoot, digest);
   const receiptDigestNow = existsSync(receiptPath) ? digestFile(receiptPath) : undefined;

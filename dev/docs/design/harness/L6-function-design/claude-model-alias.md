@@ -31,7 +31,7 @@ Claude の model は、常に各 family の最新世代を使う。新しい世�
 `src/team/canonical-model-id.ts` の `canonicalModelId` は、`claude-<family>-<N>[-<M>][-<日付 8 桁>]` の形だけを family の alias へ写す。rank 表、effort ラダー、author model の一覧は、写した値で引く。
 
 - 記録済みの author model・receipt・session は、世代に依らず同じ family と tier になる。以前は表に無かった版も、同じ family の tier になる。
-- 形が一致しないもの (接尾語、`[1m]`、未知の family、Codex の ID) は写さない。表に無ければ、従来どおり未知として拒否する。
+- 末尾の `[1m]` のような指定は外して写す。形が一致しないもの (接尾語、未知の family、Codex の ID) は写さない。表に無い author model は未知として拒否し、表に無い reviewer model は通して警告する (`agent-guard-delegation-boundary.md` §5.1)。
 - 記録と verdict の文字列は書き換えない。正規化は表引きだけに使う。
 
 ## 4. 証跡の model ID

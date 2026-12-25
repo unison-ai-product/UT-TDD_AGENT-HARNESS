@@ -556,7 +556,7 @@ describe("issue #1002 agent-guard と委譲の境界", () => {
 
   // ---- floor (§5.1) ----
 
-  it("U-AGBOUND-034: isReviewFloorModel は下限未満と未知を通さない", () => {
+  it("U-AGBOUND-034: isReviewFloorModel は下限未満と別 provider の model を通さず、表に無い系列は通す", () => {
     const fn = exported(modelPolicy, "isReviewFloorModel");
     expect(typeof fn, "isReviewFloorModel is exported from model-policy.ts").toBe("function");
     const check = fn as (provider: string, model: string) => boolean;
@@ -566,8 +566,13 @@ describe("issue #1002 agent-guard と委譲の境界", () => {
     expect(check("claude", "claude-fable-5-2")).toBe(true);
     expect(check("codex", "gpt-6-luna")).toBe(false);
     expect(check("codex", "gpt-6.1-sol")).toBe(true);
-    expect(check("claude", "unknown-model")).toBe(false);
-    expect(check("claude", "")).toBe(false);
+    for (const model of ["claude-opus-5-6[1m]", "best", "claude-mythos-5"])
+      expect(check("claude", model), model).toBe(true);
+    expect(check("claude", "claude-sonnet-5-6[1m]")).toBe(false);
+    for (const model of ["gpt-7-nova", "sol", ""])
+      expect(check("claude", model), model).toBe(false);
+    for (const model of ["claude-mythos-5", "opus"])
+      expect(check("codex", model), model).toBe(false);
   });
 
   it("U-AGBOUND-035: 判断ゲート role の明示 --model は下限未満なら fail-close", () => {

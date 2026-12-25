@@ -38,10 +38,11 @@ export const modelOverrideSchema = z
   .refine(
     (model) =>
       /^(?:gpt|claude|codex)-[A-Za-z0-9][A-Za-z0-9._-]*$/.test(model) ||
+      /^claude-[A-Za-z0-9][A-Za-z0-9._-]*\[[A-Za-z0-9]+\]$/.test(model) ||
       isCodexSeriesAlias(model) ||
-      ["haiku", "sonnet", "opus", "fable", "local"].includes(model),
+      ["best", "haiku", "sonnet", "opus", "fable", "local"].includes(model),
     {
       message:
-        "model must be a known provider model id or family alias: gpt-*, claude-*, codex-*, haiku, sonnet, opus, fable, or local",
+        "model must be a known provider model id or family alias: gpt-*, claude-*, codex-*, best, haiku, sonnet, opus, fable, or local",
     },
   );

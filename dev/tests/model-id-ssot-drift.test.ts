@@ -173,7 +173,7 @@ describe("U-MODELID-SSOT: model ID single source of truth", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("CANDIDATE-U-MODELALIAS-003: alias と版付き ID は同じ tier になり、未知は拒否する", () => {
+  it("CANDIDATE-U-MODELALIAS-003: alias と版付き ID は同じ tier になり、未知の author model は拒否する", () => {
     const resultOf = (model: string) => ({
       floor: isReviewFloorModel("claude", model),
       denial: authorModelDenial("claude", model),
@@ -185,7 +185,7 @@ describe("U-MODELID-SSOT: model ID single source of truth", () => {
       }),
     });
     for (const family of Object.keys(MODEL_IDS.claude)) {
-      for (const version of ["5-2", "5-5", "5-6", "7", "6-1-20270101"]) {
+      for (const version of ["5-2", "5-5", "5-6", "7", "6-1-20270101", "5-6[1m]"]) {
         const id = `claude-${family}-${version}`;
         expect(resultOf(id), id).toEqual(resultOf(family));
       }
@@ -194,12 +194,10 @@ describe("U-MODELID-SSOT: model ID single source of truth", () => {
       "claude-opus",
       "claude-opus-next",
       "claude-opus-5-6-mini",
-      "claude-opus-5-6[1m]",
       "claude-mythos-5",
       "gpt-opus-5",
       "toString",
     ]) {
-      expect(isReviewFloorModel("claude", id), id).toBe(false);
       expect(authorModelDenial("claude", id), id).toBe("review_author_model_unknown");
     }
     for (const id of ["gpt-6.1-sol", "gpt-6-luna"]) {
