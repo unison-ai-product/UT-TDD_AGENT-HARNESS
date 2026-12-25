@@ -25,10 +25,10 @@ G1〜G5 を運用してきたが、(a) **各 G_N が何を check するか**の�
 | **G6** | L6 機能設計 | 関数仕様/pseudocode + edge↔AT | ★ TL | L6↔L7 |
 | G7 | L7 実装 | TDD trace + 4 artifact 双方向 12 edge freeze | ★ **PO** | (trace freeze) |
 | G8 | L8 仕様書作成 (as-built) | 設計差分の突合 (discrepancy register の照合が `ok`) | TL (別 family の reviewer が review) | — |
-| G9/G10 | L9/L10 結合/システム | IT/ST 実施 pass | TL (提案) | — |
-| G11 | L11 UX 検証 | a11y / visual regression | uiux/PO (提案) | — |
-| G12 | L12 受入 (UAT を含む) | リリース判定 + 全体のトレース確認・UAT (旧 G11 の義務) | ★ **PO** (UAT 分。リリース判定は提案) | — |
-| G13/G14 | L13/L14 後検証/運用 | SLO / 改善 | PO (提案) | — |
+| G9/G10 | L9/L10 結合/システム | IT/ST 実施 pass | QA/TL (提案) | — |
+| G11 | L11 UX 検証 | a11y / visual regression | PO/QA (提案) | — |
+| G12 | L12 受入 (UAT を含む) | リリース判定 + 全体のトレース確認・UAT (旧 G11 の義務) | ★ **PO** (UAT 分) / TL (リリース判定は提案) | — |
+| G13/G14 | L13/L14 後検証/運用 | SLO / 改善 | PO/TL (G13)、PO (G14) (提案) | — |
 
 > ★ = FR-13 由来 (G1/G3/G7/旧 G11=PO、G4-G6=TL)。「提案」は FR-13 未定義で本 doc の暫定。fail → mode routing (Recovery/Reverse/Refactor/Incident、FR-08)。
 
@@ -104,7 +104,7 @@ harness core は **CLI/library (UI なし)**。screen track (PM/HM/GD 15 画面�
 
 > **A-104 注記 (2026-06-08, G4 internal asset closure + G5 L5 freeze)**: 「L4 から残っている」別スコープ未 freeze = PLAN-L4-10〜13 を、L5-05〜07 と L8 IT-ASSET-01〜07 へ段階分解して closure。L5 は physical-data / module-decomposition / internal-processing / if-detail の 4 sub-doc と internal asset 3 child を confirmed 化し、L8 §5 に全 IT-* の Given/When/Then、fixture、module boundary、assertion、negative/edge を追加して候補 skeleton から confirmed integration test design へ引き上げた。記録 = `.ut-tdd/audit/A-104-g4-internal-and-g5-freeze.md`。
 
-**規約**: forward spine の各ゲート (G3/G4/G5...) は **screen track を除いたスコープ**で判定する。screen track は L2 モック後に G2 → L4-screen → L10 を**別レーン**で進め、合流時に G1-trace 再検証する (A-40 back-propagation)。台帳は 2 レーン (core / screen) を分けて管理する。
+**規約**: forward spine の各ゲート (G3/G4/G5...) は **screen track を除いたスコープ**で判定する。screen track は L2 モック後に G2 → L4-screen → L11 を**別レーン**で進め、合流時に G1-trace 再検証する (A-40 back-propagation)。台帳は 2 レーン (core / screen) を分けて管理する。
 
 ## §3 ゲート判定の標準 4 軸 (improvised audit の正本化)
 
