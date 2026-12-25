@@ -577,7 +577,7 @@ V2 source snapshot reference の業務要求 doc §10 を採用し、UT-TDD は 
 
 **living glossary 原則 (各工程で用語更新)**: ユビキタス言語は L0 §10 用語集を**単一 SSoT** とし、L0 で初期定義したうえで**各 V-model 工程 (L1-L6) で更新される living glossary** として扱う。各工程は語を独自定義せず、その工程で新規導入 / 精緻化したドメイン語・機構語を **L0 §10 へ back-merge** する。これにより「用語更新 (glossary delta)」は各設計層の **① 必須成果物の一部**となる (§3 driveモデルの ① 必須タスクに含む)。§10 用語集は各語に **導入層 / 更新層** を記録し、どの工程で生まれ・更新されたかを trace する。機械検証は要件定義書 §1.10.G.9 (新)。
 
-**living FR registry 原則 (機能一覧の漏れ監査自動化)**: 機能一覧 (L1 機能要求 §1) も用語集と同型の living artifact とし、**FR registry の単一 SSoT** とする。各工程で発見 / 拡張した機能要求は独自管理せず §1 へ **back-merge** し (PLAN §7 機能要求更新 = ① 必須成果物)、登録完全性は `src/lint/fr-registry-audit.ts` が漏れ 5 型 (登録漏れ / 欠番 / 属性 / 件数整合 / 画面被覆) で自動監査する。手動 audit (A-51/52/54) はこの lint へ移行する。機械検証は要件定義書 §1.10.G.10 (新)。
+**living FR registry 原則 (機能一覧の漏れ監査自動化)**: 機能一覧 (L1 機能要求 §1) も用語集と同型の living artifact とし、**FR registry の単一 SSoT** とする。各工程で発見 / 拡張した機能要求は独自管理せず §1 へ **back-merge** し (PLAN §7 機能要求更新 = ① 必須成果物)、登録完全性は `src/lint/fr-registry-audit.ts` が漏れ 4 型 (登録漏れ / 欠番 / 属性 / 画面被覆) で自動監査する。手動 audit (A-51/52/54) はこの lint へ移行する。機械検証は要件定義書 §1.10.G.10 (新)。
 
 **improvement backlog 原則 (作業ログ → 機能化)**: 作業中に発見した不備・改善は揮発させず `docs/improvement-backlog.md` に蓄積し、triage して lint / FR / policy / doc へ機能化する living backlog とする (FR-L1-19 Learning Engine 本実装までの手動橋渡し)。ledger (起きたことの決定台帳) と backlog (これからやる改善候補) を相互参照で分離し、`verified` 以外の改善候補は §2.5 ②駆動モデル (検証 / 改修駆動) の trigger 源とする。機械検証は要件定義書 §1.10.G.12 (新)。
 

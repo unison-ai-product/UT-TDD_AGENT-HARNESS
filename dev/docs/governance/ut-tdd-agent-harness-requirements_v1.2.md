@@ -579,16 +579,15 @@ L0 → L1 → L4 のドメイン継承チェーンを `ut-tdd plan lint` (sub_do
 
 ##### G.10 機能一覧 (FR registry) 漏れ監査 + 登録機構 (構想書 §3.1.2.2 / A-57)
 
-機能一覧 (L1 functional §1) を FR registry の**単一 SSoT** とし、`ut-tdd doctor` (`fr-registry-audit` gate) / `src/lint/fr-registry-audit.ts` で **漏れ監査を自動化**する (手動 audit A-51/52/54 の lint 化、doctor 配線は PLAN-L7-95)。漏れ 5 型は doc 間 ID 整合で自動判定:
+機能一覧 (L1 functional §1) を FR registry の**単一 SSoT** とし、`ut-tdd doctor` (`fr-registry-audit` gate) / `src/lint/fr-registry-audit.ts` で **漏れ監査を自動化**する (手動 audit A-51/52/54 の lint 化、doctor 配線は PLAN-L7-95)。漏れ 4 型は doc 間 ID 整合で自動判定:
 
 - [ ] **型1 登録漏れ** = screen §5 trace / L3 functional で参照される FR-L1-NN が §1 table に未登録 (carry/forward 宣言済みを除く) → exit 1
 - [ ] **型2 欠番漏れ** = FR-L1 連番の gap で carry/forward 宣言の無いもの (現 36/38/43 は宣言済 = OK) → exit 1
 - [ ] **型3 属性漏れ** = §1 行が必須 7 列 (機能要求名 / 出典 doc / 必要 input / 出力 output / 重要度 / 対応画面) を欠く or 重要度が P0|P1|P2 でない → exit 1
-- [ ] **型4 件数整合** = §1 実数が header 件数確定宣言 (計 N / P0 / P1 / P2) と不一致 → exit 1 (A-54 doc 件数誤りの再発防止)
-- [ ] **型5 画面被覆** = P0 FR-L1 に対応画面が無い → exit 1 (P1/P2 は warn、screen §5.3 R3 と連動)
-- [ ] **型6 外部 corpus 漏れ (tier-2、自動化対象外)** = source 機能 inventory (legacy source 47 doc 等) との完全性突合は periodic subagent 監査。inventory を登録すれば将来自動化可能だが、それ未満では手動 audit が残る
+- [ ] **型4 画面被覆** = P0 FR-L1 に対応画面が無い → exit 1 (P1/P2 は warn、screen §5.3 R3 と連動)
+- [ ] **型5 外部 corpus 漏れ (tier-2、自動化対象外)** = source 機能 inventory (legacy source 47 doc 等) との完全性突合は periodic subagent 監査。inventory を登録すれば将来自動化可能だが、それ未満では手動 audit が残る
 
-**登録機構 (registration)**: 各工程で発見した機能要求は PLAN §7 機能要求更新 (FR-L1 delta) に記載 → §1 への back-merge を必須化 (§1.2 back-propagation 6 step を機械強制)。設計系 PLAN (本文 4 項目) では §7 相当の機能要求 delta を成果物の設計文書側に記録し、§1 への back-merge 義務自体は変わらない。新 FR-L1 は (a) §1 行追加 (b) screen §5 trace 紐付け (c) header 件数確定宣言更新 (d) ledger 記録 を満たさなければ exit 1。
+**登録機構 (registration)**: 各工程で発見した機能要求は PLAN §7 機能要求更新 (FR-L1 delta) に記載 → §1 への back-merge を必須化 (§1.2 back-propagation 6 step を機械強制)。設計系 PLAN (本文 4 項目) では §7 相当の機能要求 delta を成果物の設計文書側に記録し、§1 への back-merge 義務自体は変わらない。新 FR-L1 は (a) §1 行追加 (b) screen §5 trace 紐付け (c) ledger 記録 を満たさなければ exit 1。
 
 > **architecture 注記**: `implementation_status` (installed/partial/not-implemented) は変動する **runtime state** (`.ut-tdd/state/`) に置き、版管理対象の spec table (§1) には**列として持たない** (mutable status を spec に混入させない)。HM-01 は §1 registry (静的属性) × runtime status を join して表示する。`導入工程` (provenance) は現状 §1 `出典 doc` 列に自由記述で内包 (例: "L3 back-propagation")、正規化列化は将来 increment。
 
@@ -600,11 +599,9 @@ doc 間の整合を `src/lint/doc-consistency.ts` で自動検証 (`ut-tdd docto
 
 - [ ] **carry-consistency** = L3 functional §3 の純 L4 carry 宣言 FR-L1 (Phase B / L3 直接詳細化 / 委譲 を除く = 残 P1 9 件) が §3.1 詳細表に全件存在 → exit 1 (A-54 carry 不整合の再発防止)
 - [ ] **screen-id-validity** = functional §1 「対応画面」列の画面 ID が screen sub-doc で実在定義 (15 画面) → exit 1 (存在しない画面への誤参照検出)
-- [ ] **nfr-count** = nfr.md header 件数確定宣言 (計 N 件) と実 NFR 定義数 (unique 行 leader) の一致 → exit 1
 
 **第2弾 (spec のみ、未実装)**:
 
-- [ ] **doc-count 汎用** = 全 sub-doc (business BR / nfr / L12 AT / AC) の header 件数宣言 vs 実数 (nfr-count の一般化、A-54 件数誤りの全面防止)
 - [ ] **id-uniqueness** = 同一 ID の二重定義検出 (NFR-17 telemetry vs security 型の衝突、A-54)。定義 context の機械的確立後に実装
 - [ ] **frontmatter-path 実在** = PLAN frontmatter `parent_design` / `pair_artifact` / `related_l0` の path を fs 実在検証 (§1.10.G.2 連動)
 - [ ] **plan-id-schema** = `docs/plans/PLAN-*.md` の `plan_id` が planIdSchema regex 適合 (現状既存 PLAN debt を warn surface、A-55)

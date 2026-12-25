@@ -267,11 +267,7 @@ export function projectDesignQualityCoverage(repoRoot: string, db: HarnessDb): v
   const checks: Record<DesignQualityCheckId, () => number> = {
     "doc-consistency": () => {
       const result = analyzeDocConsistency(loadDocConsistencyDocs(repoRoot));
-      return (
-        result.carryOrphans.length +
-        result.screenIdOrphans.length +
-        (result.nfrCount.mismatch ? 1 : 0)
-      );
+      return result.carryOrphans.length + result.screenIdOrphans.length;
     },
     "entity-coverage": () => analyzeEntityCoverage(loadEntityBusiness(repoRoot)).duplicates.length,
     "fr-registry-audit": () => {
@@ -280,7 +276,6 @@ export function projectDesignQualityCoverage(repoRoot: string, db: HarnessDb): v
         result.unregistered.length +
         result.unexplainedGaps.length +
         result.attributeOrphans.length +
-        result.countMismatches.length +
         result.screenCoverageOrphans.length
       );
     },

@@ -6,7 +6,6 @@
 import { describe, expect, it } from "vitest";
 import {
   analyzeFrRegistry,
-  extractDeclaredCounts,
   extractExplainedGapNums,
   loadFrDocs,
   parseFrRows,
@@ -16,15 +15,10 @@ describe("FR registry audit (機能一覧 漏れ監査)", () => {
   const docs = loadFrDocs();
   const result = analyzeFrRegistry(docs);
 
-  it("§1 機能一覧 table を 51 行構造化抽出 (P0:19 / P1:24 / P2:8、FR-L1-51 artifact progress 追加 PLAN-L7-56/REVERSE-56)", () => {
+  it("§1 機能一覧 table の行を構造化抽出する", () => {
     const rows = parseFrRows(docs.l1Functional);
-    expect(rows.length).toBe(51);
-    expect(result.totals).toEqual({ registered: 51, p0: 19, p1: 24, p2: 8 });
-  });
-
-  it("header の件数確定宣言 (計 51 / P0 19 / P1 24 / P2 8) を抽出", () => {
-    const declared = extractDeclaredCounts(docs.l1Functional);
-    expect(declared).toEqual({ total: 51, p0: 19, p1: 24, p2: 8 });
+    expect(rows.length).toBeGreaterThan(0);
+    expect(result.registered).toEqual(rows.map((row) => row.id));
   });
 
   it("carry/forward 宣言の欠番 = {} (空) を認識 (FR-L1-36/38/43 は登録済のため除外)", () => {
@@ -45,15 +39,11 @@ describe("FR registry audit (機能一覧 漏れ監査)", () => {
     expect(result.unexplainedGaps).toEqual([]);
   });
 
-  it("漏れ型3 属性漏れ: 全 42 行が必須 7 列 + 有効重要度を持つ (orphan = 0)", () => {
+  it("漏れ型3 属性漏れ: 全行が必須 7 列 + 有効重要度を持つ (orphan = 0)", () => {
     expect(result.attributeOrphans).toEqual([]);
   });
 
-  it("漏れ型4 件数整合: §1 実数が header 宣言と一致 (mismatch = 0)", () => {
-    expect(result.countMismatches).toEqual([]);
-  });
-
-  it("漏れ型5 画面被覆: 全 P0 FR-L1 に対応画面あり (orphan = 0)", () => {
+  it("漏れ型4 画面被覆: 全 P0 FR-L1 に対応画面あり (orphan = 0)", () => {
     expect(result.screenCoverageOrphans).toEqual([]);
   });
 

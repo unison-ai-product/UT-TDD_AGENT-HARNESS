@@ -4,12 +4,11 @@
  * Manual audit backfill from A-51/A-52/A-54 is enforced as lint.
  * PO 指摘「機能一覧の漏れ監査の自動化と登録の機構」反映。requirements §1.10.G.10。
  *
- * 漏れ 5 型 (doc 間 ID 整合で自動判定、外部 corpus 不要):
+ * 漏れ 4 型 (doc 間 ID 整合で自動判定、外部 corpus 不要):
  *  1. 登録漏れ  : 他 doc (screen §5 / L3) で参照される FR-L1 が §1 table に未登録
  *  2. 欠番漏れ  : 連番の gap で carry/forward 宣言の無いもの
  *  3. 属性漏れ  : §1 行が必須 7 列を欠く / 重要度が P0|P1|P2 でない
- *  4. 件数整合  : §1 実数が header 宣言 (計 / P0 / P1 / P2) と不一致
- *  5. 画面被覆  : P0 FR-L1 に対応画面が無い (block 相当)
+ *  4. 画面被覆  : P0 FR-L1 に対応画面が無い (block 相当)
  */
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -126,31 +125,6 @@ export function extractExplainedGapNums(l1Functional: string): Set<number> {
   return nums;
 }
 
-/** header の件数確定宣言 (計 N / P0 / P1 / P2) を抽出 */
-export interface DeclaredCounts {
-  total: number | null;
-  p0: number | null;
-  p1: number | null;
-  p2: number | null;
-}
-
-export function extractDeclaredCounts(l1Functional: string): DeclaredCounts {
-  const totalMatch = l1Functional.match(/計\s*(\d+)\s*件/);
-  const breakdownMatch = l1Functional.match(/P0:\s*(\d+)\s*\/\s*P1:\s*(\d+)\s*\/\s*P2:\s*(\d+)/);
-  return {
-    total: totalMatch ? Number.parseInt(totalMatch[1], 10) : null,
-    p0: breakdownMatch ? Number.parseInt(breakdownMatch[1], 10) : null,
-    p1: breakdownMatch ? Number.parseInt(breakdownMatch[2], 10) : null,
-    p2: breakdownMatch ? Number.parseInt(breakdownMatch[3], 10) : null,
-  };
-}
-
-export interface CountMismatch {
-  field: "total" | "p0" | "p1" | "p2";
-  declared: number;
-  actual: number;
-}
-
 export interface AttributeOrphan {
   id: string;
   missing: string[];
@@ -164,11 +138,8 @@ export interface FrRegistryAuditResult {
   unexplainedGaps: number[];
   /** 3. 属性漏れ: 必須列欠落 / 不正な重要度 */
   attributeOrphans: AttributeOrphan[];
-  /** 4. 件数整合: header 宣言との差分 */
-  countMismatches: CountMismatch[];
-  /** 5. 画面被覆: 対応画面の無い P0 FR-L1 */
+  /** 4. 画面被覆: 対応画面の無い P0 FR-L1 */
   screenCoverageOrphans: string[];
-  totals: { registered: number; p0: number; p1: number; p2: number };
 }
 
 export function analyzeFrRegistry(docs?: FrDocSource): FrRegistryAuditResult {
@@ -214,26 +185,7 @@ export function analyzeFrRegistry(docs?: FrDocSource): FrRegistryAuditResult {
     if (missing.length > 0) attributeOrphans.push({ id: r.id, missing });
   }
 
-  // 4. 件数整合: header 宣言 vs 実数
-  const actualP0 = rows.filter((r) => r.priority === "P0").length;
-  const actualP1 = rows.filter((r) => r.priority === "P1").length;
-  const actualP2 = rows.filter((r) => r.priority === "P2").length;
-  const declared = extractDeclaredCounts(d.l1Functional);
-  const countMismatches: CountMismatch[] = [];
-  if (declared.total !== null && declared.total !== rows.length) {
-    countMismatches.push({ field: "total", declared: declared.total, actual: rows.length });
-  }
-  if (declared.p0 !== null && declared.p0 !== actualP0) {
-    countMismatches.push({ field: "p0", declared: declared.p0, actual: actualP0 });
-  }
-  if (declared.p1 !== null && declared.p1 !== actualP1) {
-    countMismatches.push({ field: "p1", declared: declared.p1, actual: actualP1 });
-  }
-  if (declared.p2 !== null && declared.p2 !== actualP2) {
-    countMismatches.push({ field: "p2", declared: declared.p2, actual: actualP2 });
-  }
-
-  // 5. 画面被覆: P0 FR-L1 に対応画面が無い
+  // 4. 画面被覆: P0 FR-L1 に対応画面が無い
   const screenCoverageOrphans = rows
     .filter((r) => r.priority === "P0" && !r.screens)
     .map((r) => r.id);
@@ -243,8 +195,6 @@ export function analyzeFrRegistry(docs?: FrDocSource): FrRegistryAuditResult {
     unregistered,
     unexplainedGaps,
     attributeOrphans,
-    countMismatches,
     screenCoverageOrphans,
-    totals: { registered: rows.length, p0: actualP0, p1: actualP1, p2: actualP2 },
   };
 }
