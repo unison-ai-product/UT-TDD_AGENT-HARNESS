@@ -523,7 +523,7 @@ function buildCoverageMap():
   return coverage                                # 構造軸 = engine、意味軸 = self-review
 ```
 
-## §5 WBS (関数群 → L7 実装 Sprint、G6 WBS 要件)
+## §5 WBS (関数群 → L7 Sprint、G6 WBS 要件)
 
 | Sprint | 対象関数群 | 依存 | 状態 |
 |---|---|---|---|
