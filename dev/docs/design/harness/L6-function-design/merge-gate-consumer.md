@@ -51,7 +51,7 @@ consumer が任意で置く設定ファイルは `ut-tdd.merge-gate.json` (repo 
 { "requiredChecks": ["build", "test"] }
 ```
 
-- ファイルが無い: §2 を全エントリに適用する。green / deny の結論は現行と同一で、本体 repo (このファイルを持たない) は変わらない。
+- ファイルが無い: §2 を全エントリに適用する。全部の check の成功を求める。本体 repo はこのファイルを持ち、必須は GitHub の ruleset と同じ `harness-check` だけである。補助の検査 (`security`、`code-health` など) の赤は、無関係な PR の merge を止めず、別の Issue で扱う (#3088 A17)。hold は §2 の判定によらず `ut-tdd pr merge` が別に読む。
 - ファイルがある: `requiredChecks` の名前ごとに、check 名 (`name`、StatusContext は `context`。`workflowName` は見ない) が一致するエントリが rollup にあるかを確かめる。1 つでも一致するエントリが無い名前があれば `not_run` で deny する (他の名前が green でも同じ。一部の欠落を無視しない)。全名前にエントリがあるときは、一致したエントリだけを §2 の対象にする。どの名前にも一致しないエントリと名前の無いエントリは無視する。最新 run が `SKIPPED` なら `skipped` (deny)。同名の重複には check-run-selection §4 の規則をそのまま使う。
 - ファイルがあるが、JSON として読めない・`requiredChecks` が空配列または空でない string の配列でない・他の key がある、のいずれか: `merge_gate_config_invalid` で deny する (fail-close。設定を無視して緩めない)。
 - 導入先で条件により飛ばす job、必須でない check の失敗・`SKIPPED`・`NEUTRAL` は、この一覧に載せないことで合流を止めなくなる。check が 1 件も走らない PR と、必須に挙げた check の `SKIPPED` は、CI の結果が無いので `ci_not_run` / `ci_skipped` で deny のままにする。

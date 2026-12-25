@@ -22,6 +22,7 @@ UT-TDD-agent-harness/
 ├── package.json                  # sealed Node identity (npm scripts + engines pin)
 ├── package-lock.json             # reviewed npm dependency graph (tracked)
 ├── ut-tdd.product.json           # forward-compat の product manifest。home repository を宣言する
+├── ut-tdd.merge-gate.json        # merge gate が見る必須 check。補助の検査 (security 等) の赤では merge を止めない
 ├── .node-version                 # reviewed Node runtime exact pin
 ├── tsconfig.json                 # TypeScript strict
 ├── dev/vitest.config.ts              # Vitest coverage reporter config (G7 coverage-summary evidence)
