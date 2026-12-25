@@ -1,3 +1,4 @@
+import { emitFeedbackEvents } from "../feedback/engine.ts";
 import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
 import {
   appendFeedbackLifecycleBatch,
@@ -18,7 +19,6 @@ import {
   refactorCandidateKey,
 } from "./refactor-candidates.ts";
 import { isRightLungTestDesignEvidence } from "./right-lung-evidence.ts";
-import { detectorRouteCandidateAction } from "./route-candidate-review.ts";
 
 interface FeedbackProjectionDeps {
   nowIso: () => string;
@@ -413,178 +413,17 @@ export function projectVerificationDefectRoutingRefactorCandidates(
 }
 
 export function projectFeedbackEvents(db: HarnessDb, deps: FeedbackProjectionDeps): void {
-  const createdAt = deps.nowIso();
-  const detectorCandidates = db
-    .prepare(
-      `SELECT route_candidate_id, source_table, source_id, finding_kind, severity, subject_id,
-              filing_target_id, target_layer, target_sub_doc, candidate_status, reason
-       FROM detector_route_candidates
-       WHERE candidate_status IN ('non_ready', 'ready', 'open')
-       ORDER BY route_candidate_id`,
-    )
-    .all();
-  const detectorCandidateFindingIds = new Set(
-    detectorCandidates
-      .filter((candidate) => String(candidate.source_table ?? "") === "findings")
-      .map((candidate) => String(candidate.source_id ?? ""))
-      .filter(Boolean),
-  );
-  for (const finding of db.prepare("SELECT * FROM findings WHERE status = 'open'").all()) {
-    const findingId = String(finding.finding_id ?? "");
-    if (detectorCandidateFindingIds.has(findingId)) continue;
-    const subject = String(finding.subject_id ?? findingId);
-    const id = deps.stableId("feedback:finding", findingId || subject);
-    deps.recordProjectionEvent(db, {
-      table: "feedback_events",
-      id,
-      row: {
-        feedback_event_id: id,
-        finding_id: findingId,
-        plan_id: subject.startsWith("PLAN-") ? subject : "",
-        source_table: "findings",
-        source_id: findingId || subject,
-        source_generation: deps.stableId(
-          "feedback-generation",
-          `findings:${findingId || subject}:${String(finding.kind ?? "finding")}:${String(finding.severity ?? "warn")}:${subject}:${String(finding.source ?? "")}:${String(finding.evidence_path ?? "")}`,
-        ),
-        source_color: "",
-        signal_type: String(finding.kind ?? "finding"),
-        severity: String(finding.severity ?? "warn"),
-        status: "open",
-        next_action: `review finding ${findingId || subject}`,
-        created_at: createdAt,
-      },
-    });
-  }
-  for (const candidate of detectorCandidates) {
-    const candidateId = String(candidate.route_candidate_id ?? "");
-    const subject = String(candidate.subject_id ?? candidateId);
-    const findingKind = String(candidate.finding_kind ?? "detector-route-candidate");
-    const severity = signalSeverity(candidate.severity);
-    const id = deps.stableId("feedback:detector-route-candidate", candidateId || subject);
-    deps.recordProjectionEvent(db, {
-      table: "feedback_events",
-      id,
-      row: {
-        feedback_event_id: id,
-        finding_id: "",
-        plan_id: subject.startsWith("PLAN-") ? subject : "",
-        source_table: "detector_route_candidates",
-        source_id: candidateId || subject,
-        source_generation: deps.stableId(
-          "feedback-generation",
-          `detector_route_candidates:${candidateId || subject}:${String(candidate.candidate_status ?? "non_ready")}:${findingKind}:${severity}:${subject}:${String(candidate.filing_target_id ?? "")}:${String(candidate.target_layer ?? "")}:${String(candidate.target_sub_doc ?? "")}:${String(candidate.reason ?? "")}`,
-        ),
-        source_color: String(candidate.candidate_status ?? "non_ready"),
-        signal_type: `detector_route_candidate:${findingKind}`,
-        severity,
-        status: "open",
-        next_action: detectorRouteCandidateAction(candidate),
-        created_at: createdAt,
-      },
-    });
-  }
-  for (const signal of db
-    .prepare("SELECT * FROM quality_signals WHERE status IN ('fail', 'warn')")
-    .all()) {
-    const signalId = String(signal.signal_id ?? "");
-    const subject = String(signal.subject_id ?? signalId);
-    const id = deps.stableId("feedback:signal", signalId || subject);
-    deps.recordProjectionEvent(db, {
-      table: "feedback_events",
-      id,
-      row: {
-        feedback_event_id: id,
-        finding_id: "",
-        plan_id: subject.startsWith("PLAN-") ? subject : "",
-        source_table: "quality_signals",
-        source_id: signalId || subject,
-        source_generation: deps.stableId(
-          "feedback-generation",
-          `quality_signals:${signalId || subject}:${String(signal.source ?? "")}:${subject}:${String(signal.metric ?? "quality_signal")}:${String(signal.status ?? "warn")}:${String(signal.value ?? "")}:${String(signal.threshold ?? "")}`,
-        ),
-        source_color: "",
-        signal_type: String(signal.metric ?? "quality_signal"),
-        severity: signalSeverity(signal.status),
-        status: "open",
-        next_action: `review quality signal ${signalId || subject}`,
-        created_at: createdAt,
-      },
-    });
-  }
-  for (const event of db
-    .prepare(
-      "SELECT event_id, session_id, plan_id, occurred_at FROM hook_events WHERE event_type = 'memory_promotion_missed' ORDER BY event_id",
-    )
-    .all()) {
-    const eventId = String(event.event_id ?? "");
-    const sessionId = String(event.session_id ?? "");
-    const id = deps.stableId("feedback:memory-promotion", eventId || sessionId);
-    deps.recordProjectionEvent(db, {
-      table: "feedback_events",
-      id,
-      row: {
-        feedback_event_id: id,
-        finding_id: "",
-        plan_id: String(event.plan_id ?? ""),
-        source_table: "hook_events",
-        source_id: eventId || sessionId,
-        source_generation: deps.stableId(
-          "feedback-generation",
-          `hook_events:${eventId || sessionId}:memory_promotion_missed`,
-        ),
-        source_color: "",
-        signal_type: "memory_promotion_missed",
-        severity: "info",
-        status: "open",
-        next_action:
-          "review session changes and promote durable knowledge to HARNESS memory when warranted",
-        created_at: createdAt,
-      },
-    });
-  }
-  for (const progress of db
-    .prepare(
-      `SELECT artifact_path, color, state, reason, recovery_plan_ids
-       FROM artifact_progress
-       WHERE color IN ('red', 'yellow')
-       ORDER BY CASE color WHEN 'red' THEN 0 ELSE 1 END, artifact_path`,
-    )
-    .all()) {
-    const artifactPath = String(progress.artifact_path ?? "");
-    const color = String(progress.color ?? "");
-    const state = String(progress.state ?? "");
-    const reason = String(progress.reason ?? "");
-    const recoveryPlanIds = String(progress.recovery_plan_ids ?? "");
-    const id = deps.stableId("feedback:artifact-progress", `${artifactPath}:${color}:${state}`);
-    const action =
-      color === "red"
-        ? `trigger dependency/reverse recovery for ${artifactPath}: ${reason}`
-        : recoveryPlanIds
-          ? `continue recovery workflow for ${artifactPath}: ${recoveryPlanIds}`
-          : `run linked tests or add test evidence for ${artifactPath}: ${reason}`;
-    deps.recordProjectionEvent(db, {
-      table: "feedback_events",
-      id,
-      row: {
-        feedback_event_id: id,
-        finding_id: "",
-        plan_id: "",
-        source_table: "artifact_progress",
-        source_id: artifactPath,
-        source_generation: deps.stableId(
-          "feedback-generation",
-          `artifact_progress:${artifactPath}:${color}:${state}:${reason}:${recoveryPlanIds}`,
-        ),
-        source_color: color,
-        signal_type: `artifact_progress_${color}`,
-        severity: color === "red" ? "warn" : "info",
-        status: "open",
-        next_action: action,
-        created_at: createdAt,
-      },
-    });
-  }
+  emitFeedbackEvents(db, {
+    includePostMergeBackstop: false,
+    nowIso: deps.nowIso,
+    stableId: deps.stableId,
+    writeEvent: (event) =>
+      deps.recordProjectionEvent(db, {
+        table: "feedback_events",
+        id: event.feedback_event_id,
+        row: { ...event },
+      }),
+  });
 }
 
 export function projectTroubleEvents(db: HarnessDb, deps: FeedbackProjectionDeps): void {

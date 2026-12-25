@@ -40,10 +40,27 @@ function signalSeverity(status: unknown): string {
   return "info";
 }
 
+export interface EmitFeedbackEventsOptions {
+  postMergeBackstop?: PostMergeBackstopResult;
+  includePostMergeBackstop?: boolean;
+  nowIso?: () => string;
+  stableId?: (prefix: string, subject: string) => string;
+  writeEvent?: (event: FeedbackEvent) => void;
+}
+
 export function emitFeedbackEvents(
   db: HarnessDb,
-  options: { postMergeBackstop?: PostMergeBackstopResult } = {},
+  options: EmitFeedbackEventsOptions = {},
 ): FeedbackEvent[] {
+  const makeId = options.stableId ?? feedbackId;
+  const writeEvent =
+    options.writeEvent ??
+    ((event: FeedbackEvent) =>
+      upsertRow(db, {
+        table: "feedback_events",
+        primaryKey: "feedback_event_id",
+        row: { ...event },
+      }));
   const detectorCandidates = db
     .prepare(
       `SELECT route_candidate_id, source_table, source_id, finding_kind, severity, subject_id,
@@ -63,28 +80,30 @@ export function emitFeedbackEvents(
   const failedSignals = db
     .prepare("SELECT * FROM quality_signals WHERE status IN ('fail', 'warn')")
     .all();
-  const createdAt = nowIso();
+  const createdAt = (options.nowIso ?? nowIso)();
   const events: FeedbackEvent[] = [];
 
   const postMergeBackstop =
-    options.postMergeBackstop ??
-    (db.path === ":memory:"
+    options.includePostMergeBackstop === false
       ? undefined
-      : scanPostMergeBackstop({
-          repoRoot: resolve(dirname(resolve(db.path)), ".."),
-        }));
+      : (options.postMergeBackstop ??
+        (db.path === ":memory:"
+          ? undefined
+          : scanPostMergeBackstop({
+              repoRoot: resolve(dirname(resolve(db.path)), ".."),
+            })));
 
   for (const finding of openFindings) {
     const findingId = String(finding.finding_id ?? "");
     if (detectorCandidateFindingIds.has(findingId)) continue;
     const subject = String(finding.subject_id ?? finding.finding_id ?? "");
     const event: FeedbackEvent = {
-      feedback_event_id: feedbackId("feedback:finding", String(findingId || subject)),
+      feedback_event_id: makeId("feedback:finding", String(findingId || subject)),
       finding_id: findingId,
       plan_id: subject.startsWith("PLAN-") ? subject : "",
       source_table: "findings",
       source_id: findingId || subject,
-      source_generation: feedbackId(
+      source_generation: makeId(
         "feedback-generation",
         `findings:${findingId || subject}:${String(finding.kind ?? "finding")}:${String(finding.severity ?? "warn")}:${subject}:${String(finding.source ?? "")}:${String(finding.evidence_path ?? "")}`,
       ),
@@ -95,7 +114,7 @@ export function emitFeedbackEvents(
       next_action: `review finding ${finding.finding_id ?? subject}`,
       created_at: createdAt,
     };
-    upsertRow(db, { table: "feedback_events", primaryKey: "feedback_event_id", row: { ...event } });
+    writeEvent(event);
     events.push(event);
   }
 
@@ -104,12 +123,12 @@ export function emitFeedbackEvents(
     const subject = String(candidate.subject_id ?? candidateId);
     const findingKind = String(candidate.finding_kind ?? "detector-route-candidate");
     const event: FeedbackEvent = {
-      feedback_event_id: feedbackId("feedback:detector-route-candidate", candidateId || subject),
+      feedback_event_id: makeId("feedback:detector-route-candidate", candidateId || subject),
       finding_id: "",
       plan_id: subject.startsWith("PLAN-") ? subject : "",
       source_table: "detector_route_candidates",
       source_id: candidateId || subject,
-      source_generation: feedbackId(
+      source_generation: makeId(
         "feedback-generation",
         `detector_route_candidates:${candidateId || subject}:${String(candidate.candidate_status ?? "non_ready")}:${findingKind}:${signalSeverity(candidate.severity)}:${subject}:${String(candidate.filing_target_id ?? "")}:${String(candidate.target_layer ?? "")}:${String(candidate.target_sub_doc ?? "")}:${String(candidate.reason ?? "")}`,
       ),
@@ -120,19 +139,19 @@ export function emitFeedbackEvents(
       next_action: detectorRouteCandidateAction(candidate),
       created_at: createdAt,
     };
-    upsertRow(db, { table: "feedback_events", primaryKey: "feedback_event_id", row: { ...event } });
+    writeEvent(event);
     events.push(event);
   }
 
   for (const signal of failedSignals) {
     const subject = String(signal.subject_id ?? signal.signal_id ?? "");
     const event: FeedbackEvent = {
-      feedback_event_id: feedbackId("feedback:signal", String(signal.signal_id ?? subject)),
+      feedback_event_id: makeId("feedback:signal", String(signal.signal_id ?? subject)),
       finding_id: "",
       plan_id: subject.startsWith("PLAN-") ? subject : "",
       source_table: "quality_signals",
       source_id: String(signal.signal_id ?? subject),
-      source_generation: feedbackId(
+      source_generation: makeId(
         "feedback-generation",
         `quality_signals:${String(signal.signal_id ?? subject)}:${String(signal.source ?? "")}:${subject}:${String(signal.metric ?? "quality_signal")}:${String(signal.status ?? "warn")}:${String(signal.value ?? "")}:${String(signal.threshold ?? "")}`,
       ),
@@ -143,7 +162,7 @@ export function emitFeedbackEvents(
       next_action: `review quality signal ${signal.signal_id ?? subject}`,
       created_at: createdAt,
     };
-    upsertRow(db, { table: "feedback_events", primaryKey: "feedback_event_id", row: { ...event } });
+    writeEvent(event);
     events.push(event);
   }
   for (const hook of db
@@ -154,12 +173,12 @@ export function emitFeedbackEvents(
     const eventId = String(hook.event_id ?? "");
     const sessionId = String(hook.session_id ?? "");
     const event: FeedbackEvent = {
-      feedback_event_id: feedbackId("feedback:memory-promotion", eventId || sessionId),
+      feedback_event_id: makeId("feedback:memory-promotion", eventId || sessionId),
       finding_id: "",
       plan_id: String(hook.plan_id ?? ""),
       source_table: "hook_events",
       source_id: eventId || sessionId,
-      source_generation: feedbackId(
+      source_generation: makeId(
         "feedback-generation",
         `hook_events:${eventId || sessionId}:memory_promotion_missed`,
       ),
@@ -171,7 +190,46 @@ export function emitFeedbackEvents(
         "review session changes and promote durable knowledge to HARNESS memory when warranted",
       created_at: createdAt,
     };
-    upsertRow(db, { table: "feedback_events", primaryKey: "feedback_event_id", row: { ...event } });
+    writeEvent(event);
+    events.push(event);
+  }
+  for (const progress of db
+    .prepare(
+      `SELECT artifact_path, color, state, reason, recovery_plan_ids
+       FROM artifact_progress
+       WHERE color IN ('red', 'yellow')
+       ORDER BY CASE color WHEN 'red' THEN 0 ELSE 1 END, artifact_path`,
+    )
+    .all()) {
+    const artifactPath = String(progress.artifact_path ?? "");
+    const color = String(progress.color ?? "");
+    const state = String(progress.state ?? "");
+    const reason = String(progress.reason ?? "");
+    const recoveryPlanIds = String(progress.recovery_plan_ids ?? "");
+    const action =
+      color === "red"
+        ? `trigger dependency/reverse recovery for ${artifactPath}: ${reason}`
+        : recoveryPlanIds
+          ? `continue recovery workflow for ${artifactPath}: ${recoveryPlanIds}`
+          : `run linked tests or add test evidence for ${artifactPath}: ${reason}`;
+    const event: FeedbackEvent = {
+      feedback_event_id: makeId("feedback:artifact-progress", `${artifactPath}:${color}:${state}`),
+      finding_id: "",
+      plan_id: "",
+      source_table: "artifact_progress",
+      source_id: artifactPath,
+      source_generation: makeId(
+        "feedback-generation",
+        `artifact_progress:${artifactPath}:${color}:${state}:${reason}:${recoveryPlanIds}`,
+      ),
+      source_color: color,
+      signal_type: `artifact_progress_${color}`,
+      severity: color === "red" ? "warn" : "info",
+      status: "open",
+      next_action: action,
+      created_at: createdAt,
+    };
+    writeEvent(event);
     events.push(event);
   }
 
@@ -181,12 +239,12 @@ export function emitFeedbackEvents(
       const findings = postMergeBackstop.detections.filter((finding) => finding.reason === reason);
       if (findings.length === 0) continue;
       const event: FeedbackEvent = {
-        feedback_event_id: feedbackId("feedback:post-merge-backstop", reason),
+        feedback_event_id: makeId("feedback:post-merge-backstop", reason),
         finding_id: "",
         plan_id: "",
         source_table: "post_merge_backstop",
         source_id: reason,
-        source_generation: feedbackId(
+        source_generation: makeId(
           "feedback-generation",
           `${reason}:${findings.map((finding) => `${finding.pr}:${finding.headSha}`).join(",")}`,
         ),
@@ -197,21 +255,17 @@ export function emitFeedbackEvents(
         next_action: formatPostMergeBackstop(postMergeBackstop),
         created_at: createdAt,
       };
-      upsertRow(db, {
-        table: "feedback_events",
-        primaryKey: "feedback_event_id",
-        row: { ...event },
-      });
+      writeEvent(event);
       events.push(event);
     }
     if (!postMergeBackstop.ok) {
       const event: FeedbackEvent = {
-        feedback_event_id: feedbackId("feedback:post-merge-backstop", "detection-unavailable"),
+        feedback_event_id: makeId("feedback:post-merge-backstop", "detection-unavailable"),
         finding_id: "",
         plan_id: "",
         source_table: "post_merge_backstop",
         source_id: "detection-unavailable",
-        source_generation: feedbackId(
+        source_generation: makeId(
           "feedback-generation",
           `detection-unavailable:${postMergeBackstop.unavailableReason ?? "unknown"}:${postMergeBackstop.detections.map((finding) => `${finding.reason}:${finding.pr}`).join(",")}`,
         ),
@@ -222,11 +276,7 @@ export function emitFeedbackEvents(
         next_action: formatPostMergeBackstop(postMergeBackstop),
         created_at: createdAt,
       };
-      upsertRow(db, {
-        table: "feedback_events",
-        primaryKey: "feedback_event_id",
-        row: { ...event },
-      });
+      writeEvent(event);
       events.push(event);
     }
   }
