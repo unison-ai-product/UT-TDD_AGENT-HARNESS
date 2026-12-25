@@ -79,9 +79,9 @@ issue: 930
 
 - consumer lock (`.ut-tdd/runtime/locks/<product>.lock/`) は `mkdir` で取り、中の `owner-<n>.json` に持ち主の pid と host を書く。最大の n が今の持ち主である。
 - 同じ host で持ち主の process が死んでいるときだけ、次の setup が `owner-<n+1>.json` を排他作成して引き継ぐ。作成の後に元の記録が変わっていないことを確かめ、変わっていれば自分の記録を消して止まる。
-- 生きた持ち主、別の host、記録が無い・読めない lock は残し、`consumer_runtime_lock_busy` で lock の path と持ち主を示す。canary.16 以前が残した lock は記録が無いので、ここに入る。lock を取れなかった setup と、lock を取った直後の pointer の照合で止まった setup は、runtime へ何も書いていないので tree の復元を行わない (持ち主や、先に完了した別の setup の file を消さないため)。
+- 生きた持ち主、別の host、記録が無い・読めない lock は残し、`consumer_runtime_lock_busy` で lock の path と持ち主を示す。canary.16 以前が残した lock は記録が無いので、ここに入る。lock を取る前の検証、lock の取得、lock を取った直後の pointer の照合のどれかで止まった setup は、runtime へ何も書いていないので tree の復元を行わない (持ち主や、先に完了した別の setup の file を消さないため)。その後の lock の解放に失敗しても同じとする。
 - lock の directory を作れない失敗は `consumer_runtime_permission` とし、lock の競合や identity の不一致と分ける。
-- lock を取った後、同じ操作の残骸 (staging、pointer が指していない同じ path の bundle、`active.json` と record schema の一時ファイル) を消し、`active.json` の mode を 0444 に戻してから §3 を始める。pointer の内容は bundle の digest で確かめる。
+- lock を取った後、`active.json` の mode を 0444 に戻し、pointer が setup の始めに見た版のままであることを照合する。照合に通ったときだけ、同じ操作の残骸 (staging、pointer が指していない同じ path の bundle、`active.json` と record schema の一時ファイル) を消してから §3 を始める。照合の前には消さない。遅れて動いた setup の bundle の path は、先に進んだ版上げが §5 で残した旧 bundle と同じになるためである。pointer の内容は bundle の digest で確かめる。
 
 **(b) 使えない active runtime の作り直し (B12)**
 
@@ -96,7 +96,7 @@ issue: 930
 **(c) 初回導入と作り直しでの hook の移行**
 
 - §3.2 の移行は、版上げと同版再実行に加えて、初回導入と (b) の作り直しでも、setup が成功した後に行う。commit 済みの古い登録を持つ新しい clone や移動した導入先が、1 回の setup で `doctor --setup-smoke` を通るようにする。
-- 移行の対象と置換の方式は §3.2 と記録 hook の移行のままとする。置換の失敗は `consumer_runtime_indeterminate` で、active pointer を保ち、同じ Release の再実行で完了する。
+- 移行の対象と置換の方式は §3.2 と記録 hook の移行のままとする。書いた file は、同版再実行も含めて §3.3 の出力に並べる。置換の失敗は `consumer_runtime_indeterminate` で、active pointer を保ち、同じ Release の再実行で完了する。
 
 ## 5. 旧 generation の保持
 
