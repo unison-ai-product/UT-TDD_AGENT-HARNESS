@@ -2,7 +2,7 @@
 layer: L1
 owner: PM
 sub_doc: functional
-status: draft
+status: confirmed
 pair_artifact: dev/docs/test-design/harness/L14-operational/L14-operational-test-design.md
 related_l0: dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 related_br: dev/docs/design/harness/L1-requirements/business-requirements.md

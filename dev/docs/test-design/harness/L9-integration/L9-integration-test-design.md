@@ -2,7 +2,7 @@
 layer: L5
 executed_at_layer: L9
 artifact_type: test_design
-status: draft
+status: confirmed
 pair_artifact: dev/docs/design/harness/L5-detailed-design/
 parent_doc: docs/plans/PLAN-L5-00-master.md
 related_l0: dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md
