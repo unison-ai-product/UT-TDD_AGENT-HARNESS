@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 owner: PM
 sub_doc: function-spec
 artifact_role: topic_harness_policy_guard
@@ -70,16 +70,7 @@ PR の変更 path (`git diff --name-only`、base は merge-base) が次のどれ
 1. **ポリシー文書の改変** (HP-008): `policyPath` を変更する PR は、PO の指示 record を持つ場合だけ通す。record の出どころが発注者の言葉の引用であり、対象 (この PR) と head を名指ししていることを、出どころの検査の port で機械照合する。出どころがエージェントの解釈の record、別の head の record、record 不在、port が使えない状態は、すべて fail-close である。
 2. **baseline の引き上げ・gate 定数の弱体化** (HP-002): `docs/governance/*-baseline.json` の数値の上限・許容件数が増える変更、許容 entry (debt allowlist) が増える変更を fail-close にする。減らす変更は通す。
 
-**再編の移動** (#2868)。再編の移動 PR では、baseline の中の path が移動先の名前に変わる。今の集合差の比較は、これを「許容 entry が増えた」と読む。許容量が変わらない改名だけを同じ entry として比べるため、2 の比較の前に、merge-base 側の baseline の path を移動先の名前へ写す。比較の規則 (数値・entry・真偽値・文字列) は変えない。
-
-- **移動の証明は merge-base に固定する**: 移動表は、merge-base の tree から、既存の pin (`design-protection-restructure-move.md` §4 の `RESTRUCTURE_MOVE_PIN`) を通して読む。移動表の digest、同書の「許可した pin の一覧」の行、RP §4.1 の現行の行がすべて一致することを、既存の検査で確かめる。PR の head にある移動表・pin・配置の定数、git の rename 検出、PR 本文は、移動の証拠にしない。CI では merge-base と設計書保護 gate の `B` は同じ commit である。
-- **写す対象は、この PR で実際に 1 対 1 で動いた file だけである**: 移動表による移動先を持ち、旧 path が merge-base に有って head に無く、新 path が merge-base に無くて head に有る組を `M` とする。どれか 1 つでも欠ける組は `M` に入れない。
-- **写すのは完全一致だけである**: base 側の JSON の key と文字列値のうち、`M` の旧 path と完全に一致するものを新 path に置き換える。部分一致、dir、glob は置き換えない。数値は変えない。head 側は写さない。
-- **衝突**: 置き換えた先の名前が、base 側の同じ baseline に既に key か文字列値として有れば、その baseline では 1 件も写さない。2 つの entry を 1 つに重ねて増加を隠さないためである。
-- **証明できないとき**: pin が `null`、pin の検査に失敗、`M` が空のどれかなら写さない。今の比較のままなので、改名は引き上げとして止まる (fail-close)。
-- baseline の file 自体の移動は、比較元を移動元から読む既存の扱いに従い、新設とは数えない。
-- pin が有効な間は、移動 PR 以外の PR にも同じ規則が当たる。写るのはその PR で実際に動いた file の名前だけなので、許容量は増えない。移動 PR の merge の後は旧 path が merge-base に無く、`M` は空になる。pin と分類を削除する PR (同書 §4) で、この扱いも削除する。
-- この節と §6 の実装、および §12 の行は、`T0` (移動表の `base_commit`) より前に `main` へ入れる。guard の code・本書・台帳は移動表の対象で、`T0` の後に変えると `restructure-base-advanced` になる。
+**移動の扱い**: baseline の中の path の改名を写す処理は持たない (#2344 で、一括移動の pin に結び付いた扱いを廃止した)。改名は許容 entry の増加として数える (fail-close)。
 
 1 (ポリシー文書の改変) には、移動の例外を設けない。改名も、参照 path だけの書き換えも、§12 の台帳の行を要する。一括移動の行の作り方は §12 に定める。
 
@@ -105,7 +96,7 @@ status は commit (head) ごとに付く。新しい head には前の head の 
 **request の生成** (既存の request 生成の経路に足す。対象の PR だけ):
 
 - ポリシー文書の digest (`policyPath` の内容の sha256)
-- 変更された対象 path の本文 (diff ではなく、変更後の該当部分)。例外は §5「再編の移動」の `M` に入る path だけで、本文の全文ではなく、旧 path と新 path の組、および両者の差分 (変わった行をすべて) を入れる。差分が空の path も組を載せる。一括移動で全文を入れると reviewer が読める量を超えるためである。`policyPath` の本文と、`M` に入らない path は、今のとおり全文を入れる
+- 変更された対象 path の本文 (diff ではなく、変更後の該当部分)。
 - 「最初に、この変更が `<idPrefix>-` の不変条件に抵触するかを判定し、`POLICY:` 行を書くこと。抵触するなら、そこで review を終えること」という指示
 
 **reviewer の出力** (行頭一致。`extractVerdict` と同じく、字下げされた行は候補にならない):
@@ -154,12 +145,9 @@ status projection は、現在の exact head に束縛された最新の順序�
 - **Precondition**: `input` は `PolicyGuardConfig`、変更 path (merge-base 基点)、PO の指示 record と出どころ検査の port、base と head の baseline の内容を持つ。
 - **Postcondition**: 対象外なら `findings=[]` と `state="success"`。対象なら §5 の 1・2 を評価し、1 件でも違反があれば `state="failure"`、無ければ `state="pending"`。
 - **Invariant**: LLM・secret・network を使わない。PR 本文を読まない。同じ入力は同じ結果を返す。人間の作業を要求する finding を返さない。
-- **再編の移動の補助関数** (§5。`checkPolicyStageA` へ渡す base の内容を作る側が使い、`checkPolicyStageA` の入力の形は変えない):
-  - `readProvenMoves` — pre: `pin` は実行中の code の `RESTRUCTURE_MOVE_PIN`。post: §5 の条件をすべて満たす組 (旧 path → 新 path) だけを返し、証明できないときは空を返す。invariant: 移動表と pin の一覧は merge-base の tree だけから読み、head からは path の有無だけを読む。例外を通過扱いにしない。
-  - `projectBaselineMoves` — pre: `baseText` は merge-base 側の baseline の本文。post: §5 の規則で写した JSON を返す。衝突、`moves` が空、JSON として読めないときは `baseText` をそのまま返す。invariant: 純粋関数。数値・真偽値・entry の個数を変えない。
 
 ### `buildPolicyReviewSection(config, policyText, changedTexts)`
-- **Precondition**: `changedTexts` の各要素は、変更後の本文か、`M` に入る path の「旧 path・新 path・差分」のどちらかである。
+- **Precondition**: `changedTexts` の各要素は、変更後の本文である。
 - **Postcondition**: ポリシー文書の digest、変更された対象本文、判定を最初に行う指示、早期終了の指示を、すべて含む節を返す。
 - **Invariant**: 対象の PR では、この節が request に必ず入る (request の個数は変わらない)。
 
@@ -221,10 +209,10 @@ L7 の追加候補 `CANDIDATE-U-HPG-031〜037` は、本書で定義した回復
 
 - **根拠**: 使える行は、上の出どころの要件をそのまま満たすものだけである。PO の発話の原文があり、その発話と、変更する対象 (ポリシー文書の移動と、本文の参照 path の書き換え) との対応を確かめられることを要する。再編の実施や順序だけを指示した決定 (V4D-110 など) と、置き場所の構成だけを決めた決定は、それだけでは根拠にならない。機械で作る path の一覧と digest は変更の内容を示すもので、PO の意思は示さない。対応は、行を足す PR の review と段 B が確かめる。確かめられなければ、行を足す PR は FLAG、移動 PR の段 B は `POLICY: VIOLATION HP-008` とする。使える決定が無い間は、移動 PR を進めない。不変条件の文面が変わる場合は、その改訂を指示した決定を別に要する。
 - **`policy_changes` の要素**: 1 つの行に、移動 PR が変える対象 path (§4) をすべて入れる。移動する文書の旧 path と新 path の両方、および移動しないが参照が書き換わる対象 path (`CLAUDE.md` など) を含む。複数の行に分けない (3 は 1 つの行の範囲で照合する)。この一括移動 PR の行では、全要素の `target_digest` に `policyPath` の移動後の本文の sha256 を記録する。`path` 自身の本文 digest ではない。旧 path の要素にも同じ `policyPath` digest を書く。これは変更の対象 path 一覧と、段 A が照合する policy 本文の revision を同じ行で示すためである。
-- **digest が縛る範囲**: 一括移動 PR の行で段 A が照合する digest は `policyPath` の本文だけであり、全要素に同じその値を置く。ほかの対象 path は行が名前を許すだけで、それぞれの本文を digest で縛らない (台帳自身を含む)。本文は、設計書保護 gate の期待 tree との一致 (`design-protection-restructure-move.md` §5・§6)、baseline の比較 (§5)、段 B の review が見る。この特例は一括移動 PR の行だけに適用し、通常の行 (V4D-118 など) の `target_digest` の意味と段 A の照合は変えない。このため、対象 path を手編集の一覧 (同書 §4) に載せない。例外は、導出台帳 `dev/docs/governance/DERIVED_REGISTRY.md` の移動先の path 1 つだけとする。
+- **digest が縛る範囲**: 一括移動 PR の行で段 A が照合する digest は `policyPath` の本文だけであり、全要素に同じその値を置く。ほかの対象 path は行が名前を許すだけで、それぞれの本文を digest で縛らない (台帳自身を含む)。本文は、期待 tree との tree hash の照合 (`restructure-tree-hash-verification.md`)、baseline の比較 (§5)、段 B の review が見る。この特例は一括移動 PR の行だけに適用し、通常の行 (V4D-118 など) の `target_digest` の意味と段 A の照合は変えない。このため、対象 path を手編集の一覧 (同書 §4) に載せない。例外は、導出台帳 `dev/docs/governance/DERIVED_REGISTRY.md` の移動先の path 1 つだけとする。
   - **例外の理由**: この file は人が書く文書ではなく、`ut-tdd regenerate` が登録簿と生成元から決定的に作る。移動で生成元の path と digest が変わるので、変換器の出力のままでは古くなる。
   - **例外の条件**: 次の 1〜3 をこの順に確かめ、すべて満たすこと。1 つでも外れれば、この例外は使えない。手で直した内容は、1 字でも認めない。
-    1. **生成器と入力を固定する**: 下の「生成器側の file」が、移動 PR の head で期待 tree (`design-protection-restructure-move.md` §3 の `TE`。merge-base の信頼した変換器と入力から作る) と完全に一致し、手編集の一覧に 1 つも載っていないこと。一覧に載せずに変えた差分は、設計書保護 gate が止める (同書 §6)。一覧に載っていないことは、非著者の review が一覧と照合する。
+    1. **生成器と入力を固定する**: 下の「生成器側の file」が、移動 PR の head で期待 tree (`design-protection-restructure-move.md` §3 の `TE`。merge-base の信頼した変換器と入力から作る) と完全に一致し、手編集の一覧に 1 つも載っていないこと。一覧に載せずに変えた差分は、tree hash の照合で不一致になる。一覧に載っていないことは、非著者の review が一覧と照合する。
     2. **期待値を期待 tree で作る**: 手編集を入れる前の期待 tree で `ut-tdd regenerate` を実行し、その出力を期待値とする。head の bytes が期待値と完全に一致すること。head の code は期待値を作るのに使わない。移動 PR の著者が結果を PR に記録し、非著者の review が同じ手順で確かめる。
     3. **head でも古くない**: CI の既存の `regenerate --check` が head で成功すること。これだけでは、生成器を変えて出力を合わせた場合を見分けられないので、1 と 2 の代わりにはならない。
   - **生成器側の file**: 再生成の実行で読み込まれる code と、出力を決める入力、検査の入口を指す。1 つでも手編集が要る移動 PR では、この例外を使わない。

@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 owner: PM
 sub_doc: function-spec
 artifact_role: topic_restructure_codemod
@@ -23,6 +23,7 @@ issue: 2237
 
 | 日付 | 改訂 | 理由 |
 |---|---|---|
+| 2026-12-25 | §2.1 の有効 tree を渡せる主体を改め、移動の commit を作る担当の手順と、変換の報告を証跡に使う条件を定めた。入力・出力・止める理由は変えない | 設計書保護 gate の再編移動の分類を廃止した (#2344)。旧い文面が #2975 の実際の手順と合わなかった (#3097) |
 | 2026-12-18 / 23 | #2323 (提案 comment c7836181948)・#2868: 検査4の導出集合Dと④-1受入段階の拡張、pin codemod entry の保持 (§5・§8・§9) | 仮入力の観測を正式T0と混同せず、T0・凍結move table・T0 registryからfile-level mismatchと条件付き`layer_uncovered`を独立導出し、path multiset/tree hashの先行ゲート、部分補正、最終0、配布後の責務境界をL7と定める。`scripts` directory move の子孫である入口 literal 全体を保持し、同じ値の他の出現は通常規則の対象とする。独立検査 6 は有効 tree / head の pin property と byte span を別実装で証明する |
 | 2026-12-17 | #2748 r1 preference の反映 (§8・§13、Issue #2238) | pinned dependency preflight の停止条件に lockfile の読取/JSON decode と installed package の name mismatch を明記し、child 前の verifier failure と child status 2 の分類を区別した。L7 091/092 に test-only 除外と `nextResolve` の対照を加える。 |
 | 2026-12-10 / 11; 2026-12-15; 2026-12-17 | 独立検査 6・8 の契約と clarification (Issue #2238・#2530、§9・§13)、切替前列挙の検査 3 の明確化 (Issue #2237、PR #2653 r1 / #1078)、Vitest mock lifecycle の相対指定子 (Issue #2238、#1078) | L7 071〜088 と対で no-op 座標・source-to-head 対応・URL / absolute path・slice result を検証する。L7 090 と対で source→target 写像後の full name set/count/class の比較、既存 lint の実入力・出力保持を追加し、naming-lint の違反集合は検査 4 の D 完全一致に一本化した。L7 093 は direct vi.mock/doMock/unmock/doUnmock の first argument を relative path として扱う。 |
@@ -73,14 +74,17 @@ issue: 2237
 
 ### 2.1 有効 tree (任意の内部入力、2026-12-09)
 
-3 つの入力に加えて、任意の内部入力 `effectiveTree` (tree の oid) を受け取れる。設計書保護 gate が、期待 tree の対象を「`base_commit` の tree に、記帳の path だけ信頼済みの `B` の blob を重ねた tree」にするために使う (`design-protection-restructure-move.md` §3・§4・§9)。入力 3 つの数え方 (RP §4.1) は変えない。有効 tree は期待 tree を決める追加の入力であり、報告に記録する (§8)。
+3 つの入力に加えて、任意の内部入力 `effectiveTree` (tree の oid) を受け取れる。期待 tree の生成の入口 (`design-protection-restructure-move.md` §3・§4・§9) が、期待 tree の対象を「`base_commit` の tree に、記帳の path だけ信頼済みの `B` の blob を重ねた tree」にするために使う。入力 3 つの数え方 (RP §4.1) は変えない。有効 tree は期待 tree を決める追加の入力であり、報告に記録する (§8)。
 
 - **論理 base は `base_commit` のまま**: 移動表の `base_commit` との一致 (`table_invalid`)、`base_commit` が実際の commit であること、`origin/main` の祖先であること (`input_missing`)、解決表の `move_table_sha256` の一致 (§6) は、有効 tree の有無にかかわらず `base_commit` について行う。有効 tree の oid を `base_commit` として渡さない。exact head の親も `base_commit` である。
 - **有効 tree があるとき**: 母集合の列挙 (§3)、参照の走査と位置 (`offset`)、解決表の entry の `blob` の照合 (§6)、書き換えの対象の bytes (§8)、exact head の tree の作成 (§9) は、`base_commit` の tree の代わりに有効 tree の entry と blob を読む。移動は移動表のとおりで、移動表・codemod の commit・解決表の探し方 (§6) は変えない。有効 tree が無いときの挙動は、本節の追加の前と同じである (報告の bytes も同じ)。
 - **codemod が検査すること**: 有効 tree の oid が tree の object でない、または `base_commit` の tree と path の集合・mode が一致しない (blob の置き換え以外の差がある) ときは、`input_missing` で止める (commit を作らない)。blob の oid の違いは検査しない。
-- **codemod が検査しないこと**: どの path の blob が違ってよいか (記帳の path の閉じた一覧) は codemod は知らない。**この検査は gate が、codemod を起動する前に行う** (`design-protection-restructure-move.md` §4 と §3。違う path が `restructure-bookkeeping-invalid`)。両文書は、codemod が path の集合と mode を、gate が違ってよい path を、それぞれ検査すると分担する。
-- **誰が渡せるか**: 有効 tree を渡せるのは、設計書保護 gate の port (隔離した codemod の実行 module) だけである。人が使う入口 (§13 の `dev/scripts/` の入口) は、`--base-commit`・`--move-table`・`--move-table-sha256`・`--codemod-commit`・`--report-file` の 5 つの option だけを受け付け、有効 tree を渡す option を持たない。それ以外の option (有効 tree を意図したものを含む) は `input_missing` (終了コード 2) で拒否する。有効 tree は、gate の port が使う別の内部の入口 (人が使う入口の file とは別で、§13) か、module の関数の引数 `effectiveTree` だけで渡す。
-- **由来の保証**: codemod は有効 tree の由来を確かめられない。保証は gate が持つ。gate は有効 tree を自分で `B` から作り、報告が記録した有効 tree の oid が自分の作った oid と一致することを事後条件にする (§8 の報告)。手で作った有効 tree で codemod を実行しても、gate の評価の入力にならない。
+- **codemod が検査しないこと**: どの path の blob が違ってよいか (記帳の path の閉じた一覧) は codemod は知らない。**この検査は生成の入口が、codemod を起動する前に行う** (`design-protection-restructure-move.md` §4 と §3。違う path が `restructure-bookkeeping-invalid`)。両文書は、codemod が path の集合と mode を、生成の入口が違ってよい path を、それぞれ検査すると分担する。
+- **誰が渡せるか**: 有効 tree は、人が使う入口 (§13 の `dev/scripts/` の入口) からは渡せない。その入口は `--base-commit`・`--move-table`・`--move-table-sha256`・`--codemod-commit`・`--report-file` の 5 つの option だけを受け付け、それ以外 (有効 tree を意図したものを含む) は `input_missing` (終了コード 2) で拒否する。有効 tree を渡すのは、内部の入口 (人が使う入口の file とは別で、§13) か、module の関数の引数 `effectiveTree` だけである。内部の入口を使うのは、期待 tree の生成の入口が使う system の port と、次の手順の担当である。
+- **移動の commit を作る担当の手順**: 担当は、内部の入口 (`runCodemodWithEffectiveTree`) を直接呼んで移動の commit を作ってよい。有効 tree は `base_commit` の tree に記帳の path の `B` の blob を重ねたものとする。作った commit は、期待 tree の生成の入口が同じ `B` から作った期待 tree と tree hash の照合 (`restructure-tree-hash-verification.md` §4.1、`trusted_base` を渡す実行) で一致した場合だけ採用する。合否の根拠は照合の結果で、直接呼んだ実行の終了コードや出力ではない。人が使う入口で作って後から main を取り込む手順は使わない。pin の行が移動前の path のまま入り、期待 tree と食い違うためである。
+  - この手順を定めた理由: #2975 の移動の commit は内部の入口の直接の呼び出しで作った。「有効 tree を渡せるのは port だけ」という旧い文面は、実際に必要な手順と合わなかった (#3097)。
+- **変換の報告を証跡に使う条件**: tree の一致で確かめられるのは tree の内容だけで、出現の一覧・件数・止めた理由は確かめられない。証跡に使う報告は、期待 tree の生成の入口が返した報告とする。直接呼んだ実行の報告を添えるのは、`codemod_commit`・`base_commit`・`move_table_sha256`・`effective_tree`・解決表の sha256・`tree_oid` のすべてが入口の報告と一致するときだけで、食い違う項目があれば入口の報告を採る。
+- **由来の保証**: codemod は有効 tree の由来を確かめられない。保証は生成の入口が持つ。入口は有効 tree を自分で `B` から作り、報告が記録した有効 tree の oid が自分の作った oid と一致することを事後条件にする (§8 の報告)。手で作った有効 tree で作った出力は、それだけでは期待 tree の代わりにならない。
 
 出力は次の 2 つとする。
 
