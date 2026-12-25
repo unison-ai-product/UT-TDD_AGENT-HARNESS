@@ -320,10 +320,9 @@ process.stdin.setEncoding("utf8");
 process.stdin.on("data", (chunk) => { prompt += chunk; });
 process.stdin.on("end", () => {
   fs.appendFileSync(process.env.CANARY_CLAUDE_MARKER, "invoked\\n");
-  const fields = ["schema_version", "request_digest", "attempt", "pr", "exact_head", "review_revision", "reviewer_provider", "reviewer_model", "invocation_nonce"].map((key) => {
+  const fields = ["schema_version", "request_digest", "attempt", "pr", "exact_head", "review_revision", "reviewer_provider", "reviewer_model", "invocation_nonce"].flatMap((key) => {
     const match = prompt.match(new RegExp("^" + key + ":\\\\s*(.*)$", "m"));
-    if (!match || !match[1].trim()) process.exit(2);
-    return key + ": " + match[1].trim();
+    return match ? [key + ": " + match[1].trim()] : [];
   }).join("\\n");
   const verdictFile = process.env.UT_TDD_REVIEW_VERDICT_FILE;
   if (!verdictFile) process.exit(2);

@@ -442,6 +442,24 @@ export function issueReviewRequest(input: {
   return { ok: true, request, ...persisted };
 }
 
+export function reviewVerdictEnvelope(
+  request: ReviewAttestationRequest,
+  reviewer: Pick<ReviewAttestation, "provider" | "model">,
+  attempt: number,
+): ReviewVerdictEnvelope {
+  return {
+    schemaVersion: REVIEW_VERDICT_SCHEMA_VERSION,
+    requestDigest: reviewRequestDigest(request),
+    attempt,
+    pr: request.pr,
+    exactHead: request.exactHead,
+    reviewRevision: request.reviewRevision,
+    reviewerProvider: reviewer.provider,
+    reviewerModel: reviewer.model,
+    invocationNonce: request.invocationNonce ?? "",
+  };
+}
+
 /** 封筒が依頼・attempt・reviewer と一致しなければ、拒否の理由を返す。 */
 function verdictEnvelopeDenial(
   input: { readonly request: ReviewAttestationRequest; readonly attestation: ReviewAttestation },
@@ -450,17 +468,7 @@ function verdictEnvelopeDenial(
 ): string | undefined {
   const envelope = parseReviewVerdictEnvelope(verdictText);
   if (!envelope.ok) return envelope.reason;
-  const expected: ReviewVerdictEnvelope = {
-    schemaVersion: REVIEW_VERDICT_SCHEMA_VERSION,
-    requestDigest: reviewRequestDigest(input.request),
-    attempt,
-    pr: input.request.pr,
-    exactHead: input.request.exactHead,
-    reviewRevision: input.request.reviewRevision,
-    reviewerProvider: input.attestation.provider,
-    reviewerModel: input.attestation.model,
-    invocationNonce: input.request.invocationNonce ?? "",
-  };
+  const expected = reviewVerdictEnvelope(input.request, input.attestation, attempt);
   const keys = Object.keys(expected) as Array<keyof ReviewVerdictEnvelope>;
   return keys.every((key) => envelope.value[key] === expected[key])
     ? undefined

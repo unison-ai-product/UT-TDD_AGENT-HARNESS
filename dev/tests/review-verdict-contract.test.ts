@@ -325,28 +325,24 @@ describe("review verdict contract (U-RVCON)", () => {
     });
   });
 
-  it("CANDIDATE-U-RVCON-022: 型の無い・未知型の FINDING は finding_type_invalid で fail-close する", () => {
-    expect(extractVerdict("VERDICT: FLAG\nFINDING: untyped")).toEqual(
-      failure("finding_type_invalid"),
-    );
-    expect(extractVerdict("VERDICT: PASS\nFINDING: untyped")).toEqual(
-      failure("finding_type_invalid"),
-    );
-    expect(extractVerdict("VERDICT: FLAG\nFINDING[foo]: unknown type")).toEqual(
-      failure("finding_type_invalid"),
-    );
+  it.each([
+    "FINDING: body",
+    "FINDING[foo]: body",
+  ])("CANDIDATE-U-RVCON-022: 型の無い・未知型の finding (%s) は、FLAG では blocking、PASS では non-blocking に数える", (finding) => {
+    expect(extractVerdict(`VERDICT: FLAG\n${finding}`)).toEqual({
+      ok: true,
+      value: { verdict: "FLAG", blockingFindings: ["body"] },
+    });
+    for (const verdict of ["PASS", "PASS-WEAK"])
+      expect(extractVerdict(`VERDICT: ${verdict}\n${finding}`)).toEqual({
+        ok: true,
+        value: { verdict, blockingFindings: [] },
+      });
   });
 
   it("CANDIDATE-U-RVCON-023: preference だけの FLAG は flag_without_findings で fail-close する", () => {
     expect(extractVerdict("VERDICT: FLAG\nFINDING[preference]: nit")).toEqual(
       failure("flag_without_findings"),
-    );
-  });
-
-  it("CANDIDATE-U-RVCON-025: 空本文でも型の無い・未知型の FINDING は finding_type_invalid で fail-close する", () => {
-    expect(extractVerdict("VERDICT: PASS\nFINDING:   ")).toEqual(failure("finding_type_invalid"));
-    expect(extractVerdict("VERDICT: PASS\nFINDING[unknown]:   ")).toEqual(
-      failure("finding_type_invalid"),
     );
   });
 

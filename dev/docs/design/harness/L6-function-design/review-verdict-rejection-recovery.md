@@ -21,7 +21,7 @@ verdict が封筒の形の違いで拒否されても、(1) 実行した側が�
 
 範囲外:
 
-- 実行側が封筒を自動で付ける方式 (Issue 項目 3)。reviewer に封筒を書かせず実行側が付ける方式は、run ごとの verdict 本文の捕捉・封緘・再利用の拒否を要し、新しい信頼境界を作る。今回は採らず、必要なら別 Issue と別契約で扱う (PR スコープ規律 2)。
+- 封筒の作り方。封筒は CLI が付け、審査者には `VERDICT:` 以下の本文だけを書かせる。委譲では、審査者が exit 0 で終えた後に `projectDelegatedReview` が、その attempt だけの verdict file の先頭へ付ける (`gui-review-submit.md` §3.4 と同じ形)。審査者が 9 鍵の 1 つを写し違えただけで審査をやり直すことは無い。
 - request の取り下げ CLI (`review-request-admission.md` §6 と同じ理由で作らない)。
 - merge gate の判定規則 (`evaluateMergeGate`、pending を数える規則) の変更。判定へ渡す入力は §4.6 と §4.7 で定める。
 - 新しい source_module、設定項目、環境変数。

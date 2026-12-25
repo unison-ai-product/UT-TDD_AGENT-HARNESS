@@ -1,9 +1,11 @@
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolveRepositoryRoot } from "../feedback/repository-root.ts";
-import { projectReviewVerdict } from "../feedback/review-attestation.ts";
+import { projectReviewVerdict, reviewVerdictEnvelope } from "../feedback/review-attestation.ts";
 import {
   resolveReviewContextNamespaces,
   reviewMemoryNamespaceDenial,
 } from "../feedback/review-context-namespace.ts";
+import { sealReviewVerdict } from "../feedback/review-verdict-contract.ts";
 import {
   cleanupReviewAttempt,
   isStrictReviewRequest,
@@ -66,13 +68,18 @@ export function projectDelegatedReview(input: {
       authorEnv: process.env,
       reviewerEnv: input.childEnv,
     });
+    const reviewer = { provider: plan.provider, model: plan.model ?? "unknown" };
+    if (input.childStatus === 0 && existsSync(review.verdictFile)) {
+      const envelope = reviewVerdictEnvelope(review.request, reviewer, review.attempt);
+      const body = readFileSync(review.verdictFile, "utf8");
+      writeFileSync(review.verdictFile, sealReviewVerdict(envelope, body), "utf8");
+    }
     const result = projectReviewVerdict({
       repoRoot,
       request: review.request,
       attestation: {
-        provider: plan.provider,
+        ...reviewer,
         role: input.reviewRole,
-        model: plan.model ?? "unknown",
         pr: review.request.pr,
         head: review.request.exactHead,
         reviewRevision: review.request.reviewRevision,

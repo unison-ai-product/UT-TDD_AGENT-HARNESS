@@ -6,18 +6,18 @@ import {
   projectReviewVerdict,
   type ReviewAttestationRequest,
   type ReviewVerdictProjectionResult,
+  reviewVerdictEnvelope,
 } from "./review-attestation.ts";
 import {
   resolveReviewContextNamespaces,
   strictReviewerDenial,
 } from "./review-context-namespace.ts";
 import { readReviewRecords, reviewInputRoots } from "./review-input-roots.ts";
-import { extractRoleVerdict } from "./review-verdict-contract.ts";
+import { extractRoleVerdict, sealReviewVerdict } from "./review-verdict-contract.ts";
 import {
   beginReviewAttempt,
   hasTerminalReviewReceipt,
   isStrictReviewRequest,
-  REVIEW_VERDICT_SCHEMA_VERSION,
   reviewIdentityDigest,
 } from "./review-verdict-custody.ts";
 
@@ -160,24 +160,6 @@ export function prepareReviewSubmission(input: {
   return { ok: true, submission: { root, request, reviewer, namespaces } };
 }
 
-/** envelope は CLI が作る。審査者に転記させると値の欠落で判定が失われる (#386)。 */
-function sealVerdict(submission: ReviewSubmission, attempt: number, body: string): string {
-  const { request, reviewer } = submission;
-  return [
-    `schema_version: ${REVIEW_VERDICT_SCHEMA_VERSION}`,
-    `request_digest: ${reviewIdentityDigest(request)}`,
-    `attempt: ${attempt}`,
-    `pr: ${request.pr}`,
-    `exact_head: ${request.exactHead}`,
-    `review_revision: ${request.reviewRevision}`,
-    `reviewer_provider: ${reviewer.provider}`,
-    `reviewer_model: ${reviewer.model}`,
-    `invocation_nonce: ${request.invocationNonce ?? ""}`,
-    "",
-    body,
-  ].join("\n");
-}
-
 export type SubmittedReview =
   | (Extract<ReviewVerdictProjectionResult, { ok: true }> & { readonly verdictFile: string })
   | Denied;
@@ -201,10 +183,11 @@ export function submitReviewVerdict(input: {
   });
   if (!attempt.ok) return attempt;
   try {
-    writeFileSync(attempt.path, sealVerdict(input.submission, attempt.attempt, input.verdictText), {
-      encoding: "utf8",
-      flag: "wx",
-    });
+    const sealed = sealReviewVerdict(
+      reviewVerdictEnvelope(request, reviewer, attempt.attempt),
+      input.verdictText,
+    );
+    writeFileSync(attempt.path, sealed, { encoding: "utf8", flag: "wx" });
   } catch {
     // 書けなければ projectReviewVerdict が verdict_file_missing を記録し、次の attempt で再開できる。
   }

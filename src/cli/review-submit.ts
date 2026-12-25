@@ -64,7 +64,7 @@ function submissionGuide(
     `review request: pr=${request.pr} head=${request.exactHead} memory=${request.memoryId}`,
     `reviewer: ${reviewer.provider} ${reviewer.model} (session ${reviewer.sessionId})`,
     ...(policy ? [policy.section] : []),
-    reviewOutputContract(draft, undefined, SUBMITTED_REVIEW_ROLE),
+    reviewOutputContract(draft, SUBMITTED_REVIEW_ROLE),
     // 再送が別の未終端の依頼へ届かないように、選んだ依頼を固定する。
     `next: ${reviewSubmitCommand(request.pr, request.exactHead, digest)} --verdict-file "${draft}"`,
   ].join("\n\n");

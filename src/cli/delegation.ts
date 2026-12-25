@@ -366,22 +366,8 @@ function runtimeCommand(
             ? reviewVerdictPath(repoRoot, reviewIdentityDigest(reviewRequest), reviewAttempt)
             : undefined;
         const buildPlan = (verdictFile: string | undefined) => {
-          const metadata =
-            reviewRequest && verdictFile
-              ? {
-                  schemaVersion: "ut-tdd.review-verdict/v1",
-                  requestDigest: reviewIdentityDigest(reviewRequest),
-                  attempt: reviewAttempt,
-                  pr: reviewRequest.pr,
-                  exactHead: reviewRequest.exactHead,
-                  reviewRevision: reviewRequest.reviewRevision,
-                  reviewerProvider: provider,
-                  reviewerModel: routing.model,
-                  invocationNonce: reviewRequest.invocationNonce ?? "",
-                }
-              : undefined;
           const taskForAdapter = routing.review_lane
-            ? `${task}${reviewPolicy ? `\n\n${reviewPolicy.section}` : ""}\n\n${reviewOutputContract(verdictFile, metadata, opts.role)}`
+            ? `${task}${reviewPolicy ? `\n\n${reviewPolicy.section}` : ""}\n\n${reviewOutputContract(verdictFile, opts.role)}`
             : task;
           const nextPlan = buildAdapterPlan(
             {

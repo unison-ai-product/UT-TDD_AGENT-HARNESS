@@ -34,18 +34,6 @@ export type Outcome<T> = { ok: true; value: T } | { ok: false; reasons: string[]
 /** reviewer が verdict file を書くための単一の環境変数名。 */
 export const REVIEW_VERDICT_FILE_ENV = "UT_TDD_REVIEW_VERDICT_FILE";
 
-export interface ReviewVerdictContractMetadata {
-  schemaVersion: string;
-  requestDigest: string;
-  attempt: number;
-  pr: number;
-  exactHead: string;
-  reviewRevision: string;
-  reviewerProvider: "codex" | "claude";
-  reviewerModel: string;
-  invocationNonce: string;
-}
-
 const EXAMPLE_START = "<!-- review-output-example:start -->";
 const EXAMPLE_END = "<!-- review-output-example:end -->";
 const VERDICTS: readonly ReviewVerdictName[] = ["PASS", "PASS-WEAK", "FLAG"];
@@ -77,41 +65,22 @@ const EXAMPLE_INDENT = "    ";
  * `VERDICT: PASS` を返しながら path を解決できず `reviewer_execution_failed`)。
  * env 名も併記して従来経路との互換を保つ。
  */
-export function reviewOutputContract(
-  verdictFilePath?: string,
-  metadata?: ReviewVerdictContractMetadata,
-  role?: string,
-): string {
+export function reviewOutputContract(verdictFilePath?: string, role?: string): string {
   // blind 系 role だけ反証の記録を求める。他の role の契約は 1 byte も変えない (L6 blind-review-packet.md §4.2)。
   const blind = isBlindReviewRole(role);
   const destination = verdictFilePath
     ? `同じ verdict ブロックを次の path にも書いてください: ${verdictFilePath} (環境変数 ${REVIEW_VERDICT_FILE_ENV} と同値です。環境変数を読めない場合はこの path をそのまま使ってください)。`
     : `同じ verdict ブロックを ${REVIEW_VERDICT_FILE_ENV} が指す path にも書いてください。`;
-  const envelope = metadata
-    ? [
-        "verdict file の VERDICT 行より前に、次の custody envelope を値を変えずに書いてください:",
-        `schema_version: ${metadata.schemaVersion}`,
-        `request_digest: ${metadata.requestDigest}`,
-        `attempt: ${metadata.attempt}`,
-        `pr: ${metadata.pr}`,
-        `exact_head: ${metadata.exactHead}`,
-        `review_revision: ${metadata.reviewRevision}`,
-        `reviewer_provider: ${metadata.reviewerProvider}`,
-        `reviewer_model: ${metadata.reviewerModel}`,
-        `invocation_nonce: ${metadata.invocationNonce}`,
-      ]
-    : [];
   return [
     "レビュー完了時は、行頭の verdict 行を必ず 1 件出力してください。再掲する場合も値を一致させてください。",
     "使用できる verdict は `VERDICT: PASS`、`VERDICT: PASS-WEAK`、`VERDICT: FLAG` の 3 種だけです。",
-    "finding は行頭に型付きで 1 行ずつ出力してください。型は `FINDING[correctness]:` (正しさ・契約・安全性の欠陥。blocking) と `FINDING[preference]:` (好み・命名・書き方の提案。blocking に数えない) の 2 種だけです。型の無い finding は拒否されます。",
+    "finding は行頭に型付きで 1 行ずつ出力してください。型は `FINDING[correctness]:` (正しさ・契約・安全性の欠陥。blocking) と `FINDING[preference]:` (好み・命名・書き方の提案。blocking に数えない) の 2 種だけです。型を書かない finding は、FLAG では correctness、PASS と PASS-WEAK では preference として数えます。",
     "FLAG の場合は、`FINDING[correctness]:` を 1 件以上出力してください。",
     "PASS または PASS-WEAK の場合は `FINDING[correctness]:` を出力しないでください (`FINDING[preference]:` は出力してよい)。",
     "最終の行頭 `VERDICT:` を出力した後に、行頭で `REFACTOR:` を 1 件出力してください。値は `commit-ok`、`none-ok`、`not-applicable`、`commit-tests-changed`、`none-rejected` のいずれかです。",
     "`src/` または `dev/scripts/` を変更する PR では Refactor の有無、「Refactor なし」の理由、および Refactor commit の `dev/tests/` と `docs/test-design/` の内容差分を確認して値を選んでください。それ以外の PR は `not-applicable` としてください。",
     "「Refactor なし」を認める条件は `dev/docs/governance/coding-rules.md` の「量・分割・Refactor の目安」に従ってください。",
     destination,
-    ...envelope,
     ...(blind
       ? [
           "blind review では、実際に試した反証をその結果とともに、verdict file へ行頭に `ATTACK:` を付けて 1 行ずつ書いてください。反証を試みなかった場合、PASS は PASS-WEAK として記録されます。",
@@ -139,7 +108,7 @@ export const REVIEW_OUTPUT_CONTRACT = reviewOutputContract();
  */
 export function reviewOutputContractExample(role?: string): string {
   const contract =
-    role === undefined ? REVIEW_OUTPUT_CONTRACT : reviewOutputContract(undefined, undefined, role);
+    role === undefined ? REVIEW_OUTPUT_CONTRACT : reviewOutputContract(undefined, role);
   const start = contract.indexOf(EXAMPLE_START);
   const end = contract.indexOf(EXAMPLE_END);
   if (start < 0 || end < 0 || end <= start) return "";
@@ -178,14 +147,11 @@ export function extractVerdict(logText: string): Outcome<VerdictExtraction> {
   for (const line of lines.slice(lastVerdictLine + 1)) {
     const match = /^FINDING(?:\[([^\]]*)\])?:(.*)$/.exec(line);
     if (!match) continue;
-    // 型の無い・未知の型の finding は、本文の空非空によらず受理しない (空本文でも型検査を先に行う)。
-    if (match[1] !== "correctness" && match[1] !== "preference") {
-      return failure("finding_type_invalid");
-    }
     const body = match[2].trim();
-    // 正規型の空本文は数えない (U-RVCON-010)。
-    if (!body) continue;
-    if (match[1] === "correctness") blockingFindings.push(body);
+    // 空本文は数えない (U-RVCON-010)。
+    if (!body || match[1] === "preference") continue;
+    // 型の無い・未知の型の finding は、審査者の verdict に合わせて数える。書式だけで審査をやり直させない。
+    if (match[1] === "correctness" || verdict === "FLAG") blockingFindings.push(body);
   }
 
   if (verdict === "FLAG" && blockingFindings.length === 0) {
@@ -264,6 +230,26 @@ export interface ReviewVerdictEnvelope {
   readonly reviewerProvider: "codex" | "claude";
   readonly reviewerModel: string;
   readonly invocationNonce: string;
+}
+
+/** 審査者の本文に封筒を付ける。封筒は道具が作り、審査者に転記させない (#386)。 */
+export function sealReviewVerdict(
+  envelope: Omit<ReviewVerdictEnvelope, "schemaVersion">,
+  body: string,
+): string {
+  return [
+    `schema_version: ${REVIEW_VERDICT_SCHEMA_VERSION}`,
+    `request_digest: ${envelope.requestDigest}`,
+    `attempt: ${envelope.attempt}`,
+    `pr: ${envelope.pr}`,
+    `exact_head: ${envelope.exactHead}`,
+    `review_revision: ${envelope.reviewRevision}`,
+    `reviewer_provider: ${envelope.reviewerProvider}`,
+    `reviewer_model: ${envelope.reviewerModel}`,
+    `invocation_nonce: ${envelope.invocationNonce}`,
+    "",
+    body,
+  ].join("\n");
 }
 
 export function parseReviewVerdictEnvelope(

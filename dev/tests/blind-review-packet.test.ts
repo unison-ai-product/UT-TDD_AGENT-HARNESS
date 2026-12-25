@@ -274,8 +274,8 @@ describe("実 verdict の経路での降格 (projectReviewVerdict)", () => {
     });
   });
   it("CANDIDATE-U-BLPKT-018: blind role の出力契約だけが ATTACK 行を求め、他の role の契約は byte 単位で不変", () => {
-    const blind = reviewOutputContract("/tmp/verdict.txt", undefined, "blind-reviewer");
-    const other = reviewOutputContract("/tmp/verdict.txt", undefined, "reviewer");
+    const blind = reviewOutputContract("/tmp/verdict.txt", "blind-reviewer");
+    const other = reviewOutputContract("/tmp/verdict.txt", "reviewer");
     expect(blind).toContain("行頭に `ATTACK:`");
     expect(blind).toContain("反証を試みなかった場合、PASS は PASS-WEAK");
     expect(blind).toContain("    ATTACK: ");
@@ -292,7 +292,7 @@ describe("実 verdict の経路での降格 (projectReviewVerdict)", () => {
   });
 
   it("CANDIDATE-U-BLPKT-019: 契約を echo しただけの verdict file は反証 0 件で、PASS は PASS-WEAK になる", () => {
-    const contract = reviewOutputContract("/tmp/verdict.txt", undefined, "blind-reviewer");
+    const contract = reviewOutputContract("/tmp/verdict.txt", "blind-reviewer");
     expect(extractAttackTrials(contract)).toBe(0);
     expect(project("blind-reviewer", `${contract}\nVERDICT: PASS\n`)).toMatchObject({
       ok: true,

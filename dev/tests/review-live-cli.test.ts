@@ -455,18 +455,13 @@ describe("review live CLI composition", () => {
     writeFileSync(
       helper,
       String.raw`const fs = require("node:fs");
-let prompt = "";
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => { prompt += chunk; });
+process.stdin.resume();
 process.stdin.on("end", () => {
-  const fields = [
-    "schema_version", "request_digest", "attempt", "pr", "exact_head",
-    "review_revision", "reviewer_provider", "reviewer_model", "invocation_nonce",
-  ].map((key) => {
-    const match = prompt.match(new RegExp("^" + key + ":\\s*(.*)$", "m"));
-    return key + ": " + (match ? match[1].trim() : "");
-  }).join("\n");
-  fs.writeFileSync(process.env.UT_TDD_REVIEW_VERDICT_FILE, fields + "\nATTACK: fixture counter-example attempt\nVERDICT: PASS\n", "utf8");
+  fs.writeFileSync(
+    process.env.UT_TDD_REVIEW_VERDICT_FILE,
+    "VERDICT: PASS\nFINDING[correctness]: reviewer body detail\n",
+    "utf8",
+  );
   process.stdout.write("VERDICT: PASS\n");
 });
 `,
@@ -738,7 +733,7 @@ process.stdin.on("end", () => {
     }
     expect(observedExitCode).toBe(1);
     expect(stdout).toEqual([]);
-    expect(stderr.join("")).toContain("verdict_identity_mismatch");
+    expect(stderr.join("")).toContain("findings_on_pass");
   }, 30_000);
 
   it.each([
