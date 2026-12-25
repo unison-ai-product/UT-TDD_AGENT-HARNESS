@@ -197,11 +197,15 @@ describe("L7 workflow contract implementations", () => {
     const unknownRoute = evaluateRouteCommand({ signal: "unmapped-special-case" });
     expect(unknownRoute.exit_code).toBe(2);
     expect(unknownRoute.recommended_command).toBeNull();
-    const blockedRoute = evaluateRouteCommand({ signal: "forced_stop" });
-    expect(blockedRoute.exit_code).toBe(1);
-    expect(blockedRoute.approval.status).toBe("policy_missing");
-    expect(blockedRoute.suggest_command).toBe("ut-tdd doctor");
-    expect(blockedRoute.recommended_command?.safety.requires_human_approval).toBe(true);
+    // #3088 D-02: 開発の中の復旧と設計のやり直しは、承認者の設定が無くても案内する。
+    for (const [signal, mode] of [
+      ["regression_dev", "recovery"],
+      ["forced_stop", "recovery"],
+      ["redesign", "redesign"],
+    ] as const) {
+      const route = evaluateRouteCommand({ signal });
+      expect(route).toMatchObject({ mode, exit_code: 0, approval: { status: "not_required" } });
+    }
     for (const signal of ["production_incident", "hotfix_required", "regression_prod"]) {
       const incidentRoute = evaluateRouteCommand({ signal });
       expect(incidentRoute.mode).toBe("incident");
@@ -210,12 +214,12 @@ describe("L7 workflow contract implementations", () => {
       expect(incidentRoute.recommended_command?.command).toBe("ut-tdd doctor");
     }
     const approvedRoute = evaluateRouteCommand({
-      signal: "forced_stop",
+      signal: "production_incident",
       approval_policy: {
-        rules: [{ mode: "recovery", required_approvers: ["tl", "po"] }],
+        rules: [{ mode: "incident", required_approvers: ["tl", "po"] }],
         approvals: [
-          { mode: "recovery", approver: "tl", approved_at: "2026-06-23T00:00:00.000Z" },
-          { mode: "recovery", approver: "po", approved_at: "2026-06-23T00:00:00.000Z" },
+          { mode: "incident", approver: "tl", approved_at: "2026-06-23T00:00:00.000Z" },
+          { mode: "incident", approver: "po", approved_at: "2026-06-23T00:00:00.000Z" },
         ],
       },
     });
@@ -240,9 +244,7 @@ describe("L7 workflow contract implementations", () => {
         finding_type: findingType,
       });
       expect(findingRoute.mode).toBe("recovery");
-      expect(findingRoute.exit_code).toBe(1);
-      expect(findingRoute.approval.required).toBe(true);
-      expect(findingRoute.recommended_command?.safety.requires_human_approval).toBe(true);
+      expect(findingRoute.exit_code).toBe(0);
       expect(findingRoute.recommended_command?.args).toMatchObject({
         route_signal: "regression_dev",
         finding_type: findingType,
@@ -258,19 +260,9 @@ describe("L7 workflow contract implementations", () => {
       expect(findingRoute.finding_route?.required_recovery_fields).toContain("root_cause");
       expect(findingRoute.finding_route?.required_recovery_fields).toContain("l14_route");
     }
-    const approvedFindingRoute = evaluateRouteCommand({
-      signal: "A-144 VER-1 premise-gap",
-      approval_policy: {
-        rules: [{ mode: "recovery", required_approvers: ["tl", "po"] }],
-        approvals: [
-          { mode: "recovery", approver: "tl", approved_at: "2026-07-01T00:00:00.000Z" },
-          { mode: "recovery", approver: "po", approved_at: "2026-07-01T00:00:00.000Z" },
-        ],
-      },
-    });
-    expect(approvedFindingRoute.exit_code).toBe(0);
-    expect(approvedFindingRoute.finding_route?.finding_type).toBe("premise-gap");
-    expect(approvedFindingRoute.recommended_command?.safety.auto_apply).toBe(false);
+    const inferredFindingRoute = evaluateRouteCommand({ signal: "A-144 VER-1 premise-gap" });
+    expect(inferredFindingRoute.finding_route?.finding_type).toBe("premise-gap");
+    expect(inferredFindingRoute.recommended_command?.safety.auto_apply).toBe(false);
     const featureGapRoute = evaluateRouteCommand({ signal: "feature-gap adapter portability" });
     expect(featureGapRoute.mode).toBe("add-feature");
     expect(featureGapRoute.exit_code).toBe(0);

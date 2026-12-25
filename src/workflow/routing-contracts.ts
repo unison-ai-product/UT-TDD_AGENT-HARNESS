@@ -70,7 +70,6 @@ export interface FindingRouteCandidate {
   mode: "recovery" | "add-feature" | "refactor";
   route_signal: "regression_dev" | "feature_addition" | "code_smell";
   proposed_plan_prefix: "PLAN-RECOVERY-" | "PLAN-L7-" | "PLAN-REFACTOR-";
-  requires_human_approval: boolean;
   auto_create: false;
   rationale: string;
   required_recovery_fields?: string[];
@@ -196,7 +195,6 @@ const FINDING_ROUTE_MAP: Record<RouteFindingType, FindingRouteCandidate> = {
     mode: "recovery",
     route_signal: "regression_dev",
     proposed_plan_prefix: "PLAN-RECOVERY-",
-    requires_human_approval: true,
     auto_create: false,
     rationale:
       "監査/調査で見つかった退行は既存 regression_dev signal 経由で Recovery 起票候補にする",
@@ -212,7 +210,6 @@ const FINDING_ROUTE_MAP: Record<RouteFindingType, FindingRouteCandidate> = {
     mode: "recovery",
     route_signal: "regression_dev",
     proposed_plan_prefix: "PLAN-RECOVERY-",
-    requires_human_approval: true,
     auto_create: false,
     rationale: "前提崩れは検証/運用の退行として Recovery 起票候補にする",
     required_recovery_fields: [
@@ -227,7 +224,6 @@ const FINDING_ROUTE_MAP: Record<RouteFindingType, FindingRouteCandidate> = {
     mode: "recovery",
     route_signal: "regression_dev",
     proposed_plan_prefix: "PLAN-RECOVERY-",
-    requires_human_approval: true,
     auto_create: false,
     rationale: "定義済み workflow からの逸脱は Recovery 起票候補にする",
     required_recovery_fields: [
@@ -242,7 +238,6 @@ const FINDING_ROUTE_MAP: Record<RouteFindingType, FindingRouteCandidate> = {
     mode: "add-feature",
     route_signal: "feature_addition",
     proposed_plan_prefix: "PLAN-L7-",
-    requires_human_approval: false,
     auto_create: false,
     rationale: "機能欠落は Recovery に押し込まず Add-feature の起票候補にする",
   },
@@ -251,7 +246,6 @@ const FINDING_ROUTE_MAP: Record<RouteFindingType, FindingRouteCandidate> = {
     mode: "add-feature",
     route_signal: "feature_addition",
     proposed_plan_prefix: "PLAN-L7-",
-    requires_human_approval: false,
     auto_create: false,
     rationale: "潜在欠陥は仕様化して Add-feature/実装修正へ送る",
   },
@@ -260,7 +254,6 @@ const FINDING_ROUTE_MAP: Record<RouteFindingType, FindingRouteCandidate> = {
     mode: "refactor",
     route_signal: "code_smell",
     proposed_plan_prefix: "PLAN-REFACTOR-",
-    requires_human_approval: false,
     auto_create: false,
     rationale: "構造上の smell は refactor 起票候補にする",
   },
@@ -288,7 +281,7 @@ function findingRouteEntry(candidate: FindingRouteCandidate): RouteSignalEntry {
     mode: candidate.mode,
     command: candidate.mode === "recovery" ? ROUTE_COMMAND_DOCTOR : ROUTE_COMMAND_TASK_CLASSIFY,
     preflight: true,
-    requiresApproval: candidate.requires_human_approval,
+    requiresApproval: false,
   };
 }
 

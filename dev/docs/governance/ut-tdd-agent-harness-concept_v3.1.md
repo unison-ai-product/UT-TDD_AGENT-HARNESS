@@ -446,14 +446,13 @@ mode と工程を「絵」で終わらせず自動で繋ぐ仕組み。V2 の ro
 route 結果は **人間向け表示 (`suggest_command`)** と **機械契約 (`recommended_command`)** を分離する。機械契約は JSON で、`schema_version / command / args / safety` を持つ。`safety` の 3 フラグ:
 
 - `auto_apply`: agent が確認なしに即実行してよいか (default: false)
-- `requires_human_approval`: **人間承認必須** (Recovery / prod Incident / config_drift Retrofit で true)
+- `requires_human_approval`: **人間承認必須** (prod Incident / config_drift Retrofit / 高影響境界で true)
 - `requires_preflight`: 前段 preflight 必須 (upgrade 高リスク時)
 
 **チーム翻案 (最重要)**: V2 の `requires_human_approval: true` は「止まるシステム」しか示さない。UT-TDD では **「誰がサインオフするか」** を定義しないと形骸化する。
 
 | 引き金 | 承認者 (人間サインオフ) |
 |--------|------------------------|
-| Recovery 起動 | tl がリオープンポイント確認 + po がスコープ承認 |
 | prod Incident | オンコール担当 + tl + pm の三者確認 |
 | config_drift Retrofit | tl 単独承認 (環境影響限定) |
 

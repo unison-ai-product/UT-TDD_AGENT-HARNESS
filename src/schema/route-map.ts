@@ -29,14 +29,14 @@ export const ROUTE_SIGNAL_MAP: RouteSignalEntry[] = [
     mode: "redesign",
     command: ROUTE_COMMAND_TASK_CLASSIFY,
     preflight: true,
-    requiresApproval: true,
+    requiresApproval: false,
   },
   {
     tokens: ["agent_runaway", "runaway", "context_exhaustion", "forced_stop", "regression_dev"],
     mode: "recovery",
     command: ROUTE_COMMAND_DOCTOR,
     preflight: true,
-    requiresApproval: true,
+    requiresApproval: false,
   },
   {
     tokens: ["dependency_outdated", "upgrade", "config_drift"],

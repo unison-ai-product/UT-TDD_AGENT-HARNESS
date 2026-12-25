@@ -2088,7 +2088,7 @@ skill pack は単独の助言文書ではなく、以下の gate に接続する
 | `drift` (+drift_type=schema/contract) | reverse | normalization 経路 |
 | `debt_degradation` / `code_smell` / `structural` | refactor | |
 | `dependency_outdated` / `upgrade` / `config_drift` | retrofit | upgrade は preflight |
-| `agent_runaway` / `context_exhaustion` / `regression_dev` / `runaway` / `forced_stop` | recovery | human approval。`forced_stop` = ユーザー強制停止 (ESC/Ctrl+C/Stop) = 高 severity 負シグナル (concept §2.6.1、PLAN-L6-04/L7-02 dangling-turn 推定で検出) |
+| `agent_runaway` / `context_exhaustion` / `regression_dev` / `runaway` / `forced_stop` | recovery | `forced_stop` = ユーザー強制停止 (ESC/Ctrl+C/Stop) = 高 severity 負シグナル (concept §2.6.1、PLAN-L6-04/L7-02 dangling-turn 推定で検出) |
 | `production_incident` / `hotfix_required` / `regression_prod` | incident | env=prod 必須、human approval |
 | `feature_addition` / `scope_extension` | add-feature | §1.3 `kind=add-feature` と同じ正規表記 |
 | `version_deferral` | version-up | capability を将来版へ保全 (今スコープ外・破棄しない)。`version_target` 付き draft で起票、活性化時に add-feature で Forward 合流 (§2.5 version-up、PLAN-DISCOVERY-09) |
@@ -2102,7 +2102,7 @@ skill pack は単独の助言文書ではなく、以下の gate に接続する
 
 | 条件 | 接続先 mode |
 |------|-------------|
-| `agent_runaway` / `context_exhaustion` を併発 (重大・暴走) | recovery (承認必須) |
+| `agent_runaway` / `context_exhaustion` を併発 (重大・暴走) | recovery |
 | 要件未確定・実現性不透明に昇格 | discovery (前段) |
 | 軽微な追加要件 (`new_requirement` / `po_change`、影響限定) | add-feature |
 | 設計ギャップ (`design_gap` / `constraint`、当該 layer で閉じる) | Forward 該当 layer で spot 修正 (mode 化せず) |
@@ -2149,7 +2149,6 @@ route 結果は **人間向け表示 (`suggest_command`、文字列)** と **機
 
 | 引き金 mode/条件 | 承認者 (人間サインオフ) | exit |
 |------------------|------------------------|------|
-| recovery | tl (リオープン確認) + po (スコープ承認) | 未承認 → exit 1 |
 | incident (env=prod) | オンコール + tl + pm の三者 | 未承認 → exit 1 |
 | retrofit (config_drift) | tl 単独 | 未承認 → exit 1 |
 | escalation / any mode | approval-policy の `mode: "*"` または該当 mode の rule | 未承認 → exit 1 |

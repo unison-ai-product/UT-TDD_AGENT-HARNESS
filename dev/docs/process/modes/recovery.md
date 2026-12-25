@@ -19,7 +19,7 @@ Recovery は **AI エージェント (Claude Code / Codex) の逸脱・暴走・
 | layer | `cross` |
 | workflow_phase | **禁止** (§1.5/§1.10、phase を持たない) |
 | owner | tl + po |
-| 承認者 | **tl** (再開ポイント確認) + **po** (スコープ承認) — 人間サインオフ必須 |
+| 確認者 | **tl** (再開ポイント確認)。人間の承認は、プロダクトの範囲か高影響境界に触れるときだけ求める (#3088 D-02) |
 | Forward 合流点 | 収束後 → 中断していた L0-L14 工程へ復帰 / 再発防止 → L14 |
 
 **workflow_phase 禁止**: Recovery は phase を持たない (§1.5/§1.10)。フローは以下の箇条書きで定義する。
@@ -40,7 +40,7 @@ Recovery は phase ではなく **二段構えの機構**で動作する:
 | **(b)** | **逸脱/オーバーステップ** | **勝手に余計なこと**をした (指示外の追加・改変) | 指示範囲を超えた逸脱 |
 | (c) | 認識ずれ・前提誤読 | 前提を取り違えて進めた | (本当に誤読のときのみ) |
 | (d) | AI 暴走 | runaway / context 枯渇 / regression | — |
-| (e) | research/audit finding | 調査/監査で見つかった `regression` / `premise-gap` / `deviation` | `route eval --finding-type <type>` が既存 `regression_dev` signal 経由で Recovery 起票候補を出す。人間承認前に自動起票しない |
+| (e) | research/audit finding | 調査/監査で見つかった `regression` / `premise-gap` / `deviation` | `route eval --finding-type <type>` が既存 `regression_dev` signal 経由で Recovery 起票候補を出す。自動起票はしない |
 
 > harness の存在意義 = AI が指示どおり動かない/逸脱するのを検出・是正すること。
 
@@ -99,7 +99,7 @@ Step 1: 全部拾う ──────► Step 2: 認識確認 (PO) ──► S
 - 認識訂正履歴を recovery-log に記録済
 - **再発防止ドキュメント作成済 (MUST)** — root cause + **具体的な仕組み変更 (guard/test/schema/CLAUDE.md rule/hook への機械強制)** + 強制点への trace + L14 route。prose 止まりを禁じる (仕組み化志向、§8.6 失敗→仕組みループ、[[feedback_process_for_record_not_weight]])。「軽い停止だから省略」は不可
   - **最低要件 (これを満たさないと「作成済」と見なさない)**: ① root cause 特定 / ② 再発防止に向けた guard/test/rule/hook のいずれかへの**具体的変更点 (ファイル・関数粒度で trace 可能)** / ③ L14 への route 先または carry 先の明記。① のみ列挙 (②③ 空欄) の prose は不可。詳細 artifact schema は後続 PLAN で確定 (§4 carry)
-- **tl がリオープンポイント確認 + po がスコープ承認** (人間サインオフ必須、§2.6.3)
+- **tl がリオープンポイントを確認**している
 - 標準 L0-L14 フロー復帰が可能な状態 (rollback/再開 **と** 再発防止 doc の両方を満たすまで exit しない。判定: tl + po、§2.6.3)
 
 ---
@@ -113,13 +113,12 @@ Step 1: 全部拾う ──────► Step 2: 認識確認 (PO) ──► S
 
 ---
 
-## 5. 必須 role / 承認者
+## 5. 必須 role
 
 | role | 根拠 | 担当 |
 |------|------|------|
 | `aim` | requirements §1.8 kind=recovery 必須 | ガード設計・収束手順主担 |
-| `tl` | §1.8 owner + §2.6.3 承認者 | 再開ポイント確認・技術的ロールバック判断 |
-| `po` | §1.8 owner + §2.6.3 承認者 | スコープ承認 (人間サインオフ必須) |
+| `tl` | §1.8 owner | 再開ポイント確認・技術的ロールバック判断 |
 
 ---
 
