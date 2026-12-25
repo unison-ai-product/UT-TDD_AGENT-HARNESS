@@ -59,6 +59,7 @@ export type Mod = {
     catalog: Catalog;
     resolver: Resolver;
     offline?: boolean;
+    parentsRequired?: boolean;
     cwd?: string;
   }) => Promise<Check>;
   runRoadmapStatus?: (input: {
