@@ -168,7 +168,7 @@ export function loadReviewInputs(repoRoot: string): {
     "requests",
     retained.map(({ request }) => request as ReviewRequest),
   );
-  return { requests: withoutReplacedRequests(roots, requests, receipts), receipts };
+  return withoutReplacedRequests(roots, requests, receipts);
 }
 
 /**

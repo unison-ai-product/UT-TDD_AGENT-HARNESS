@@ -129,14 +129,23 @@ request・receipt・verdict の file は審査した worktree にあり、worktr
 
 合流の後の検出 (`scanPostMergeBackstop`) も、同じ head に判定があれば残った依頼を `merged_without_verdict` にしない。
 
+### 4.8 誤判定の FLAG の訂正
+
+審査者の誤判定で FLAG が付いたときは、head を変えずに訂正できる。次を両方満たす PASS か PASS-WEAK があれば、FLAG の付いた依頼と receipt を merge の判定から外す。
+
+1. FLAG を出した family が出した PASS である。別の family の PASS では外さない。
+2. その PASS の依頼は、FLAG の receipt より後に出された。並んで走った審査の PASS では外さない。
+
+訂正の依頼は新しい memoryId で出し、前の指摘とそれが誤りである根拠を依頼の本文に書く。根拠を書かずに引き直すのは訂正ではない。FLAG と PASS は両方とも監査に残る。
+
 ## 5. 不変条件
 
 1. **拒否は承認にならない**: 拒否された verdict に receipt は作られず、理由は stderr に出て、終了コードは非 0 である。
 2. **再試行は同じ request の中だけ**: 根拠は検証可能な拒否の outcome (`attempt_verdict_rejected`) と改変されていない旧 verdict 本文 (digest 一致)、または判定が無いこと (§4.5) である。audit の欠落・改ざん・競合は fail-close (`attempt_outcome_indeterminate`) とする。
 3. **再試行の開始は pending を解かない**: attempt が完了して receipt ができるまで、merge は `pending_request_for_head` で拒否される。
-4. **判定の無い余分な依頼は、同じ head の PASS があれば merge を止めない** (§4.7)。FLAG の付いた依頼は残る。
+4. **判定の無い余分な依頼は、同じ head の PASS があれば merge を止めない** (§4.7)。FLAG の付いた依頼は、§4.8 の訂正があるまで残る。
 5. **成功は終端**: receipt と `attempt_completed` が揃ったあと、さらなる再試行や metadata 更新は `review_receipt_already_exists` で拒否される。
-6. **履歴を消さない**: 拒否された verdict 本文と audit 履歴は保持する。supersede、置き換え、worktree の撤去で FLAG を消さない。
+6. **履歴を消さない**: 拒否された verdict 本文と audit 履歴は保持する。supersede と worktree の撤去で FLAG を消さず、訂正 (§4.8) の後も監査に残す。
 7. 新しい source_module、設定項目、環境変数、reason の種類を足さない (§4.1 の `detail` と `auditFailure` は既存 reason の補足であり、判定に使わない)。
 
 ## 6. 単体契約 (unit contract)
@@ -147,7 +156,7 @@ request・receipt・verdict の file は審査した worktree にあり、worktr
 - `recordStrictVerdictRejection(input) => VerdictRejectionRecord`: `{ reason, auditRecorded, auditFailure? }` を返す。`reason` は入力の理由そのもの。
 - `beginReviewAttempt(input) => ReviewAttemptResult`: 既存。§4.3 の表を oracle で固定する。
 - `retainedReview(event) => RetainedReview | undefined`: §4.6 の控えを検証して返す。
-- `withoutReplacedRequests(roots, requests, receipts) => ReviewRequest[]`: §4.7 の依頼を除いて返す。
+- `withoutReplacedRequests(roots, requests, receipts) => { requests, receipts }`: §4.7 と §4.8 の依頼を除いて返す。
 
 関数ごとの DbC は次のとおり。
 

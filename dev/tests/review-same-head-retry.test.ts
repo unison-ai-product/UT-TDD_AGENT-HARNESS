@@ -380,3 +380,38 @@ describe("A02: 著者 family を誤った依頼", () => {
     }
   });
 });
+
+describe("A16: 誤判定の FLAG の訂正", () => {
+  const flagged = (root: string) => {
+    const value = request();
+    finish({ root, value, started: start(root, value), verdict: "FLAG" });
+  };
+  const pass = (root: string, value: ReviewAttestationRequest) =>
+    finish({
+      root,
+      value,
+      started: start(root, value),
+      verdict: "PASS",
+      at: "2026-12-24T03:00:00.000Z",
+    });
+
+  it("CANDIDATE-U-RVREJ-024: FLAG を出した family が、FLAG の後の依頼で PASS すれば同じ head で merge できる", () => {
+    const root = repo();
+    flagged(root);
+    expect(gate(root).reasons).toContain("flagged");
+    pass(root, request("codex", "2026-12-24T02:00:00.000Z", "memory:correction"));
+    expect(gate(root)).toMatchObject({ ok: true, verdict: "PASS", reasons: [] });
+  });
+
+  it("CANDIDATE-U-RVREJ-025: FLAG より前に出た依頼の PASS と、別の family の PASS は FLAG を消さない", () => {
+    for (const other of [
+      request("codex", "2026-12-24T00:30:00.000Z", "memory:parallel"),
+      request("claude", "2026-12-24T02:00:00.000Z", "memory:other-family"),
+    ]) {
+      const root = repo();
+      flagged(root);
+      pass(root, other);
+      expect(gate(root).reasons).toContain("flagged");
+    }
+  });
+});

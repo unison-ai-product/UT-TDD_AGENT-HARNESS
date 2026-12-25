@@ -4,6 +4,7 @@ import type { ReviewReceipt, ReviewRequest } from "./review-dispatch.ts";
 import { readReviewRecords, reviewInputRoots } from "./review-input-roots.ts";
 import {
   isReceiptAcceptedForRequest,
+  parseZonedTimestamp,
   receiptMatchesRequestIdentity,
 } from "./review-receipt-match.ts";
 import {
@@ -112,24 +113,48 @@ export function findSplitReviewRequest(input: {
 
 /**
  * 同じ PR / HEAD に別 family の PASS があれば、receipt も FLAG の本文も無い依頼を merge の判定から外す。
+ * FLAG の付いた依頼は、FLAG を出した family が、FLAG の後に出た依頼で PASS したときだけ外す (誤判定の訂正)。
  */
 export function withoutReplacedRequests(
   roots: readonly string[],
   requests: readonly ReviewRequest[],
   receipts: readonly ReviewReceipt[],
-): ReviewRequest[] {
+): { requests: ReviewRequest[]; receipts: ReviewReceipt[] } {
   const now = Date.now();
-  const passed = requests.filter((request) =>
-    receipts.some(
-      (receipt) =>
-        (receipt.verdict === "PASS" || receipt.verdict === "PASS-WEAK") &&
-        isReceiptAcceptedForRequest(request, receipt, now),
+  const passes = requests.flatMap((request) =>
+    receipts
+      .filter(({ verdict }) => verdict === "PASS" || verdict === "PASS-WEAK")
+      .filter((receipt) => isReceiptAcceptedForRequest(request, receipt, now))
+      .map((receipt) => ({ request, reviewer: receipt.reviewerFamily })),
+  );
+  const replaced = requests.filter((request) => {
+    const others = passes.filter(
+      (pass) =>
+        pass.request.pr === request.pr &&
+        pass.request.exactHead === request.exactHead &&
+        (pass.request.memoryId !== request.memoryId ||
+          pass.request.reviewRevision !== request.reviewRevision),
+    );
+    const own = receipts.filter((receipt) => receiptMatchesRequestIdentity(request, receipt));
+    if (own.length === 0)
+      return others.length > 0 && !hasWrittenFlag(roots, reviewIdentityDigest(request));
+    const flags = own.filter(({ verdict }) => verdict === "FLAG");
+    return (
+      flags.length > 0 &&
+      others.some((pass) =>
+        flags.every(
+          (flag) =>
+            flag.reviewerFamily === pass.reviewer &&
+            Number(parseZonedTimestamp(pass.request.requestedAt)) >
+              Number(parseZonedTimestamp(flag.at)),
+        ),
+      )
+    );
+  });
+  return {
+    requests: requests.filter((request) => !replaced.includes(request)),
+    receipts: receipts.filter(
+      (receipt) => !replaced.some((request) => receiptMatchesRequestIdentity(request, receipt)),
     ),
-  );
-  return requests.filter(
-    (request) =>
-      receipts.some((receipt) => receiptMatchesRequestIdentity(request, receipt)) ||
-      !passed.some(({ pr, exactHead }) => pr === request.pr && exactHead === request.exactHead) ||
-      hasWrittenFlag(roots, reviewIdentityDigest(request)),
-  );
+  };
 }

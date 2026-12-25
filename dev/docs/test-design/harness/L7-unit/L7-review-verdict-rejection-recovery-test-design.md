@@ -52,6 +52,8 @@ issue: 1986
 | `CANDIDATE-U-RVREJ-021` | FLAG の付いた依頼は外さない | 入力: (a) 誤った依頼に記録済みの FLAG、(b) 未記録の FLAG。同じ head の別の依頼は PASS。期待: どちらも gate が拒否する。反例: 同じ head の PASS で他の依頼をすべて外す実装。レベル: integration。 |
 | `CANDIDATE-U-RVREJ-022` | 壊れた記録 | 入力: 書きかけの依頼 file と receipt file、監査の書きかけの行がある状態で審査を PASS させる。期待: gate は ok で、一時 file が残らない。反例: 1 件の破損で無関係な PR を止める実装。レベル: integration。 |
 | `CANDIDATE-U-RVREJ-023` | 余分な依頼 | 入力: (a) PASS より後に出た依頼、(b) memoryId の違う依頼を、どちらも未着手で残す。期待: PASS の前は `pending_request_for_head`、後は ok。反例: 同じ memoryId の前の依頼だけを外す実装。レベル: integration。 |
+| `CANDIDATE-U-RVREJ-024` | 誤判定の FLAG の訂正 | 入力: FLAG の後に、同じ head・同じ著者 family で新しい memoryId の依頼を出し、同じ family が PASS する。期待: PASS の前は `flagged`、後は ok で理由が空。反例: 空の commit で head を変えさせる実装。レベル: integration。 |
+| `CANDIDATE-U-RVREJ-025` | 訂正にならない PASS | 入力: (a) FLAG より前に出た依頼の PASS、(b) 別の family の PASS。期待: どちらも `flagged` で拒否。反例: 同じ head のどの PASS でも FLAG を外す実装。レベル: integration。 |
 
 ## 4. 既存テストとの関係
 
