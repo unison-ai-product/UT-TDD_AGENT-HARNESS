@@ -1,6 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { PolicyGateDecision } from "../github/policy-guard-review.ts";
+import { pickReviewAuthorship, type ReviewFamily } from "../shared/review-family.ts";
 import type { BaselinePreview } from "./baseline-preview.ts";
 import type { EvidenceTier } from "./merge-evidence-tier.ts";
 import {
@@ -26,9 +27,10 @@ export { createGhPrMergePorts };
 export interface AuthorizedReviewEntry {
   memoryId: string;
   reviewRevision: string;
-  reviewerFamily: "claude" | "codex";
+  reviewerFamily: ReviewFamily;
   /** tier の導出に使う author の族 (Issue #2473)。欠ければ tier は導けず deny される。 */
-  authorFamily?: "claude" | "codex";
+  authorFamily?: ReviewFamily;
+  coAuthorFamilies?: readonly ReviewFamily[];
 }
 
 export interface MergeGateDecision {
@@ -220,7 +222,7 @@ export function evaluateMergeGate(input: {
           memoryId: candidate.memoryId,
           reviewRevision: candidate.reviewRevision,
           reviewerFamily: candidate.reviewerFamily,
-          authorFamily: candidate.authorFamily,
+          ...pickReviewAuthorship(candidate),
         }
       : null;
   // D1 の result/diagnostics は監査用に全履歴を保持する。D2-B は exact current HEAD の

@@ -191,7 +191,7 @@ source の `product/` → Pack repo → asset → consumer とこの repo の ro
 
 ### §4.1 移動表 (move table)
 
-> **凍結 (2026-12-07、Issue #2234)。** 2026-12-04 の草案 (PR #2244) を、本改訂で凍結する (PO 決定 C'、Issue #2196)。凍結は、本改訂が非著者 family の review を通って `main` に merge された時点で成立する。凍結の対象は、形式 (`schema_version: 1`)、直列化、検証の規則 1〜7、表に書かないもの、層番号の扱い、切り替えの commit の列、表に無い path、凍結の規則、期待 tree とリハーサルの成功の定義である。本節を変えるときは、対のテスト設計と組で改訂し、非著者 family の review を通す (下の「形式の変更」)。④-1 で使う本番の表は、下の「凍結した表の一覧」の現行の行 (r4) とする。
+> **凍結 (2026-12-07、Issue #2234)。** 2026-12-04 の草案 (PR #2244) を、本改訂で凍結する (PO 決定 C'、Issue #2196)。凍結は、本改訂が非著者 family の review を通って `main` に merge された時点で成立する。凍結の対象は、形式 (`schema_version: 1`)、直列化、検証の規則 1〜7、表に書かないもの、層番号の扱い、切り替えの commit の列、表に無い path、凍結の規則、期待 tree とリハーサルの成功の定義である。本節を変えるときは、対のテスト設計と組で改訂し、非著者 family の review を通す (下の「形式の変更」)。④-1 で使う本番の表は、下の「凍結した表の一覧」の現行の行 (r5) とする。
 
 移動表は、§8 段階 3 の構造の切り替えで「どの path をどこへ動かすか」を列挙した表である。codemod はこの表を読み、`git mv` と参照の書き換えを行う。本節は、v4 roadmap の工程 ④ の計画候補 (`docs/governance/candidates/v4-roadmap/workstreams/06_RESTRUCTURE_AND_REVERSE_REFACTOR.md`、以下 06) の §7 の手順 1 (RP の改訂) のうち、移動表の部分を先に定める (Issue #2196、canary.15 の出口「再編のリハーサル」)。
 
@@ -301,9 +301,10 @@ Green の要件は次のとおりとする。
 | `docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production.json` | `44820481b00f2cc16aeb3ca978b1c2123e0deac03664a2584b7ceaa45af2fc74` | `95e88314e9cb43cc5a4c6c8020008a455ac74439` | ④-1 の切り替えで使う本番の移動表 (Issue #2234 の受入条件 3。生成は Issue #2412、L6 target-placement-registry §7 の凍結の順序 4〜5) | superseded (r3 に置き換えた。切り替えには使わない) |
 | `docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r2.json` | `c7ff1d68e1ec3df7b22808b01cb31b9887dfbd47eeb427950c48e61be18f86af` | `0329f8153bb06b2f3463038fb5bc7a695ed49fed` | ④-1 の本番移動表候補。#2655 merge後の registry 59 production rows から生成 (323 moves: 302 files、21 dirs)。従来の282 movesの表は保持 | superseded (r3 に置き換えた。切り替えには使わない) |
 | `docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r3.json` | `023c681df926e51042b76ca1b43e750190d2dffbe4a66eb154c0e6aeede15344` | `d775f7daab76860c0397bfe12bc0cbd5a92a418a` | ④-1 の切り替えで使う本番の移動表 (Issue #2868、移動 PR #2975) | superseded (r4 に置き換えた。切り替えには使わない) |
-| `docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r4.json` | `854f77316ec1b3ba799c02f25bf2324feac1854189b5e964f6e64ddcd672b26c` | `dc5691c26d03dc080c5f2bdda033c38447e6fb6a` | ④-1 の切り替えで使う本番の移動表 (Issue #2868、r4、移動 PR #2975) | 本PRが非著者 family の review を通って main に merge された時点で凍結が成立する |
+| `docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r4.json` | `854f77316ec1b3ba799c02f25bf2324feac1854189b5e964f6e64ddcd672b26c` | `dc5691c26d03dc080c5f2bdda033c38447e6fb6a` | ④-1 の切り替えで使う本番の移動表 (Issue #2868、r4、移動 PR #2975) | superseded (r5 に置き換えた。切り替えには使わない) |
+| `docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r5.json` | `da47a5bf04338880ffa4613ddbfc9d3954277e6be954b835368aa9bd2770d19c` | `0b6bebd4e4925e59545b45104f8d3a38de93aea9` | ④-1 の切り替えで使う本番の移動表 (Issue #2868、r5、移動 PR #2975) | 本PRが非著者 family の review を通って main に merge された時点で凍結が成立する |
 
-- ④-1 の切り替えで使う本番の表は、上の一覧の現行の行 (r4) である。registry から生成し、この行を足す文書 PR の merge で凍結が成立する。
+- ④-1 の切り替えで使う本番の表は、上の一覧の現行の行 (r5) である。registry から生成し、この行を足す文書 PR の merge で凍結が成立する。
 
 **形式の変更**
 

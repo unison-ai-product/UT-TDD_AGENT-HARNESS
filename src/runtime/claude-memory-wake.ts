@@ -16,6 +16,7 @@ import { runHookReadOnlyGit } from "../git/hook-read-only-git.ts";
 import type { MemoryEntry } from "../memory/index.ts";
 import { isCanonicalMemorySourcePath } from "../memory/service.ts";
 import { ensureDir, writeFileIfAbsentSync } from "../shared/fs.ts";
+import { isReviewFamily, type ReviewFamily } from "../shared/review-family.ts";
 import {
   isValidStatusMarkerShape,
   omitNoticeKind,
@@ -129,7 +130,7 @@ export interface ClaudeInboxReviewReceiptIdentity {
   readonly pr: number;
   readonly exactHead: string;
   readonly reviewRevision: string;
-  readonly authorFamily: "codex" | "claude";
+  readonly authorFamily: ReviewFamily;
 }
 
 export interface ClaudeInboxTerminalMarker {
@@ -144,7 +145,7 @@ export interface ClaudeInboxTerminalMarker {
   readonly pr?: number;
   readonly exactHead?: string;
   readonly reviewRevision?: string;
-  readonly authorFamily?: "codex" | "claude";
+  readonly authorFamily?: ReviewFamily;
   readonly supersededBy?: string;
 }
 
@@ -219,7 +220,7 @@ export interface ClaudeReviewInboxEntry extends ClaudeInboxBase {
   readonly pr: number;
   readonly exactHead: string;
   readonly reviewRevision: string;
-  readonly authorFamily: "codex" | "claude";
+  readonly authorFamily: ReviewFamily;
 }
 
 export interface ClaudeLegacyInboxEntry extends ClaudeInboxBase {
@@ -508,7 +509,7 @@ export function buildClaudeReviewInboxEntry(input: {
   pr: number;
   exactHead: string;
   reviewRevision: string;
-  authorFamily: "codex" | "claude";
+  authorFamily: ReviewFamily;
   originRuntime?: "codex" | "system";
   now?: string;
 }): ClaudeReviewInboxEntry {
@@ -604,7 +605,7 @@ function isValidReviewIdentity(value: {
   pr: number;
   exactHead: string;
   reviewRevision: string;
-  authorFamily: "codex" | "claude";
+  authorFamily: ReviewFamily;
 }): boolean {
   const normalizedRequestPath = value.requestPath.replaceAll("\\", "/");
   return (
@@ -616,7 +617,7 @@ function isValidReviewIdentity(value: {
     value.pr > 0 &&
     /^[a-f0-9]{40}$/.test(value.exactHead) &&
     value.reviewRevision.trim().length > 0 &&
-    ["codex", "claude"].includes(value.authorFamily)
+    isReviewFamily(value.authorFamily)
   );
 }
 
@@ -822,7 +823,6 @@ function readTerminalMarker(path: string): ClaudeInboxTerminalMarker | undefined
         typeof identity.pr !== "number" ||
         typeof identity.exactHead !== "string" ||
         typeof identity.reviewRevision !== "string" ||
-        (identity.authorFamily !== "codex" && identity.authorFamily !== "claude") ||
         !isValidReviewIdentity(identity as ClaudeInboxReviewReceiptIdentity)
       ) {
         return undefined;
@@ -1271,7 +1271,6 @@ function claim(input: {
 }
 
 export function renderClaudeWakeMessage(entry: ClaudeInboxEntry): string {
-  const body = [...entry.body].slice(0, CLAUDE_WAKE_BODY_MAX_CHARS).join("");
   const notification = JSON.stringify({
     memory_id: entry.memoryId,
     operation_id: entry.operationId,
@@ -1293,9 +1292,10 @@ export function renderClaudeWakeMessage(entry: ClaudeInboxEntry): string {
           exact_head: entry.exactHead,
           review_revision: entry.reviewRevision,
           author_family: entry.authorFamily,
+          submit_command: `ut-tdd review submit --pr ${entry.pr} --head ${entry.exactHead} --request ${entry.requestDigest}`,
         }
       : {}),
-    body,
+    body: [...entry.body].slice(0, CLAUDE_WAKE_BODY_MAX_CHARS).join(""),
   })
     .replaceAll("[", "\\u005b")
     .replaceAll("<", "\\u003c");

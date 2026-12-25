@@ -167,6 +167,9 @@ describe("CANDIDATE-U-REDTEAM-006 族分離", () => {
     expect(d("claude", "claude")).toBe("same_family_attacker_denied");
     expect(d("codex", "codex")).toBe("same_family_attacker_denied");
     expect(d("claude", "codex")).toBeUndefined();
+    expect(d("gemini", "claude")).toBeUndefined();
+    expect(d("gemini", "gemini")).toBe("same_family_attacker_denied");
+    expect(d("claude", "mistral")).toBe("invalid_family");
   });
   // AC-093 (b): 製品への攻撃役 (targetKind = product_staging) でも同族は直接拒否する。
   it("製品 staging でも同族は拒否、別族は受理 (AC-093 b)", () => {
@@ -186,7 +189,7 @@ describe("CANDIDATE-U-REDTEAM-007 不正な family", () => {
     expect(
       attackRecordAdmissionDenial({
         attackerFamily: "",
-        authorFamily: "gemini",
+        authorFamily: "mistral",
         targetKind: "harness_self",
       }),
     ).toBe("invalid_family");

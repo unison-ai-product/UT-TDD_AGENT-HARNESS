@@ -4,10 +4,12 @@
  * この検査は、同様の手順違反と待ち時間の見落としを dispatch 状態として機械的に検出する。
  * 関連する実測 incident は #189 (verdict 前 merge) である。
  */
-
+import type { ReviewAuthorship, ReviewFamily } from "../shared/review-family.ts";
+import { authorFamiliesOf, isReviewAuthorship, isReviewFamily } from "../shared/review-family.ts";
 import {
   dispatchVerdictFields,
   parseZonedTimestamp,
+  pickReviewAuthorship,
   receiptContentKey,
   receiptMatchesRequestIdentity,
   requestContentKey,
@@ -22,17 +24,16 @@ export type ReviewDispatchState =
   | "stale_head"
   | "merge_ready";
 
-export type ReviewerFamily = "claude" | "codex";
+export type ReviewerFamily = ReviewFamily;
 export type ReviewVerdict = "PASS" | "PASS-WEAK" | "FLAG";
 export type SlaBreach = "verdict";
 export type ReviewReceiptKind = "acknowledged" | "in_review" | "verdict";
 
-export interface ReviewRequest {
+export interface ReviewRequest extends ReviewAuthorship {
   memoryId: string;
   pr: number;
   exactHead: string;
   reviewRevision: string;
-  authorFamily: ReviewerFamily;
   requestedAt: string;
 }
 
@@ -64,12 +65,11 @@ export const DEFAULT_REVIEW_DISPATCH_SLA: ReviewDispatchSla = {
   verdictMinutes: 60,
 };
 
-export interface ReviewDispatchEntry {
+export interface ReviewDispatchEntry extends ReviewAuthorship {
   memoryId: string;
   pr: number;
   exactHead: string;
   reviewRevision: string;
-  authorFamily: ReviewerFamily;
   reviewerFamily?: ReviewerFamily;
   verdict?: ReviewVerdict;
   refactorJudgement?: RefactorJudgement;
@@ -91,7 +91,6 @@ interface DispatchAnalysis {
   entry: ReviewDispatchEntry;
 }
 
-const REVIEWER_FAMILIES: ReviewerFamily[] = ["claude", "codex"];
 const RECEIPT_KINDS: ReviewReceiptKind[] = ["acknowledged", "in_review", "verdict"];
 const VERDICTS: ReviewVerdict[] = ["PASS", "PASS-WEAK", "FLAG"];
 const PR_STATES: PrObservation["state"][] = ["OPEN", "MERGED", "CLOSED"];
@@ -227,7 +226,7 @@ function validateRequest(request: ReviewRequest, nowMs: number): string[] {
   if (!isValidPr(request.pr)) reasons.add("invalid_request_fields");
   if (!isValidHead(request.exactHead)) reasons.add("invalid_head");
   if (!isNonEmptyString(request.reviewRevision)) reasons.add("empty_review_revision");
-  if (!REVIEWER_FAMILIES.includes(request.authorFamily)) reasons.add("invalid_request_fields");
+  if (!isReviewAuthorship(request)) reasons.add("invalid_request_fields");
   const timestampReason = isValidTimestamp(request.requestedAt, nowMs);
   if (timestampReason) reasons.add(timestampReason);
   return [...reasons];
@@ -239,7 +238,7 @@ function validateReceipt(receipt: ReviewReceipt, nowMs: number): string[] {
   if (!isValidPr(receipt.pr)) reasons.add("invalid_receipt_fields");
   if (!isValidHead(receipt.head)) reasons.add("invalid_head");
   if (!isNonEmptyString(receipt.reviewRevision)) reasons.add("empty_review_revision");
-  if (!REVIEWER_FAMILIES.includes(receipt.reviewerFamily)) reasons.add("invalid_receipt_fields");
+  if (!isReviewFamily(receipt.reviewerFamily)) reasons.add("invalid_receipt_fields");
   if (!RECEIPT_KINDS.includes(receipt.kind)) reasons.add("invalid_receipt_fields");
   const timestampReason = isValidTimestamp(receipt.at, nowMs);
   if (timestampReason) reasons.add(timestampReason);
@@ -342,7 +341,7 @@ function analyzeRequest(
   const crossFamilyReceipts: ReviewReceipt[] = [];
   let sameFamilyVerdictObserved = false;
   for (const receipt of relevantReceipts) {
-    if (receipt.reviewerFamily === request.authorFamily) {
+    if (authorFamiliesOf(request).includes(receipt.reviewerFamily)) {
       if (receipt.kind === "verdict") {
         sameFamilyVerdictObserved = true;
       } else {
@@ -465,7 +464,7 @@ function analyzeRequest(
       pr: request.pr,
       exactHead: request.exactHead,
       reviewRevision: request.reviewRevision,
-      authorFamily: request.authorFamily,
+      ...pickReviewAuthorship(request),
       reviewerFamily: verdictReceipt?.reviewerFamily ?? acceptedCandidates.at(-1)?.reviewerFamily,
       ...dispatchVerdictFields(verdictReceipt),
       state,

@@ -1,3 +1,5 @@
+import type { ReviewFamily } from "../shared/review-family.ts";
+
 export type ReviewVerdictName = "PASS" | "PASS-WEAK" | "FLAG";
 export type RefactorJudgement =
   | "commit-ok"
@@ -37,7 +39,7 @@ export interface ReviewVerdictContractMetadata {
   pr: number;
   exactHead: string;
   reviewRevision: string;
-  reviewerProvider: "codex" | "claude";
+  reviewerProvider: ReviewFamily;
   reviewerModel: string;
   invocationNonce: string;
 }
