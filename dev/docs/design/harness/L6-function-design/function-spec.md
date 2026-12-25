@@ -2282,7 +2282,7 @@ Bun、bunx、tsx、TS直実行、ambient PATH、runtime downloadへのfallback�
 
 `publishActivation`はexact path `dist/node-publish.lock/`をatomic `mkdir`で取得できた場合だけ、取得後の
 max sequence `N`から`N+1`を割り当てる。同時writerは`publish-lease-busy`でfail-closeしretryしない。
-lock directory内の`owner-<n>.json` (pid・host) の最大nを持ち主とし、同じhostで持ち主のprocessが死んだときだけ、次のwriterが`owner-<n+1>.json`を排他作成して引き継ぐ。
+lock directory内の`owner-<n>.json` (pid・host) の最大nを持ち主とし、同じhostで持ち主のprocessが死んだときだけ、次のwriterが`owner-<n+1>.json`を排他作成して引き継ぐ。作成の後に元の記録が変わっていないことを確かめ、変わっていれば自分の記録を消して`publish-lease-busy`で止める。
 記録の欠落・破損、別host、生存を確かめられないpidはunlock根拠にせず`publish-lease-busy`で止める。mkdirの他の失敗は`publish-lease-unavailable`とする。
 別path、時間経過による解除、公開のclear APIは持たない (D-08、2026-12-24。廃止したPLANを待って永久にblockする旧規定を改めた)。
 
