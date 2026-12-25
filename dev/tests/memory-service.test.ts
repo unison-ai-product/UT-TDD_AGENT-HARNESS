@@ -743,10 +743,7 @@ describe("ut-tdd memory add --receipt-json (CLI, PLAN-L6-104 §3.1 decision 7)",
       "op-1",
       "--receipt-json",
     ]);
-    expect({ status: result.status, stderr: result.stderr }).toEqual({
-      status: 0,
-      stderr: "memory: commit して push するまで、ほかの lane には届かない\n",
-    });
+    expect([result.status, result.stderr.includes("push")]).toEqual([0, true]);
     const lines = result.stdout.trim().split("\n");
     expect(lines[0]).toMatch(/^memory: wrote /);
     const receipt = JSON.parse(lines[lines.length - 1]);

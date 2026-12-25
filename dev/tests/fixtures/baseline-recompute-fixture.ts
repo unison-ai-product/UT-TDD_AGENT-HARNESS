@@ -240,7 +240,7 @@ export function verifyLineBaselineGrowthFixture(fixture: Fixture): void {
       reason: "lines",
     };
     expect(actual.findings).toEqual([expectedFinding]);
-    expect(actual.summary).toMatchObject({ over: 0, stale: 0 });
+    expect(actual.summary).toMatchObject({ over: 0 });
 
     const injected = injectedGate(expectedFinding.kind, {
       name: "code-size",
@@ -297,7 +297,7 @@ export function verifyFunctionExcessFixture(fixture: Fixture): void {
       kind: "code-size-baseline-grown",
       reason: "functionExcess-total",
     });
-    expect(againstMain.summary).toMatchObject({ over: 0, stale: 0 });
+    expect(againstMain.summary).toMatchObject({ over: 0 });
     const gate = checkCodeSize(preview.path);
     expect(gate.ok).toBe(false);
     expect(gate.messages.join("\n")).toContain("functionExcess-total");

@@ -1,6 +1,6 @@
 {
   "src/audit/branches.ts": {"gitLiterals":1,"offPathSymbols":["binding:node:child_process"]},
-  "src/cli.ts": {"gitLiterals":3,"offPathSymbols":["binding:node:child_process","nonliteral:execFileSync:unresolved","nonliteral:spawnSync:unresolved"]},
+  "src/cli.ts": {"gitLiterals":3,"offPathSymbols":["binding:node:child_process"]},
   "src/cli/delegation.ts": {"gitLiterals":0,"offPathSymbols":["binding:node:child_process","binding:spawnSync","binding:spawnSync","nonliteral:spawnSync:unresolved"]},
   "src/cli/distribution.ts": {"gitLiterals":9,"offPathSymbols":["binding:node:child_process","nonliteral:spawnSync:unresolved","nonliteral:spawnSync:unresolved"]},
   "src/cli/reap.ts": {"gitLiterals":1,"offPathSymbols":["binding:node:child_process"]},
