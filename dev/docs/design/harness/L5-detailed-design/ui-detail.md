@@ -109,7 +109,7 @@ L4 `ui-standard` token を binding とする。
 
 ## 8. L9 integration Test Target 対象
 
-L8 pair は router、query state、data provider、component rendering の integration を検証する。
+L9 pair は router、query state、data provider、component rendering の integration を検証する。
 
 - route id が正しい screen adapter へ map される
 - URL state が reload/share を通じて round-trip する

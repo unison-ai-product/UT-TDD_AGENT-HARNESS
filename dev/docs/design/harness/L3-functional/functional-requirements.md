@@ -686,7 +686,7 @@ L1 機能要求 (FR-L1-*、ユーザー視点の「何の機能が必要か」) 
 
 #### AC-FR-30-01 (正常系)
 - **Given**: L10 G10 通過後、L11 UX 起票
-- **When**: `ut-tdd plan draft --layer L11 --sub-doc visual-design`
+- **When**: `ut-tdd plan draft --layer L10 --sub-doc visual-design` (当時の CLI の例。層番号は v3.1 で、現行の L11 に当たる。`plan draft` は現行の CLI に無い)
 - **Then**: L4 の既存 token SSOT (`dev/docs/design/harness/L4-basic-design/tokens.yaml`) を参照し、L11 UX の a11y チェック script を配置 / 終了コード 0
 
 #### AC-FR-30-02 (異常系: token 二重定義)
