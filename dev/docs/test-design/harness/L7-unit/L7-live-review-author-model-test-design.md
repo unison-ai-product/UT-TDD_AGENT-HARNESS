@@ -14,7 +14,7 @@ owner: PM
 
 ## 1. 位置付け
 
-対になる設計文書は `dev/docs/design/harness/L6-function-design/live-review-author-model.md` の §3 方式、§4 不変条件、§5 単体契約である。共有の `dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md` には索引行を足さない。本書は候補の oracle `CANDIDATE-U-RVAUM-001`〜`009` を記録する。正式 ID への昇格は、citing test が main に入った後の docs PR で行う。author model は自己申告であり、機械的な取得は Issue #2522 が持つ。
+対になる設計文書は `dev/docs/design/harness/L6-function-design/live-review-author-model.md` の §3 方式、§4 不変条件、§5 単体契約である。共有の `dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md` には索引行を足さない。本書は候補の oracle `CANDIDATE-U-RVAUM-001`〜`009` を記録する。正式 ID への昇格は、citing test が main に入った後の docs PR で行う。author model は自己申告である。
 
 ## 2. fixture
 

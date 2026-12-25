@@ -237,9 +237,9 @@ PLAN 専用 oracle family `U-REVIEW` / `U-XREVIEW` / `U-TORDER` / `U-PLANSCH` / 
 | `U-IPT-010` | `loadImplPlanTraceInput` + `analyzeImplPlanTrace` (negative: PLAN は入力ではない) | 孤立 fixture に `src/bar/c.ts` を置き、`docs/plans/PLAN-X.md` の本文に `src/bar/` と `src/bar/c.ts` の両方を書き、設計文書には書かない → `orphans=["src/bar/c.ts"]` / `ok=false`。mutation: loader が `docs/plans/*.md` を読む → orphan が消え失敗する。 |
 | `U-IPT-011` | `analyzeImplPlanTrace` (top-level 単体ファイルは path 完全一致だけ) | 孤立 fixture に `src/cli.ts` と `src/secret.ts` を置き、設計文書に `src/cli.ts` だけを書く → `orphans=["src/secret.ts"]` / `ok=false`。`src/` 直下の単体ファイルは module 名指し (`src/<module>/`) では所有されない。mutation: 単体ファイルを module 規則で判定する (`src/` 直下を 1 module とみなす) → `src/secret.ts` が所有され失敗する。 |
 
-### §1.16.1 U-CHGIMPACT (code change impact lint = コード変更時の設計・テスト更新漏れ検出)
+### §1.16.1 U-CHGIMPACT (code change impact lint = コード変更時のテスト更新漏れ検出)
 
-> ペア = `module-drift.md` change-impact addendum。`src/**` 変更を含む change set が design PLAN/doc と test/test-design の更新を同時に持つか検査する。
+> ペア = `module-drift.md` change-impact addendum。`src/**` 変更を含む change set が test/test-design の更新を同時に持つか検査する。
 
 | ID | 対象 | Oracle |
 |---|---|---|
@@ -622,7 +622,7 @@ U-DEPD / U-REGEXP の oracle は `dev/docs/test-design/harness/L7-unit/L7-depend
 - **skill-index.md §1-§5 関数 (analyzeSkillAssignments 索引反転 / scoreSkill de-saturate / runtime-provenance learning / wildcard checklist scoring 除外 / scanSkillCatalog+catalogAutomationAssets の category 投影) → U-SKILL-IDX-001〜011** (add-design 差分、PLAN-L6-37 + PLAN-REVERSE-277。索引キー = L+駆動+メタデータ、category fallback、indexable-by-something fail-close、de-saturate、CLI↔DB scorer SSoT。孤児 0)
 - **skill new scaffolder (scaffoldSkill) → U-SKILL-NEW-001〜003** (PLAN-L6-37 同梱 add-feature。規約準拠雛形生成 + 生成後 lint ok + 配布境界。孤児 0)
 - **skill-admission.md §4-§8 関数 (analyzeSkillFit/computeSkillNovelty/analyzeDecisionPoints/repairSkillCandidate/resolveAdmission/analyzeSkillSupersession/renderSkillCatalogIndex/analyzeAdmissionCoverage) → U-SKILL-ADMIT-001〜009** (add-design 差分、PLAN-L6-67。品質 3 要件、4種判定、judge fail-open 封止、台帳/カタログ drift の決定論検査。孤児 0)
-- **module-drift.md change-impact addendum (analyzeChangeImpact/parseGitPorcelain/loadChangedFiles/changeImpactMessages) → U-CHGIMPACT-001〜004** (コード変更に対する設計・テスト更新漏れ検出。doctor hard guard。孤児 0)
+- **module-drift.md change-impact addendum (analyzeChangeImpact/parseGitPorcelain/loadChangedFiles/changeImpactMessages) → U-CHGIMPACT-001〜004** (コード変更に対するテスト更新漏れ検出。doctor hard guard。孤児 0)
 - **module-drift.md coding-rules addendum (analyzeCodingRules/loadCodingRuleDocs/loadCodingWorkflowDocs/codingRulesMessages/checkCodingRules) → U-CODE-001〜010** (requirements-level coding rule SSoT + workflow placement + error/module-boundary + machine-surface-language の機械検出。doctor hard guard。孤児 0)
 - **module-drift.md DDD/TDD strictness addendum (analyzeDddTddRules/loadDddTddInputs/dddTddRulesMessages/checkDddTddRules) → U-DDDTDD-001〜008** (DDD/TDD SSoT + workflow placement + Red-first evidence + test oracle + integration GWT の機械検出。doctor hard guard。孤児 0)
 - **team/launch-policy.ts → U-TEAM-003** (add-feature 差分、IMP-050。`teamDefinitionSchema` / `mustSerialize` の U-TEAM-001〜002 は #1119 群4 で退役。孤児 0)
@@ -874,7 +874,7 @@ This addendum pairs `screen-spec.md` with L7 unit-test oracles. It covers the L6
 | module-drift.md | parseListedModules/analyzeModuleDrift + asset-drift/change-impact/coding-rules/ddd-tdd-rules addendum | dev/tests/module-drift.test.ts, dev/tests/asset-drift.test.ts, dev/tests/change-impact.test.ts, dev/tests/coding-rules.test.ts, dev/tests/ddd-tdd-rules.test.ts | covered |
 | descent-obligation.md | loadDescentAdjacency/generateObligations/analyzeDescentObligations | dev/tests/descent-obligation.test.ts | covered |
 | skill-index.md | analyzeSkillAssignments/scoreSkill/scanSkillCatalog + skill new scaffolder | dev/tests/skill-assignment.test.ts, dev/tests/skill-scaffold.test.ts, dev/tests/skill-recommend.test.ts | covered |
-| fr-unit-coverage.md | U-FR-L1-* FR registry ↔ L6 spec ↔ U-* oracle 被覆 | dev/tests/l6-fr-coverage.test.ts, dev/tests/fr-registry-audit.test.ts, dev/tests/fr-roadmap-coverage.test.ts | covered |
+| fr-unit-coverage.md | U-FR-L1-* FR registry ↔ L6 spec ↔ U-* oracle 被覆 | dev/tests/l6-fr-coverage.test.ts, dev/tests/fr-registry-audit.test.ts | covered |
 | gate-confirm.md | judgment gate と confirm 結合 (U-GCONF) | dev/tests/gate-confirm.test.ts | covered |
 | screen-spec.md | parseScreenQuery/validateScreenQuery/handleScreenEvent/loadScreenViewModel/buildRouteRegistry (U-SCREEN-001〜006) | dev/tests/screen-impl-pair-freeze.test.ts は pair-freeze gate のみを被覆し、上記個別関数 (parseScreenQuery 等) を直接 Grep しても実 test 未検出 | **gap** |
 
@@ -938,7 +938,7 @@ This addendum pairs `screen-spec.md` with L7 unit-test oracles. It covers the L6
 
 | U-ID | Target | Oracle |
 |---|---|---|
-| U-DESIGNDB-R1 | `projectDesignQualityCoverage(repoRoot, db)` | `doc-consistency` / `entity-coverage` / `fr-registry-audit` / `sub-doc-catalog-drift` / `sub-doc-section-structure` / `l6-fr-coverage` / `fr-roadmap-coverage` / `module-drift` の 8 check を `coverage(scope=design-quality, metric=violation_count)` に 1 行ずつ投影する。clean repo は value=0 / threshold=0 / status=`passed`。 |
+| U-DESIGNDB-R1 | `projectDesignQualityCoverage(repoRoot, db)` | `doc-consistency` / `entity-coverage` / `fr-registry-audit` / `sub-doc-catalog-drift` / `sub-doc-section-structure` / `l6-fr-coverage` / `module-drift` の 7 check を `coverage(scope=design-quality, metric=violation_count)` に 1 行ずつ投影する。clean repo は value=0 / threshold=0 / status=`passed`。 |
 | U-DESIGNDB-R2 | `projectDesignPairFreezeFindings(repoRoot, db)` | design sub-doc の `pair_artifact` 欠落、参照不実在、逆参照欠落を `findings.kind=design-pair-orphan:<reason>`、source=`vmodel-pair-freeze`、status=`open` として投影する。 |
 | U-DESIGNDB-R3 | `collectDesignDetectionStats` / `analyzeDesignDetectionStats` | design-quality coverage の欠落、blocked coverage、open pair orphan finding のいずれかがあると `ok=false`。すべて揃い passed なら `ok=true`。 |
 | U-DESIGNDB-R4 | `checkDesignDetection(repoRoot)` | doctor は DB 集約結果を `design-detection` として 1 surface で報告する。既存 file-driven check の詳細 message を重複出力せず、DB fact の欠落/blocked/open だけを hard gate 化する。 |

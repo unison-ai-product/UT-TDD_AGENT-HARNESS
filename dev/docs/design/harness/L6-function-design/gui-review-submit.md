@@ -126,7 +126,7 @@ Claude 宛ての review の wake の本文に、判定の提出に使う command
 
 依頼 (`review live-dispatch`)、契約の表示 (`review submit`)、提出 (`review submit --verdict-file`)、合流 (`pr merge`) の 4 つで完結する。次の 3 つがそろって成り立つ。
 
-- **著者 model を求めない**: `live-dispatch` が委譲の記録から著者 model を導くと、GUI で直接書いた PR は `review_author_model_record_missing` で依頼を出せない。順位の比較の撤去 (#2480) が、この導出を外す。本書は著者 model を申告させる代わりの経路を足さない。
+- **著者 model を求めない**: GUI で直接書いた PR でも依頼を出せる。著者 model を申告させる経路は足さない。
 - **誤った依頼の置き換え**: 著者 family を誤った依頼は、同じ `memoryId` で後から出した正しい依頼の PASS が置き換える (`review-verdict-rejection-recovery.md` §4.7)。§3.2 は正しい依頼へ判定を届けるだけで、置き換えの条件は変えない。`memoryId` を変えて出し直した依頼は、同書のとおり置き換えの対象にならない。
 - **保存先の名前**: Claude Code は path の英数字以外の文字をすべて `-` にした directory を使う (2026-12-24 に、実在する 1,185 件に例外が無いことを確かめた)。`claudeProjectSlug` は区切り文字だけを置き換えていたので、名前に `_` や `.` を持つ repo で保存先を引けず、`review_memory_namespace_unresolvable` になる。置き換えの規則を実物に合わせる。
 

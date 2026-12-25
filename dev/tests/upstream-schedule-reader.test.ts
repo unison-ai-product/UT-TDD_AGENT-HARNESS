@@ -126,39 +126,39 @@ function driveMutationVariants(): Array<{
   return [
     {
       name: "missing_expected_mode",
-      content: replaceExactlyOnce(source, "| Discovery |", "| Unregistered-mode |"),
+      content: replaceExactlyOnce(source, "| Reverse |", "| Unregistered-mode |"),
       reason: "missing_expected_mode",
-      mode: "Discovery",
+      mode: "Reverse",
     },
     {
       name: "missing_expected_mode_deleted",
       content: replaceExactlyOnce(
         source,
-        "| Discovery | 起動条件、仮説、S3 検証証拠、S4 判断、Forward 対象、Reverse 昇格要件、残余状態 |\n",
+        "| Reverse | Reverse 種別、R0 証拠、R1/R2 観測契約またはスキップ理由、R3 PO 検証、R4 `forward_routing`、不足しているペア成果物、再入ゲート、残余状態 |\n",
         "",
       ),
       reason: "missing_expected_mode",
-      mode: "Discovery",
+      mode: "Reverse",
     },
     {
       name: "missing_forward_target",
       content: replaceExactlyOnce(
         source,
-        "S4 判断、Forward 対象、Reverse 昇格要件",
-        "S4 判断、証跡確認、Reverse 昇格要件",
+        "R4 `forward_routing`、不足しているペア成果物、再入ゲート",
+        "R4 記録、不足しているペア成果物、確認ゲート",
       ),
       reason: "missing_forward_target",
-      mode: "Discovery",
+      mode: "Reverse",
     },
     {
       name: "missing_residual_status",
       content: replaceExactlyOnce(
         source,
-        "Forward 対象、Reverse 昇格要件、残余状態 |",
-        "Forward 対象、Reverse 昇格要件 |",
+        "不足しているペア成果物、再入ゲート、残余状態 |",
+        "不足しているペア成果物、再入ゲート |",
       ),
       reason: "missing_residual_status",
-      mode: "Discovery",
+      mode: "Reverse",
     },
   ];
 }
@@ -201,20 +201,20 @@ afterEach(() => {
 });
 
 describe("upstream schedule reader candidate oracles", () => {
-  it("fixture source is the confirmed L3 topic with 11 passage modes and 5 closure rows", () => {
+  it("fixture source is the confirmed L3 topic with 9 passage modes and 4 closure rows", () => {
     const content = l3Content();
     expect(content).toContain("## §2.1 各駆動モデルに通過証明書を必須とする");
     expect(content).toContain("## §2.3 規則の自動化責務割当てを必須とする");
     expect(
       content.match(
-        /^\| (Discovery|Scrum|Reverse|Recovery|Incident|Refactor|Retrofit|Add-feature|Research|Design-bottomup|Version-up) \|/gm,
+        /^\| (Reverse|Recovery|Incident|Refactor|Retrofit|Add-feature|Research|Design-bottomup|Version-up) \|/gm,
       ),
-    ).toHaveLength(11);
+    ).toHaveLength(9);
     expect(
       content.match(
-        /^\| (FR\/carry\/addendum -> WBS\/L7 対象網羅|駆動モデル通過証明書|駆動モデルDB登録|引継ぎ完了の表現|行の欠落／曖昧性に対する fail-close) \|/gm,
+        /^\| (駆動モデル通過証明書|駆動モデルDB登録|引継ぎ完了の表現|行の欠落／曖昧性に対する fail-close) \|/gm,
       ),
-    ).toHaveLength(5);
+    ).toHaveLength(4);
   });
 
   it("U-UPSTREAM-SCHEDULE-004 negative fixtures change one non-empty cell and keep table shape", () => {
@@ -234,22 +234,22 @@ describe("upstream schedule reader candidate oracles", () => {
     const driveHeader = "## §2.1 各駆動モデルに通過証明書を必須とする";
     const closureHeader = "## §2.3 規則の自動化責務割当てを必須とする";
 
-    expect(countRows(baseline, driveHeader)).toBe(13);
-    expect(countRows(baseline, closureHeader)).toBe(7);
+    expect(countRows(baseline, driveHeader)).toBe(11);
+    expect(countRows(baseline, closureHeader)).toBe(6);
     for (const variant of driveVariants) {
       expect(variant.content).toContain(driveHeader);
       expect(countRows(variant.content, driveHeader)).toBe(
-        variant.name === "missing_expected_mode_deleted" ? 12 : 13,
+        variant.name === "missing_expected_mode_deleted" ? 10 : 11,
       );
-      expect(variant.content).toContain("| Scrum |");
+      expect(variant.content).toContain("| Recovery |");
       expect(variant.content).toContain("| Version-up |");
       if (variant.name === "missing_expected_mode_deleted")
-        expect(variant.content).not.toContain("| Discovery |");
+        expect(variant.content).not.toContain("| Reverse |");
     }
     for (const variant of closureVariants) {
       expect(variant.content).toContain(closureHeader);
-      expect(countRows(variant.content, closureHeader)).toBe(7);
-      expect(variant.content).toContain("| FR/carry/addendum -> WBS/L7 対象網羅 |");
+      expect(countRows(variant.content, closureHeader)).toBe(6);
+      expect(variant.content).toContain("| 引継ぎ完了の表現 |");
       expect(variant.content).toContain("| 行の欠落／曖昧性に対する fail-close |");
     }
     expect(driveVariants.map(({ name }) => name)).toEqual([
@@ -350,8 +350,6 @@ describe("upstream schedule reader candidate oracles", () => {
     expect(closureDocs).toEqual([{ file: L3_PATH, content: expected }]);
     expect(drive.ok).toBe(true);
     expect(drive.rows.map((row) => row.mode)).toEqual([
-      "Discovery",
-      "Scrum",
       "Reverse",
       "Recovery",
       "Incident",
@@ -365,13 +363,8 @@ describe("upstream schedule reader candidate oracles", () => {
     expect(drive.rows.every((row) => /対象|経路|再入/.test(row.requiredColumns))).toBe(true);
     expect(drive.rows.every((row) => /残余状態/.test(row.requiredColumns))).toBe(true);
     expect(closure.ok).toBe(true);
-    expect(closure.rows).toHaveLength(5);
+    expect(closure.rows).toHaveLength(4);
     expect(closure.rows.map((row) => [row.rule, row.owner, row.status])).toEqual([
-      [
-        "FR/carry/addendum -> WBS/L7 対象網羅",
-        "`fr-roadmap-coverage` lint と doctor への配線",
-        "closed",
-      ],
       [
         "駆動モデル通過証明書",
         "新規の解析器／チェッカーと doctor または plan-lint への配線",
@@ -399,7 +392,7 @@ describe("upstream schedule reader candidate oracles", () => {
       expect(baselineDocs).toHaveLength(1);
       const baseline = analyzeDriveModelPassage(baselineDocs);
       expect(baseline.ok).toBe(true);
-      expect(baseline.rows).toHaveLength(11);
+      expect(baseline.rows).toHaveLength(9);
 
       const root = fixtureRoot({ l3: variant.content });
       const docs = loadDriveModelPassageDocs(root);
@@ -420,7 +413,7 @@ describe("upstream schedule reader candidate oracles", () => {
       expect(baselineDocs).toHaveLength(1);
       const baseline = analyzeRuleAutomationClosure(baselineDocs);
       expect(baseline.ok).toBe(true);
-      expect(baseline.rows).toHaveLength(5);
+      expect(baseline.rows).toHaveLength(4);
 
       const root = fixtureRoot({ l3: variant.content });
       const docs = loadRuleAutomationClosureDocs(root);

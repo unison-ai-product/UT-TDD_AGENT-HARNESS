@@ -197,7 +197,7 @@ consumer 分岐の analyzer は次を返す。対応する trace helper が既�
 - doctor の文書 lint。doctor の source 系 profile は source 専用であり (`src/doctor/profiles.ts:176-185` の `source-full` は `sourceOnly: true`)、consumer profile は toolchain と setup-smoke だけである (`:204-221`)。
 - harness 固定 path を持つ他の箇所 (後続の issue で扱う):
   - `src/state-db/projection-writer.ts:2569` の画面 projection (`dev/docs/design/harness/L2-screen/screen-list.md` 固定)。
-  - `src/lint/l14-close-audit.ts:136`、`src/vmodel/lint.ts:278`、`src/task/proposal-document-packs-core.ts:24` の screen-list path。
+  - `src/vmodel/lint.ts:278`、`src/task/proposal-document-packs-core.ts:24` の screen-list path。
 - L1 第5章 非機能要求 (`L1-requirements.md:59-63`、`要求ID` と `展開先` を持つ) の trace。本契約は第4章 機能要求だけを扱う。
 - L3 テンプレートの ZIP-DOC-043 節 (第2章 要求一覧の `展開先(要件)`、第3章 要件一覧の `トレース元` / `対応テスト`、`L3-functional-requirements.md:167-183`) の trace。
 - ID の重複検査、L3 機能のテスト被覆 (逆方向)、L12 の空集合。

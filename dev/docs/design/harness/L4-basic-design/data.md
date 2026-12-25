@@ -47,11 +47,6 @@ L1 §10.1 の業務 entity を L4 ドメインモデルへ詳細化する (PLAN-
 
 Vモデル改善に伴う「宣言型によるデータベース引き込み」は、設計正本を DB へ移すものではない。docs / PLAN / test-design / 工程管理表を authoring source とし、`.ut-tdd/harness.db` には検出・起票補助用の IR projection を作る。これにより検出系は、文字列探索だけでなく仕様定義・仕様間関係・工程現在地・活性化 profile を query できる。
 
-工程管理表の専用 authoring source は `dev/docs/governance/vmodel-upgrade-schedule.md` である。`ScheduleEntry`
-projection はこの表に掲載された `plan_id` を PLAN frontmatter 由来の fallback row より優先する。未掲載 PLAN
-は後方互換のため PLAN frontmatter から fallback 生成するが、これは工程表正本を補完する暫定 projection であり、
-工程表に載った行を上書きしてはならない。
-
 | IR entity / view | L4 分類 | 所属集約 | 正本 | DB projection での役割 |
 |---|---|---|---|---|
 | **SpecDef** | entity (子) | Artifact | 所有 artifact 本文の `spec.defines` / `dev/docs/governance/vmodel-typed-spec-definitions.md` bootstrap / docs / PLAN / test-design の frontmatter と章 anchor | `defines` された要件・設計要素・テスト設計要素を安定 ID / owner artifact / section anchor / lifecycle で検索可能にする。typed spec 宣言がある場合は見出し推測より優先する |
@@ -72,7 +67,6 @@ projection はこの表に掲載された `plan_id` を PLAN frontmatter 由来�
 - typed spec の `v_phase` は宣言元 artifact の V-model 層宣言と一致する。通常 doc は `layer` / path 由来層、test-design は `executed_at_layer`、governance doc は `typed_spec_phase_owner` を owner phase として持つ。
 - `AgentContract` は doc-local agent 契約の authoring source であり、`read_first` / `done_when` を DB 側で補完しない。ZIP の `detect green` は `doctor:<gate-id>` へ翻訳された構造契約として読む。
 - `ScheduleEntry` / `ActivationEntry` は Workflow 集約の projection input であり、PLAN frontmatter を暗黙更新しない。
-- `ScheduleEntry` の優先順位は、専用工程管理表 → PLAN frontmatter fallback の順とする。
 - `ActivationScheduleReview` は読みモデルであり、profile / 工程表 / PLAN を暗黙更新しない。
 - `DetectorFinding` と DB table は読みモデルであり、authoring source ではない。
 - docs/YAML/JSON 正本と projection の齟齬は doctor finding として fail-close し、projection 側で silent repair しない。

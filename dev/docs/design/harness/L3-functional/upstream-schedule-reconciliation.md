@@ -34,8 +34,6 @@ frontmatter の `related_plan` は移設元の履歴参照であり、実行時�
 
 | 駆動モデル／入口モード | 必須の通過証明書列 |
 |---|---|
-| Discovery | 起動条件、仮説、S3 検証証拠、S4 判断、Forward 対象、Reverse 昇格要件、残余状態 |
-| Scrum | フィードバック信号、インクリメント証拠、受入証拠、Reverse 全面再合流 PLAN、Forward 対象、pair-freeze ゲート、残余状態 |
 | Reverse | Reverse 種別、R0 証拠、R1/R2 観測契約またはスキップ理由、R3 PO 検証、R4 `forward_routing`、不足しているペア成果物、再入ゲート、残余状態 |
 | Recovery | インシデント分類、承認済みスコープ、根本原因、再開地点、是正成果物、再発防止のガード／テスト／規則、Forward 対象、残余状態 |
 | Incident | 本番影響、トリアージ、hotfix PLAN、安定化証拠、recovery PLAN、恒久修正の Forward 経路、事後分析、残余状態 |
@@ -67,7 +65,6 @@ fail-close 規則: 駆動モデルの実行が完了しているのに `drive_ru
 
 | 規則 | 必須の自動化責務 | 現在の状態 |
 |---|---|---|
-| FR/carry/addendum -> WBS/L7 対象網羅 | `fr-roadmap-coverage` lint と doctor への配線 | `closed` |
 | 駆動モデル通過証明書 | 新規の解析器／チェッカーと doctor または plan-lint への配線 | `closed` |
 | 駆動モデルDB登録 | 投影 writer と `drive_runs` / `workflow_runs` / `hook_events` / `model_runs` の検査 | `closed` |
 | 引継ぎ完了の表現 | 引継ぎ生成器の guard と doctor／引継ぎ規律の検査 | `closed` |

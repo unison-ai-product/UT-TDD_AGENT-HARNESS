@@ -50,8 +50,6 @@ Harness は、各 PLAN / design artifact / test-design artifact について、�
 - PLAN または後続 design IR から schedule entry を導出できる。
 - `ut-tdd status` / `doctor` / DB query が同じ現在地情報を参照する。
 - 工程表は人間の進行帳であると同時に、AI の次アクション選択入力になる。
-- 工程管理表の専用 authoring source は `dev/docs/governance/vmodel-upgrade-schedule.md` とし、掲載 PLAN はこの表を
-  PLAN frontmatter fallback より優先する。
 - `.ut-tdd/harness.db` は projection であり、正本は工程管理表 / PLAN / docs / test-design に置く。
 
 ### VUP-REQ-02: 駆動モデル選択の厳格化

@@ -20,12 +20,11 @@ owner: PM
 
 本書は、live review の経路 (`review live-dispatch` から `review live-consume`) で、申告された author model を監査のために記録し、canonical request の `requestDigest` に束縛する。
 
-**author model は自己申告である。** 既存の `--author-family` も `live-dispatch` の手入力であり、本書は同じ信頼の水準で model を足す。委譲の記録 (audit) から機械的に取る仕組みは別の成果であり、Issue #2522 が持つ。委譲の記録の契約は `author-model-delegation-record.md` が持つ。`live-dispatch` は記録から導かず、申告値だけを使う。
+**author model は自己申告である。** 既存の `--author-family` も `live-dispatch` の手入力であり、本書は同じ信頼の水準で model を足す。`live-dispatch` は申告値だけを使う。
 
 範囲外:
 
 - reviewer の条件と選定 (`blind-review-packet.md` §4.3)。
-- 委譲の記録からの機械的な取得 (Issue #2522)。
 - inbox の envelope の schema の変更。envelope は `requestDigest` と `requestPath` で canonical request を指しており、request の digest に author model が入れば envelope も束縛される。envelope に欄を足す必要は無い。
 
 ## 2. 現状 (origin/main で実測)
@@ -33,7 +32,6 @@ owner: PM
 - `review live-dispatch` は `--author-family` を必須の手入力で受け、request を `{ memoryId, pr, exactHead, reviewRevision, authorFamily, requestedAt }` で作る (`src/cli/review-live.ts`)。
 - `reviewIdentityObject` (`src/feedback/review-verdict-custody.ts`) は `schemaVersion` (`review-request/v1`)、`memoryId`、`pr`、`exactHead`、`authorFamily` から `requestDigest` と `rv1-` の revision を導く。author model は含まれない。
 - `loadCanonicalLiveReviewRequest` (`src/feedback/live-review-projection.ts`) は persisted request の鍵を 7 個の完全一致で検査する。
-- 委譲の記録に author の model を残す場所は無い。
 
 ## 3. 方式
 

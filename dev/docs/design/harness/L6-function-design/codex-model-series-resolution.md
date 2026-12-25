@@ -139,14 +139,13 @@ runtime 間のやりとりの基本経路は GUI lane である (PO ルール 20
 
 ### 4.6 記録
 
-- 委譲の記録、review の attempt と receipt、advisor の出力には、解決後の ID を残す。系列名は残さない。
-- audit の行と、advisor の出力には、出どころ (`refreshed` / `unverified`) も出す。委譲の記録と receipt の schema は変えない。
+- review の attempt と receipt、advisor の出力には、解決後の ID を残す。系列名は残さない。
+- audit の行と、advisor の出力には、出どころ (`refreshed` / `unverified`) も出す。receipt の schema は変えない。
 
 ## 5. 過去の世代付き ID
 
 - rank、下限、author model の検査は、Codex の ID を系列に直してから判定する。`gpt-6.1-sol` と `gpt-5.6-sol` は、どちらも `sol` として有効である。表に無い系列は、従来どおり未知として拒否する。
 - `src/memory/curation-ledger.ts` の Codex の下限は、ID の列挙をやめ、系列が `sol` であることとする。§3.1 の module は依存を持たないので、memory 層から参照しても循環しない。
-- author model の導出で、候補の異なり値は系列で比べる。同じ系列なら、版が最大の ID を採る。同じ PR の作業中に世代が上がっても `ambiguous` にならない。`author-model-delegation-record.md` §3.2 手順 6 の比較を、この点だけ置き換える。
 - family の分離は変えない。author の系列の rank は review の受理と reviewer の選定に使わない (`blind-review-packet.md` §4.3)。Astra が書いた成果物も、ほかの系列と同じく Claude が審査する。
 
 ## 6. effort
@@ -194,7 +193,7 @@ DbC は次のとおりとする。
 | `selectLatestCodexModel` | 一覧の項目、系列、現在時刻 | 候補の最大の版の ID、無ければ undefined | 非表示、提供終了、別系列を返さない |
 | `resolveCodexModel` | 系列、経路 (GUI / CLI)、一覧の取得・cache・保存・時計の port | ID と出どころ、または §4.3 の reason | 1 回の起動で 1 回だけ呼ぶ。別系列へ替えず、既知の最新より古い版を返さない |
 
-oracle の `CANDIDATE-U-CXSER-001`〜`020` の正本は L7 とする。
+oracle の `CANDIDATE-U-CXSER-001`〜`020` (`016` は #3088 で撤去) の正本は L7 とする。
 
 ## 10. advisor への相談と実装順序
 
