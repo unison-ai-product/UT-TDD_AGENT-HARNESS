@@ -163,8 +163,6 @@ export function tooMany(a: string, b: string, c: string, d: string): unknown {
       "coding-policy-missing-rule",
       "coding-policy-missing-rule",
       "coding-policy-missing-rule",
-      "coding-policy-missing-rule",
-      "coding-policy-missing-rule",
       "coding-policy-unknown-rule",
     ]);
   });
