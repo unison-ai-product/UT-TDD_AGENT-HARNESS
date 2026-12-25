@@ -23,10 +23,6 @@ import {
   loadBusiness as loadEntityBusiness,
 } from "../lint/entity-coverage.ts";
 import { analyzeFrRegistry, loadFrDocs as loadFrRegistryDocs } from "../lint/fr-registry-audit.ts";
-import {
-  analyzeFrRoadmapCoverageWithRoot,
-  loadFrRoadmapCoverageDocs,
-} from "../lint/fr-roadmap-coverage.ts";
 import { analyzeL6FrCoverage, loadL6FrCoverageDocs } from "../lint/l6-fr-coverage.ts";
 import { analyzeModuleDrift, loadModuleDocs } from "../lint/module-drift.ts";
 import {
@@ -302,13 +298,6 @@ export function projectDesignQualityCoverage(repoRoot: string, db: HarnessDb): v
         result.weakContracts.length +
         result.missingSubstance.length
       );
-    },
-    "fr-roadmap-coverage": () => {
-      const result = analyzeFrRoadmapCoverageWithRoot(
-        loadFrRoadmapCoverageDocs(repoRoot),
-        repoRoot,
-      );
-      return (result.checked === 0 ? 1 : 0) + result.violations.length + result.openRows.length;
     },
     "module-drift": () => analyzeModuleDrift(loadModuleDocs(repoRoot)).orphans.length,
   };

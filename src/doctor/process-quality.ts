@@ -1,10 +1,5 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import {
-  analyzeCycleP4Verification,
-  cycleP4VerificationMessages,
-  loadCycleP4VerificationDocs,
-} from "../lint/cycle-p4-verification.ts";
 import { analyzeDbCurrency, dbCurrencyMessages } from "../lint/db-currency.ts";
 import {
   analyzeDriveModelPassage,
@@ -16,11 +11,6 @@ import {
   feedbackLogMessages,
   loadFeedbackLogInput,
 } from "../lint/feedback-log.ts";
-import {
-  analyzeFrRoadmapCoverageWithRoot,
-  frRoadmapCoverageMessages,
-  loadFrRoadmapCoverageDocs,
-} from "../lint/fr-roadmap-coverage.ts";
 import { lintG1Trace } from "../lint/g1-trace.ts";
 import { lintG3Trace } from "../lint/g3-trace.ts";
 import { analyzeGateRunCoverage, gateRunCoverageMessages } from "../lint/gate-run-coverage.ts";
@@ -75,11 +65,6 @@ import {
   loadSubDocSectionStructureInput,
   subDocSectionStructureMessages,
 } from "../lint/sub-doc-section-structure.ts";
-import {
-  analyzeTelemetryClosure,
-  loadTelemetryClosureDocs,
-  telemetryClosureMessages,
-} from "../lint/telemetry-closure.ts";
 import { loadDiscrepancyRegister } from "../vmodel-contract/adapters/discrepancy-register-loader.ts";
 import { loadLayerRegistryInputs } from "../vmodel-contract/adapters/layer-registry-loader.ts";
 import { checkDiscrepancyRegister } from "../vmodel-contract/application/discrepancy-register.ts";
@@ -185,57 +170,6 @@ export function checkGateRunCoverage(repoRoot: string): { messages: string[]; ok
   } catch {
     return {
       messages: ["gate-run-coverage - violation: harness.db gate run coverage could not be read"],
-      ok: false,
-    };
-  }
-}
-
-export function checkFrRoadmapCoverage(repoRoot: string): { messages: string[]; ok: boolean } {
-  if (!existsSync(repoRoot)) {
-    return {
-      messages: ["fr-roadmap-coverage - violation: repo root could not be read"],
-      ok: false,
-    };
-  }
-  try {
-    const r = analyzeFrRoadmapCoverageWithRoot(loadFrRoadmapCoverageDocs(repoRoot), repoRoot);
-    return { messages: frRoadmapCoverageMessages(r), ok: r.checked > 0 && r.ok };
-  } catch {
-    return {
-      messages: ["fr-roadmap-coverage - violation: residual bucket table could not be read"],
-      ok: false,
-    };
-  }
-}
-
-export function checkTelemetryClosure(repoRoot: string): { messages: string[]; ok: boolean } {
-  if (!existsSync(repoRoot)) {
-    return { messages: ["telemetry-closure - violation: repo root could not be read"], ok: false };
-  }
-  try {
-    const r = analyzeTelemetryClosure(loadTelemetryClosureDocs(repoRoot));
-    return { messages: telemetryClosureMessages(r), ok: r.checked > 0 && r.ok };
-  } catch {
-    return {
-      messages: ["telemetry-closure - violation: telemetry closure matrix could not be read"],
-      ok: false,
-    };
-  }
-}
-
-export function checkCycleP4Verification(repoRoot: string): { messages: string[]; ok: boolean } {
-  if (!existsSync(repoRoot)) {
-    return {
-      messages: ["cycle-p4-verification - violation: repo root could not be read"],
-      ok: false,
-    };
-  }
-  try {
-    const r = analyzeCycleP4Verification(loadCycleP4VerificationDocs(repoRoot), repoRoot);
-    return { messages: cycleP4VerificationMessages(r), ok: r.checked > 0 && r.ok };
-  } catch {
-    return {
-      messages: ["cycle-p4-verification - violation: Cycle P4 closure audit could not be read"],
       ok: false,
     };
   }

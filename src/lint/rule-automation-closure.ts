@@ -47,7 +47,7 @@ const VALID_STATUSES = new Set<RuleAutomationStatus>([
   "PO decision",
 ]);
 const OWNER_PATTERN =
-  /\b(doctor|plan-?lint|vmodel|hook|db|database|ci|projection|writer|analyzer|checker|lint|handover|fr-roadmap-coverage)\b/i;
+  /\b(doctor|plan-?lint|vmodel|hook|db|database|ci|projection|writer|analyzer|checker|lint|handover)\b/i;
 const JAPANESE_OWNER_PATTERN = /投影|書込み|解析器|チェッカー|検査器|引継ぎ/;
 
 function hasAutomationOwner(owner: string): boolean {

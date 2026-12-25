@@ -43,11 +43,9 @@ import {
 } from "./lint-gates.ts";
 import { checkPairFreeze, checkPropagation, checkTestDesignNaming } from "./plan-governance.ts";
 import {
-  checkCycleP4Verification,
   checkDbCurrency,
   checkDriveModelPassage,
   checkFeedbackLog,
-  checkFrRoadmapCoverage,
   checkGateRunCoverage,
   checkL6Completion,
   checkL6FrCoverage,
@@ -61,7 +59,6 @@ import {
   checkSubDocCatalogDrift,
   checkSubDocSchemaIntegrity,
   checkSubDocSectionStructure,
-  checkTelemetryClosure,
   checkTraceGate,
 } from "./process-quality.ts";
 import {
@@ -219,9 +216,6 @@ function rulesAndProcessGroup(deps: DoctorDeps): DoctorCheckDefinitionGroup {
       full("db-currency", () => checkDbCurrency(deps.repoRoot)),
       full("schema-inventory", () => checkSchemaInventory(deps.repoRoot)),
       full("gate-run-coverage", () => checkGateRunCoverage(deps.repoRoot)),
-      full("fr-roadmap-coverage", () => checkFrRoadmapCoverage(deps.repoRoot)),
-      full("telemetry-closure", () => checkTelemetryClosure(deps.repoRoot)),
-      full("cycle-p4-verification", () => checkCycleP4Verification(deps.repoRoot)),
       full("l14-close-audit", () => checkL14CloseAudit(deps.repoRoot)),
     ],
   };

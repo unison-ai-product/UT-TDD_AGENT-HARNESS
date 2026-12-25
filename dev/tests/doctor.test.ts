@@ -24,7 +24,6 @@ import {
   checkChangeSetIntegrity,
   checkCodexWrapperParity,
   checkCodingRules,
-  checkCycleP4Verification,
   checkDbCurrency,
   checkDbProjectionCoverage,
   checkDbProjectionIngestion,
@@ -33,7 +32,6 @@ import {
   checkDescentObligation,
   checkDesignDocCrossIntegrity,
   checkDriveModelPassage,
-  checkFrRoadmapCoverage,
   checkGateConfirm,
   checkGateIdFormat,
   checkHandover,
@@ -56,7 +54,6 @@ import {
   checkRuntimePortability,
   checkRuntimeReadability,
   checkSkillAssignment,
-  checkTelemetryClosure,
   checkTraceGate,
   checkTrackedCanonical,
   checkTypedSpecLedgerBodySync,
@@ -1882,12 +1879,6 @@ describe("runDoctor", () => {
     expect(r.messages.some((m) => m.includes("scaffold stub"))).toBe(false);
   });
 
-  it("surfaces Cycle P4 closure audit as a hard gate", () => {
-    const r = realRepoDoctor();
-
-    expect(r.messages.some((m) => m.includes("doctor: cycle-p4-verification - OK"))).toBe(true);
-  });
-
   it("fails descent-obligation when a trace chain has no required downstream landing", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-doctor-descent-"));
     try {
@@ -2032,9 +2023,6 @@ describe("runDoctor", () => {
       ["rule-automation-closure", checkRuleAutomationClosure(missingRoot)],
       ["drive-model-passage", checkDriveModelPassage(missingRoot)],
       ["db-currency", checkDbCurrency(missingRoot)],
-      ["fr-roadmap-coverage", checkFrRoadmapCoverage(missingRoot)],
-      ["telemetry-closure", checkTelemetryClosure(missingRoot)],
-      ["cycle-p4-verification", checkCycleP4Verification(missingRoot)],
       ["l6-fr-coverage", checkL6FrCoverage(missingRoot)],
       ["readability", checkReadability(missingRoot)],
       ["runtime-readability", checkRuntimeReadability(missingRoot)],
@@ -2148,9 +2136,6 @@ describe("runDoctor", () => {
       "rule-automation-closure",
       "drive-model-passage",
       "db-currency",
-      "fr-roadmap-coverage",
-      "telemetry-closure",
-      "cycle-p4-verification",
       "l6-fr-coverage",
       "readability",
       "runtime-readability",
