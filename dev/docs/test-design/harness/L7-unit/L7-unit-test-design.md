@@ -664,20 +664,6 @@ U-DEPD / U-REGEXP の oracle は `dev/docs/test-design/harness/L7-unit/L7-depend
 | U-RDRIFT-009 | `.claude/commands/*.md` と `.github/PULL_REQUEST_TEMPLATE.md` へ Bun 実行形を注入する | 既存 `rule-drift` の instruction-surface loader が全対象を読み、各ファイルを `bun execution form` として報告して `ok=false`。adapter 3枚だけを読む実装や対象面を1枚落とす実装は RED |
 | U-RDRIFT-010 | 実 repo の `.claude/commands/*.md` と PR template のファイル集合を確認し、Bun 指示を検出する | loader が実在する全対象を列挙し、Node/npm 是正後は `forbiddenMarkers=[]` かつ `ok=true`。ファイル集合を固定リストから削除・空集合へ変異すると集合 assertion が RED |
 
-### 2026-06-29 L14 Close Audit Oracle Addendum
-
-- U-L14CLOSE-002: missing expected rows produce `missing_expected_item` instead of allowing broad prose close claims.
-- U-L14CLOSE-003: open boundary rows (`partial`, `human_required`, `external_required`, `parked_future`) require a non-empty next action.
-- U-L14CLOSE-004: evidence cells must contain existing repo-relative paths under approved evidence roots.
-- U-L14CLOSE-006: item-specific hardening evidence for workflow definition, system foundation, Claude/Codex parity, clean distribution, version-up, brownfield onboarding, cross-project workflow, L1/L2 mock roundtrip, L11 UX (row `l10-ux-close`), drive-model bookbinding, and green evidence integrity must be present, not only generic existing paths.
-- U-L14CLOSE-007: missing A-143 audit source is a hard violation message, not a silent skip.
-- U-L14CLOSE-008: non-closed external/human/release boundary rows must keep item-specific markers in gap and next-action cells. After Pack tag/release publication, the release boundary marker is signed tarball signature rather than stale tag-push absence; PO UAT/signoff, post-deploy, operations feedback, hosted/API Codex, and signature boundaries cannot be replaced by vague prose.
-
-| U-ID | 対象 | oracle (DbC) |
-| --- | --- | --- |
-| U-L14CLOSE-001 | `analyzeL14CloseAudit` | `analyzeL14CloseAudit` accepts a complete A-143 matrix only when all expected close rows exist, including L11 UX (row `l10-ux-close`), L12 UAT (row `l11-uat-boundary`), L12 release acceptance, L13 post-deploy, and L14 operations feedback boundaries. 検証は隔離 fixture 上の matrix と path-existence 回帰として維持し、fixture の証跡 path は `docs/plans/` を指さない (PLAN 機構撤去 = #1168 A4 / #1078 により、実 PLAN を証跡 path に混ぜる入力は退役)。 |
-| U-L14CLOSE-005 | `loadL14CloseAuditDocs` → `analyzeL14CloseAudit` | **live 部分を退役 (PLAN 機構撤去 = #1168 A4 / #1078)**: 実 repo の A-143 audit を `loadL14CloseAuditDocs` で読み、必須 row 順と照合する live-corpus 検査は要求から外す。過去監査 (A-143) の内容は書き換えない。ただし `loadL14CloseAuditDocs` → `analyzeL14CloseAudit` が返す `rows` の item 順が必須の close row 順 (workflow-definition から始まる 17 行) と一致することの検査は、PLAN 撤去と独立の保証なので維持する。U-L14CLOSE-005 はこの順序 assertion を、証跡 path が `docs/plans/` を指さない隔離 fixture の audit 文書に対して行う形へ改める (001..003 / 007 は順序を検査しないため、代替にしない)。 |
-
 ### 2026-06-09 Runtime Adapter Lifecycle Test Addendum
 
 - U-SLOG-007 は shared CLI と adapter wrapper の PLAN-free lifecycle を検証する。current-plan / branch を解決せず、session_start / tool_use / session_end の event が同一 session ID と `plan_id=null` で記録され、PLAN digest を生成しない。

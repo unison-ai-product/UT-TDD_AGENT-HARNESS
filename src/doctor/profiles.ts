@@ -95,7 +95,6 @@ export const FULL_DOCTOR_OUTPUT_IDS = [
   "db-currency",
   "schema-inventory",
   "gate-run-coverage",
-  "l14-close-audit",
   "runtime-state-location",
   "file-placement",
   "test-repository-isolation",

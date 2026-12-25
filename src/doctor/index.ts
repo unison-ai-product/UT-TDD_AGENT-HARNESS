@@ -65,7 +65,6 @@ export {
   checkL6Completion,
   checkL6FrCoverage,
   checkL7Completion,
-  checkL14CloseAudit,
   checkPlaceholderDeps,
   checkRuleAutomationClosure,
   checkScreenImplPairFreeze,

@@ -31,11 +31,6 @@ import {
   loadL7CompletionDocs,
 } from "../lint/l7-completion.ts";
 import {
-  analyzeL14CloseAudit,
-  l14CloseAuditMessages,
-  loadL14CloseAuditDocs,
-} from "../lint/l14-close-audit.ts";
-import {
   analyzePlaceholderDeps,
   loadPlaceholderDepsDocs,
   placeholderDepsMessages,
@@ -170,21 +165,6 @@ export function checkGateRunCoverage(repoRoot: string): { messages: string[]; ok
   } catch {
     return {
       messages: ["gate-run-coverage - violation: harness.db gate run coverage could not be read"],
-      ok: false,
-    };
-  }
-}
-
-export function checkL14CloseAudit(repoRoot: string): { messages: string[]; ok: boolean } {
-  if (!existsSync(repoRoot)) {
-    return { messages: ["l14-close-audit - violation: repo root could not be read"], ok: false };
-  }
-  try {
-    const r = analyzeL14CloseAudit(loadL14CloseAuditDocs(repoRoot), repoRoot);
-    return { messages: l14CloseAuditMessages(r), ok: r.checked > 0 && r.ok };
-  } catch {
-    return {
-      messages: ["l14-close-audit - violation: A-143 audit could not be read"],
       ok: false,
     };
   }

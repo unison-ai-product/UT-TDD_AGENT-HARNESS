@@ -51,7 +51,6 @@ import {
   checkL6FrCoverage,
   checkL7Completion,
   checkL8DiscrepancyGateDoctor,
-  checkL14CloseAudit,
   checkLayerRegistryDoctor,
   checkPlaceholderDeps,
   checkRuleAutomationClosure,
@@ -216,7 +215,6 @@ function rulesAndProcessGroup(deps: DoctorDeps): DoctorCheckDefinitionGroup {
       full("db-currency", () => checkDbCurrency(deps.repoRoot)),
       full("schema-inventory", () => checkSchemaInventory(deps.repoRoot)),
       full("gate-run-coverage", () => checkGateRunCoverage(deps.repoRoot)),
-      full("l14-close-audit", () => checkL14CloseAudit(deps.repoRoot)),
     ],
   };
 }

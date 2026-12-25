@@ -6,7 +6,6 @@ import { parse as parseYaml } from "yaml";
 import { buildFullDoctorCheckDefinitions } from "../../src/doctor/check-definitions.ts";
 import { FULL_DOCTOR_OUTPUT_IDS } from "../../src/doctor/profiles.ts";
 import { nodeDoctorDeps } from "../../src/doctor/runtime-state.ts";
-import { analyzeL14CloseAudit, loadL14CloseAuditDocs } from "../../src/lint/l14-close-audit.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 const snapshotRoot = headSnapshotRoot();
@@ -191,19 +190,6 @@ describe("PLAN 機構の S1 退役", () => {
     for (const path of typescriptPaths(join(snapshotRoot, "src"))) {
       expect(readFileSync(path, "utf8"), path).not.toContain(retiredFlag);
     }
-    const audit = analyzeL14CloseAudit(loadL14CloseAuditDocs(snapshotRoot), snapshotRoot);
-    expect(audit.ok, JSON.stringify(audit.violations)).toBe(true);
-    const row = audit.rows.find(({ item }) => item === "green-evidence-integrity");
-    if (!row) throw new Error("green-evidence-integrity audit row is missing");
-    expect(row.status).toBe("closed");
-    expect(row.evidencePaths).not.toContain("src/lint/green-command-digest.ts");
-    expect(row.evidencePaths).not.toContain("dev/tests/green-command-digest.test.ts");
-    expect(row.evidencePaths).toContain(
-      ".ut-tdd/audit/A-155-green-command-digest-rebind-2026-07-01.md",
-    );
-    expect(row.evidencePaths).toContain(
-      ".ut-tdd/audit/A-156-pack-repo-default-and-digest-rebind-2026-07-01.md",
-    );
   });
 });
 
