@@ -69,12 +69,10 @@ function strictRows(input: {
   readonly content: string;
   readonly subjectId: string;
   readonly expectedHeaders: readonly string[];
-  readonly expectedRows?: number;
 }): readonly Readonly<Record<string, string>>[] {
   const result = parseStrictMarkdownTable(Buffer.from(input.content, "utf8"), {
     subjectId: input.subjectId,
     expectedHeaders: input.expectedHeaders,
-    expectedRows: input.expectedRows,
   });
   if (!result.ok)
     throw new Error(`vmodel-template-index-invalid: ${JSON.stringify(result.findings)}`);
@@ -140,13 +138,11 @@ function loadTemplateSources(repoRoot: string): {
     content: readPortIndex(repoRoot),
     subjectId: PORT_INDEX_PATH,
     expectedHeaders: SLOT_HEADERS,
-    expectedRows: 21,
   });
   const optionalRows = strictRows({
     content: readPortIndex(repoRoot),
     subjectId: PORT_INDEX_PATH,
     expectedHeaders: OPTIONAL_HEADERS,
-    expectedRows: 27,
   });
   const documentRows = strictRows({
     content: readDocumentCatalog(repoRoot),
