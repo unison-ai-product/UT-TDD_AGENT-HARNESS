@@ -7,6 +7,7 @@ import { FULL_DOCTOR_OUTPUT_IDS } from "../../src/doctor/profiles.ts";
 import { DEFERRED_LINTS } from "../../src/lint/lint-wiring.ts";
 import { checkSchemaInventory } from "../../src/lint/schema-inventory-inputs.ts";
 import {
+  createIndexSql,
   createTableSql,
   HARNESS_DB_INDEXES,
   HARNESS_DB_TABLES,
@@ -197,10 +198,22 @@ describe("schema-inventory doctor wiring (AC-036 b / #1128)", () => {
       expect(JSON.stringify(table?.checks)).not.toContain("plan_alias");
     }
 
-    const manifestRoot = repoWithDb((db) => db.setUserVersion(31));
+    const manifestRoot = repoWithDb((db) => {
+      for (const table of v31?.tables ?? []) {
+        if (retiredV33Tables.has(table.name)) db.exec(createTableSql(table));
+      }
+      for (const index of v31?.indexes ?? []) {
+        if (retiredV33Indexes.has(index.name)) db.exec(createIndexSql(index));
+      }
+      db.setUserVersion(31);
+    });
     writeRaw(manifestRoot, MANIFESTS, trackedManifests);
     writeRaw(manifestRoot, TRANSITIONS, trackedTransitions);
     expect(checkSchemaInventory(manifestRoot).ok).toBe(true);
+    const currentRoot = repoWithDb();
+    writeRaw(currentRoot, MANIFESTS, trackedManifests);
+    writeRaw(currentRoot, TRANSITIONS, trackedTransitions);
+    expect(checkSchemaInventory(currentRoot).ok).toBe(true);
 
     const root = repoWithDb();
     const db = openHarnessDb(join(root, ".ut-tdd", "harness.db"), { repoRoot: root });

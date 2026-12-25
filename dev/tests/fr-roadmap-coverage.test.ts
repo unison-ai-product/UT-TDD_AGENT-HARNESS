@@ -21,7 +21,6 @@ const compliant = `# A-TEST
 | R6 DDD | FR-L1-50 | add-feature carry | partial | Matrix PLAN/WBS | \`scheduled\` |
 | R7 Graph | A-124 addendum | L7 | partial | Residual PLAN | \`scheduled\` |
 | R8 MCP | A-125 addendum | L7 | partial | PO decision | \`PO decision\` |
-| R9 Export | A-126 addendum | L7 | partial | Export PLAN | \`scheduled\` |
 
 ## Next
 `;
@@ -40,7 +39,6 @@ const closed = `# A-TEST
 | R6 DDD | FR-L1-50 | add-feature carry | closed | PLAN-L7-50 WBS-L7-50-R6 | \`closed\` |
 | R7 Graph | A-124 addendum | L7 | closed | PLAN-L7-50 WBS-L7-50-R7 | \`closed\` |
 | R8 MCP | A-125 addendum | L7 | closed | PLAN-L7-50 WBS-L7-50-R8 | \`closed\` |
-| R9 Export | A-126 addendum | L7 | closed | PLAN-L7-50 WBS-L7-50-R9 | \`closed\` |
 
 ## Residual Feature Closure Evidence
 
@@ -54,7 +52,6 @@ const closed = `# A-TEST
 | R6 | docs/design/harness/L3-functional/functional-requirements.md#§3 | src/lint/ddd-tdd-rules.ts | tests/ddd-tdd-rules.test.ts | doctor fr-roadmap-coverage + npm test | \`closed\` |
 | R7 | .ut-tdd/audit/A-124-cross-artifact-graph-tooling.md | src/lint/relation-graph.ts | tests/relation-graph.test.ts | doctor fr-roadmap-coverage + npm test | \`closed\` |
 | R8 | .ut-tdd/audit/A-125-mcp-external-verification-profile-scope.md | src/lint/readability.ts | tests/readability.test.ts | doctor fr-roadmap-coverage + npm test | \`closed\` |
-| R9 | .ut-tdd/audit/A-126-canonical-document-export.md | src/export/document-export.ts | tests/document-export.test.ts | doctor fr-roadmap-coverage + npm test | \`closed\` |
 
 ## Next
 `;
@@ -64,19 +61,19 @@ describe("fr-roadmap-coverage lint", () => {
     const r = analyzeFrRoadmapCoverage([{ file: "A.md", content: compliant }]);
 
     expect(r.ok).toBe(false);
-    expect(r.rows).toHaveLength(9);
-    expect(r.openRows).toHaveLength(9);
-    expect(frRoadmapCoverageMessages(r)[0]).toContain("non-closed 9");
+    expect(r.rows).toHaveLength(8);
+    expect(r.openRows).toHaveLength(8);
+    expect(frRoadmapCoverageMessages(r)[0]).toContain("non-closed 8");
   });
 
   it("U-FRC-002: fails missing/ambiguous residual rows", () => {
-    const content = compliant.replace("| R9 Export |", "| RX Export |");
+    const content = compliant.replace("| R8 MCP |", "| RX MCP |");
     const r = analyzeFrRoadmapCoverage([{ file: "A.md", content }]);
 
     expect(r.ok).toBe(false);
     expect(r.violations).toContainEqual({
       file: "A.md",
-      bucket: "R9",
+      bucket: "R8",
       reason: "missing_expected_bucket",
     });
   });
@@ -86,9 +83,9 @@ describe("fr-roadmap-coverage lint", () => {
     const r = analyzeFrRoadmapCoverageWithRoot([{ file: "A.md", content: closed }], root);
 
     expect(r.ok).toBe(true);
-    expect(r.rows).toHaveLength(9);
-    expect(r.closureRows).toHaveLength(9);
-    expect(frRoadmapCoverageMessages(r)[0]).toContain("closure=9");
+    expect(r.rows).toHaveLength(8);
+    expect(r.closureRows).toHaveLength(8);
+    expect(frRoadmapCoverageMessages(r)[0]).toContain("closure=8");
 
     // PLAN / WBS 列は任意の文脈情報であり、空欄でも実在しない path でも違反にしない。
     const blank = closed.replace(
@@ -127,7 +124,7 @@ describe("fr-roadmap-coverage lint", () => {
     expect(frRoadmapCoverageMessages(r)[0]).toContain("violation");
   });
 
-  it("U-FRC-005: current A-133 audit closes R1-R9 with closure evidence", () => {
+  it("U-FRC-005: current A-133 audit closes R1-R8 with closure evidence", () => {
     const docs = loadFrRoadmapCoverageDocs(process.cwd());
     const r = analyzeFrRoadmapCoverageWithRoot(docs, process.cwd());
 
@@ -142,7 +139,6 @@ describe("fr-roadmap-coverage lint", () => {
       "R6",
       "R7",
       "R8",
-      "R9",
     ]);
     expect(r.openRows).toEqual([]);
     expect(r.closureRows.map((row) => row.bucket)).toEqual([
@@ -154,7 +150,6 @@ describe("fr-roadmap-coverage lint", () => {
       "R6",
       "R7",
       "R8",
-      "R9",
     ]);
   });
 
@@ -169,7 +164,7 @@ describe("fr-roadmap-coverage lint", () => {
   it("CANDIDATE-U-LGTRANS-011: a record citing old paths passes in both placements", () => {
     const old = analyzeCited("old");
     expect(old.violations).toEqual([]);
-    expect(old.closureRows).toHaveLength(9);
+    expect(old.closureRows).toHaveLength(8);
     expect(analyzeCited("new")).toEqual(old);
   });
 

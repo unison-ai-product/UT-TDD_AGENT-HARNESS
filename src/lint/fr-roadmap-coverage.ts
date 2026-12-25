@@ -66,7 +66,7 @@ export interface FrRoadmapCoverageResult {
 const SECTION_RE = /^##\s+Residual Feature Buckets\s*$/m;
 const CLOSURE_SECTION_RE = /^##\s+Residual Feature Closure Evidence\s*$/m;
 const NEXT_SECTION_RE = /^##\s+/m;
-const EXPECTED_BUCKETS = ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9"] as const;
+const EXPECTED_BUCKETS = ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8"] as const;
 const VALID_STATUSES = new Set<FrRoadmapCoverageStatus>([
   "closed",
   "scheduled",

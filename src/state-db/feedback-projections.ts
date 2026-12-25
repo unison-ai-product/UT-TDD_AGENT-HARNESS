@@ -1,4 +1,3 @@
-import { emitFeedbackEvents } from "../feedback/engine.ts";
 import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
 import {
   appendFeedbackLifecycleBatch,
@@ -7,6 +6,7 @@ import {
   loadFeedbackLifecycle,
   resolveFeedbackLifecycle,
 } from "../shared/feedback-lifecycle.ts";
+import { emitDbFeedbackEvents } from "./feedback-events.ts";
 import type { HarnessDb } from "./index.ts";
 import {
   analyzeRefactorCandidates,
@@ -385,8 +385,7 @@ export function projectVerificationDefectRoutingRefactorCandidates(
 }
 
 export function projectFeedbackEvents(db: HarnessDb, deps: FeedbackProjectionDeps): void {
-  emitFeedbackEvents(db, {
-    includePostMergeBackstop: false,
+  emitDbFeedbackEvents(db, {
     nowIso: deps.nowIso,
     stableId: deps.stableId,
     writeEvent: (event) =>
