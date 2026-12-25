@@ -14,6 +14,7 @@ import {
   harnessLaneEvidenceSteps,
   isWindowsShardAggregateSuccessStep,
   nodeGenerationTailSteps,
+  pinnedAction,
   runtimeLegShapeProblems,
   unitDoneSteps,
   WINDOWS_SHARD_REGRESSION_STEPS,
@@ -147,12 +148,12 @@ const PULL_REQUEST_ACTIVITY_TYPES = new Set(
 );
 
 const SOURCE_REQUIRED_STEPS = [
-  { label: "checkout@v5", any: ["actions/checkout@v5"] },
+  { label: "checkout", any: ["actions/checkout (pinned)"] },
   // Issue #472 (S1-c, PLAN-L7-522): source CI の harness 実行系は node/npm route のみを
   // required step とする。setup-bun は撤去済み。tests 側の実 bun spawn は Issue #506 /
   // PR #508 で退役済みで、残存 debt は src/cli/distribution.ts の 2 件のみ
   // (Issue #134 / PLAN-L7-462 の別 exit criteria に帰属する)。
-  { label: "setup-node@v4", any: ["actions/setup-node@v4"] },
+  { label: "setup-node", any: ["actions/setup-node (pinned)"] },
   { label: "frozen install", any: ["npm ci"] },
   { label: "github guard", any: ["github guard"] },
   { label: "design protection", any: ["github design-protection"] },
@@ -165,8 +166,8 @@ const SOURCE_REQUIRED_STEPS = [
 ] as const;
 
 const PACK_REQUIRED_STEPS = [
-  { label: "checkout@v5", any: ["actions/checkout@v5"] },
-  { label: "setup-node@v4", any: ["actions/setup-node@v4"] },
+  { label: "checkout", any: ["actions/checkout (pinned)"] },
+  { label: "setup-node", any: ["actions/setup-node (pinned)"] },
   { label: "frozen install", any: ["npm ci --no-audit --no-fund"] },
   { label: "typecheck", any: ["npm run typecheck"] },
   { label: "pack tests", any: ["npm run test:pack"] },
@@ -257,7 +258,7 @@ function workflowStep(value: unknown): value is WorkflowStep {
 }
 
 function stepText(step: WorkflowStep): string {
-  return [step.name, step.uses, step.run].filter(Boolean).join("\n");
+  return [step.name, step.uses && pinnedAction(step.uses), step.run].filter(Boolean).join("\n");
 }
 
 function hasStep(steps: WorkflowStep[], needles: readonly string[]): boolean {
@@ -314,7 +315,7 @@ const LANE_SKIPPABLE_FULL_ONLY_STEP_MATCHERS: readonly ((text: string) => boolea
   (text) => text.includes("npm run test:vitest-snapshot -- "),
   (text) =>
     text === "write Windows shard evidence\nnode dev/scripts/windows-ci-shard-evidence.mjs shard",
-  (text) => text === "upload Windows shard evidence\nactions/upload-artifact@v4",
+  (text) => text === "upload Windows shard evidence\nactions/upload-artifact (pinned)",
   isWindowsShardAggregateSuccessStep,
   (text) => text.includes("audit quality"),
   (text) => text.includes("src/cli.ts doctor") && !text.includes("--profile source-doc-lane"),
@@ -374,9 +375,9 @@ const run = (name: string, command: string, condition?: string): Record<string, 
   step(name, { ...(condition ? { if: condition } : {}), run: command });
 const commonSteps = (setupNodeName: string) =>
   [
-    step("checkout", { uses: "actions/checkout@v5", with: { "fetch-depth": 0 } }),
+    step("checkout", { uses: "actions/checkout (pinned)", with: { "fetch-depth": 0 } }),
     step(setupNodeName, {
-      uses: "actions/setup-node@v4",
+      uses: "actions/setup-node (pinned)",
       with: { "node-version": "24.22.3", cache: "npm" },
     }),
     run("install deps (frozen)", "npm ci --no-audit --no-fund"),
@@ -435,7 +436,10 @@ const RUNTIME_STEP_MANIFESTS: Record<(typeof RUNTIME_LEGS)[number], readonly obj
 };
 
 function canonicalSemantic(value: unknown, key = ""): unknown {
-  if (typeof value === "string") return key === "run" ? normalizedRun(value) : value;
+  if (typeof value === "string") {
+    if (key === "uses") return pinnedAction(value);
+    return key === "run" ? normalizedRun(value) : value;
+  }
   if (Array.isArray(value)) return value.map((item) => canonicalSemantic(item));
   if (value && typeof value === "object")
     return Object.fromEntries(
@@ -852,7 +856,7 @@ const PULL_REQUEST_INPUT_EXPRESSIONS = [
   "github.head_ref",
 ] as const;
 const ATTESTATION_REQUIRED_STEPS: readonly RequiredStepSpec[] = [
-  { label: "checkout@v5", any: ["actions/checkout@v5"] },
+  { label: "checkout", any: ["actions/checkout (pinned)"] },
   { label: "attest-build-provenance", any: ["actions/attest-build-provenance"] },
   { label: "custody issue", any: ["review-custody-runner.ts issue"] },
   { label: "custody admit", any: ["review-custody-runner.ts admit"] },

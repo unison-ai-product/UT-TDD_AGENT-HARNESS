@@ -272,6 +272,16 @@ describe("github-ci-policy lint", () => {
     }
   });
 
+  it("Action の版上げと commit SHA の固定は通し、branch の参照は拒否する (#3088 C-13)", () => {
+    const pin = (ref: string) =>
+      SOURCE_WORKFLOW.replaceAll(/(uses: "?actions\/[a-z-]+)@v\d+/g, `$1@${ref}`);
+    expect(pin("v9")).not.toBe(SOURCE_WORKFLOW);
+    for (const ref of ["v9", "v9.1.2", "a".repeat(40)])
+      expect(analyzeGithubCiPolicy(docs(pin(ref))).violations, ref).toEqual([]);
+    for (const ref of ["main", "a".repeat(7)])
+      expect(analyzeGithubCiPolicy(docs(pin(ref))).ok, ref).toBe(false);
+  });
+
   it("U-CIPOL-018: accepts only successful harness and Node generation results", () => {
     const harnessJobs = [
       "classify",
@@ -1014,7 +1024,7 @@ describe("github-ci-policy lint", () => {
           "classify",
           (step) => step.uses === "actions/setup-node@v4",
           (step) => {
-            step.uses = "actions/setup-node@v3";
+            step.uses = "actions/setup-node@main";
           },
         ),
         "classify",

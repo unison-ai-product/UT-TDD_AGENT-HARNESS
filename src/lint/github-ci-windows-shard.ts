@@ -1,6 +1,11 @@
 // Issue #1063: Windows shard matrix と証跡の workflow 契約。
 import { WINDOWS_SHARD_IDS } from "./windows-ci-shard-admission.ts";
 
+/** Action の名前だけを比べる。版 tag (vN) と commit SHA の固定は同じに扱い、branch など動く参照は一致させない。 */
+export function pinnedAction(uses: string): string {
+  return uses.replace(/@(?:v\d+(?:\.\d+)*|[0-9a-f]{40})$/, " (pinned)");
+}
+
 export const githubExpression = (expression: string): string =>
   ["$", `{{ ${expression} }}`].join("");
 
@@ -48,7 +53,7 @@ export function harnessLaneEvidenceSteps(
     },
     {
       name: `upload ${legLabel} evidence`,
-      uses: "actions/upload-artifact@v4",
+      uses: "actions/upload-artifact (pinned)",
       with: {
         name: `harness-lane-${githubExpression("steps.lane-evidence.outputs.leg")}-run-${runId}-attempt-${attempt}-evidence`,
         path: `${temp}/lane-evidence.json`,
@@ -62,7 +67,7 @@ export function harnessLaneEvidenceSteps(
 export const unitReportUploadStep = (unit: string, report: string, suffix = ""): object => ({
   name: `upload unit vitest report (${unit.replace("harness-check-", "")})`,
   if: githubExpression("always()"),
-  uses: "actions/upload-artifact@v4",
+  uses: "actions/upload-artifact (pinned)",
   with: {
     name: `unit-report-${unit}${suffix}-attempt-${attempt}`,
     path: `${temp}/${report}`,
@@ -90,7 +95,7 @@ export function unitDoneSteps(unit: string, report?: string, sharded = false): r
     },
     {
       name: `upload unit done marker (${label})`,
-      uses: "actions/upload-artifact@v4",
+      uses: "actions/upload-artifact (pinned)",
       with: {
         name: `unit-done-${unit}${suffix}-attempt-${attempt}`,
         path: `${temp}/unit-done.json`,
@@ -130,7 +135,7 @@ export function aggregateSuccessSteps(spec: AggregateSuccessStepSpec): readonly 
     {
       name: spec.uploadName,
       ...condition,
-      uses: "actions/upload-artifact@v4",
+      uses: "actions/upload-artifact (pinned)",
       with: {
         name: `${prefix}-${slot}-run-${runId}-attempt-${attempt}-success`,
         path: `${temp}/${spec.successFile}`,
@@ -163,7 +168,7 @@ export const windowsShardAggregateSuccessSteps = () =>
 
 export const isWindowsShardAggregateSuccessStep = (text: string): boolean =>
   text === "write Windows shard aggregate success marker\nnode dev/scripts/ci-unit-done.mjs" ||
-  text === "upload Windows shard aggregate success marker\nactions/upload-artifact@v4";
+  text === "upload Windows shard aggregate success marker\nactions/upload-artifact (pinned)";
 
 /** node generation の証跡の upload と、その後の完了印 (#2524)。 */
 export const nodeGenerationTailSteps = (lane: string): readonly object[] => {
@@ -171,7 +176,7 @@ export const nodeGenerationTailSteps = (lane: string): readonly object[] => {
   return [
     {
       name: `upload sealed Node generation evidence (${lane})`,
-      uses: "actions/upload-artifact@v4",
+      uses: "actions/upload-artifact (pinned)",
       with: {
         name: `${lane}-run-${runId}-attempt-${attempt}-evidence`,
         path: `${temp}/node-generation-evidence.json\ndist/node-generations`,
@@ -213,7 +218,7 @@ export const WINDOWS_SHARD_REGRESSION_STEPS = [
   {
     name: "upload Windows shard evidence",
     if: full,
-    uses: "actions/upload-artifact@v4",
+    uses: "actions/upload-artifact (pinned)",
     with: {
       name: `windows-shard-${githubExpression("steps.shard-evidence.outputs.index")}-of-3-run-${runId}-attempt-${attempt}-evidence`,
       path: `${temp}/shard-evidence.json`,
@@ -229,15 +234,15 @@ export const WINDOWS_SHARD_REGRESSION_STEPS = [
 
 export function harnessAggregateSteps(requiredCommand: string): readonly object[] {
   return [
-    { name: "checkout", uses: "actions/checkout@v5", with: { "fetch-depth": 0 } },
+    { name: "checkout", uses: "actions/checkout (pinned)", with: { "fetch-depth": 0 } },
     {
       name: "setup node (aggregate admission runtime)",
-      uses: "actions/setup-node@v4",
+      uses: "actions/setup-node (pinned)",
       with: { "node-version": "24.22.3" },
     },
     {
       name: "download Node generation evidence",
-      uses: "actions/download-artifact@v4",
+      uses: "actions/download-artifact (pinned)",
       with: {
         pattern: "node-generation-*-run-*-attempt-*",
         path: evidenceDirectory,
@@ -245,7 +250,7 @@ export function harnessAggregateSteps(requiredCommand: string): readonly object[
     },
     {
       name: "download harness lane evidence",
-      uses: "actions/download-artifact@v4",
+      uses: "actions/download-artifact (pinned)",
       with: {
         pattern: "harness-lane-*-run-*-attempt-*",
         path: evidenceDirectory,
@@ -254,7 +259,7 @@ export function harnessAggregateSteps(requiredCommand: string): readonly object[
     },
     {
       name: "download Windows shard evidence",
-      uses: "actions/download-artifact@v4",
+      uses: "actions/download-artifact (pinned)",
       with: {
         pattern: "windows-shard-*-run-*-attempt-*",
         path: evidenceDirectory,
@@ -337,7 +342,7 @@ export function harnessSelectionSteps(): readonly object[] {
     {
       name: "download unit vitest reports",
       if: always,
-      uses: "actions/download-artifact@v4",
+      uses: "actions/download-artifact (pinned)",
       with: {
         pattern: "unit-report-*-attempt-*",
         path: UNIT_REPORT_DIRECTORY,
@@ -347,7 +352,7 @@ export function harnessSelectionSteps(): readonly object[] {
     {
       name: "download unit done markers",
       if: always,
-      uses: "actions/download-artifact@v4",
+      uses: "actions/download-artifact (pinned)",
       with: {
         pattern: "unit-done-*-attempt-*",
         path: UNIT_REPORT_DIRECTORY,
