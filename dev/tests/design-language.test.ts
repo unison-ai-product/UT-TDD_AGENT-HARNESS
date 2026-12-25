@@ -16,7 +16,8 @@ describe("design-language lint", () => {
     ]);
 
     expect(result.ok).toBe(false);
-    expect(result.violations.map((v) => v.reason)).toEqual(["english-heading", "english-prose"]);
+    // 見出しは判定せず、日本語がほとんど無い段落だけを止める (#3088 C-28)。
+    expect(result.violations.map((v) => [v.reason, v.line])).toEqual([["english-prose", 3]]);
     expect(designLanguageMessages(result)[0]).toContain("design-language - violation");
   });
 
@@ -40,6 +41,14 @@ describe("design-language lint", () => {
     ]);
 
     expect(result.ok).toBe(true);
+    expect(result.violations).toEqual([]);
+  });
+
+  it("passes a paragraph that carries Japanese even when a line lists English terms", () => {
+    const result = analyzeDesignLanguage([
+      doc("# Harness Policy Guard\n\nNode Toolchain Provenance Manifest\nは、導入時の検証に使う記録である。"),
+    ]);
+
     expect(result.violations).toEqual([]);
   });
 

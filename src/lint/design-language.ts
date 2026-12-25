@@ -12,7 +12,7 @@ export interface DesignLanguageViolation {
   path: string;
   line: number;
   excerpt: string;
-  reason: "english-heading" | "english-prose";
+  reason: "english-prose";
 }
 
 export interface DesignLanguageResult {
@@ -29,6 +29,9 @@ const DESIGN_LANGUAGE_ROOTS = [
 ] as const;
 
 const JAPANESE_PATTERN = /[\u3040-\u30ff\u3400-\u9fff]/;
+const JAPANESE_CHARS = /[\u3040-\u30ff\u3400-\u9fff]/g;
+/** 段落の文字のうち日本語がこの割合に届かなければ、日本語がほとんど無いとみなす。 */
+const MIN_JAPANESE_RATIO = 0.1;
 const ENGLISH_WORD_PATTERN = /\b[A-Za-z][A-Za-z'-]{2,}\b/g;
 const INLINE_CODE_PATTERN = /`[^`]*`/g;
 const URL_PATTERN = /https?:\/\/\S+/g;
@@ -132,41 +135,64 @@ function shouldIgnoreLine(line: string, inFrontmatter: boolean): boolean {
   if (/^```/.test(trimmed)) return true;
   if (/^<!--/.test(trimmed)) return true;
   if (isMarkdownIdentifierRow(trimmed)) return true;
-  if (!/[A-Za-z]/.test(trimmed)) return true;
-  return JAPANESE_PATTERN.test(trimmed);
+  return false;
+}
+
+type Paragraph = { line: number; text: string }[];
+
+/** 本文の段落。空行・見出し・code fence で区切る。見出し自体は判定しない (#3088 C-28)。 */
+function paragraphs(text: string): Paragraph[] {
+  const found: Paragraph[] = [];
+  let current: Paragraph | null = null;
+  let inCode = false;
+  let inFrontmatter = false;
+  text.split(/\r?\n/).forEach((line, index) => {
+    const trimmed = line.trim();
+    if (index === 0 && trimmed === "---") {
+      inFrontmatter = true;
+      return;
+    }
+    if (inFrontmatter && trimmed === "---") {
+      inFrontmatter = false;
+      return;
+    }
+    const fence = /^```/.test(trimmed);
+    if (fence) inCode = !inCode;
+    if (fence || trimmed === "" || /^#{1,6}\s+/.test(trimmed)) {
+      current = null;
+      return;
+    }
+    if (inCode || shouldIgnoreLine(line, inFrontmatter)) return;
+    if (current === null) {
+      current = [];
+      found.push(current);
+    }
+    current.push({ line: index + 1, text: trimmed });
+  });
+  return found;
+}
+
+function lacksJapanese(paragraph: Paragraph): boolean {
+  const prose = paragraph.map(({ text }) => stripNonProse(text)).join(" ");
+  const japanese = prose.match(JAPANESE_CHARS)?.length ?? 0;
+  const latin = prose.match(/[A-Za-z]/g)?.length ?? 0;
+  return japanese < (japanese + latin) * MIN_JAPANESE_RATIO;
 }
 
 export function analyzeDesignLanguage(docs: DesignLanguageDoc[]): DesignLanguageResult {
   const violations: DesignLanguageViolation[] = [];
   for (const doc of docs) {
-    let inCode = false;
-    let inFrontmatter = false;
-    const lines = doc.text.split(/\r?\n/);
-    for (let index = 0; index < lines.length; index += 1) {
-      const line = lines[index];
-      const trimmed = line.trim();
-      if (index === 0 && trimmed === "---") {
-        inFrontmatter = true;
-        continue;
-      }
-      if (inFrontmatter && index > 0 && trimmed === "---") {
-        inFrontmatter = false;
-        continue;
-      }
-      if (/^```/.test(trimmed)) {
-        inCode = !inCode;
-        continue;
-      }
-      if (inCode || shouldIgnoreLine(line, inFrontmatter)) continue;
-      const words = countEnglishWords(line);
-      const isHeading = /^#{1,6}\s+/.test(trimmed);
-      const threshold = isHeading ? 2 : 4;
-      if (words < threshold) continue;
+    for (const paragraph of paragraphs(doc.text)) {
+      // 日本語の無い行に英単語が 4 語以上並び、段落全体にも日本語がほとんど無いときだけ止める。
+      const english = paragraph.find(
+        ({ text }) => !JAPANESE_PATTERN.test(text) && countEnglishWords(text) >= 4,
+      );
+      if (!english || !lacksJapanese(paragraph)) continue;
       violations.push({
         path: doc.path,
-        line: index + 1,
-        excerpt: trimmed.slice(0, 120),
-        reason: isHeading ? "english-heading" : "english-prose",
+        line: english.line,
+        excerpt: english.text.slice(0, 120),
+        reason: "english-prose",
       });
     }
   }
