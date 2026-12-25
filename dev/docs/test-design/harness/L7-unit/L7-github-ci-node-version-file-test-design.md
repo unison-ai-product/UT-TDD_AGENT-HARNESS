@@ -17,7 +17,7 @@ issue: 1873
 source workflow と Pack template は `node-version-file: .node-version` を要求し、consumer template は literal を保って
 `NODE_TOOLCHAIN_POLICY.nodeVersion` との一致を要求する。`U-CIPOL-040` / `U-CIPOL-041` は「pin が `24.22.3` と一致する」
 比較であり、Green で「`node-version-file: .node-version` を持つ」比較へ読み替える（版の値の一致は `toolchain-pin` の
-`U-TOOLPIN-001` が `.node-version` について担う）。実装済みの正式 ID である (#3088 C-12)。コードの中の版は `src/runtime/node-bootstrap.ts` の
+`U-TOOLPIN-001` が `.node-version` について担う）。実装済みの正式 ID である (#3088 C-12)。コードの中の版は `src/shared/node-version.ts` の
 `REVIEWED_NODE_VERSION` だけに書き、`NODE_TOOLCHAIN_POLICY`・`CONSUMER_CI_WORKFLOW`・`build-node.mjs` はそこから読む。
 
 | ID | 対象・入力 | 期待 / Red にする変異 |

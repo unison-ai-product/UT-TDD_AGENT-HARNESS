@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { satisfies, valid, validRange } from "semver";
-import { REVIEWED_NODE_VERSION } from "../runtime/node-bootstrap.ts";
+import { REVIEWED_NODE_VERSION } from "../shared/node-version.ts";
 
 export const NODE_TOOLCHAIN_POLICY = {
   phase: "node_production",

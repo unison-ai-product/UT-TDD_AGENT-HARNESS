@@ -19,13 +19,12 @@ import {
 import { builtinModules } from "node:module";
 import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { releaseDirectoryLock } from "../shared/directory-lock.ts";
+import { REVIEWED_NODE_VERSION } from "../shared/node-version.ts";
 import { contained, NodeBootstrapError } from "./node-bootstrap-path.ts";
 import { type GenerationInputName, selectGenerationInput } from "./node-generation-inputs.ts";
 import { acquireNodePublishLease } from "./node-publish-lease.ts";
 
-export { NodeBootstrapError };
-/** 審査済みの Node の版。コードの中の版はここだけに書き、`.node-version` との一致は toolchain-pin が検査する。 */
-export const REVIEWED_NODE_VERSION = "v24.22.3";
+export { NodeBootstrapError, REVIEWED_NODE_VERSION };
 export const REVIEWED_NPM_VERSION = "11.19.1";
 export const NODE_GENERATIONS = "dist/node-generations";
 export const NODE_LEASE = "dist/node-publish.lock";

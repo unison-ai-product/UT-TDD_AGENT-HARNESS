@@ -159,6 +159,7 @@ function buildFixture(layout: "old" | "moved" | "mixed", invalid?: "missing" | "
     "src/setup/vmodel-template-assets.ts",
     "src/schema/file-placement.ts",
     "src/schema/file-placement-table.ts",
+    "src/shared/node-version.ts",
   ];
   for (const path of files) {
     const source = join(snapshotRoot, path);

@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { REVIEWED_NODE_VERSION } from "../../src/runtime/node-bootstrap.ts";
+import { REVIEWED_NODE_VERSION } from "../../src/shared/node-version.ts";
 import {
   createPackSourceMappingResolver,
   selectPackBuildInputs,
