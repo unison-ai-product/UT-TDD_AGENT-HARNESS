@@ -10,7 +10,7 @@ import {
 import { modelProviderFromId } from "../../src/schema/index.ts";
 import { modelOverrideSchema } from "../../src/schema/team.ts";
 import { BUILTIN_GITHUB_TEMPLATES } from "../../src/setup/templates.ts";
-import { resolveDesignRoot } from "../../src/shared/design-root.ts";
+import { resolveDesignRoot, resolveTemplateSourcePath } from "../../src/shared/design-root.ts";
 import { buildAdvisorDecision } from "../../src/team/advisor-policy.ts";
 import { authorModelDenial } from "../../src/team/author-model.ts";
 import { canonicalModelId } from "../../src/team/canonical-model-id.ts";
@@ -73,6 +73,28 @@ describe("U-MODELID-SSOT: model ID single source of truth", () => {
       if (disk.replaceAll("\r\n", "\n") !== content.replaceAll("\r\n", "\n")) {
         mismatches.push(`${name}: mirror content diverged from builtin`);
       }
+    }
+    expect(mismatches).toEqual([]);
+  });
+
+  it("(c) github template sources match BUILTIN_GITHUB_TEMPLATES (#872)", () => {
+    // 導入先に届くのは builtin。この 2 件は builtin だけが持つ (生成物と、Pack に src で届く写し)。
+    const builtinOnly = new Set(["common/.gitattributes", "common/ut-tdd.mjs"]);
+    // CODEOWNERS の桁そろえは意味を持たない (templates.ts の行は別の検査が固定している)。
+    const comparable = (name: string, text: string) => {
+      const lf = text.replaceAll("\r\n", "\n");
+      return name === "team/CODEOWNERS" ? lf.replace(/ +/g, " ") : lf;
+    };
+    const mismatches: string[] = [];
+    for (const [name, content] of Object.entries(BUILTIN_GITHUB_TEMPLATES)) {
+      if (name.startsWith("adapter/") || builtinOnly.has(name)) continue;
+      const diskPath = join(
+        repoRoot,
+        resolveTemplateSourcePath(repoRoot, `docs/templates/github/${name}`),
+      );
+      if (!existsSync(diskPath)) mismatches.push(`${name}: source file missing`);
+      else if (comparable(name, readFileSync(diskPath, "utf8")) !== comparable(name, content))
+        mismatches.push(`${name}: source content diverged from builtin`);
     }
     expect(mismatches).toEqual([]);
   });
