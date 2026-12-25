@@ -1,4 +1,3 @@
-import { join } from "node:path";
 // Hook 配線の単一定義源: 生成 settings.json / hooks.json の command は project-hook lint の
 // wrapper 正規形から構築する (gate 要求と setup 生成物の再乖離防止、PLAN-RECOVERY-06)。
 import { CODEX_AGENT_MATCHER } from "../lint/codex-hook-adapter-policy.ts";
@@ -8,10 +7,9 @@ import { CLAUDE_CODE_VERSION_FLOOR } from "../runtime/claude-version-floor.ts";
 // model ID は SSoT (src/team/model-policy.ts MODEL_IDS) 参照のみ。生 literal の二重保持は
 // 世代 drift の温床 (A-177 F-5 / PLAN-L7-256: templates が opus-4-7 のまま SSoT と乖離した実績)。
 import { MODEL_IDS } from "../team/model-policy.ts";
-import { CLAUDE_COMMAND_FILES, CLAUDE_COMMAND_TEMPLATE_SET } from "./claude-command-templates.ts";
+import { CLAUDE_COMMAND_TEMPLATE_SET } from "./claude-command-templates.ts";
 import { CONSUMER_CI_WORKFLOW } from "./consumer-ci-workflow.ts";
 import { renderConsumerNodeWrapper } from "./consumer-node-runtime.ts";
-import type { GeneratedFile } from "./index.ts";
 
 export type TemplateSet = { [name: string]: string };
 
@@ -470,132 +468,4 @@ export const BUILTIN_GITHUB_TEMPLATES: TemplateSet = {
   ].join("\n"),
 };
 
-export const COMMON_FILES: { template: string; file: GeneratedFile }[] = [
-  {
-    template: "common/ut-tdd.mjs",
-    file: {
-      path: join(".ut-tdd", "bin", "ut-tdd.mjs"),
-      category: "A",
-      purpose: "Project-local UT-TDD hook wrapper",
-    },
-  },
-  {
-    template: "adapter/AGENTS.md",
-    file: {
-      path: "AGENTS.md",
-      category: "A",
-      purpose: "UT-TDD adapter instructions (managed block)",
-    },
-  },
-  {
-    template: "adapter/CLAUDE.md",
-    file: {
-      path: "CLAUDE.md",
-      category: "A",
-      purpose: "UT-TDD shared adapter context (managed block)",
-    },
-  },
-  {
-    template: "adapter/.codex/config.toml",
-    file: {
-      path: join(".codex", "config.toml"),
-      category: "A",
-      purpose: "Codex project-local hook enablement",
-    },
-  },
-  {
-    template: "adapter/.codex/hooks.json",
-    file: {
-      path: join(".codex", "hooks.json"),
-      category: "A",
-      purpose: "Codex hook settings for UT-TDD CLI entrypoints",
-    },
-  },
-  {
-    template: "adapter/.claude/CLAUDE.md",
-    file: {
-      path: join(".claude", "CLAUDE.md"),
-      category: "A",
-      purpose: "Claude runtime adapter instructions (managed block)",
-    },
-  },
-  {
-    template: "adapter/.claude/settings.json",
-    file: {
-      path: join(".claude", "settings.json"),
-      category: "A",
-      purpose: "Claude hook settings for UT-TDD CLI entrypoints",
-    },
-  },
-  ...CLAUDE_COMMAND_FILES,
-  {
-    template: "adapter/.claude/commands/ut-tdd-status.md",
-    file: {
-      path: join(".claude", "commands", "ut-tdd-status.md"),
-      category: "A",
-      purpose: "Claude slash command for UT-TDD status checks",
-    },
-  },
-  {
-    template: "adapter/.claude/commands/ut-tdd-test.md",
-    file: {
-      path: join(".claude", "commands", "ut-tdd-test.md"),
-      category: "A",
-      purpose: "Claude slash command for UT-TDD verification",
-    },
-  },
-  // UTF-8/LF 正規化 (mojibake 対策) は consumer-readiness の read-only 検査だけでなく
-  // setup が実体を導入して保証する (PLAN-L7-425 I-2)。既存ファイルは runSetup の非破壊 skip に従う。
-  {
-    template: "common/.editorconfig",
-    file: { path: ".editorconfig", category: "A", purpose: "UTF-8 / LF normalization (editor)" },
-  },
-  {
-    template: "common/.gitattributes",
-    file: { path: ".gitattributes", category: "A", purpose: "UTF-8 / LF normalization (git)" },
-  },
-  {
-    template: "common/harness-check.yml",
-    file: {
-      path: join(".github", "workflows", "harness-check.yml"),
-      category: "A",
-      purpose: "CI (typecheck + regression)",
-    },
-  },
-  {
-    template: "common/commitlint.config.cjs",
-    file: { path: "commitlint.config.cjs", category: "A", purpose: "Conventional Commits" },
-  },
-  {
-    template: "common/escalation-stale.yml",
-    file: {
-      path: join(".github", "workflows", "escalation-stale.yml"),
-      category: "A",
-      purpose: "stale escalation issue workflow",
-    },
-  },
-  {
-    template: "common/recovery.md",
-    file: {
-      path: join(".github", "ISSUE_TEMPLATE", "recovery.md"),
-      category: "A",
-      purpose: "Recovery issue template",
-    },
-  },
-  {
-    template: "common/add-feature.md",
-    file: {
-      path: join(".github", "ISSUE_TEMPLATE", "add-feature.md"),
-      category: "A",
-      purpose: "Add-feature issue template",
-    },
-  },
-  {
-    template: "common/PULL_REQUEST_TEMPLATE.md",
-    file: {
-      path: join(".github", "PULL_REQUEST_TEMPLATE.md"),
-      category: "A",
-      purpose: "PR template",
-    },
-  },
-];
+export { COMMON_FILES } from "./common-files.ts";
