@@ -1,6 +1,6 @@
 ---
 layer: L4
-owner: PM
+owner: PM (claude)
 sub_doc: ui-standard
 status: draft  # AC-082 の層番号・pair 対応を vmodel-contract v2 と照合中。
 parent_doc: dev/docs/design/harness/L2-screen/ui-element.md

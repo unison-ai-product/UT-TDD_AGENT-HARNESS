@@ -1,6 +1,6 @@
 ---
 layer: L3
-owner: PM
+owner: PM (claude)
 sub_doc: functional
 status: draft
 pair_artifact: dev/docs/test-design/harness/L12-acceptance/L12-acceptance-test-design.md
