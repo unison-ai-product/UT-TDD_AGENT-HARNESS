@@ -932,9 +932,7 @@ This addendum pairs `screen-spec.md` with L7 unit-test oracles. It covers the L6
 
 ## PLAN-L7-368 Design Lint DB Projection Addendum (2026-07-08)
 
-> 設計ペア: `dev/docs/design/harness/L6-function-design/function-spec.md` の
-> `projectDesignPairFreezeFindings` / `projectDesignQualityCoverage` / `checkDesignDetection`
-> 契約。既存 file-driven lint の判定を再利用し、DB 投影 fact から検出状態を queryable にする。
+> 設計ペア: `dev/docs/design/harness/L6-function-design/function-spec.md` の `projectDesignPairFreezeFindings` / `projectDesignQualityCoverage` / `checkDesignDetection` 契約。既存 file-driven lint の判定を再利用し、DB 投影 fact から検出状態を queryable にする。
 
 | U-ID | Target | Oracle |
 |---|---|---|
