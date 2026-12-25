@@ -4,7 +4,7 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: dev/docs/design/harness/L6-function-design/privacy-scan.md
-status: draft
+status: confirmed
 updated: 2026-12-25
 issue: 1391
 ---
