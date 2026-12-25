@@ -130,8 +130,6 @@ export function readDesignFreezes(
   const mergeBase = decodeUtf8(git.run(["merge-base", "--end-of-options", base, head])).trim();
   if (!/^[0-9a-f]{40,64}$/i.test(mergeBase))
     throw new GitDiffAdapterError("git-command-failed", "git merge-base returned no commit");
-  const confirmed = confirmedDocs(git, [mergeBase, head]);
-  if (confirmed.length === 0) return [];
   // merge commit は取り込んだ側の freeze を含むので数えない。merge の解決で作った freeze は commit を特定できず拒否になる。
   const commits = decodeUtf8(
     git.run(["rev-list", "--topo-order", "--no-merges", `${mergeBase}..${head}`]),
@@ -139,25 +137,30 @@ export function readDesignFreezes(
     .split("\n")
     .filter((line) => line !== "");
   const lastFreeze = new Map<string, string>();
+  const frozenPaths = new Set<string>();
   for (const commit of commits) {
     for (const doc of confirmedDocs(git, [commit])) {
       if (doc.wasConfirmed) continue;
+      frozenPaths.add(doc.path);
       for (const id of doc.ids) if (!lastFreeze.has(id)) lastFreeze.set(id, commit);
     }
   }
-  return confirmed.flatMap(({ path, ids, text, wasConfirmed }) => {
-    const commit = ids.map((id) => lastFreeze.get(id)).find((sha) => sha !== undefined);
-    if (commit === undefined && wasConfirmed) return [];
-    return [
-      {
-        path,
-        ownerText: ownerTextOf(text),
-        ownerCount: namesIn(frontmatterData(text)?.owner),
-        freezeCommitMessage:
-          commit === undefined ? null : decodeUtf8(git.run(["log", "-1", "--format=%B", commit])),
-      },
-    ];
-  });
+  const changed = confirmedDocs(git, [mergeBase, head]);
+  return [...changed, ...restoredDocs(git, head, frozenPaths, changed)].flatMap(
+    ({ path, ids, text, wasConfirmed }) => {
+      const commit = ids.map((id) => lastFreeze.get(id)).find((sha) => sha !== undefined);
+      if (commit === undefined && wasConfirmed) return [];
+      return [
+        {
+          path,
+          ownerText: ownerTextOf(text),
+          ownerCount: namesIn(frontmatterData(text)?.owner),
+          freezeCommitMessage:
+            commit === undefined ? null : decodeUtf8(git.run(["log", "-1", "--format=%B", commit])),
+        },
+      ];
+    },
+  );
 }
 
 interface RawChange {
@@ -200,6 +203,25 @@ function confirmedDocs(git: GitCommandPort, range: readonly string[]): Confirmed
       },
     ];
   });
+}
+
+/** 区間で freeze し直したが、内容が merge-base と同じに戻り、差分に現れない文書。 */
+function restoredDocs(
+  git: GitCommandPort,
+  head: string,
+  frozenPaths: ReadonlySet<string>,
+  changed: readonly ConfirmedDoc[],
+): ConfirmedDoc[] {
+  const covered = new Set(changed.flatMap((doc) => doc.ids));
+  return [...frozenPaths]
+    .filter((path) => !covered.has(placedDocId(path)))
+    .flatMap((path) => {
+      const entry = decodeUtf8(git.run(["ls-tree", head, "--", path]));
+      const sha = entry.split(/\s+/)[2];
+      const text = sha ? blobTextOf(git, sha) : null;
+      if (statusOf(text) !== "confirmed") return [];
+      return [{ path, ids: [placedDocId(path)], text, wasConfirmed: true }];
+    });
 }
 
 function parseRawChanges(fields: readonly string[]): RawChange[] {

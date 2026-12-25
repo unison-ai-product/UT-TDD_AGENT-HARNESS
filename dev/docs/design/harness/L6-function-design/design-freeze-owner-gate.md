@@ -26,7 +26,7 @@ AC-040 (b) は「owner 以外が L3 / L4 の文書を freeze する」ことを 
 freeze は repo 内に専用の入口を持たない。`operating-rules-review-merge.md` §設計 doc の status を confirmed にする条件のとおり、著者が `status: draft` から `status: confirmed` へ 1 行だけを変える freeze commit を積む運用である。したがって検査点は、その commit を含む PR の diff に置く。既存の CI step `github design-protection` (`.github/workflows/harness-check.yml`) は base と head を既に受け取っているので、同じ入口から呼ぶ (§5)。
 
 - 対象 path は `docs/design/harness/L3-*/**/*.md` と `docs/design/harness/L4-*/**/*.md` (AC-040 の文言どおり L3 / L4 に限る。L0〜L2 と L5 以降は対象外で、AC-040 (a) の lint が別に見る)。
-- 判定は head の状態で行う (#3088 A09)。対象は、merge-base と head の差分に現れ、head で `confirmed` の文書のうち、区間内の commit が `confirmed` でない状態から `confirmed` に変えたものである。freeze した者は、最後にそう変えた commit で見る。途中の commit の不備は、後の commit で `draft` に戻して freeze し直せば直る。両端が `confirmed` でも、区間内で freeze し直していれば検査する。`status` を変えない編集は freeze ではない。
+- 判定は head の状態で行う (#3088 A09)。対象は、head で `confirmed` の文書のうち、区間内の commit が `confirmed` でない状態から `confirmed` に変えたものである。merge-base と head の差分に現れる文書は、そうした commit が特定できなくても対象にする (下の merge の扱い)。freeze した者は、最後にそう変えた commit で見る。途中の commit の不備は、後の commit で `draft` に戻して freeze し直せば直る。両端が `confirmed` でも、区間内で freeze し直していれば検査する。`status` を変えない編集は freeze ではない。
 - merge commit は freeze と数えない (CI が作る PR の merge commit と、main の取り込みを誤って拒まない)。merge の解決で作った freeze は commit を特定できないので deny になる。
 - rename は旧 path と新 path の両方で判定する (改名で対象外の path へ逃がせない)。
 
