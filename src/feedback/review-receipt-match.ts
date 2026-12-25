@@ -7,6 +7,8 @@
 import { isIndependentReviewer } from "../shared/review-family.ts";
 import type { ReviewReceipt, ReviewRequest } from "./review-dispatch.ts";
 
+export { pickReviewAuthorship } from "../shared/review-family.ts";
+
 const EXPLICIT_ZONE_TIMESTAMP_PATTERN =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|[+-]\d{2}:\d{2})$/;
 

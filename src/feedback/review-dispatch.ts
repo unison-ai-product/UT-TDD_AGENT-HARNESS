@@ -4,17 +4,12 @@
  * この検査は、同様の手順違反と待ち時間の見落としを dispatch 状態として機械的に検出する。
  * 関連する実測 incident は #189 (verdict 前 merge) である。
  */
-
 import type { ReviewAuthorship, ReviewFamily } from "../shared/review-family.ts";
-import {
-  authorFamiliesOf,
-  isReviewAuthorship,
-  isReviewFamily,
-  pickReviewAuthorship,
-} from "../shared/review-family.ts";
+import { authorFamiliesOf, isReviewAuthorship, isReviewFamily } from "../shared/review-family.ts";
 import {
   dispatchVerdictFields,
   parseZonedTimestamp,
+  pickReviewAuthorship,
   receiptContentKey,
   receiptMatchesRequestIdentity,
   requestContentKey,
