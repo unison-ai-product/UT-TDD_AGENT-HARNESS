@@ -55,11 +55,7 @@ export interface DependencyRegistryResult {
 
 export const DEPENDENCY_REGISTRY_SCHEMA = "dependency-registry.v2";
 /** v4 の補強だけを理由とする語 (正規化後の部分一致)。追加は設計書の改訂で行う。 */
-export const REINFORCEMENT_MARKERS: readonly string[] = [
-  "v4の補強",
-  "reinforce",
-  "benchmarkonly",
-];
+export const REINFORCEMENT_MARKERS: readonly string[] = ["v4の補強", "reinforce", "benchmarkonly"];
 
 const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 const LOCAL_SPEC = /^(?:workspace|file|link):/;
@@ -327,9 +323,7 @@ export function analyzeDependencyRegistry(
     if (matches.length === 0)
       findings.push(f("dependency-unregistered", dep.name, unregisteredMessage(dep)));
     else if (!duplicated.has(dep.name))
-      findings.push(
-        ...checkNewDependency(dep, matches[0] as RegistryEntry, lockfileLicenses),
-      );
+      findings.push(...checkNewDependency(dep, matches[0] as RegistryEntry, lockfileLicenses));
   }
   const seen = new Set<string>();
   const unique = findings

@@ -11,7 +11,6 @@ import {
   parseCodeSizeBaseline,
   shrinkCodeSizeBaseline,
 } from "../../src/lint/code-size.ts";
-import { codeSizeMessages } from "../../src/lint/code-size-messages.ts";
 import { logicalTest } from "./support/placed-repo-path.ts";
 
 const source = (path: string, text: string): CodeSizeSource => ({ path, text });

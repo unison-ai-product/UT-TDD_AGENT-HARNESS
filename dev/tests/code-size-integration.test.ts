@@ -235,9 +235,7 @@ describe("code-size live repository and CLI integration candidates", () => {
     expect(result.ok).toBe(true);
     expect
       .soft(result.messages)
-      .toContain(
-        `checked=${checked} over=0 baseline=${Object.keys(liveBaseline ?? {}).length}`,
-      );
+      .toContain(`checked=${checked} over=0 baseline=${Object.keys(liveBaseline ?? {}).length}`);
   });
 
   it("U-CODESIZE-016: rejects one appended line in the largest baseline src file", () => {

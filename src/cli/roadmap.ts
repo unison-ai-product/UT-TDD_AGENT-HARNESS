@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import type { Command } from "commander";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "../github/gh-command.ts";
+import { changedSinceCommit, mergeBaseCommit } from "../lint/bounded-git.ts";
 import {
   type Catalog,
   collectDeclaredCheckIds,
@@ -13,7 +14,6 @@ import {
   runRoadmapStatus,
   type SubIssueSource,
 } from "../roadmap/canonical.ts";
-import { changedSinceCommit, mergeBaseCommit } from "../lint/bounded-git.ts";
 import { listDualRootDocPaths, resolveLogicalRootDoc } from "../shared/dual-root-docs.ts";
 import { registerRoadmapNextCommand } from "./roadmap-next.ts";
 

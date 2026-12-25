@@ -199,15 +199,15 @@ export function makeTools(root: string): AutofixTools {
     }
   };
   const format = (path: string, text: string): ToolText => {
-      if (bin === null) return { kind: "unavailable" };
-      return inTempDir(path, text, (dir) => {
-        const out = run(["format", "--write", path], dir);
-        if (out.error !== undefined || out.status === null) return { kind: "unavailable" };
-        return out.status === 0
-          ? { kind: "ok", text: readFileSync(join(dir, path), "utf8") }
-          : { kind: "rejected" };
-      });
-    };
+    if (bin === null) return { kind: "unavailable" };
+    return inTempDir(path, text, (dir) => {
+      const out = run(["format", "--write", path], dir);
+      if (out.error !== undefined || out.status === null) return { kind: "unavailable" };
+      return out.status === 0
+        ? { kind: "ok", text: readFileSync(join(dir, path), "utf8") }
+        : { kind: "rejected" };
+    });
+  };
   return {
     format,
   };

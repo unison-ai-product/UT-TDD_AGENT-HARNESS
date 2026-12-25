@@ -325,5 +325,4 @@ describe("doctor test repository isolation", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
-
 });

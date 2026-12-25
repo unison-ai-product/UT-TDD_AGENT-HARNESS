@@ -46,7 +46,9 @@ describe("design-language lint", () => {
 
   it("passes a paragraph that carries Japanese even when a line lists English terms", () => {
     const result = analyzeDesignLanguage([
-      doc("# Harness Policy Guard\n\nNode Toolchain Provenance Manifest\nは、導入時の検証に使う記録である。"),
+      doc(
+        "# Harness Policy Guard\n\nNode Toolchain Provenance Manifest\nは、導入時の検証に使う記録である。",
+      ),
     ]);
 
     expect(result.violations).toEqual([]);

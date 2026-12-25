@@ -7,10 +7,6 @@ import { checkPairRetirement } from "../../src/gate/pair-retirement.ts";
 import { CODE_SIZE_BASELINE_PATH } from "../../src/lint/code-size.ts";
 import { checkCodeSize, loadCodeSizeMergeBaseMeasures } from "../../src/lint/code-size-inputs.ts";
 import {
-  checkDependencyRegistry,
-  DEPENDENCY_REGISTRY_PATH,
-} from "../../src/lint/dependency-registry-inputs.ts";
-import {
   DESIGN_DOC_OWNER_BASELINE_PATH,
   loadDesignDocOwnerBase,
 } from "../../src/lint/design-doc-owner-inputs.ts";
@@ -168,7 +164,6 @@ describe("比較元を読む検査", () => {
     // 導入先は、偶然ある新配置の tests を読まない。
     expect(measure({ [test.moved]: lines(2000) })).toEqual({ kind: "found", measures: {} });
   });
-
 
   const script = resolve("dev/scripts/oracle-baseline-ratchet.mjs");
   const oraclePath = sides(at("docs", "governance", "oracle-test-trace-baseline.json"));
