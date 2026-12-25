@@ -1,6 +1,5 @@
 import { existsSync } from "node:fs";
 import { analyzeAssetDrift, assetDriftMessages, loadAssetDriftInput } from "../lint/asset-drift.ts";
-import { analyzeBranchKind, branchKindMessages, loadBranchKindInput } from "../lint/branch-kind.ts";
 import {
   analyzeChangeImpact,
   analyzeChangeSetIntegrity,
@@ -162,21 +161,6 @@ export function checkVerificationProfile(repoRoot: string): { messages: string[]
   } catch {
     return {
       messages: ["verification-profile - violation: changed file graph could not be read"],
-      ok: false,
-    };
-  }
-}
-
-export function checkBranchKind(repoRoot: string): { messages: string[]; ok: boolean } {
-  if (!existsSync(repoRoot)) {
-    return { messages: ["branch-kind-check - violation: repo root could not be read"], ok: false };
-  }
-  try {
-    const r = analyzeBranchKind(loadBranchKindInput(repoRoot));
-    return { messages: branchKindMessages(r), ok: r.ok };
-  } catch {
-    return {
-      messages: ["branch-kind-check - violation: branch/check input could not be read"],
       ok: false,
     };
   }

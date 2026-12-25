@@ -34,7 +34,6 @@ import {
 import { checkFilePlacementForRepo } from "./file-placement.ts";
 import {
   checkAssetDrift,
-  checkBranchKind,
   checkChangeImpact,
   checkChangeSetIntegrity,
   checkDescentObligation,
@@ -251,7 +250,6 @@ export function buildDoctorCheckDefinitionGroups(
         full("change-impact", () => checkChangeImpact(deps.repoRoot)),
         full("change-set-integrity", () => checkChangeSetIntegrity(deps.repoRoot)),
         full("verification-profile", () => checkVerificationProfile(deps.repoRoot)),
-        full("branch-kind-check", () => checkBranchKind(deps.repoRoot)),
       ],
     },
     rulesAndProcessGroup(deps),

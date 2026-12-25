@@ -1080,8 +1080,6 @@ add-* 完了時、既存 PLAN との双方向 reference を更新:
 
 > 表は 10 prefix 行。うち 8 prefix が §1.3 の全 12 kind を担い (design→design+charter / add→add-design+add-impl / hotfix→recovery+troubleshoot / refactor→refactor+retrofit)、残り 2 prefix (`docs/*` `chore/*`) は PLAN 不要の例外。
 
-`branch-kind-check` (§7.4) が PR 起票時に prefix と PLAN kind の整合を機械検証する。
-
 | ブランチ prefix | 対応 kind | 用途 |
 |----------------|-----------|------|
 | `feature/*` | `impl` | 通常実装 (経路 1) |
@@ -1092,10 +1090,10 @@ add-* 完了時、既存 PLAN との双方向 reference を更新:
 | `add/*` | `add-impl` / `add-design` | 既存拡張 (経路 3) |
 | `hotfix/*` | `recovery` / `troubleshoot` | 緊急 (補助 1) |
 | `refactor/*` | `refactor` / `retrofit` | 内部改善 |
-| `docs/*` | (PLAN 不要、例外) | ドキュメントのみ修正 (§7.4 例外 branch) |
+| `docs/*` | (PLAN 不要、例外) | ドキュメントのみ修正 |
 | `chore/*` | (PLAN 不要、例外) | 雑務 (依存更新、CI 設定変更等) |
 
-`docs/*` と `chore/*` は PLAN 起票不要の例外 branch (§7.4 で `branch-kind-check` の対象外として扱う)。ただし `product/parts/skills/*.md` の追加・更新は harness behavior に影響するため例外扱いしない。`skill_doc` 成果物を持つ PLAN 付き branch (`design/*` または `add/*`) で扱う。
+`docs/*` と `chore/*` は PLAN 起票不要の例外 branch。ただし `product/parts/skills/*.md` の追加・更新は harness behavior に影響するため例外扱いしない。`skill_doc` 成果物を持つ PLAN 付き branch (`design/*` または `add/*`) で扱う。
 
 ## 6.2 Required Status Checks の集約方針
 
@@ -1114,7 +1112,6 @@ add-* 完了時、既存 PLAN との双方向 reference を更新:
 |--------|---------|--------|----------|-----|---------|-----|--------|----------|------|-------|
 | `plan-lint` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | — | — |
 | `vmodel-lint` | ✓ | ✓ | — | — | — | ✓ | — | ✓ | — | — |
-| `branch-kind-check` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | — | — |
 | `scrum-reverse-lint` | — | — | — | ✓ | ✓ | — | — | — | — | — |
 | `poc-no-merge-guard` | — | — | — | ✓ | — | — | — | — | — | — |
 | `hotfix-postmortem-required` | — | — | — | — | — | — | ✓ | — | — | — |
@@ -1549,8 +1546,6 @@ jobs:
       - uses: dorny/paths-filter@v3
         id: f
         with: { filters: "src: ['src/**','dev/tests/**']\ndocs: ['docs/**']" }
-      - name: branch-kind-check        # 全 branch (§6.3)
-        run: ut-tdd guard branch-kind
       - name: vmodel-lint              # src 変更 or 設計 PLAN 完了 PR
         if: steps.f.outputs.src == 'true'
         run: ut-tdd doctor --vmodel
@@ -1580,7 +1575,7 @@ jobs:
 
 `design` lane が保持する検査は次のとおりである。
 
-- `harness-check-pr-discipline` の全検査 (design-protection、branch-kind、privacy scan、oracle baseline ratchet 等)。
+- `harness-check-pr-discipline` の全検査 (design-protection、privacy scan、oracle baseline ratchet 等)。
 - `harness-check-static` の全適用検査 (typecheck、lint、doc-lane checks、source doctor、audit quality、roadmap、derived regenerate)。
 - Linux の全回帰 (`test`) と Linux Node generation。
 - Windows の typecheck、DB rebuild、toolchain doctor、doc lane source doctor、Node generation と、HEAD graph から逆引きした Windows 対応 test 全件を実行する `design-read` compensation shard 1 つ。
@@ -1931,38 +1926,6 @@ input: PLAN ファイル または PLAN ディレクトリ (§1.10 対象 path �
 
 vmodel_validator は §2.4 の **必須 8 directed edge** を個別検証する。grep ベースだけでなく path 正規化と参照先 path/id 一致まで確認する。実装詳細は将来の個別 PLAN-XXX で詰める。本書では入出力契約と必須検証項目を確定する。
 
-## 7.4 branch-kind-check 仕様 (R-I8 fix で PLAN 必須 / 例外 branch を表化)
-
-### PLAN 必須 branch と例外 branch
-
-| ブランチ prefix | PLAN 必須 | touched PLAN 0 件時の動作 |
-|----------------|-----------|---------------------------|
-| `feature/*` / `design/*` / `research/*` / `poc/*` / `reverse/*` / `add/*` / `hotfix/*` / `refactor/*` | **必須** | exit 1 (PLAN 不在 → fail-close) |
-| `docs/*` / `chore/*` | 不要 | exit 0 (lint 対象外、skip) |
-| その他 prefix | 不要 | exit 1 (unknown prefix → fail-close) |
-
-### 判定ロジック
-
-```
-input: PR head branch name + PR で touched された PLAN files
-output:
-  - exit 0: branch prefix と全 touched PLAN の kind が §6.1 表で整合 (または例外 branch)
-  - exit 1: 不整合検出 (PLAN 必須 branch で PLAN 0 件 / 不一致)
-
-判定:
-  prefix = branch_name.split('/')[0]
-  if prefix in {docs, chore} and not touches("product/parts/skills/*.md"): exit 0  # 例外 branch
-  if prefix not in §6.1 表: exit 1   # unknown prefix
-  expected_kinds = §6.1 表で prefix から決まる
-  touched_plans = PR diff から PLAN ファイル抽出
-  if len(touched_plans) == 0: exit 1  # PLAN 必須 branch で 0 件
-  for each PLAN file in touched_plans:
-    if PLAN.kind not in expected_kinds: exit 1
-  exit 0
-```
-
-`harness-check` 内 subjob として `|| exit 1` で fail-close (`|| echo WARN` は禁止)。
-
 ## 7.5 pre-commit / pre-push hook の責任分離
 
 | Hook | 検証内容 | 想定時間 |
@@ -1989,10 +1952,6 @@ output:
 - [ ] `ut-tdd plan lint` が §1 の全 enum 違反を fail-close
 - [ ] `ut-tdd vmodel lint` が §7.3 の kind 別経路で正しく分岐し、§7.3 の 3 段 exit code を返す
 - [ ] §2.4 の必須 8 directed edge を fail-close 検証
-- [ ] `branch-kind-check` が §7.4 の判定ロジックに従い fail-close (echo WARN ではない)
-- [ ] `branch-kind-check` が PLAN 必須 branch で touched PLAN 0 件なら exit 1
-- [ ] `branch-kind-check` が `docs/*` / `chore/*` を例外として skip (exit 0)
-- [ ] `branch-kind-check` が `feature/*` / `hotfix/*` の PLAN `github_issue_id` 未設定を warning として surface
 - [ ] pre-commit / pre-push / CI の責任分離 (§7.5) を守る
 - [ ] `npm run test` (CI `harness-check` の test 工程) はネットワーク不要・外部 AI runtime 不要で通る
 - [ ] PR merge gate は GitHub Actions `harness-check` のみを正本とし、ローカル hook 成否だけを merge 条件にしない
@@ -2344,7 +2303,7 @@ target_level は **冪等算出**。current_level に +1 漸進ではない。
 | Source 種別 | 取得例 | 用途 |
 |--------|--------|------|
 | Workflow runs / jobs | `gh api repos/{owner}/{repo}/actions/runs` / `jobs` | CI 失敗種別、再失敗回数、対象 branch |
-| Job logs | `gh run view --log` または Actions API | vitest / lint / vmodel / branch-kind-check の failure_type 抽出 |
+| Job logs | `gh run view --log` または Actions API | vitest / lint / vmodel の failure_type 抽出 |
 | Workflow artifacts | `harness-check` audit artifact | 機械可読な failure event 正本 |
 | PR comments / reviews | GitHub Issues / Pulls API | review 指摘が test / PLAN / skill に変換されたか確認 |
 | PR labels | `escalation-L*`, `postmortem-overdue` | 状態表示。N/M 集計の入力にはしない |
@@ -2578,9 +2537,9 @@ CODEOWNERS は静的 path owner のため、level に応じた動的注入は実
 
 | テスト PR | 確認対象 (適用 subjob) | skipped 確認 |
 |-----------|------------------------|--------------|
-| `feature/test-bootstrap` (impl PLAN 同梱) | plan-lint / vmodel-lint / branch-kind-check / commitlint / regression-test | poc-no-merge-guard / hotfix-postmortem-required / scrum-reverse-lint |
-| `poc/test-bootstrap` (poc PLAN 同梱) | plan-lint / branch-kind-check / scrum-reverse-lint / poc-no-merge-guard / commitlint | vmodel-lint / hotfix-postmortem-required / regression-test |
-| `docs/test-bootstrap` (PLAN なし、軽微修正) | commitlint | plan-lint / vmodel-lint / branch-kind-check 他 (例外 branch) |
+| `feature/test-bootstrap` (impl PLAN 同梱) | plan-lint / vmodel-lint / commitlint / regression-test | poc-no-merge-guard / hotfix-postmortem-required / scrum-reverse-lint |
+| `poc/test-bootstrap` (poc PLAN 同梱) | plan-lint / scrum-reverse-lint / poc-no-merge-guard / commitlint | vmodel-lint / hotfix-postmortem-required / regression-test |
+| `docs/test-bootstrap` (PLAN なし、軽微修正) | commitlint | plan-lint / vmodel-lint 他 (例外 branch) |
 
 → 「適用」subjob は exit 0 で緑、「skipped」subjob は `skipped` ステータスで表示される。
 
