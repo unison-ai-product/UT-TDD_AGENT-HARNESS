@@ -88,7 +88,7 @@ dispatch (same-family verdict は `same_family_reviewer` で拒否) が機械強
 緩めない。収束させるのは **差し戻し先** であって review の族ではない。
 
 1. **同 PR 内で往復する**: 非著者 family の frontier reviewer (Codex 著 = Claude Opus、Claude 著 =
-   Codex Sol) が FLAG を出したら、**author family が同 PR 内で軽作業を是正** し、**同じ非著者
+   Codex Sol、どちらも Gemini の Neon / Carbon / Argon で代われる。Gemini 著 = Claude Opus か Codex Sol) が FLAG を出したら、**author family が同 PR 内で軽作業を是正** し、**同じ非著者
    reviewer が新 exact head を再検** する。blocking 0 なら author 側 control lane が正規経路
    (`ut-tdd pr merge`) で merge する。close→再出も、契約改訂への差し戻しも、軽作業では行わない。
 2. **軽作業の定義**: FLAG 是正のうち (a) 上位契約 (設計文書 / test-design の

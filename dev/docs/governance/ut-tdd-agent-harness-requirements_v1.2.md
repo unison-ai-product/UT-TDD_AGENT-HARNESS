@@ -1694,7 +1694,7 @@ Cursor / Google Antigravity / GitHub Copilot などは、Claude Code / Codex と
 | adapter | 検出例 | 連携 level | 方針 |
 |---------|--------|------------|------|
 | `cursor` | `cursor` CLI / Cursor config / VSCode 系拡張 | detect / status / prompt handoff / CLI task | CLI が利用可能なら task 実行 adapter を提供。無い場合は検出のみ |
-| `antigravity` | `agy` CLI (`~/.gemini/bin/agy.exe`、Windows では既定で PATH 外) / Antigravity config | detect / status / CLI task / hosted runtime | CLI 名は `antigravity` ではなく実バイナリ `agy`。検出は PATH 上の `agy` と `~/.gemini/bin/agy[.exe]` の両方を探す。CLI が利用可能なら background agent 実行候補。Claude Code を内部呼び出しできる場合は `hosted_runtimes` に記録し、仕様変更が速いため fail-open で扱う。hybrid の計数対象外、review family は `claude` / `codex` のまま不変 |
+| `antigravity` | `agy` CLI (`~/.gemini/bin/agy.exe`、Windows では既定で PATH 外) / Antigravity config | detect / status / CLI task / hosted runtime | CLI 名は `antigravity` ではなく実バイナリ `agy`。検出は PATH 上の `agy` と `~/.gemini/bin/agy[.exe]` の両方を探す。CLI が利用可能なら background agent 実行候補。Claude Code を内部呼び出しできる場合は `hosted_runtimes` に記録し、仕様変更が速いため fail-open で扱う。hybrid の計数対象外。GUI lane としては Claude・Codex と同等に実装と審査を担う (下記) |
 | `copilot` | `gh copilot` / `github.copilot` extension | detect / status / prompt assist | `gh copilot` が preview のため、自動実装主体ではなく assist adapter として扱う |
 | `other` | user-defined adapter config | detect / status | `.ut-tdd/adapters/*.yaml` で拡張可能 |
 
@@ -1702,7 +1702,7 @@ Cursor / Google Antigravity / GitHub Copilot などは、Claude Code / Codex と
 
 - **検出**: CLI は `agy` (Windows では `~/.gemini/bin/agy.exe`)。既定では PATH に無いため、PATH 検索に加えて `~/.gemini/bin/agy[.exe]` を明示的に探す。不在・未ログインでも `doctor` / `status` / `gate` は fail しない (fail-open)。
 - **consumer 規約との切り分け**: Antigravity を設計 lane として運用する consumer repo の規約 (Issue ラベル `lane:antigravity`、返信は Issue comment、`AGENTS.md` / `.agents/rules`) は **consumer 側の運用規約** であり、harness の製品ルールではない。harness は adapter の検出・status 表示・安全な task 委譲までを担い、lane 名や返信経路を要件として強制しない。
-- **hybrid / review family**: Antigravity は hybrid の runtime 計数に加算しない。review family は `claude` / `codex` の 2 値のまま変更しない。Antigravity を reviewer として使うかは別 Issue (#2279) で決定するまで扱わない。
+- **hybrid / review family** (PO 2026-12-25、#2274): Antigravity は hybrid の runtime 計数に加算しない。review family は `claude` / `codex` / `gemini` の 3 値とし、実際に動いた model の提供元で決める。審査者は著者のどの family とも違うことを要する。Antigravity は GUI lane として実装と審査を担い、CLI は補助とする。導入は任意で、無い環境の挙動は変わらない。契約は `dev/docs/design/harness/L6-function-design/review-family-antigravity.md`。
 - **実測 (2026-12-07、agy 1.5.25、TTY なし・stdin=/dev/null での実行、#2277 コメント)**: コマンドごとに、いずれも出力 0 byte・exit 124 (timeout) だった。`agy --version` は 120 秒 (再試行 20 秒)、`agy --help` / `-h` は 20 秒、`agy -p "Reply with exactly: PONG"` は 45 秒、`cmd /c agy.exe --version` は 30 秒。TTY なしの非対話実行では `callable` を確認できなかった (実測は当該環境・時点に限る)。したがって `callable` 以上の probe は timeout を前提に設計し、timeout 時は `detected` に留めて fail-open で扱う。
 
 adapter 結果は `.ut-tdd/state/tool-adapters.json` に generated state として保存する。`ut-tdd adapter list --json` は adapter name、probe_status、version、capabilities、missing、hosted_runtimes、stability (`stable` / `preview` / `experimental`)、integration_level、safe_commands を返す。

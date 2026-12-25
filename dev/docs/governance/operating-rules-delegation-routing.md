@@ -29,9 +29,18 @@ PO: 「原則プロバイダー個別メモリじゃなくてハーネスメモ�
 
 ## runtime 間のやりとりは GUI lane (PO ルール 2026-10-08、両ランタイム共通)
 
-Claude と Codex の間の作業依頼・closing review の依頼・結果の受け渡しは、常駐の GUI lane (Claude の
-VS Code session と Codex の GUI root lane) で、Issue / PR コメントと HARNESS メモリを通して行う
-(#733 comment 6050530566)。
+Claude、Codex、Antigravity の間の作業依頼・closing review の依頼・結果の受け渡しは、常駐の GUI lane (Claude の
+VS Code session、Codex の GUI root lane、Antigravity の GUI の会話) で、Issue / PR コメントと HARNESS メモリを通して行う
+(#733 comment 6050530566。3 つ目の lane は PO 2026-12-25、#2274)。
+
+- **Antigravity は Claude・Codex と同等の lane である** (PO 2026-12-25)。実装も closing review も担う。
+  契約は `dev/docs/design/harness/L6-function-design/review-family-antigravity.md`。
+- **審査者は、成果物を書いたどの family とも違う family** である。family は lane の名前ではなく、実際に動いた
+  model の提供元で決まる。Antigravity の中で動いた Claude の審査は Claude の審査になる。commit の trailer も model の名前で書く。
+- **Antigravity の判定は、その会話が `ut-tdd review submit` で自分で提出する**。会話の記録から model を確かめられない
+  ときは審査に数えない。審査の会話では、提供元の違う model に切り替えない。
+- **利用上限で止まった family 宛ての依頼は、作り直さない**。著者と違う family の別の lane が、同じ依頼に
+  `ut-tdd review submit` で判定を提出する。引き取りは control が指示する。
 
 - `ut-tdd codex|claude --role ... --execute` などの CLI 委譲は補助であり、使ってよいのは局所の穴埋め
   review と、下の例外だけとする。使った回数は数えられるようにする (週次の利用上限の内側で使う)。
