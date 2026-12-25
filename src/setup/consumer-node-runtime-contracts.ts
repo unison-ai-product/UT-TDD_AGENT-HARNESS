@@ -127,4 +127,6 @@ export type ConsumerNodeRuntimeInstallResult =
       readonly reason: ConsumerRuntimeDenyReason;
       readonly phase: "admission" | "staging" | "activation" | "reconcile" | "release";
       readonly error?: unknown;
+      /** runtime へ何も書く前の失敗。写しへ戻すと、並んで完了した別の setup の file を消す。 */
+      readonly untouched?: true;
     };

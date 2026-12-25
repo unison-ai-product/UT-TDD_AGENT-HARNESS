@@ -249,7 +249,7 @@ import {
   materializeSkillAssets,
 } from "../shared/embedded-skills.ts";
 import { readRegularFileSync } from "../shared/fs.ts";
-import { isConsumerRuntimeUntouched } from "./consumer-runtime-lock.ts";
+import { isConsumerRuntimeUntouched } from "./consumer-runtime-failure.ts";
 import { readActiveConsumerRuntime } from "./consumer-runtime-recovery.ts";
 import { captureRuntimeTree, restoreRuntimeTree } from "./runtime-tree-snapshot.ts";
 import { BUILTIN_GITHUB_TEMPLATES, COMMON_FILES, type TemplateSet } from "./templates.ts";
@@ -382,8 +382,8 @@ export async function installConsumerRuntimeRelease(
       if (input.runtimeOnly) ensureConsumerRuntimeLauncher(consumerRoot);
       let written: readonly string[] = [];
       if (!input.expectedPin && !input.isLinkedWorktree) {
-        replayCanary7ClaudeGuardMigration(consumerRoot);
-        written = refreshFiles();
+        const migrated = replayCanary7ClaudeGuardMigration(consumerRoot);
+        written = [...new Set([...migrated, ...refreshFiles()])];
       }
       const existingRuntime = cacheAlreadyInstalledRuntime(installed);
       return written.length > 0 ? { ...existingRuntime, written } : existingRuntime;
@@ -452,8 +452,8 @@ async function installThroughSetup(
   deps: SetupDeps,
 ): Promise<SetupResult> {
   const result = await runSetupAsync(args, deps);
-  replayCanary7ClaudeGuardMigration(consumerRoot);
-  return result;
+  const migrated = replayCanary7ClaudeGuardMigration(consumerRoot);
+  return { ...result, written: [...new Set([...result.written, ...migrated])] };
 }
 
 export const setupConsumerWorktreeRuntime = (
