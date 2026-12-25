@@ -125,7 +125,7 @@ request・receipt・verdict の file は審査した worktree にあり、worktr
 同じ head に依頼が 2 件以上あるとき (著者 family を誤った依頼、memoryId の違う重複) に、余分な 1 件も審査させない。取り下げの command は作らず、merge gate の入力を作るときに、次を両方満たす依頼を外す。出た順と memoryId は問わない。
 
 1. 同じ PR・head の別の依頼が、別 family の PASS か PASS-WEAK の receipt を持つ。
-2. 外す依頼に receipt が無く、どの attempt の verdict file にも FLAG が無い。
+2. 外す依頼が未着手である。receipt が無く、どの attempt の verdict file にも FLAG が無く、最後の attempt の結果が audit に無いままになっていない (審査の途中ではない)。結果を残さず止まった attempt は、同じ依頼をやり直して結果を残す (§4.5)。同じ `memoryId` の後の依頼が PASS した前の依頼は、途中の attempt があっても外す (正しい依頼への引き直し)。
 
 合流の後の検出 (`scanPostMergeBackstop`) も、同じ head に判定があれば残った依頼を `merged_without_verdict` にしない。
 
@@ -143,7 +143,7 @@ request・receipt・verdict の file は審査した worktree にあり、worktr
 1. **拒否は承認にならない**: 拒否された verdict に receipt は作られず、理由は stderr に出て、終了コードは非 0 である。
 2. **再試行は同じ request の中だけ**: 根拠は検証可能な拒否の outcome (`attempt_verdict_rejected`) と改変されていない旧 verdict 本文 (digest 一致)、または判定が無いこと (§4.5) である。audit の欠落・改ざん・競合は fail-close (`attempt_outcome_indeterminate`) とする。
 3. **再試行の開始は pending を解かない**: attempt が完了して receipt ができるまで、merge は `pending_request_for_head` で拒否される。
-4. **判定の無い余分な依頼は、同じ head の PASS があれば merge を止めない** (§4.7)。FLAG の付いた依頼は、§4.8 の訂正があるまで残る。
+4. **未着手の余分な依頼は、同じ head の PASS があれば merge を止めない** (§4.7)。審査の途中の依頼は止める。FLAG の付いた依頼は、§4.8 の訂正があるまで残る。
 5. **成功は終端**: receipt と `attempt_completed` が揃ったあと、さらなる再試行や metadata 更新は `review_receipt_already_exists` で拒否される。
 6. **履歴を消さない**: 拒否された verdict 本文と audit 履歴は保持する。supersede と worktree の撤去で FLAG を消さず、訂正 (§4.8) の後も監査に残す。
 7. 新しい source_module、設定項目、環境変数、reason の種類を足さない (§4.1 の `detail` と `auditFailure` は既存 reason の補足であり、判定に使わない)。

@@ -25,6 +25,7 @@ import {
   seedRefactorReview,
   seedReview,
   writeRequest,
+  writeStartedRequest,
   writeVerdict,
 } from "./support/review-merge-gate-fixture.ts";
 
@@ -373,7 +374,7 @@ describe("D2-B PR merge gate", () => {
         memoryId: "review:465:head:a",
         reviewRevision: "review-ra",
       });
-      writeRequest(passPendingRoot, {
+      writeStartedRequest(passPendingRoot, {
         file: "b-request.json",
         memoryId: "review:465:head:b",
         reviewRevision: "review-rb",
@@ -548,11 +549,11 @@ describe("D2-B PR merge gate", () => {
     }
   });
 
-  it("U-RVMG-007: 同一 exact HEAD の pending request は SLA 経過に関係なく merge を拒否する", () => {
+  it("U-RVMG-007: 同一 exact HEAD の審査の途中の request は SLA 経過に関係なく merge を拒否する", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-rvmg-"));
     try {
       seedReview(root, "PASS");
-      writeRequest(root, {
+      writeStartedRequest(root, {
         file: "request-pending.json",
         memoryId: "review:465:head:2",
         reviewRevision: "review-r2",
@@ -569,9 +570,7 @@ describe("D2-B PR merge gate", () => {
         now: () => "2026-08-07T02:30:00.000Z",
         ports: ports(),
       });
-
-      expect(atThirtyMinutes.ok).toBe(false);
-      expect(atTwoHours.ok).toBe(false);
+      expect([atThirtyMinutes.ok, atTwoHours.ok]).toEqual([false, false]);
       expect(atThirtyMinutes.reason).toContain("pending_request_for_head");
       expect(atTwoHours.reason).toContain("pending_request_for_head");
     } finally {

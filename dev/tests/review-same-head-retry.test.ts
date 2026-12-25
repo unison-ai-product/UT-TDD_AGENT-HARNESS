@@ -24,6 +24,7 @@ import { evaluateMergeGate, loadReviewInputs } from "../../src/feedback/review-m
 import {
   beginReviewAttempt,
   readReviewCustodyAudit,
+  recordReviewAttemptFailure,
   reviewCustodyAuditPath,
   reviewIdentityDigest,
 } from "../../src/feedback/review-verdict-custody.ts";
@@ -376,11 +377,32 @@ describe("A02: 著者 family を誤った依頼", () => {
     ]) {
       const root = repo();
       const value = right();
-      start(root, pending);
+      expect(issueReviewRequest({ repoRoot: root, request: pending, strict: true }).ok).toBe(true);
       expect(gate(root).reasons).toContain("pending_request_for_head");
       finish({ root, value, started: start(root, value), verdict: "PASS" });
       expect(gate(root)).toMatchObject({ ok: true, verdict: "PASS" });
     }
+  });
+
+  it("CANDIDATE-U-RVREJ-029: 審査の途中の余分な依頼は止め、結果が記録されたら外す", () => {
+    const root = repo();
+    const value = right();
+    const extra = request("claude", "2026-12-24T00:00:00.000Z", "memory:other");
+    const running = start(root, extra);
+    finish({ root, value, started: start(root, value), verdict: "PASS" });
+    expect(gate(root).reasons).toContain("pending_request_for_head");
+    const provider = reviewerOf(extra);
+    const recorded = recordReviewAttemptFailure({
+      repoRoot: root,
+      request: extra,
+      attempt: running.attempt,
+      provider,
+      model: MODEL[provider],
+      exitCode: 1,
+      verdictPath: running.path,
+    });
+    expect(recorded.ok).toBe(true);
+    expect(gate(root)).toMatchObject({ ok: true, verdict: "PASS" });
   });
 });
 

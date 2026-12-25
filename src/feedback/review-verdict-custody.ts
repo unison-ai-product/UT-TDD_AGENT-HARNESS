@@ -358,7 +358,7 @@ function recordAttemptOutcome(input: {
 
 export const recordReviewAttemptOutcome = recordReviewAttemptFailure;
 
-function attemptNumbers(repoRoot: string, requestDigest: string): number[] {
+export function attemptNumbers(repoRoot: string, requestDigest: string): number[] {
   const directory = join(
     resolve(repoRoot),
     ".ut-tdd",
@@ -447,7 +447,7 @@ function lastAttempt(
   );
 }
 
-const ATTEMPT_RESULT_KINDS: readonly ReviewCustodyAuditEvent["kind"][] = [
+export const ATTEMPT_RESULT_KINDS: readonly ReviewCustodyAuditEvent["kind"][] = [
   "attempt_execution_failed",
   "attempt_verdict_rejected",
   "attempt_completed",

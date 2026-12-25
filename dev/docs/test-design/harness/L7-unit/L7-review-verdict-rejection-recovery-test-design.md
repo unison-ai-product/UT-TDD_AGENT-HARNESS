@@ -57,6 +57,7 @@ issue: 1986
 | `CANDIDATE-U-RVREJ-026` | 理由を記録した代替 | 入力: `fallbackReason` のある依頼を、著者と同じ family が PASS する。期待: gate は ok。`readPolicyCustody` は `independent: false`。反例: family だけを見て拒否する実装、上位の統制の判定にも使う実装。レベル: integration。 |
 | `CANDIDATE-U-RVREJ-027` | 理由の無い同じ family と、代替の FLAG | 入力: (a) 理由の無い依頼を同じ family が始める。(b) 理由のある依頼を同じ family が FLAG する。期待: (a) は `same_family_reviewer_denied`、(b) は `flagged` で拒否。レベル: integration。 |
 | `CANDIDATE-U-RVREJ-028` | 審査の途中の利用上限 | 入力: 別 family の attempt 1 が exit 1 で失敗した後、同じ依頼に理由を付けて同じ family が PASS する。期待: attempt 2 が始まり、gate は ok。反例: 失敗した依頼が残って止まる実装。レベル: integration。 |
+| `CANDIDATE-U-RVREJ-029` | 審査の途中の余分な依頼 | 入力: 別の依頼が PASS した head に、attempt を始めて結果の無い依頼を残す。その後、その attempt を失敗として記録する。期待: 記録の前は `pending_request_for_head`、後は ok。反例: 審査の途中の依頼を外して、後から出る FLAG の前に合流する実装。レベル: integration。 |
 
 ## 4. 既存テストとの関係
 

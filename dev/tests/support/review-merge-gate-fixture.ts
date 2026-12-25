@@ -1,6 +1,7 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { GhPrMergePorts, MergeGateFacts } from "../../../src/feedback/review-merge-gate.ts";
+import { reviewIdentityDigest } from "../../../src/feedback/review-verdict-custody.ts";
 import type { GitChange } from "../../../src/github/git-diff.ts";
 import { noHoldFacts, noPocFacts, noPolicyFacts } from "../fixtures/merge-ports.ts";
 
@@ -226,4 +227,19 @@ export function receipt(root: string): Record<string, unknown> {
   if (!log) throw new Error("merge receipt not written");
   const text = readFileSync(join(root, ".ut-tdd", "logs", log), "utf8").trim();
   return JSON.parse(text.split("\n").at(-1) ?? "") as Record<string, unknown>;
+}
+
+/** attempt を始めただけで、結果の記録が無い依頼。 */
+export function writeStartedRequest(root: string, input: Parameters<typeof writeRequest>[1]): void {
+  const digest = reviewIdentityDigest({
+    memoryId: input.memoryId,
+    pr: 465,
+    exactHead: input.exactHead ?? head,
+    reviewRevision: input.reviewRevision,
+    authorFamily: input.authorFamily ?? "claude",
+  });
+  mkdirSync(join(root, ".ut-tdd", "review", "verdicts", digest, "attempts", "attempt-1"), {
+    recursive: true,
+  });
+  writeRequest(root, input);
 }

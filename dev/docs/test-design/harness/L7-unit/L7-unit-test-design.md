@@ -1493,14 +1493,14 @@ Issue #926 の custody oracle 行は契約上の候補宣言であり、実装�
 | `U-RVMG-004` | 第一観測と第二観測の exact HEAD を変異 | `head_mismatch` で breach 側へ倒し merge 0 |
 | `U-RVMG-005` | PR facts 取得 port を例外化 | `gh_fetch_failed` の deny receipt、merge 0 |
 | `U-RVMG-006` | merge port を例外化 | `merge_failed` の result receipt を記録 |
-| `U-RVMG-007` | 同一 exact HEAD に pending request を追加し時刻を SLA 前後へ変異 | 両時刻とも pending deny、merge 0 |
+| `U-RVMG-007` | 同一 exact HEAD に審査の途中の pending request を追加し時刻を SLA 前後へ変異 | 両時刻とも pending deny、merge 0 (未着手の余分な request は `review-verdict-rejection-recovery.md` §4.7 で外す) |
 | `U-RVMG-008` | CLI の PR 引数を非数値へ変異 | `invalid_pr` と exit 1、出力・receipt の root は isolated fixture |
 | `U-RVMG-009` | CLI の valid PR を deny になる fixture へ投入 | exit 1、live cwd/chdir なしで deny |
 | `U-RVMG-010` | statusCheckRollup を空、または conclusion 欠落へ変異 | `checksGreen=false` |
 | `U-RVMG-011` | 第二観測 HEAD と `gh merge --match-head-commit` 引数を検査 | 第二観測を `evaluatedHeadSha` へ束縛し、merge は判定済み exact HEAD を渡す |
 | `U-RVMG-012` | intent receipt / result receipt の書込先をファイル・ディレクトリ衝突へ変異 | intent は fail-close、result は警告付き failure 相当、fixture 外書込 0 |
 | `U-RVMG-013` | result receipt の書込を失敗させる | 警告付き failure 相当となり、result receipt の書込失敗を surface |
-| `U-RVMG-014` | 同一 HEAD の FLAG / pending、PASS / pending、複数 `state:verdict`、orphan receipt の deny 経路を順序・入力形ごとに変異 | deny receipt は判定不能な候補を束縛せず、`verdict: null` かつ `authorizedEntry: null`（FLAG / pending の両順序も同一） |
+| `U-RVMG-014` | 同一 HEAD の FLAG / pending、PASS / 審査の途中の pending、複数 `state:verdict`、orphan receipt の deny 経路を順序・入力形ごとに変異 | deny receipt は判定不能な候補を束縛せず、`verdict: null` かつ `authorizedEntry: null`（FLAG / pending の両順序も同一） |
 | `U-RVMG-015` | wrapper の `merge_result` `decision=merge` receipt を持つ merged PR | 正常 merge は `bypass_merge` として誤検知しない |
 | `U-RVMG-016` | merged PR に対応する wrapper receipt を除外 | receipt 無し merge を `bypass_merge` として検知する |
 | `U-RVMG-017` | `D2D_CUTOFF_BASELINE` より前の merged PR | tracked source の cutoff より前の merge は検知対象に含めない |

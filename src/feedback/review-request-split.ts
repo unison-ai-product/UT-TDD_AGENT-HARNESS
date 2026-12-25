@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import type { ReviewReceipt, ReviewRequest } from "./review-dispatch.ts";
 import { readReviewRecords, reviewInputRoots } from "./review-input-roots.ts";
 import {
@@ -8,9 +8,12 @@ import {
   receiptMatchesRequestIdentity,
 } from "./review-receipt-match.ts";
 import {
+  ATTEMPT_RESULT_KINDS,
+  attemptNumbers,
   hasTerminalReviewReceipt,
   hasWrittenFlag,
   type ReviewCustodyRequest,
+  readReviewCustodyAudit,
   reviewIdentityDigest,
   reviewReceiptPath,
 } from "./review-verdict-custody.ts";
@@ -113,8 +116,20 @@ export function findSplitReviewRequest(input: {
   };
 }
 
+/** 最後の attempt の結果が audit に無い (審査の途中、または結果を残さずに止まった)。 */
+function hasUnfinishedAttempt(roots: readonly string[], digest: string): boolean {
+  const last = Math.max(0, ...roots.flatMap((root) => attemptNumbers(root, digest)));
+  if (last === 0) return false;
+  const repo = roots.find((root) => existsSync(join(root, ".git")));
+  return !(repo ? readReviewCustodyAudit(repo) : []).some(
+    ({ requestDigest, attempt, kind }) =>
+      requestDigest === digest && attempt === last && ATTEMPT_RESULT_KINDS.includes(kind),
+  );
+}
+
 /**
- * 同じ PR / HEAD に別 family の PASS があれば、receipt も FLAG の本文も無い依頼を merge の判定から外す。
+ * 同じ PR / HEAD に別 family の PASS があれば、未着手の依頼 (receipt も FLAG の本文も、結果の無い attempt も
+ * 無いもの) を merge の判定から外す。同じ memoryId の後の依頼が PASS した前の依頼は、途中の attempt があっても外す。
  * FLAG の付いた依頼は、FLAG を出した family が、FLAG の後に出た依頼で PASS したときだけ外す (誤判定の訂正)。
  */
 export function withoutReplacedRequests(
@@ -138,8 +153,20 @@ export function withoutReplacedRequests(
           pass.request.reviewRevision !== request.reviewRevision),
     );
     const own = receipts.filter((receipt) => receiptMatchesRequestIdentity(request, receipt));
-    if (own.length === 0)
-      return others.length > 0 && !hasWrittenFlag(roots, reviewIdentityDigest(request));
+    if (own.length === 0) {
+      const digest = reviewIdentityDigest(request);
+      const reissued = others.some(
+        (pass) =>
+          pass.request.memoryId === request.memoryId &&
+          Number(parseZonedTimestamp(pass.request.requestedAt)) >
+            Number(parseZonedTimestamp(request.requestedAt)),
+      );
+      return (
+        others.length > 0 &&
+        !hasWrittenFlag(roots, digest) &&
+        (reissued || !hasUnfinishedAttempt(roots, digest))
+      );
+    }
     const flags = own.filter(({ verdict }) => verdict === "FLAG");
     return (
       flags.length > 0 &&
