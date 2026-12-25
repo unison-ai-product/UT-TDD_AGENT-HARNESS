@@ -59,7 +59,7 @@ Type/pseudocode substance（型と擬似コードの実体）:
 | 関数 | type body | pseudocode / implementation_state |
 |---|---|---|
 | `evaluateGateReview` | `GateReviewInput { gate_id; execution_mode; review_kind; worker_model; reviewer_model?; human_signoff?; checklist_evidence[] } -> GateReviewResult { ok; violations[]; accepted_tier }` | `src/gate/review-tier.ts` で実装。pseudocode = gate policy を load し、same-model self approval を reject し、required evidence がある場合だけ cross-agent/intra-runtime/human を accept する。 |
-| `evaluateMergeGate` | `{ pr; requests[]; receipts[]; facts; now; policy? } -> MergeGateDecision { ok; pr; headSha; verdict; state; reasons[]; authorizedEntry; entriesForHead[] }` | `src/feedback/review-merge-gate.ts` で実装。pseudocode = PR と head の一致を確かめ、現在の head の依頼と判定を集約し、依頼が無い・判定が無い・FLAG・blocking finding のいずれかがあれば理由を付けて拒否する。 |
+| `evaluateMergeGate` | `MergeGateInput { pr; requests[]; receipts[]; facts; now; policy? } -> MergeGateDecision { ok; pr; headSha; verdict; state; reasons[]; authorizedEntry; entriesForHead[] }` | `src/feedback/review-merge-gate.ts` で実装。pseudocode = PR と head の一致を確かめ、現在の head の依頼と判定を集約し、依頼が無い・判定が無い・FLAG・blocking finding のいずれかがあれば理由を付けて拒否する。 |
 
 ## §3 統合点
 
