@@ -2,7 +2,7 @@
 layer: L2
 owner: PM
 sub_doc: ui-element
-status: confirmed  # G2 freeze (PO サインオフ 2026-06-22、gate-design §2 G2=PASS)。本材料化 PLAN-L2-03。③ pair=L11-ux-validation-test-design.md (PLAN-RECOVERY-09、PLAN-L7-459 H4)。
+status: draft
 pair_artifact: dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md  # L2↔L10 pair (旧 hub 参照は RECOVERY-09 で撤去)
 parent_doc: dev/docs/design/harness/L1-requirements/screen-requirements.md
 related_l0: dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md

@@ -2,7 +2,7 @@
 layer: L1
 executed_at_layer: L14
 artifact_type: test_design
-status: confirmed
+status: draft
 pair_artifact: dev/docs/design/harness/L1-requirements/
 related_l0: dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 next_pair_freeze: L1

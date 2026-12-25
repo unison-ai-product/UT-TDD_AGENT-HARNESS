@@ -1,7 +1,7 @@
 ---
 layer: L5
 sub_doc: ui-detail
-status: confirmed
+status: draft
 parent_doc: dev/docs/design/harness/L4-basic-design/ui-standard.md
 pair_artifact: dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md
 related_l3_screen_functional: dev/docs/design/harness/L3-functional/screen-functional.md

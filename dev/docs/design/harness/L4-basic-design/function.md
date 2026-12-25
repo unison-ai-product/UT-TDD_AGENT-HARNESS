@@ -1,8 +1,8 @@
 ---
 layer: L4
-owner: PM (codex)
+owner: PM (claude)
 sub_doc: function
-status: confirmed
+status: draft
 pair_artifact: dev/docs/test-design/harness/L10-system/L10-system-test-design.md
 related_l0: dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 related_br: dev/docs/design/harness/L1-requirements/business-requirements.md

@@ -1,8 +1,8 @@
 ---
 layer: L3
-owner: PM
+owner: PM (claude)
 sub_doc: business
-status: confirmed
+status: draft
 pair_artifact: dev/docs/test-design/harness/L12-acceptance/L12-acceptance-test-design.md
 related_l0: dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 related_br: dev/docs/design/harness/L1-requirements/business-requirements.md
