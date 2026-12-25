@@ -105,7 +105,10 @@ describe("project-scoped Memory routing integration (PLAN-L7-512 Slice 2)", () =
       "written from the linked worktree",
     ]);
 
-    expect({ status: add.status, stderr: add.stderr }).toEqual({ status: 0, stderr: "" });
+    expect({ status: add.status, stderr: add.stderr }).toEqual({
+      status: 0,
+      stderr: "memory: commit して push するまで、ほかの lane には届かない\n",
+    });
     const primaryMemory = join(primary, ".ut-tdd", "memory");
     expect(readdirSync(primaryMemory)).toHaveLength(1);
     expect(existsSync(join(linked, ".ut-tdd", "memory"))).toBe(false);
