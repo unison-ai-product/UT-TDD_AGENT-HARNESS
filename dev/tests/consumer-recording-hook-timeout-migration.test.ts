@@ -350,9 +350,12 @@ describe("版上げと同じ Release の再実行の経路", () => {
           ...bundleDigests(nextPointer.bundlePath),
         ];
         const before = runtime();
-        expect(await installRuntime(nextFixture, { consumerRoot })).toMatchObject({
-          status: "already-installed",
-        });
+        const replay = await installRuntime(nextFixture, { consumerRoot });
+        expect(replay.status).toBe("already-installed");
+        expect(
+          replay.status === "already-installed" &&
+            replay.written?.map((path) => path.replaceAll("\\", "/")),
+        ).toEqual([SETTINGS, CODEX]);
         expectClaudeMigrated(consumerRoot);
         expect(read(consumerRoot, CODEX).toString("utf8")).toBe(codexMigrated());
         const once = [read(consumerRoot, SETTINGS), read(consumerRoot, CODEX)];
