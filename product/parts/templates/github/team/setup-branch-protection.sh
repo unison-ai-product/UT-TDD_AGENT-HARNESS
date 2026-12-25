@@ -10,20 +10,22 @@
 set -euo pipefail
 
 REPO="${1:-$(gh repo view --json nameWithOwner -q .nameWithOwner)}"
+# 必須の承認数。AI の自走を前提に既定は 0。人の承認を求めるときは APPROVALS=1 のように指定する。
+APPROVALS="${APPROVALS:-0}"
 
 echo "main の branch protection を適用します: ${REPO}"
 echo "  - harness-check を Required Status Check (strict) に登録"
-echo "  - 必須レビュー承認数 = 1 / 管理者も対象 (enforce_admins)"
+echo "  - 必須レビュー承認数 = ${APPROVALS} / 管理者も対象 (enforce_admins)"
 read -r -p "続行しますか? [y/N] " ans
 [[ "${ans}" == "y" || "${ans}" == "Y" ]] || { echo "中止しました"; exit 1; }
 
 gh api -X PUT "repos/${REPO}/branches/main/protection" \
   -H "Accept: application/vnd.github+json" \
-  --input - <<'JSON'
+  --input - <<JSON
 {
   "required_status_checks": { "strict": true, "checks": [ { "context": "harness-check" } ] },
   "enforce_admins": true,
-  "required_pull_request_reviews": { "required_approving_review_count": 1 },
+  "required_pull_request_reviews": { "required_approving_review_count": ${APPROVALS} },
   "restrictions": null
 }
 JSON

@@ -94,7 +94,7 @@ type TemplateSet = { [name: string]: string };     // テンプレ名 → 内容
 |---|---|---|---|---|
 | harness-check.yml / ISSUE・PR テンプレ / commitlint / escalation-stale.yml (workflow) | ✅ | ✅ | YES (`GeneratedFile`) | NO |
 | CODEOWNERS (team 名注入) | ✕ | ✅ | YES (`GeneratedFile`) | NO (gh で `codeowners/errors` 検証は可) |
-| Required Status Checks 登録 / 必須レビュー数=1 / branch protection | ✕ | ✅ | **NO** | **YES (`GithubAction`、gh api / rulesets)** → 既定は `setup-branch-protection.sh` 生成のみ |
+| Required Status Checks 登録 / 必須レビュー数 (既定 0、script の `APPROVALS` で指定) / branch protection | ✕ | ✅ | **NO** | **YES (`GithubAction`、gh api / rulesets)** → 既定は `setup-branch-protection.sh` 生成のみ |
 
 「ファイルで完結する」ものを `GeneratedFile`、「GitHub 設定操作」を `GithubAction` として**型で分離**し、実装時の境界混同を構造的に防ぐ。後者は既定 emit-only、`--apply-branch-protection` + 対話下でのみ `applyBranchProtection` が実行。**commitlint の配置 (root `commitlint.config.js` vs `package.json` キー) は §9.1 A 種別と repository-structure §8 config 最小化方針が衝突しうる** → L7 impl で突合 (本書では「commitlint 設定」を A 種別 GeneratedFile として抽象保持)。
 
