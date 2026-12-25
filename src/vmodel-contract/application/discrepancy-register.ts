@@ -2,6 +2,8 @@
 // L8 の as-built 照合で見つけた食い違いの振り分け register を検査し、リリース前 gate の判定を返す純関数。
 // file を読まず、入力を書き換えず、family の強証明はしない (記録値を突き合わせるだけ)。
 
+import { isReviewFamily, REVIEW_FAMILIES } from "../../shared/review-family.ts";
+
 export interface DiscrepancyRegisterResult {
   ok: boolean;
   findings: string[];
@@ -11,7 +13,6 @@ export interface DiscrepancyRegisterResult {
 const SCHEMA_VERSION = "ut-tdd.l8-discrepancy-register/v1";
 const DESTINATIONS = ["fix_implementation", "backfill_design", "escalate_design_decision"];
 const PENDING = "pending";
-const FAMILIES = ["claude", "codex"];
 const REQUIRED_KEYS = [
   "id",
   "summary",
@@ -56,8 +57,8 @@ function textErrors(row: Rec, path: string): string[] {
 function familyErrors(row: Rec, path: string): string[] {
   const errors: string[] = [];
   for (const key of ["author_family", "triager_family"]) {
-    if (key in row && !FAMILIES.includes(row[key] as string)) {
-      errors.push(`dr.schema_invalid:${path}.${key} must be one of ${FAMILIES.join("|")}`);
+    if (key in row && !isReviewFamily(row[key])) {
+      errors.push(`dr.schema_invalid:${path}.${key} must be one of ${REVIEW_FAMILIES.join("|")}`);
     }
   }
   return errors;

@@ -5,12 +5,14 @@
  * `detectStalls` は純粋関数である。GitHub と repo の記録だけを入力にし、fs・network・時計を読まない
  * (現在時刻は `nowMs` で受け取る)。状態を持たず、毎回入力から導く。
  */
+
 import type { ReviewReceipt, ReviewRequest } from "../feedback/review-dispatch.ts";
 import { DEFAULT_REVIEW_DISPATCH_SLA } from "../feedback/review-dispatch.ts";
 import {
   isReceiptAcceptedForRequest,
   parseZonedTimestamp,
 } from "../feedback/review-receipt-match.ts";
+import { reviewerCandidates, reviewLaneName } from "../shared/review-family.ts";
 
 /** L6 §4: 仮の値 (#1465 で確定する)。注入できるよう名前付きの定数にする。 */
 export const STALL_MERGE_WAIT_MIN = 30;
@@ -102,12 +104,10 @@ function compareText(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
-/**
- * 依頼元 family の反対側が review の担当 lane。live-review-projection の oppositeReviewProvider と
- * 同じ対応だが、その module は fs を import するため、純粋関数の module からは参照しない。
- */
-function laneOf(family: unknown): string {
-  return family === "codex" ? "claude" : family === "claude" ? "codex" : "unassigned";
+/** 依頼を先に渡す family の lane。live-dispatch と同じ順 (`reviewerCandidates`) から導く。 */
+function laneOf(request: Pick<ReviewRequest, "authorFamily" | "coAuthorFamilies"> | undefined) {
+  const [first] = request ? reviewerCandidates(request) : [];
+  return first ? reviewLaneName(first) : "unassigned";
 }
 
 interface Subject {
@@ -235,7 +235,7 @@ function reviewStalls(
       (receipt) => receipt.kind === "verdict" && receipt.head !== pr.headSha,
     );
     if (stale.length === 0 && !staleReceipt) return [];
-    const author = [...stale].sort(compareRequestsNewestFirst)[0]?.authorFamily;
+    const author = [...stale].sort(compareRequestsNewestFirst)[0];
     const lane = author === undefined ? "unassigned" : String(author);
     return [
       makeItem(
@@ -252,7 +252,7 @@ function reviewStalls(
   }
   const verdict = validVerdicts(current, receipts, nowMs)[0];
   if (verdict === undefined) {
-    const lane = laneOf(current.authorFamily);
+    const lane = laneOf(current);
     const threshold = DEFAULT_REVIEW_DISPATCH_SLA.verdictMinutes;
     return [
       makeItem(

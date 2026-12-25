@@ -1,4 +1,5 @@
 import { reviewerAdmissionDenial } from "../feedback/review-admission-check.ts";
+import type { ReviewAuthorship, ReviewFamily } from "../shared/review-family.ts";
 
 // review identity を渡した委譲の入口の検査 (#1600)。request を書く前に、失敗を文字列で返す。
 // 契約: dev/docs/design/harness/L6-function-design/review-request-admission.md §4
@@ -14,7 +15,7 @@ interface ReviewIdentityOptions {
 // 著者族を判別できないときの拒否 (推測しない)。
 export function reviewAuthorFamilyDenial(requested: boolean, family: unknown): string | undefined {
   if (!requested || family) return undefined;
-  return "review_author_family_required: cannot determine the author family; pass --review-author-family <codex|claude>\n";
+  return "review_author_family_required: cannot determine the author family; pass --review-author-family <codex|claude|gemini>\n";
 }
 
 export function reviewIdentityDeclared(opts: ReviewIdentityOptions): boolean {
@@ -68,18 +69,20 @@ export function reviewShapeDenial(
 }
 
 // 値の形、族分離、model の下限を request の書き込み前に判定する。
-export function reviewAdmissionDenial(input: {
-  revision: string | undefined;
-  extraArgs: readonly string[];
-  authorFamily: "codex" | "claude";
-  provider: "codex" | "claude";
-  model: string;
-  authorModel?: string;
-}): string | undefined {
+export function reviewAdmissionDenial(
+  input: ReviewAuthorship & {
+    readonly revision: string | undefined;
+    readonly extraArgs: readonly string[];
+    readonly provider: ReviewFamily;
+    readonly model: string;
+    readonly authorModel?: string;
+  },
+): string | undefined {
   const shape = reviewShapeDenial(input.revision, input.extraArgs);
   if (shape) return shape;
   return reviewerAdmissionDenial({
     authorFamily: input.authorFamily,
+    coAuthorFamilies: input.coAuthorFamilies,
     provider: input.provider,
     model: input.model,
     authorModel: input.authorModel,

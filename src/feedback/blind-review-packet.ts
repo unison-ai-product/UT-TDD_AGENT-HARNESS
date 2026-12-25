@@ -1,3 +1,4 @@
+import type { ReviewFamily } from "../shared/review-family.ts";
 import { reviewerAdmissionDenial } from "./review-admission-check.ts";
 import type { Outcome } from "./review-verdict-contract.ts";
 
@@ -67,13 +68,15 @@ export function buildBlindReviewPacket(input: unknown): Outcome<string> {
  */
 export function buildBlindReviewPacketForReviewer(input: {
   readonly packet: unknown;
-  readonly authorFamily: "codex" | "claude";
-  readonly provider: "codex" | "claude";
+  readonly authorFamily: ReviewFamily;
+  readonly coAuthorFamilies?: readonly ReviewFamily[];
+  readonly provider: ReviewFamily;
   readonly model: string;
   readonly authorModel?: string;
 }): Outcome<string> {
   const denial = reviewerAdmissionDenial({
     authorFamily: input.authorFamily,
+    coAuthorFamilies: input.coAuthorFamilies,
     provider: input.provider,
     model: input.model,
     authorModel: input.authorModel,

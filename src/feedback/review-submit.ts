@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ReviewerSessionResult } from "../runtime/reviewer-session.ts";
+import { authorFamiliesOf, isIndependentReviewer } from "../shared/review-family.ts";
 import { reviewerAdmissionDenial } from "./review-admission-check.ts";
 import {
   isValidReviewRequest,
@@ -111,7 +112,7 @@ function selectRequest(
 ): ({ readonly ok: true } & StoredReviewRequest) | Denied {
   const chosen = requests.open.filter(({ digest, request }) =>
     requestId === undefined
-      ? request.authorFamily !== reviewer.provider
+      ? isIndependentReviewer(request, reviewer.provider)
       : digest.startsWith(requestId),
   );
   const [first] = chosen;
@@ -128,7 +129,7 @@ function selectRequest(
       reason: done ? "review_receipt_already_exists" : "review_request_not_found",
     };
   }
-  if (requests.finished.some(({ request }) => request.authorFamily !== reviewer.provider))
+  if (requests.finished.some(({ request }) => isIndependentReviewer(request, reviewer.provider)))
     return { ok: false, reason: "review_receipt_already_exists" };
   return {
     ok: false,
@@ -162,13 +163,20 @@ export function prepareReviewSubmission(input: {
   // authorModel は渡さない。条件は「別の family が見ること」で、順位は比較しない (PO 2026-12-24、#437)。
   const admission = reviewerAdmissionDenial({
     authorFamily: request.authorFamily,
+    coAuthorFamilies: request.coAuthorFamilies,
     provider: reviewer.provider,
     model: reviewer.model,
   });
   if (admission) return { ok: false, reason: admission };
+  const inAntigravity = reviewer.runtime === "antigravity";
   const namespaces = resolveReviewContextNamespaces({
-    authorFamily: request.authorFamily,
-    reviewerFamily: reviewer.provider,
+    // Antigravity の会話は、中で動いた model に依らず AG の保存先を使う。AG で書いた family が著者に
+    // 居れば同じ保存先になり、共有として拒否される。
+    authorFamily:
+      inAntigravity && authorFamiliesOf(request).includes("gemini")
+        ? "gemini"
+        : request.authorFamily,
+    reviewerFamily: inAntigravity ? "gemini" : reviewer.provider,
     repoRoot: input.repoRoot,
     authorEnv: input.env,
     reviewerEnv: input.env,

@@ -14,6 +14,12 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { ensureDir } from "../shared/fs.ts";
+import {
+  isReviewAuthorship,
+  isReviewFamily,
+  type ReviewAuthorship,
+  type ReviewFamily,
+} from "../shared/review-family.ts";
 import { type ReviewContextNamespaces, strictReviewerDenial } from "./review-context-namespace.ts";
 import type { ReviewReceipt } from "./review-dispatch.ts";
 import {
@@ -40,7 +46,7 @@ import {
 export { REVIEW_VERDICT_FILE_ENV } from "./review-verdict-contract.ts";
 
 export interface ReviewAttestation extends Partial<ReviewContextNamespaces> {
-  provider: "codex" | "claude";
+  provider: ReviewFamily;
   role: string;
   model: string;
   pr: number;
@@ -53,12 +59,11 @@ export interface ReviewAttestation extends Partial<ReviewContextNamespaces> {
   invocationNonce?: string;
 }
 
-export interface ReviewAttestationRequest {
+export interface ReviewAttestationRequest extends ReviewAuthorship {
   memoryId: string;
   pr: number;
   exactHead: string;
   reviewRevision: string;
-  authorFamily: "codex" | "claude";
   /** author の model (自己申告、#2480)。identity (v2) と request digest に含まれる。 */
   authorModel?: string;
   requestedAt: string;
@@ -74,7 +79,6 @@ export type ReviewVerdictProjectionResult =
   | { ok: false; reason: string };
 
 const HEAD_PATTERN = /^[0-9a-f]{40}$/;
-const PROVIDERS = ["codex", "claude"] as const;
 const ISO_TIMESTAMP_PATTERN =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$/;
 
@@ -97,14 +101,14 @@ export function isValidReviewRequest(value: ReviewAttestationRequest): boolean {
     value.pr > 0 &&
     HEAD_PATTERN.test(value.exactHead) &&
     isNonEmptyString(value.reviewRevision) &&
-    PROVIDERS.includes(value.authorFamily) &&
+    isReviewAuthorship(value) &&
     isTimestamp(value.requestedAt)
   );
 }
 
 function isValidAttestation(value: ReviewAttestation): boolean {
   return (
-    PROVIDERS.includes(value.provider) &&
+    isReviewFamily(value.provider) &&
     isNonEmptyString(value.role) &&
     isNonEmptyString(value.model) &&
     Number.isSafeInteger(value.pr) &&
@@ -167,7 +171,7 @@ function writeStrictReceiptWithCompletion(input: {
   repoRoot: string;
   request: ReviewAttestationRequest;
   attempt: number;
-  provider: "codex" | "claude";
+  provider: ReviewFamily;
   model: string;
   verdictPath: string;
   verdictDigest: string;
@@ -373,30 +377,6 @@ function rejectedVerdict(
 ): ReviewVerdictProjectionResult {
   const recorded = recordStrictVerdictRejection({ ...input, reason });
   return recorded ?? { ok: false, reason };
-}
-
-/**
- * request の `authorFamily` を解決する。
- *
- * **provider (レビュアー族) を引数に取らないことが本質である。** 「著者族 = レビュアー族の反対」
- * と導出すると、D1 の同族レビュー検出
- * (`receipt.reviewerFamily === request.authorFamily`、`review-dispatch.ts`) が**恒偽**になり、
- * 「Claude が書いた成果物を Claude がレビューした」場合でも機構が発火しない。
- * 強制しているように見えて実際には検出不能という fail-open になる。
- *
- * よって著者族は provider から**独立した事実**、すなわち委譲を実行している runtime から取る。
- * 判別できない場合は `null` を返し、呼び出し側で fail-close させる (推測しない)。
- */
-export function resolveReviewAuthorFamily(input: {
-  explicit?: string;
-  currentRuntime: "codex" | "claude" | null;
-}): "codex" | "claude" | null {
-  if (input.explicit !== undefined) {
-    return PROVIDERS.includes(input.explicit as (typeof PROVIDERS)[number])
-      ? (input.explicit as "codex" | "claude")
-      : null;
-  }
-  return input.currentRuntime;
 }
 
 export function issueReviewRequest(input: {

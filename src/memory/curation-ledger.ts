@@ -11,7 +11,9 @@
  * The document that ships is Markdown (`dev/docs/governance/memory-curation-ledger-2026-09.md`) whose
  * machine section is a fenced ```json block; this module owns both directions.
  */
+
 import { parseCodexModelId } from "../shared/codex-model-series.ts";
+import type { ReviewFamily } from "../shared/review-family.ts";
 import {
   type LegacyArchiveManifest,
   sha256Hex,
@@ -73,7 +75,7 @@ export interface CurationRow {
 
 export interface CurationReviewer {
   model: string;
-  family: "claude" | "codex";
+  family: ReviewFamily;
   /** exact head (40 hex) whose ledger and canonical corpus were judged */
   exact_head: string;
   verdict: "PASS" | "PASS-WEAK";
@@ -83,7 +85,7 @@ export interface CurationReviewer {
 export interface CurationLedger {
   schema_version: typeof CURATION_LEDGER_SCHEMA;
   base_commit: string;
-  author: { model: string; family: "claude" | "codex" };
+  author: { model: string; family: ReviewFamily };
   reviewer?: CurationReviewer;
   rows: CurationRow[];
 }

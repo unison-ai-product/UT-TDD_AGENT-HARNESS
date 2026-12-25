@@ -1,3 +1,4 @@
+import { REVIEW_FAMILIES } from "../../shared/review-family.ts";
 import type { RedactedCommandArgs } from "./redacted-command-args.ts";
 
 export interface EvidenceError {
@@ -24,7 +25,7 @@ export const EVIDENCE_KINDS = [
 
 export type EvidenceKind = (typeof EVIDENCE_KINDS)[number];
 
-export const EVIDENCE_PRODUCERS = ["human", "po", "codex", "claude", "ci"] as const;
+export const EVIDENCE_PRODUCERS = ["human", "po", ...REVIEW_FAMILIES, "ci"] as const;
 export type EvidenceProducer = (typeof EVIDENCE_PRODUCERS)[number];
 
 export interface EvidenceClaimsByKind {

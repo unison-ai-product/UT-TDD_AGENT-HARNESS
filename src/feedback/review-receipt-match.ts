@@ -5,12 +5,17 @@
  * 受領の中身 (kind、verdict、blockingFindings) の検証はここでは行わない。
  * custody の監査イベント (attempt の結果と判定の控え) の検証もここに置く。
  */
+
 import { createHash } from "node:crypto";
+import {
+  isIndependentReviewer,
+  isReviewFamily,
+  type ReviewFamily,
+} from "../shared/review-family.ts";
 import type { ReviewReceipt, ReviewRequest } from "./review-dispatch.ts";
 import { type ReviewCustodyRequest, reviewIdentityDigest } from "./review-identity.ts";
 
 const DIGEST_PATTERN = /^[a-f0-9]{64}$/;
-const PROVIDERS = ["codex", "claude"] as const;
 
 const EXPLICIT_ZONE_TIMESTAMP_PATTERN =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|[+-]\d{2}:\d{2})$/;
@@ -66,7 +71,7 @@ export function isReceiptAcceptedForRequest(
   const receiptAt = parseZonedTimestamp(receipt.at);
   return (
     receiptMatchesRequestIdentity(request, receipt) &&
-    receipt.reviewerFamily !== request.authorFamily &&
+    isIndependentReviewer(request, receipt.reviewerFamily) &&
     requestedAt !== undefined &&
     receiptAt !== undefined &&
     receiptAt >= requestedAt &&
@@ -87,6 +92,7 @@ export function requestContentKey(request: ReviewRequest): string {
     request.exactHead,
     request.reviewRevision,
     request.authorFamily,
+    ...(request.coAuthorFamilies ? [request.coAuthorFamilies] : []),
   ]);
 }
 
@@ -118,8 +124,8 @@ export function isReviewDigest(value: string): boolean {
   return DIGEST_PATTERN.test(value);
 }
 
-export function isReviewProvider(value: string): value is "codex" | "claude" {
-  return PROVIDERS.includes(value as (typeof PROVIDERS)[number]);
+export function isReviewProvider(value: string): value is ReviewFamily {
+  return isReviewFamily(value);
 }
 
 export interface ReviewCustodyAuditEvent {
@@ -136,7 +142,7 @@ export interface ReviewCustodyAuditEvent {
   readonly verdictPath: string;
   readonly recordedAt: string;
   readonly reason: string;
-  readonly provider?: "codex" | "claude";
+  readonly provider?: ReviewFamily;
   readonly model?: string;
   readonly receiptDigest?: string;
   readonly exitCode?: number;
@@ -213,7 +219,7 @@ export function retainedReview(event: ReviewCustodyAuditEvent): RetainedReview |
     digestText(retained.verdict) !== event.verdictDigest ||
     reviewIdentityDigest(retained.request) !== event.requestDigest ||
     retained.request.exactHead !== event.exactHead ||
-    event.provider !== (retained.request.authorFamily === "codex" ? "claude" : "codex")
+    !isIndependentReviewer(retained.request, event.provider)
   )
     return undefined;
   return retained;

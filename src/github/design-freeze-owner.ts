@@ -1,6 +1,7 @@
 import { parse as parseYaml } from "yaml";
 import { frontmatterOf, namesIn } from "../lint/design-doc-owner.ts";
 import { dualRootDirs, placedDocId } from "../shared/dual-root-docs.ts";
+import { isReviewFamily } from "../shared/review-family.ts";
 import {
   decodeUtf8,
   type GitCommandPort,
@@ -16,7 +17,7 @@ import {
  * oracle: dev/docs/test-design/harness/L7-unit/L7-design-freeze-owner-gate-test-design.md (CANDIDATE-U-DFRZ-001〜012)
  */
 
-export type DesignFreezeFamily = "claude" | "codex" | "unknown";
+export type DesignFreezeFamily = "claude" | "codex" | "gemini" | "unknown";
 
 export type DesignFreezeOwnerCode =
   | "dfrz.owner_count_invalid"
@@ -64,6 +65,7 @@ export function familyOfCommit(message: string): DesignFreezeFamily {
     const value = match[1] ?? "";
     if (value.startsWith("Claude")) families.add("claude");
     else if (/^(Codex|OpenAI|GPT)/.test(value)) families.add("codex");
+    else if (value.startsWith("Gemini")) families.add("gemini");
   }
   return families.size === 1 ? [...families][0] : "unknown";
 }
@@ -81,7 +83,7 @@ export function ownerFamily(ownerText: string): DesignFreezeFamily {
   const families = new Set<DesignFreezeFamily>();
   for (const match of ownerText.matchAll(/[(（]([^)）]*)[)）]/g)) {
     const word = (match[1] ?? "").trim().toLowerCase();
-    if (word === "claude" || word === "codex") families.add(word);
+    if (isReviewFamily(word)) families.add(word);
   }
   return families.size === 1 ? [...families][0] : "unknown";
 }

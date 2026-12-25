@@ -1,4 +1,5 @@
 import { codexModelSeriesOf } from "../shared/codex-model-series.ts";
+import { geminiModelSeriesOf } from "../shared/gemini-model-series.ts";
 
 const CLAUDE_VERSIONED_ID = /^claude-(fable|opus|sonnet|haiku)-\d{1,2}(?:-\d{1,2})?(?:-\d{8})?$/;
 
@@ -11,7 +12,7 @@ export function canonicalModelId(model: string): string {
   return CLAUDE_VERSIONED_ID.exec(model)?.[1] ?? model;
 }
 
-/** 表引き (rank・下限・ラダー) の key。Codex の世代付き ID は系列名になる (#2939)。 */
+/** 表引き (rank・下限・ラダー) の key。Codex と Gemini の世代付き ID は系列名になる (#2939)。 */
 export function modelTierKey(model: string): string {
-  return codexModelSeriesOf(model) ?? canonicalModelId(model);
+  return codexModelSeriesOf(model) ?? geminiModelSeriesOf(model) ?? canonicalModelId(model);
 }

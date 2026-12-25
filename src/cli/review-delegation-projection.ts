@@ -10,6 +10,7 @@ import {
   reviewIdentityDigest,
 } from "../feedback/review-verdict-custody.ts";
 import type { AdapterPlan } from "../runtime/adapter.ts";
+import { isIndependentReviewer } from "../shared/review-family.ts";
 import type { AdapterExecutionInput, AdapterExecutionResult } from "./delegation.ts";
 import { adapterExecutionEnv } from "./delegation-support.ts";
 
@@ -26,7 +27,7 @@ export function namespaceRefusal(
 ): AdapterExecutionResult | undefined {
   const review = input.review;
   if (!review || !isStrictReviewRequest(review.request)) return undefined;
-  if (plan.provider === review.request.authorFamily) return undefined;
+  if (!isIndependentReviewer(review.request, plan.provider)) return undefined;
   const namespaces = resolveReviewContextNamespaces({
     authorFamily: review.request.authorFamily,
     reviewerFamily: plan.provider,

@@ -1,6 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { PolicyGateDecision } from "../github/policy-guard-review.ts";
+import type { ReviewFamily } from "../shared/review-family.ts";
 import type { BaselinePreview } from "./baseline-preview.ts";
 import type { EvidenceTier } from "./merge-evidence-tier.ts";
 import type { MergeMethod } from "./merge-gate-config.ts";
@@ -29,9 +30,9 @@ export { createGhPrMergePorts };
 export interface AuthorizedReviewEntry {
   memoryId: string;
   reviewRevision: string;
-  reviewerFamily: "claude" | "codex";
+  reviewerFamily: ReviewFamily;
   /** tier の導出に使う author の族 (Issue #2473)。欠ければ tier は導けず deny される。 */
-  authorFamily?: "claude" | "codex";
+  authorFamily?: ReviewFamily;
 }
 
 export interface MergeGateDecision {

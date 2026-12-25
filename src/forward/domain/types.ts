@@ -1,3 +1,4 @@
+import type { ReviewFamily } from "../../shared/review-family.ts";
 import type { EvidenceRecord } from "./evidence-record.ts";
 import type { ForwardEventName, ForwardState, TransitionSpec } from "./transition-policy.ts";
 
@@ -42,7 +43,7 @@ export interface ForwardCommand {
 export interface ForwardEvidenceContext {
   readonly evidence?: readonly EvidenceRecord[];
   readonly now?: string;
-  readonly authorFamily?: "codex" | "claude";
+  readonly authorFamily?: ReviewFamily;
   readonly evidencePolicy?: ForwardEvidenceEvaluator;
 }
 

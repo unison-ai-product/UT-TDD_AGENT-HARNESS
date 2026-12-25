@@ -1,3 +1,4 @@
+import { REVIEW_FAMILIES } from "../../shared/review-family.ts";
 import type {
   EvidenceClaimsRule,
   EvidenceExitRule,
@@ -232,7 +233,7 @@ function pair(id: string): EvidenceRequirementSpec {
   return requirement({
     requirementId: id,
     requiredKind: "pair-artifact-declaration",
-    acceptedProducers: ["codex", "claude", "human"],
+    acceptedProducers: [...REVIEW_FAMILIES, "human"],
     claimsRule: {
       kind: "recorded",
     },
@@ -242,7 +243,7 @@ function review(kind: "design-pair-review" | "independent-review"): EvidenceRequ
   return requirement({
     requirementId: kind,
     requiredKind: kind,
-    acceptedProducers: ["codex", "claude"],
+    acceptedProducers: REVIEW_FAMILIES,
     claimsRule: { kind: "review-approved" },
   });
 }
@@ -250,7 +251,7 @@ function red(id: string): EvidenceRequirementSpec {
   return requirement({
     requirementId: id,
     requiredKind: "red-test-run",
-    acceptedProducers: ["codex", "claude", "ci"],
+    acceptedProducers: [...REVIEW_FAMILIES, "ci"],
     claimsRule: { kind: "red-observed" },
     exitRule: redExit,
     maxAgeMs: day,
@@ -264,7 +265,7 @@ function test(
     requirementId: id,
     requiredKind: kind,
     acceptedProducers:
-      kind === "gate-run" || kind === "green-test-run" ? ["ci"] : ["codex", "claude", "ci"],
+      kind === "gate-run" || kind === "green-test-run" ? ["ci"] : [...REVIEW_FAMILIES, "ci"],
     claimsRule: kind === "gate-run" ? { kind: "gate-passed" } : { kind: "recorded" },
     exitRule: exactZero,
     maxAgeMs: day,
@@ -274,7 +275,7 @@ function implementation(id: string): EvidenceRequirementSpec {
   return requirement({
     requirementId: id,
     requiredKind: "implementation-digest",
-    acceptedProducers: ["codex", "claude"],
+    acceptedProducers: REVIEW_FAMILIES,
     claimsRule: { kind: "recorded" },
   });
 }
@@ -282,7 +283,7 @@ function trace(kind: "trace-materialization" | "trace-closure"): EvidenceRequire
   return requirement({
     requirementId: kind,
     requiredKind: kind,
-    acceptedProducers: ["codex", "claude", "ci"],
+    acceptedProducers: [...REVIEW_FAMILIES, "ci"],
     claimsRule: kind === "trace-closure" ? { kind: "trace-clean" } : { kind: "recorded" },
     exitRule: exactZero,
     maxAgeMs: kind === "trace-closure" ? day : undefined,
@@ -306,7 +307,7 @@ function exception(): EvidenceRequirementSpec {
   return requirement({
     requirementId: "exception",
     requiredKind: "exception-context",
-    acceptedProducers: ["po", "human", "codex", "claude"],
+    acceptedProducers: ["po", "human", ...REVIEW_FAMILIES],
     claimsRule: {
       kind: "recorded",
     },

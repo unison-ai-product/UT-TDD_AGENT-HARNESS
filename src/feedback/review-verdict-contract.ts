@@ -1,5 +1,6 @@
 import { existsSync, lstatSync, realpathSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
+import { isReviewFamily, type ReviewFamily } from "../shared/review-family.ts";
 import { isReviewDigest } from "./review-receipt-match.ts";
 
 export type ReviewVerdictName = "PASS" | "PASS-WEAK" | "FLAG";
@@ -41,7 +42,7 @@ export interface ReviewVerdictContractMetadata {
   pr: number;
   exactHead: string;
   reviewRevision: string;
-  reviewerProvider: "codex" | "claude";
+  reviewerProvider: ReviewFamily;
   reviewerModel: string;
   invocationNonce: string;
 }
@@ -261,7 +262,7 @@ export interface ReviewVerdictEnvelope {
   readonly pr: number;
   readonly exactHead: string;
   readonly reviewRevision: string;
-  readonly reviewerProvider: "codex" | "claude";
+  readonly reviewerProvider: ReviewFamily;
   readonly reviewerModel: string;
   readonly invocationNonce: string;
 }
@@ -297,8 +298,7 @@ export function parseReviewVerdictEnvelope(
     return { ok: false, reason: "verdict_identity_mismatch" };
   }
   const provider = values.get("reviewer_provider");
-  if (provider !== "codex" && provider !== "claude")
-    return { ok: false, reason: "verdict_identity_mismatch" };
+  if (!isReviewFamily(provider)) return { ok: false, reason: "verdict_identity_mismatch" };
   return {
     ok: true,
     value: {

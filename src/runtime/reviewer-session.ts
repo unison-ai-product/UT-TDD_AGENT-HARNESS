@@ -1,5 +1,12 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { ReviewFamily } from "../shared/review-family.ts";
+import {
+  ANTIGRAVITY_SESSION_ENV,
+  type AntigravityReviewerModel,
+  antigravityReviewerModel,
+  antigravityTranscriptPath,
+} from "./antigravity-session.ts";
 
 // 判定を提出する GUI セッションの特定 (#907)。環境変数の session id だけでは受理せず、その provider 自身の
 // session 記録を引いて family と model を導く。手入力の宣言は受け取らない。
@@ -8,9 +15,12 @@ import { join } from "node:path";
 export type ReviewerSessionResult =
   | {
       readonly ok: true;
-      readonly provider: "codex" | "claude";
+      /** 実際に動いた model の提供元。 */
+      readonly provider: ReviewFamily;
       readonly sessionId: string;
       readonly model: string;
+      /** Antigravity の会話。provider は中で動いた model で決まり、private memory は AG のものを使う。 */
+      readonly runtime?: "antigravity";
     }
   | {
       readonly ok: false;
@@ -18,12 +28,14 @@ export type ReviewerSessionResult =
         | "reviewer_session_ambiguous"
         | "reviewer_session_unresolved"
         | "reviewer_session_record_missing"
-        | "reviewer_session_model_missing";
+        | Extract<AntigravityReviewerModel, { ok: false }>["reason"];
     };
+
+type SessionRuntime = "codex" | "claude" | "antigravity";
 
 /** Claude は `projects/<slug>/<id>.jsonl`、Codex は `sessions/<日付>/rollout-<時刻>-<id>.jsonl`。 */
 function findSessionRecords(
-  provider: "codex" | "claude",
+  provider: SessionRuntime,
   homeDir: string,
   sessionId: string,
 ): string[] {
@@ -33,6 +45,10 @@ function findSessionRecords(
       .map((slug) => join(projects, slug, `${sessionId}.jsonl`))
       .filter((path) => existsSync(path));
   }
+  if (provider === "antigravity") {
+    const path = antigravityTranscriptPath(homeDir, sessionId);
+    return existsSync(path) ? [path] : [];
+  }
   const sessions = join(homeDir, ".codex", "sessions");
   return readdirSync(sessions, { recursive: true, encoding: "utf8" })
     .filter((name) => name.endsWith(`-${sessionId}.jsonl`))
@@ -40,7 +56,7 @@ function findSessionRecords(
 }
 
 function readSessionRecord(
-  provider: "codex" | "claude",
+  provider: SessionRuntime,
   homeDir: string,
   sessionId: string,
 ): string | null {
@@ -88,14 +104,20 @@ export function resolveReviewerSession(input: {
 }): ReviewerSessionResult {
   const inClaude = input.env.CLAUDECODE === "1";
   const codexId = input.env.CODEX_THREAD_ID?.trim();
-  if (inClaude && codexId) return { ok: false, reason: "reviewer_session_ambiguous" };
-  const provider = inClaude ? "claude" : "codex";
-  const sessionId = inClaude ? input.env.CLAUDE_CODE_SESSION_ID?.trim() : codexId;
+  const antigravityId = input.env[ANTIGRAVITY_SESSION_ENV]?.trim();
+  if ([inClaude, codexId, antigravityId].filter(Boolean).length > 1)
+    return { ok: false, reason: "reviewer_session_ambiguous" };
+  const provider = inClaude ? "claude" : antigravityId ? "antigravity" : "codex";
+  const sessionId = inClaude ? input.env.CLAUDE_CODE_SESSION_ID?.trim() : antigravityId || codexId;
   if (!sessionId) return { ok: false, reason: "reviewer_session_unresolved" };
   const record = /^[0-9A-Za-z-]+$/.test(sessionId)
     ? readSessionRecord(provider, input.homeDir, sessionId)
     : null;
   if (record === null) return { ok: false, reason: "reviewer_session_record_missing" };
+  if (provider === "antigravity") {
+    const observed = antigravityReviewerModel(record);
+    return observed.ok ? { ...observed, sessionId, runtime: "antigravity" } : observed;
+  }
   const model = latestModel(provider, record);
   if (!model) return { ok: false, reason: "reviewer_session_model_missing" };
   return { ok: true, provider, sessionId, model };

@@ -1,3 +1,4 @@
+import type { ReviewFamily } from "../../shared/review-family.ts";
 import { digestOf, reduceForward } from "../domain/reducer.ts";
 import {
   type ForwardEventName,
@@ -23,7 +24,7 @@ export interface ForwardTransitionRequest extends ForwardSubject {
   readonly expectedFrom?: ForwardState;
   readonly evidence?: ForwardEvidenceContext["evidence"];
   readonly now?: string;
-  readonly authorFamily?: "codex" | "claude";
+  readonly authorFamily?: ReviewFamily;
   readonly exceptionContext?: ForwardCommand["exceptionContext"];
 }
 

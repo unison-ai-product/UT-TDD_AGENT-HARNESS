@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { ensureDir } from "../shared/fs.ts";
+import { isIndependentReviewer, type ReviewFamily } from "../shared/review-family.ts";
 import { reviewerAdmissionDenial } from "./review-admission-check.ts";
 import {
   canonicalJson,
@@ -129,7 +130,7 @@ export function terminalReviewReceipt(
     (event) =>
       isAttemptCompletedEvent(event) &&
       event.exactHead === request.exactHead &&
-      event.provider === (request.authorFamily === "codex" ? "claude" : "codex") &&
+      isIndependentReviewer(request, event.provider) &&
       event.verdictPath === reviewVerdictPath(repoRoot, requestDigest, event.attempt) &&
       event.receiptFileDigest === receiptFileDigest &&
       !events.some(
@@ -161,7 +162,6 @@ function isAttemptFailureEvent(input: {
   attempt: number;
 }): boolean {
   const { repoRoot, event, request, attempt } = input;
-  const expectedProvider = request.authorFamily === "codex" ? "claude" : "codex";
   return (
     (event.kind === "attempt_execution_failed" || event.kind === "attempt_verdict_rejected") &&
     event.requestDigest === reviewIdentityDigest(request) &&
@@ -174,7 +174,7 @@ function isAttemptFailureEvent(input: {
     event.model.trim().length > 0 &&
     Number.isSafeInteger(event.exitCode) &&
     ((event.kind === "attempt_execution_failed" &&
-      event.provider === expectedProvider &&
+      isIndependentReviewer(request, event.provider) &&
       (event.exitCode as number) !== 0) ||
       (event.kind === "attempt_verdict_rejected" && (event.exitCode as number) === 0)) &&
     typeof event.reason === "string" &&
@@ -200,7 +200,7 @@ function isRetryableAttemptEvent(input: {
     event.requestDigest !== reviewIdentityDigest(request) ||
     event.attempt !== attempt ||
     event.exactHead !== request.exactHead ||
-    event.provider !== (request.authorFamily === "codex" ? "claude" : "codex") ||
+    !isIndependentReviewer(request, event.provider) ||
     event.verdictPath !== reviewVerdictPath(repoRoot, event.requestDigest, attempt)
   )
     return false;
@@ -222,7 +222,7 @@ export function recordReviewAttemptFailure(input: {
   repoRoot: string;
   request: ReviewCustodyRequest;
   attempt: number;
-  provider: "codex" | "claude";
+  provider: ReviewFamily;
   model: string;
   exitCode: number;
   verdictPath: string;
@@ -245,7 +245,7 @@ export function recordReviewAttemptVerdictRejection(input: {
   repoRoot: string;
   request: ReviewCustodyRequest;
   attempt: number;
-  provider: "codex" | "claude";
+  provider: ReviewFamily;
   model: string;
   verdictPath: string;
   reason: string;
@@ -258,7 +258,7 @@ function recordAttemptOutcome(input: {
   repoRoot: string;
   request: ReviewCustodyRequest;
   attempt: number;
-  provider: "codex" | "claude";
+  provider: ReviewFamily;
   model: string;
   exitCode: number;
   verdictPath: string;
@@ -279,8 +279,8 @@ function recordAttemptOutcome(input: {
     return { ok: false, reason: "invalid_attempt_outcome" };
   if (typeof input.reason === "string" && !input.reason.trim())
     return { ok: false, reason: "invalid_attempt_outcome" };
-  const expectedProvider = input.request.authorFamily === "codex" ? "claude" : "codex";
-  if (input.kind === "attempt_execution_failed" && input.provider !== expectedProvider)
+  const independent = isIndependentReviewer(input.request, input.provider);
+  if (input.kind === "attempt_execution_failed" && !independent)
     return { ok: false, reason: "same_family_reviewer_denied" };
   const digest = reviewIdentityDigest(input.request);
   try {
@@ -459,14 +459,14 @@ export type ReviewAttemptResult =
 export function beginReviewAttempt(input: {
   repoRoot: string;
   request: ReviewCustodyRequest;
-  provider: "codex" | "claude";
+  provider: ReviewFamily;
   model: string;
   authorModel?: string;
   now?: string;
 }): ReviewAttemptResult {
   if (!isStrictReviewRequest(input.request))
     return { ok: false, reason: "invalid_review_revision" };
-  const denial = reviewerAdmissionDenial({ ...input, authorFamily: input.request.authorFamily });
+  const denial = reviewerAdmissionDenial({ ...input.request, authorModel: undefined, ...input });
   if (denial) return { ok: false, reason: denial };
   const digest = reviewIdentityDigest(input.request);
   const receiptPath = reviewReceiptPath(input.repoRoot, digest);

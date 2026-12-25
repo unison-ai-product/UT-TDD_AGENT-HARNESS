@@ -4,6 +4,8 @@
  * 純関数。file・process・時刻に触れず、入力を書き換えず、例外を投げない。
  */
 
+import { isReviewFamily } from "../shared/review-family.ts";
+
 export interface RecordProvenanceFinding {
   rule: string;
   subject: string;
@@ -24,7 +26,6 @@ export interface RecordProvenanceInput {
 const OPERATOR_ID = /^op_[0-9a-f]{16}$/;
 const MACHINE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-const PROVIDERS = new Set<string>(["claude", "codex"]);
 
 /** code point 昇順の比較 (UTF-16 の比較と違い、surrogate pair を 1 文字として扱う)。 */
 export function compareCodePoints(a: string, b: string): number {
@@ -70,7 +71,7 @@ function isPiiShaped(value: unknown): boolean {
 function isWellFormed(field: string, value: unknown): boolean {
   if (field === "operator_id") return typeof value === "string" && OPERATOR_ID.test(value);
   if (field === "machine_id") return typeof value === "string" && MACHINE_ID.test(value);
-  if (field === "lane.provider") return typeof value === "string" && PROVIDERS.has(value);
+  if (field === "lane.provider") return isReviewFamily(value);
   return typeof value === "string" && SESSION_ID.test(value);
 }
 

@@ -4,6 +4,8 @@ import {
   CODEX_MODEL_SERIES_NAMES,
   type CodexModelSeries,
 } from "../shared/codex-model-series.ts";
+import { GEMINI_MODEL_SERIES, GEMINI_MODEL_SERIES_NAMES } from "../shared/gemini-model-series.ts";
+import type { ReviewFamily } from "../shared/review-family.ts";
 import { recommendModelEffort } from "../workflow/contracts.ts";
 import { modelTierKey } from "./canonical-model-id.ts";
 import { MODEL_IDS, providerModelIds } from "./model-ids.ts";
@@ -41,6 +43,9 @@ export const MODEL_CAPABILITY_RANK: Record<string, number> = {
   ...Object.fromEntries(
     CODEX_MODEL_SERIES_NAMES.map((name) => [name, CODEX_MODEL_SERIES[name].rank]),
   ),
+  ...Object.fromEntries(
+    GEMINI_MODEL_SERIES_NAMES.map((name) => [name, GEMINI_MODEL_SERIES[name].rank]),
+  ),
 };
 
 /**
@@ -73,10 +78,16 @@ export function advisorHeavyUseRecommended(input: {
 export const REVIEW_LANES = ["design-review", "implementation-review", "blind-review"] as const;
 export type ReviewLane = (typeof REVIEW_LANES)[number];
 
-export const REVIEW_LANE_MODELS: Record<ReviewLane, { claude: string; codex: string }> = {
-  "design-review": { claude: MODEL_IDS.claude.opus, codex: MODEL_IDS.codex.frontier },
-  "implementation-review": { claude: MODEL_IDS.claude.opus, codex: MODEL_IDS.codex.frontier },
-  "blind-review": { claude: MODEL_IDS.claude.opus, codex: MODEL_IDS.codex.frontier },
+const REVIEW_FLOOR_MODELS: Record<ReviewFamily, string> = {
+  claude: MODEL_IDS.claude.opus,
+  codex: MODEL_IDS.codex.frontier,
+  gemini: "neon",
+};
+
+export const REVIEW_LANE_MODELS: Record<ReviewLane, Record<ReviewFamily, string>> = {
+  "design-review": REVIEW_FLOOR_MODELS,
+  "implementation-review": REVIEW_FLOOR_MODELS,
+  "blind-review": REVIEW_FLOOR_MODELS,
 };
 
 /**
@@ -84,7 +95,7 @@ export const REVIEW_LANE_MODELS: Record<ReviewLane, { claude: string; codex: str
  * provider ごとの下限は REVIEW_LANE_MODELS の各 lane の model の rank の最小値。
  * rank 表に無い model、異なる族の model は下限未満 (未知を通さない)。routing と review custody の入口が共有する。
  */
-export function isReviewFloorModel(provider: "claude" | "codex", model: string): boolean {
+export function isReviewFloorModel(provider: ReviewFamily, model: string): boolean {
   const ids = providerModelIds(provider);
   if (!ids.includes(modelTierKey(model))) return false;
   const rank = MODEL_CAPABILITY_RANK[modelTierKey(model)];

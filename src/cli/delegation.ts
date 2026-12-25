@@ -7,7 +7,6 @@ import {
   type projectReviewVerdict,
   REVIEW_VERDICT_FILE_ENV,
   type ReviewAttestationRequest,
-  resolveReviewAuthorFamily,
 } from "../feedback/review-attestation.ts";
 import { findSplitReviewRequest } from "../feedback/review-request-split.ts";
 import { reviewOutputContract } from "../feedback/review-verdict-contract.ts";
@@ -30,6 +29,7 @@ import {
   reviewGuardMessages,
 } from "../runtime/review-guard.ts";
 import { dispatch, type nodeDeps, type SessionHookInput } from "../runtime/session-log.ts";
+import { resolveReviewAuthorship } from "../shared/review-family.ts";
 import { routeDelegation } from "./codex-launch.ts";
 import {
   adapterExecutionEnv,
@@ -255,7 +255,7 @@ function runtimeCommand(
     .option("--review-pr <number>", "reviewed pull request number")
     .option("--review-head <sha>", "exact reviewed HEAD SHA")
     .option("--review-revision <id>", "review revision identity")
-    .option("--review-author-family <family>", "author family under review (codex|claude)")
+    .option("--review-author-family <family>", "author families (codex|claude|gemini, a,b)")
     .option("--review-author-model <model>", "author model under review (optional, for audit)")
     .option("--review-memory-id <id>", "canonical review request memory identity")
     .option("--execute", "execute provider CLI instead of dry-run")
@@ -312,20 +312,20 @@ function runtimeCommand(
         const repoRoot = resolveRepositoryRoot(process.cwd());
         const jsonOut = Boolean(opts.json);
         // 著者族は provider から独立した事実 (委譲を実行している runtime) から取る。判別できなければ落とす。
-        const authorFamily = reviewIdentityRequested
-          ? resolveReviewAuthorFamily({
+        const authorship = reviewIdentityRequested
+          ? resolveReviewAuthorship({
               explicit: opts.reviewAuthorFamily,
               currentRuntime: detection.currentRuntime,
             })
           : null;
-        const familyDenial = reviewAuthorFamilyDenial(reviewIdentityRequested, authorFamily);
+        const familyDenial = reviewAuthorFamilyDenial(reviewIdentityRequested, authorship);
         if (familyDenial) {
           process.stderr.write(familyDenial);
           process.exitCode = 1;
           return;
         }
         let reviewRequest: ReviewAttestationRequest | undefined =
-          reviewIdentityRequested && authorFamily && reviewPr && reviewHead && reviewRevision
+          reviewIdentityRequested && authorship && reviewPr && reviewHead && reviewRevision
             ? canonicalizeReviewRequest({
                 memoryId:
                   opts.reviewMemoryId?.trim() ||
@@ -333,7 +333,7 @@ function runtimeCommand(
                 pr: Number(reviewPr),
                 exactHead: reviewHead,
                 reviewRevision,
-                authorFamily,
+                ...authorship,
                 authorModel: opts.reviewAuthorModel,
                 requestedAt: startedAt,
               })
@@ -348,7 +348,7 @@ function runtimeCommand(
             ? reviewAdmissionDenial({
                 revision: reviewRevision,
                 extraArgs: command.args,
-                authorFamily: reviewRequest.authorFamily,
+                ...reviewRequest,
                 provider,
                 model: routing.model,
                 authorModel: opts.reviewAuthorModel,

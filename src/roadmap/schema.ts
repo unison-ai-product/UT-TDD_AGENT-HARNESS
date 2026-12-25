@@ -29,7 +29,7 @@ const stage = z
     id: z.string().regex(/^S[0-9]{2,3}$/),
     title: z.string().min(1),
     parent_issue: z.number().int().positive(),
-    lane: z.enum(["control", "claude", "codex"]),
+    lane: z.enum(["control", "claude", "codex", "antigravity"]),
     depends_on: z.array(z.string()),
     /** 着手条件の先行工程 (L6 §3.4)。省略時は depends_on を継承する。[] は先行工程なし。 */
     start_after: z.array(z.string()).optional(),

@@ -3,9 +3,9 @@
  * 設計: dev/docs/design/harness/L6-function-design/merge-receipt-evidence-tier.md
  */
 
-export type EvidenceTier = "cross_agent" | "intra_runtime_subagent";
+import { isReviewFamily } from "../shared/review-family.ts";
 
-const KNOWN_FAMILIES: readonly string[] = ["claude", "codex"];
+export type EvidenceTier = "cross_agent" | "intra_runtime_subagent";
 
 export interface EvidenceTierEntry {
   authorFamily?: string;
@@ -16,7 +16,7 @@ export interface EvidenceTierEntry {
 function normalizeFamily(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const lowered = value.toLowerCase();
-  return KNOWN_FAMILIES.includes(lowered) ? lowered : null;
+  return isReviewFamily(lowered) ? lowered : null;
 }
 
 /**

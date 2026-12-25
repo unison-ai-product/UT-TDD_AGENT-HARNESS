@@ -1,4 +1,6 @@
 import { CODEX_MODEL_SERIES_NAMES } from "../shared/codex-model-series.ts";
+import { GEMINI_MODEL_SERIES_NAMES } from "../shared/gemini-model-series.ts";
+import type { ReviewFamily } from "../shared/review-family.ts";
 
 const CODEX_WORKER_MODEL_ID = "luna";
 
@@ -34,6 +36,7 @@ export const MODEL_IDS = {
 } as const;
 
 /** family が受ける model の key。Codex は系列の表の全系列 (役割の無い系列を含む)。 */
-export function providerModelIds(provider: "claude" | "codex"): readonly string[] {
+export function providerModelIds(provider: ReviewFamily): readonly string[] {
+  if (provider === "gemini") return GEMINI_MODEL_SERIES_NAMES;
   return provider === "codex" ? CODEX_MODEL_SERIES_NAMES : Object.values(MODEL_IDS.claude);
 }

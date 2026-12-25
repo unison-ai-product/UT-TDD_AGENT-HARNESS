@@ -26,13 +26,15 @@ import {
   publishClaudeInboxEntry,
 } from "../runtime/claude-memory-wake.ts";
 import { detectMode } from "../runtime/detect.ts";
+import { detectAntigravity } from "../runtime/optional-adapters.ts";
 import { requireProjectMemoryRoot } from "../runtime/project-memory-root.ts";
+import { parseReviewAuthorship, type ReviewFamily } from "../shared/review-family.ts";
 import { resolveRuntimeSessionId } from "../skill-engine/recommend.ts";
 import { registerReviewSubmit, reviewSubmitCommand } from "./review-submit.ts";
 
 export interface LiveReviewCommandDeps {
   readonly repoRoot: () => string;
-  readonly providerAvailable: (provider: "codex" | "claude") => boolean;
+  readonly providerAvailable: (provider: ReviewFamily) => boolean;
   readonly validateReviewSubject: (
     repoRoot: string,
     pr: number,
@@ -298,7 +300,13 @@ function publishClaudeReviewWake(input: {
   publishClaudeInboxEntry(input.repoRoot, notification);
 }
 
-/** Codex には wake の配線が無い。request は保存済みなので、Codex のセッションが打つ command を示す (#907)。 */
+/** wake の配線が無い lane。 */
+const SUBMIT_LANE_BY_WAKE_FAILURE: ReadonlyMap<string, string> = new Map([
+  ["codex_review_wake_unavailable", "Codex"],
+  ["gemini_review_wake_unavailable", "Antigravity"],
+]);
+
+/** request は保存済みなので、その lane のセッションが打つ command を示す (#907、#2274)。 */
 function reportLiveDispatch(input: {
   readonly result: LiveReviewDispatchResult;
   readonly requestedAt: string;
@@ -307,12 +315,13 @@ function reportLiveDispatch(input: {
   readonly json: boolean | undefined;
 }): void {
   const { result, requestedAt } = input;
+  const lane = result.ok ? undefined : SUBMIT_LANE_BY_WAKE_FAILURE.get(result.reason);
   const next =
-    !result.ok && result.backlog && result.reason === "codex_review_wake_unavailable"
+    !result.ok && result.backlog && lane
       ? reviewSubmitCommand(Number(input.pr), input.head, result.backlog.requestDigest)
       : undefined;
   const summary = next
-    ? `request stored, no Codex wake; run in the Codex session: ${next}`
+    ? `request stored, no ${lane} wake; run in the ${lane} session: ${next}`
     : result.ok
       ? "published"
       : result.reason;
@@ -329,7 +338,8 @@ export function registerLiveReviewCommands(
 ): void {
   const deps: LiveReviewCommandDeps = {
     repoRoot: () => resolveRepositoryRoot(process.cwd()),
-    providerAvailable: (provider) => detectMode()[provider],
+    providerAvailable: (provider) =>
+      provider === "gemini" ? detectAntigravity().configured : detectMode()[provider],
     validateReviewSubject: (repoRoot, pr, exactHead) =>
       validateLiveReviewSubject({ repoRoot, pr, head: exactHead }),
     runReview: ({ repoRoot, provider, args }) =>
@@ -345,7 +355,10 @@ export function registerLiveReviewCommands(
     .requiredOption("--pr <number>", "pull request number")
     .requiredOption("--head <sha>", "exact pull request HEAD")
     .requiredOption("--revision <id>", "review revision identity")
-    .requiredOption("--author-family <family>", "author family (codex|claude)")
+    .requiredOption(
+      "--author-family <family>",
+      "author families (codex|claude|gemini, comma-separated)",
+    )
     .option("--author-model <model>", "author model (optional; recorded for audit)")
     .option("--operation-id <id>", "stable wake operation identity")
     .option("--json", "JSON output")
@@ -378,6 +391,8 @@ export function registerLiveReviewCommands(
             memoryId: opts.memoryId,
           });
           if (!memory) throw new Error("review_memory_identity_mismatch");
+          const authorship = parseReviewAuthorship(opts.authorFamily);
+          if (!authorship) throw new Error("unknown_author_family");
           const requestedAt = new Date().toISOString();
           const result = dispatchLiveReview({
             repoRoot,
@@ -387,7 +402,7 @@ export function registerLiveReviewCommands(
               pr: Number(opts.pr),
               exactHead: opts.head,
               reviewRevision: opts.revision,
-              authorFamily: opts.authorFamily as "codex" | "claude",
+              ...authorship,
               authorModel: opts.authorModel,
               requestedAt,
             },
@@ -396,6 +411,8 @@ export function registerLiveReviewCommands(
               issueRequest: issueReviewRequest,
               providerAvailable: deps.providerAvailable,
               publishReviewWake: (wake) => {
+                if (wake.reviewer === "gemini")
+                  throw new LiveReviewWakeError("gemini_review_wake_unavailable");
                 if (wake.reviewer === "codex") {
                   if (!deps.publishCodexReviewWake) {
                     throw new LiveReviewWakeError("codex_review_wake_unavailable");

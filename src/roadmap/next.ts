@@ -7,7 +7,7 @@ import type { DraftReadiness } from "./draft-readiness.ts";
 import type { Roadmap, Stage } from "./schema.ts";
 
 /** `--lane` の固定の集合 (FR-081 の `Stage.lane` と同じ列挙、L6 §7)。 */
-export const LANES: readonly Stage["lane"][] = ["control", "claude", "codex"];
+export const LANES: readonly Stage["lane"][] = ["control", "claude", "codex", "antigravity"];
 export type EntryStatus = "met" | "unmet" | "unknown";
 export type StartStatus = "free" | "claimed" | "in-progress" | "unknown";
 
@@ -108,7 +108,7 @@ export const ENTRY_TOTAL_BUDGET_MS = 30_000;
 
 export const DRAFT_EVIDENCE_REASON = "draft-evidence";
 const PRIORITY_LABEL = /^priority:P([0-3])$/;
-const LANE_LABEL = /^lane:(control|claude|codex)$/;
+const LANE_LABEL = /^lane:(control|claude|codex|antigravity)$/;
 const REF_LINE = /^\s*(closes|fixes|resolves|refs)\b[:\s]*((#\d+[\s,]*)+)$/i;
 
 function rankOf(labels: string[]): number {

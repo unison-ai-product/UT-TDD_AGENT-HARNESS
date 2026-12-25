@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { MemoryEntry } from "../memory/index.ts";
 import { isCanonicalMemorySourcePath } from "../memory/service.ts";
+import { isReviewFamily, type ReviewFamily } from "../shared/review-family.ts";
 
 export const CLAUDE_PROVIDER_INBOX_SCHEMA = "ut-tdd.claude-inbox/v4" as const;
 export type ClaudeProvider = "codex" | "claude";
@@ -75,7 +76,7 @@ export interface ClaudeProviderReviewInboxEntry extends ClaudeProviderInboxBase 
   readonly pr: number;
   readonly exactHead: string;
   readonly reviewRevision: string;
-  readonly authorFamily: "codex" | "claude";
+  readonly authorFamily: ReviewFamily;
 }
 
 export type ClaudeProviderInboxEntry =
@@ -304,7 +305,7 @@ export function buildClaudeProviderReviewInboxEntry(input: {
   pr: number;
   exactHead: string;
   reviewRevision: string;
-  authorFamily: "codex" | "claude";
+  authorFamily: ReviewFamily;
   /** status は review に許さない (notice_kind_conflict)。 */
   noticeKind?: unknown;
   now?: string;
@@ -332,7 +333,7 @@ export function buildClaudeProviderReviewInboxEntry(input: {
     review.pr <= 0 ||
     !/^[a-f0-9]{40}$/.test(review.exactHead) ||
     !review.reviewRevision.trim() ||
-    !["codex", "claude"].includes(review.authorFamily)
+    !isReviewFamily(review.authorFamily)
   ) {
     throw new Error("claude_inbox_review_identity_invalid");
   }
