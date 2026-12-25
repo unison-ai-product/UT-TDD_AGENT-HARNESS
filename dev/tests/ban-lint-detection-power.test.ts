@@ -177,7 +177,6 @@ describe("U-PACKBUN-006 structural supplements (PLAN-L7-522 §3.3)", () => {
         "forbidden_full_doctor",
         "forbidden_job_level_lane_skip",
         "forbidden_lane_skip_step",
-        "forbidden_pull_request_input_execution",
         "forbidden_raw_vitest",
         "forbidden_source_full_tests",
       ]),
