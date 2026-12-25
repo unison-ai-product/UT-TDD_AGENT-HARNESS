@@ -269,30 +269,53 @@ describe("restructure upgrade acceptance (#2421)", () => {
       { post: freshPost },
     ])
       expect(upgrade("canary15", {}, { expectedFromFreshInstall })).toEqual(["003-records-kept"]);
-    // n4 利用者の key の消失、n5 許可外の key の変更、n6 canary.15 起点での hook 登録の変更
+    // n4 利用者の key の消失、n5 許可外の key の変更 (両起点)
     const base = baseState().settings as GuardSettings;
-    expect(upgrade("canary14", { settings: { ...base, acceptanceSeed: undefined } })).toEqual([
+    for (const origin of ["canary14", "canary15"])
+      for (const settings of [
+        { ...base, acceptanceSeed: undefined },
+        { ...base, acceptanceSeed: "changed" },
+        { ...base, permissions: { allow: [] } },
+        { ...base, unexpectedSetting: true },
+      ])
+        expect([origin, upgrade(origin, { settings }, { before: installed(origin) })]).toEqual([
+          origin,
+          ["003-settings-kept"],
+        ]);
+    // n6 canary.15 起点での hook 登録の変更。canary.14 の guard 登録の移行も canary.15 では許さない。
+    for (const [field, value] of [
+      ["command", "sh"],
+      ["args", ["node", "evil"]],
+      ["timeout", hookTimeoutSeconds("agent-guard") + 1],
+    ] as const)
+      expect([
+        field,
+        upgrade(
+          "canary15",
+          { settings: changeFirstGuard(base, field, value) },
+          { before: installed("canary15") },
+        ),
+      ]).toEqual([field, ["003-settings-kept"]]);
+    expect(upgrade("canary15", {}, { before: installed("canary14") })).toEqual([
       "003-settings-kept",
     ]);
-    expect(upgrade("canary14", { settings: { ...base, permissions: { allow: [] } } })).toEqual([
-      "003-settings-kept",
-    ]);
-    expect(upgrade("canary15", { settings: { ...base, acceptanceSeed: "changed" } })).toEqual([
-      "003-settings-kept",
-    ]);
-    expect(upgrade("canary15", { settings: { ...base, unexpectedSetting: true } })).toEqual([
-      "003-settings-kept",
-    ]);
-    expect(
-      upgrade("canary14", {
-        settings: changeFirstGuard(base, "command", "sh"),
-      }),
-    ).toEqual(["003-settings-kept"]);
-    expect(
-      upgrade("canary14", {
-        settings: changeFirstGuard(base, "args", ["node", "evil"]),
-      }),
-    ).toEqual(["003-settings-kept"]);
+    // canary.14 の guard 登録の移行の失敗: 移らない、片方だけ移る、移った先が現行の登録でない。
+    const prior = priorGuardSettings();
+    const halfMoved = {
+      ...base,
+      hooks: { PreToolUse: [base.hooks.PreToolUse[0], prior.hooks.PreToolUse[1]] },
+    };
+    for (const [name, settings] of [
+      ["移行なし", prior],
+      ["片方だけ移行", halfMoved],
+      ["timeout が違う", changeFirstGuard(base, "timeout", hookTimeoutSeconds("agent-guard") + 1)],
+      ["command が違う", changeFirstGuard(base, "command", "sh")],
+      ["args が違う", changeFirstGuard(base, "args", ["node", "evil"])],
+    ] as const)
+      expect([name, upgrade("canary14", { settings }, { before: installed("canary14") })]).toEqual([
+        name,
+        ["003-settings-kept"],
+      ]);
     expect(base.acceptanceSeed).toBe("kept");
   });
 
