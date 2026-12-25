@@ -11,8 +11,6 @@ const compliant = `# PLAN-X
 
 | Drive model / entry mode | Required certificate columns |
 |---|---|
-| Discovery | trigger, Forward target, residual status |
-| Scrum | feedback signal, Forward target, residual status |
 | Reverse | R4 routing, re-entry gate, residual status |
 | Recovery | correction artifact, Forward target, residual status |
 | Incident | permanent-fix Forward route, residual status |
@@ -27,25 +25,25 @@ const compliant = `# PLAN-X
 `;
 
 describe("drive-model passage lint", () => {
-  it("U-DMP-001: accepts the complete 11-mode passage table", () => {
+  it("U-DMP-001: accepts the complete 9-mode passage table", () => {
     const r = analyzeDriveModelPassage([{ file: "PLAN-X.md", content: compliant }]);
 
     expect(r.ok).toBe(true);
-    expect(r.rows).toHaveLength(11);
+    expect(r.rows).toHaveLength(9);
     expect(driveModelPassageMessages(r)[0]).toContain("OK");
   });
 
   it("U-DMP-002: rejects a mode row without Forward re-entry", () => {
     const content = compliant.replace(
-      "trigger, Forward target, residual status",
-      "trigger, residual status",
+      "R4 routing, re-entry gate, residual status",
+      "R4 evidence, residual status",
     );
     const r = analyzeDriveModelPassage([{ file: "PLAN-X.md", content }]);
 
     expect(r.ok).toBe(false);
     expect(r.violations).toContainEqual({
       file: "PLAN-X.md",
-      mode: "Discovery",
+      mode: "Reverse",
       reason: "missing_forward_target",
     });
   });
@@ -64,8 +62,6 @@ describe("drive-model passage lint", () => {
     expect(docs.length).toBeGreaterThan(0);
     expect(r.ok).toBe(true);
     expect(r.rows.map((row) => row.mode)).toEqual([
-      "Discovery",
-      "Scrum",
       "Reverse",
       "Recovery",
       "Incident",
