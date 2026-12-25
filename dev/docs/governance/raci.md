@@ -29,7 +29,7 @@ UTV4-FR-002 / UTV4-AC-003 (Issue #770) の表である。表の読み方と検�
 | G4 基本設計の確定 | I | C | A | R | I | C | C | R | I | C |
 | G5-G6 詳細・関数設計 | I | I | A | R | I | C | C | R | R | C |
 | G7 実装 (TDD) | I | I | C | A | I | C | I | R | R | C |
-| G8 設計差分の突合 | I | I | A | R | I | R | I | R | R | C |
+| G8 設計差分の突合 | I | I | A | R | I | I | I | R | R | C |
 | G9 結合テスト | I | I | A | R | I | R | I | R | R | C |
 | G10 システムテスト | I | I | A | R | I | R | I | R | R | C |
 | G11 UX 検証 | I | I | C | R | I | C | A | R | R | C |
