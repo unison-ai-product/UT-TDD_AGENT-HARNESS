@@ -1036,8 +1036,6 @@ add-* 完了時、既存 PLAN との双方向 reference を更新:
 
 | 要件 | 機械検証 |
 |------|----------|
-| `hotfix/*` ブランチからの PR は postmortem doc を必須 | PR body に `## Postmortem` セクションがある (`harness-check` の `hotfix-postmortem-required` subjob) |
-| postmortem doc は `docs/postmortem/<plan-id>.md` に配置 | path 存在確認 |
 | `hotfix/*` PR は recovery kind PLAN へリンク | PR body に `recovery PLAN: PLAN-XXX` の記述 |
 | postmortem 完了期限 | merge 完了から 48h (P0/P1 のみ必須、§5.2.1) |
 
@@ -1066,7 +1064,7 @@ add-* 完了時、既存 PLAN との双方向 reference を更新:
 ## 5.4 受入条件 (補助 1、R-C4 fix で §5.3 と整合)
 
 - [ ] kind=recovery PLAN は本文 7 セクション header (`## §N`) を持つ (validator が機械検証)
-- [ ] hotfix/* PR は postmortem doc + recovery PLAN リンクを必須
+- [ ] hotfix/* PR は recovery PLAN リンクを必須
 - [ ] pre-push hook が §5.3 の判定列に従う:
   - item 1 (vmodel 整合) と item 2 (未 commit) → fail-close (exit 1)
   - item 3 (failure_log) と item 4 (handover) → warning (exit 0、stderr 出力)
@@ -1101,7 +1099,7 @@ add-* 完了時、既存 PLAN との双方向 reference を更新:
 
 - 全 PR 共通の必須 check は `harness-check` のみ
 - `harness-check` 内部で branch prefix を識別し、branch type 別 subjob を呼び分け
-- branch type 別の subjob (例: `poc-no-merge-guard`, `hotfix-postmortem-required`) は `harness-check` 内で呼ばれるため自動的に merge gate となる
+- branch type 別の subjob (例: `poc-no-merge-guard`) は `harness-check` 内で呼ばれるため自動的に merge gate となる
 - Required Status Checks には登録しない (集約された `harness-check` のみで gate)
 
 実装詳細 (job 定義 / step 順序 / 並列度) は将来の個別 PLAN-XXX で詳細設計する。
@@ -1114,7 +1112,6 @@ add-* 完了時、既存 PLAN との双方向 reference を更新:
 | `vmodel-lint` | ✓ | ✓ | — | — | — | ✓ | — | ✓ | — | — |
 | `scrum-reverse-lint` | — | — | — | ✓ | ✓ | — | — | — | — | — |
 | `poc-no-merge-guard` | — | — | — | ✓ | — | — | — | — | — | — |
-| `hotfix-postmortem-required` | — | — | — | — | — | — | ✓ | — | — | — |
 | `commitlint` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `regression-test` | ✓ | — | — | — | — | ✓ | ✓ | ✓ | — | — |
 
@@ -1169,7 +1166,7 @@ PR 内の全 commit が Conventional Commits 形式に従う (`harness-check` �
 - [ ] `harness-check` 内で §6.3 matrix に従い 8 subjob が branch type 別に呼ばれる
 - [ ] 非適用 subjob は `skipped` ステータスで報告 (R-C8)
 - [ ] poc/* → main の PR が `poc-no-merge-guard` で exit 1
-- [ ] hotfix/* → main の PR が postmortem doc + recovery PLAN リンクなしで exit 1
+- [ ] hotfix/* → main の PR が recovery PLAN リンクなしで exit 1
 - [ ] 全 commit が Conventional Commits 形式 (commitlint subjob で検証)
 - [ ] Phase 0-A → 0-B 2-stage で CODEOWNERS bootstrap
 
@@ -1557,7 +1554,7 @@ jobs:
         run: ut-tdd plan lint
       - name: commitlint               # 全 branch
         run: ut-tdd guard commitlint
-      # poc-no-merge-guard / hotfix-postmortem-required は branch prefix で条件起動 (§6.3)
+      # poc-no-merge-guard は branch prefix で条件起動 (§6.3)
 ```
 
 ### 6.9.4 受入条件 (補助 2 拡張)
@@ -2537,8 +2534,8 @@ CODEOWNERS は静的 path owner のため、level に応じた動的注入は実
 
 | テスト PR | 確認対象 (適用 subjob) | skipped 確認 |
 |-----------|------------------------|--------------|
-| `feature/test-bootstrap` (impl PLAN 同梱) | plan-lint / vmodel-lint / commitlint / regression-test | poc-no-merge-guard / hotfix-postmortem-required / scrum-reverse-lint |
-| `poc/test-bootstrap` (poc PLAN 同梱) | plan-lint / scrum-reverse-lint / poc-no-merge-guard / commitlint | vmodel-lint / hotfix-postmortem-required / regression-test |
+| `feature/test-bootstrap` (impl PLAN 同梱) | plan-lint / vmodel-lint / commitlint / regression-test | poc-no-merge-guard / scrum-reverse-lint |
+| `poc/test-bootstrap` (poc PLAN 同梱) | plan-lint / scrum-reverse-lint / poc-no-merge-guard / commitlint | vmodel-lint / regression-test |
 | `docs/test-bootstrap` (PLAN なし、軽微修正) | commitlint | plan-lint / vmodel-lint 他 (例外 branch) |
 
 → 「適用」subjob は exit 0 で緑、「skipped」subjob は `skipped` ステータスで表示される。

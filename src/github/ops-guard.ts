@@ -2,7 +2,6 @@ import { releaseArtifactFileNames } from "./release-artifact-names.ts";
 
 export type GithubOpsGuardCode =
   | "poc-no-main-merge"
-  | "hotfix-postmortem-missing"
   | "commitlint-invalid"
   | "commit-file-unavailable"
   | "commit-range-unavailable";
@@ -18,7 +17,6 @@ export interface GithubOpsGuardInput {
   headRef: string;
   baseRef: string;
   prTitle?: string;
-  prBody?: string;
   commitSubjects?: string[];
 }
 
@@ -56,10 +54,6 @@ function branchType(ref: string): string {
   return normalizeBranchRef(ref).split("/", 1)[0] || "none";
 }
 
-function hasPostmortem(text: string): boolean {
-  return /(?:^|\n)#{1,3}\s*postmortem\b/i.test(text) || /\bpostmortem\b/i.test(text);
-}
-
 export function evaluateGithubOpsGuard(input: GithubOpsGuardInput): GithubOpsGuardResult {
   const headRef = input.headRef.trim();
   const baseRef = input.baseRef.trim();
@@ -74,18 +68,6 @@ export function evaluateGithubOpsGuard(input: GithubOpsGuardInput): GithubOpsGua
       evidence: `${headRef}->${baseRef}`,
       message: "poc/* branches must not merge directly into main; promote through feature/add flow",
     });
-  }
-
-  if (type === "hotfix" && normalizedBaseRef === "main") {
-    const text = `${input.prTitle ?? ""}\n${input.prBody ?? ""}`;
-    if (!hasPostmortem(text)) {
-      findings.push({
-        code: "hotfix-postmortem-missing",
-        severity: "error",
-        evidence: headRef,
-        message: "hotfix/* PRs to main must include a Postmortem section or marker",
-      });
-    }
   }
 
   const prTitle = input.prTitle?.trim();

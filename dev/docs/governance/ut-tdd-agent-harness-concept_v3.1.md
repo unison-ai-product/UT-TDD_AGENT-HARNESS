@@ -223,7 +223,7 @@ UT-TDD は PLAN 起票前後に、タスクの難易度・エフォート・適�
 
 | # | 補助軸 | 内容 |
 |---|--------|------|
-| **補助 1** | 緊急経路 (recovery) | hotfix template / session 終了前 fail-close / postmortem 強制 |
+| **補助 1** | 緊急経路 (recovery) | hotfix template / session 終了前 fail-close |
 | **補助 2** | GitHub 統制 | ブランチ / workflows / PR / CODEOWNERS / commitlint / Protected Branch |
 | **補助 3** | 3 層抽象化 (設計仕様書) | スキル / ワークフロー / ハーネスの YAML を **設計仕様書** として参照、interpreter は導入しない |
 | **補助 4** | チーム責任二極化 | TL 上流 / QA 下流 / AI実装・保守 / UI/UX / 発注元 の 5 役割マトリクス |
@@ -273,7 +273,6 @@ UT-TDD は PLAN 起票前後に、タスクの難易度・エフォート・適�
               ┌──────────────────────────────────────────────┐
               │ 補助 1: 緊急経路 (P0/P1 インシデント発生時)   │
               │   hotfix template + session 終了前チェック    │
-              │   + postmortem doc 強制                       │
               └──────────────────────────────────────────────┘
 ```
 
@@ -890,7 +889,7 @@ session 断絶・認識ずれからの再開を文書化するための kind。`
 
 ## 6.3 hotfix ブランチ + ワークフロー
 
-P0/P1 障害の即時修正用ブランチ。Branch Protection で hotfix postmortem doc の存在 + recovery PLAN 紐付けを必須化する。
+P0/P1 障害の即時修正用ブランチ。Branch Protection で recovery PLAN 紐付けを必須化する。
 
 ## 6.4 session 終了前 fail-close (概念)
 

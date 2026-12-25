@@ -1141,7 +1141,7 @@ describe("L7 CLI surface closure", () => {
         "github",
         "guard",
         "--head-ref",
-        "hotfix/prod-regression",
+        "poc/try-runtime",
         "--base-ref",
         "main",
         "--pr-title",
@@ -1157,7 +1157,7 @@ describe("L7 CLI surface closure", () => {
       expect(run.status).toBe(1);
       expect(payload.ok).toBe(false);
       expect(payload.findings).toEqual(
-        expect.arrayContaining([expect.objectContaining({ code: "hotfix-postmortem-missing" })]),
+        expect.arrayContaining([expect.objectContaining({ code: "poc-no-main-merge" })]),
       );
     } finally {
       removeTestTree(dir);
