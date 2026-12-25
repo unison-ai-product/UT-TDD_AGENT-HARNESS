@@ -22,7 +22,7 @@ updated: 2026-11-16
 
 > **layer (作成層 = V-pair key)**: L4 (基本設計) / **executed_at_layer (実施層)**: L10 (システムテスト) / **artifact**: ④ テスト設計 (V-model 右、② L4 基本設計 全 sub-doc と対)
 > **pair (V-model L4↔L10)**: `dev/docs/design/harness/L4-basic-design/{data,architecture,function,external-if}.md` 4 sub-doc 全体 ↔ 本書 1 doc
-> **status**: confirmed (D0-R redesignで再openしたL4↔L10 pairは、5 variant、recovery observation、authority ownership、release ABA oracleを含む独立review後に再凍結した)
+> **status**: confirmed (D0-R redesignで再openしたL4↔L9 pair (v3.1 の番号。現行は L4↔L10) は、5 variant、recovery observation、authority ownership、release ABA oracleを含む独立review後に再凍結した)
 > **PLAN**: `docs/plans/PLAN-L4-{01..04}-*.md` の pair_artifact / DoD で本書参照
 
 ## §0 量閉じ原則 (L4 ↔ L10)

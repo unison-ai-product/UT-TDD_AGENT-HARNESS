@@ -9,7 +9,7 @@ related_l0: dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 related_br: dev/docs/design/harness/L1-requirements/business-requirements.md
 plan: docs/plans/PLAN-L4-14-ui-standard.md
 token_ssot: dev/docs/design/harness/L4-basic-design/tokens.yaml
-next_pair_freeze: L10
+next_pair_freeze: L9
 created: 2026-06-24
 updated: 2026-06-24
 ---

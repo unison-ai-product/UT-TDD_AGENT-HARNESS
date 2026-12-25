@@ -154,6 +154,6 @@ updated: 2026-06-22
 
 ## §4 carry / 次工程
 
-- L2↔L10 の③ pair は L11-ux-validation-test-design.md (旧 self-pair は PLAN-RECOVERY-09 撤去)。confirmed 昇格は G2 freeze (PLAN-L2-00 Step 4)。
+- L2↔L11 の③ pair は L11-ux-validation-test-design.md (旧 self-pair は PLAN-RECOVERY-09 撤去)。confirmed 昇格は G2 freeze (PLAN-L2-00 Step 4)。
 - **High-Fi 所在**: ケース別 (harness 内 OR 外部依頼)。外部選択時は back-propagation を通常運用として想定 (G1-trace 再検証必須)。
 - 下流: L11 UX 検証 (High-Fi 判断 / デザイントークン実値 / a11y AA 実測) → src/web 実装 (Phase B)。

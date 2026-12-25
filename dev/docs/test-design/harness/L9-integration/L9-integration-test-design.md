@@ -21,7 +21,7 @@ updated: 2026-07-30
 
 > **layer (作成層 = V-pair key)**: L5 (詳細設計) / **executed_at_layer (実施層)**: L9 (結合テスト) / **artifact**: ④ テスト設計 (V-model 右、② L5 詳細設計 全 sub-doc と対)
 > **pair (V-model L5↔L9)**: `dev/docs/design/harness/L5-detailed-design/{physical-data,module-decomposition,internal-processing,if-detail}.md` 4 sub-doc 全体 ↔ 本書 1 doc
-> **status**: confirmed (D0-R redesignで再openしたL5↔L9 pairは、§5のIT-RGK-PHYS-001..042を含む独立review後に再凍結した)
+> **status**: confirmed (D0-R redesignで再openしたL5↔L8 pair (v3.1 の番号。現行は L5↔L9) は、§5のIT-RGK-PHYS-001..042を含む独立review後に再凍結した)
 > **granularity correction (2026-06-08)**: resolved。各 IT-* は §5 で Given/When/Then、fixture、module boundary setup、mock/adapter 条件、期待 assertion、negative/edge coverage を備える。§1/§2 は §5 が upgrade する candidate skeleton として残す。
 > **encoding fix (2026-06-09)**: G5 freeze commit (14792e3) で本書本文 (§0-§4 / Appendix A) が UTF-8→CP932 誤読により文字化けしていたため、直前の clean 版 (7d6449c) から日本語本文を復元。§5 / Appendix B は英語で無傷のため現行を保持。
 > **PLAN**: `docs/plans/PLAN-L5-{01..04}-*.md` の pair_artifact / DoD で本書参照
@@ -411,7 +411,7 @@ deferのままconfirmedへ昇格しない。
 
 上表の 42 case それぞれについて、`lane` / `対象OS + required capability` / `fixture` / `観測点 (保存する fact)` /
 `negative expected` / `created count (control/workload)` を本節で固定する。これが PLAN-L5-25 §7 の
-「L9で正負oracle、fixture、観測点、control/workload別created countをfreezeする」条件の実体である。
+「L8で正負oracle、fixture、観測点、control/workload別created countをfreezeする」条件の実体である (引用の L8 は v3.1 の番号で、現行の L9)。
 
 `fixture` 列は識別子と一行説明だけを持つ。識別子の宣言だけでは第三者が freeze を検証できないため、
 **fixture の正本は `docs/test-design/harness/resource-kernel-fixture-manifest.yaml`** とし、各 fixture の

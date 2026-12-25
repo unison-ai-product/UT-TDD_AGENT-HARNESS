@@ -9,7 +9,7 @@
 #
 # 層配置 (PLAN-L4-14 で是正): design tokens は impl **前**に要る FE 設計標準のため L4 (方式設計/
 # 開発標準、Nablarch UI標準/部品カタログと同階層) に降ろす。L11 (UX 検証) は impl **後**に実装済
-# UI を磨き WCAG 検証する L2 の右腕ペア (V_MODEL_PAIRS L2↔L10) であり、本 token の降下先ではない。
+# UI を磨き WCAG 検証する L2 の右腕ペア (V_MODEL_PAIRS では v3.1 の番号で L2↔L10) であり、本 token の降下先ではない。
 # (旧 `docs/design/harness/L10-ux/tokens.yaml` を本パスへ re-home、d8a5d2c の層誤配置を是正。)
 #
 # スコープ制約 (L2 ui-element §3-§5 から継承):

@@ -12,6 +12,8 @@ plan: docs/plans/PLAN-L5-25-resource-kernel-physical-protocol.md
 # Resource Kernel ワイヤ・カストディ設計と対応契約
 
 > **V-pair**: 本書のL5物理契約・58行の写像表は[L9 integration test design](../../../test-design/harness/L9-integration/L9-integration-test-design.md)のfreeze表と対を成す。PLAN非依存の対応検査候補は[L7 test design](../../../test-design/harness/L7-unit/L7-resource-kernel-planless-mapping-test-design.md)で定義する。旧PLANは履歴・locatorの由来であり、検査入力やfallbackではない。
+>
+> **番号の読み方**: 下の `L8 oracle` と `L8 §` は凍結時の v3.1 の番号のまま残す。現行の L9 結合テスト設計を指す。
 
 ### D.5 L5物理契約からL8 oracleへの全数写像
 
