@@ -1,5 +1,6 @@
 import { existsSync, lstatSync, realpathSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
+import { type ReviewCustodyRequest, reviewIdentityDigest } from "./review-identity.ts";
 import { isReviewDigest } from "./review-receipt-match.ts";
 
 export type ReviewVerdictName = "PASS" | "PASS-WEAK" | "FLAG";
@@ -230,6 +231,24 @@ export interface ReviewVerdictEnvelope {
   readonly reviewerProvider: "codex" | "claude";
   readonly reviewerModel: string;
   readonly invocationNonce: string;
+}
+
+export function reviewVerdictEnvelope(
+  request: ReviewCustodyRequest,
+  reviewer: { readonly provider: "codex" | "claude"; readonly model: string },
+  attempt: number,
+): ReviewVerdictEnvelope {
+  return {
+    schemaVersion: REVIEW_VERDICT_SCHEMA_VERSION,
+    requestDigest: reviewIdentityDigest(request),
+    attempt,
+    pr: request.pr,
+    exactHead: request.exactHead,
+    reviewRevision: request.reviewRevision,
+    reviewerProvider: reviewer.provider,
+    reviewerModel: reviewer.model,
+    invocationNonce: request.invocationNonce ?? "",
+  };
 }
 
 /** 審査者の本文に封筒を付ける。封筒は道具が作り、審査者に転記させない (#386)。 */

@@ -20,8 +20,8 @@ import type { ReviewReceipt } from "./review-dispatch.ts";
 import {
   extractRoleVerdict,
   parseReviewVerdictEnvelope,
-  REVIEW_VERDICT_SCHEMA_VERSION,
   type ReviewVerdictEnvelope,
+  reviewVerdictEnvelope,
 } from "./review-verdict-contract.ts";
 import {
   appendReviewCustodyAudit,
@@ -64,6 +64,8 @@ export interface ReviewAttestationRequest {
   authorModel?: string;
   requestedAt: string;
   invocationNonce?: string;
+  /** 別 family で審査できない理由 (`ReviewCustodyRequest.fallbackReason`)。 */
+  fallbackReason?: string;
 }
 
 export type ReviewRequestResult =
@@ -440,24 +442,6 @@ export function issueReviewRequest(input: {
   // 識別子を別に列挙すると identity (authorModel を含む v2) と食い違うので、本文から直接計算する (#2480)。
   const persisted = persist({ repoRoot: input.repoRoot, category: "requests", value: request });
   return { ok: true, request, ...persisted };
-}
-
-export function reviewVerdictEnvelope(
-  request: ReviewAttestationRequest,
-  reviewer: Pick<ReviewAttestation, "provider" | "model">,
-  attempt: number,
-): ReviewVerdictEnvelope {
-  return {
-    schemaVersion: REVIEW_VERDICT_SCHEMA_VERSION,
-    requestDigest: reviewRequestDigest(request),
-    attempt,
-    pr: request.pr,
-    exactHead: request.exactHead,
-    reviewRevision: request.reviewRevision,
-    reviewerProvider: reviewer.provider,
-    reviewerModel: reviewer.model,
-    invocationNonce: request.invocationNonce ?? "",
-  };
 }
 
 /** 封筒が依頼・attempt・reviewer と一致しなければ、拒否の理由を返す。 */

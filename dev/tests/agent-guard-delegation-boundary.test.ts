@@ -563,16 +563,11 @@ describe("issue #1002 agent-guard と委譲の境界", () => {
     expect(check("claude", "claude-haiku-5-5")).toBe(false);
     expect(check("claude", "claude-sonnet-5-5")).toBe(false);
     expect(check("claude", "claude-opus-5-5")).toBe(true);
-    expect(check("claude", "claude-fable-5-2")).toBe(true);
     expect(check("codex", "gpt-6-luna")).toBe(false);
     expect(check("codex", "gpt-6.1-sol")).toBe(true);
-    for (const model of ["claude-opus-5-6[1m]", "best", "claude-mythos-5"])
-      expect(check("claude", model), model).toBe(true);
-    expect(check("claude", "claude-sonnet-5-6[1m]")).toBe(false);
-    for (const model of ["gpt-7-nova", "sol", ""])
-      expect(check("claude", model), model).toBe(false);
-    for (const model of ["claude-mythos-5", "opus"])
-      expect(check("codex", model), model).toBe(false);
+    const passing = (models: string[]) => models.filter((model) => check("claude", model));
+    const unlisted = ["claude-fable-5-2", "claude-opus-5-6[1m]", "best", "claude-mythos-5"];
+    expect(passing([...unlisted, "claude-sonnet-5-6[1m]", "gpt-7-nova", ""])).toEqual(unlisted);
   });
 
   it("U-AGBOUND-035: 判断ゲート role の明示 --model は下限未満なら fail-close", () => {

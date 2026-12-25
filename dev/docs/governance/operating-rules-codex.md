@@ -85,7 +85,7 @@ Codex と Claude Code は、契約 plan・ローカル CLI・hook を通じて U
 - Doctor: `ut-tdd doctor`
 
 複数の AI ランタイムが使えるときは、創出と判断を分ける。設計判断・判断ゲート・R4 の merge 判断は、別のランタイム / モデル family を通す (`hybrid` では MUST。同 family の reviewer は拒否される。`src/feedback/review-admission-check.ts` の `same_family_reviewer_denied`)。
-単一ランタイムの mode では、レビューの代替として `intra_runtime_subagent` を記録し、証跡を残す。
+単一ランタイムの mode では、レビューの代替として `intra_runtime_subagent` を記録し、証跡を残す。もう一方の family が利用上限で止まったときは `--review-fallback-reason` に理由を書いて同じ family の別 process に審査を依頼する (`operating-rules-claude.md` §唯一の回避条件)。
 
 lane 間の依頼 (止まったら待たずに control / ほかの lane / PO へ依頼をかける) は
 `CLAUDE.md` §lane 間の依頼 が正本。

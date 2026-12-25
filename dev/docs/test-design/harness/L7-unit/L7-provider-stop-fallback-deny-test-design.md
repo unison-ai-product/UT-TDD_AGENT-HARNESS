@@ -10,11 +10,11 @@ updated: 2026-12-18
 issue: 902
 ---
 
-# 利用上限停止記録の無い fallback の拒否 (1.0.0) テスト設計 (Issue #902)
+# 利用上限で止まったときの代替の審査 テスト設計 (Issue #902、#3088 A08)
 
 ## 1. 位置付け
 
-対になる L6 は `dev/docs/design/harness/L6-function-design/provider-stop-fallback-deny.md`。UTV4-AC-034 (b) の negative 受入 (record なしに hybrid から fallback へ下げる操作を deny する) の単体 oracle 候補を定める。現在の実装がこれらを満たすとは主張しない。
+対になる L6 は `dev/docs/design/harness/L6-function-design/provider-stop-fallback-deny.md`。UTV4-AC-034 (b) の受入 (記録なしに hybrid から fallback へ下げる操作を deny する) と、理由を記録した代替を受け付けることの単体 oracle 候補を定める。現在の実装がこれらを満たすとは主張しない。
 
 `CANDIDATE-U-PSFD-001`〜`003` は純関数を直接呼び、検出 mode は `detectedMode` として注入する。`CANDIDATE-U-PSFD-004` は CLI 境界で、`gate` command が検出値を実際に渡すことを見る。検出器は既存の provider 実体の上書き (`UT_TDD_CLAUDE_BIN` / `UT_TDD_CODEX_BIN`) で `--version` に exit 0 を返す fake script を指して stub し、実行環境の provider CLI の有無に結果を依存させない。生ネットワーク、実 provider CLI、実 GitHub は使わない。
 
@@ -29,11 +29,11 @@ issue: 902
 
 | ID | 対象 | 入力と期待 |
 |---|---|---|
-| `CANDIDATE-U-PSFD-001` | hybrid 検出下の single-runtime 宣言を拒否 | 判断ゲート `G4` と `G0.5` のそれぞれについて、`detectedMode: "hybrid"` と `mode: "claude-only"` / `"codex-only"` の各組を渡す。`reviewKind: "intra_runtime_subagent"` と合格する checklist を揃えても `passed: false`、`deny_reason: "provider_stop_record_missing"`、`detected_mode: "hybrid"`、`messages[0]` は `provider_stop_record_missing: ` で始まる。 |
+| `CANDIDATE-U-PSFD-001` | hybrid 検出下の single-runtime 宣言を拒否 | 判断ゲート `G4` と `G0.5` のそれぞれについて、`detectedMode: "hybrid"` と `mode: "claude-only"` / `"codex-only"` の各組を渡す。`reviewKind: "intra_runtime_subagent"` と合格する checklist を揃えても `passed: false`、`deny_reason: "provider_stop_record_missing"`、`detected_mode: "hybrid"`、`messages[0]` は `provider_stop_record_missing: ` で始まる。`fallbackReason` を足すと `passed: true` で理由が `messages` に残り、checklist が無ければ `passed: false`。 |
 | `CANDIDATE-U-PSFD-002` | 対象外の入力で既存挙動を保つ | (a) `detectedMode` 未指定で `mode: "codex-only"` と合格する checklist → `passed: true`、`deny_reason` なし。(b) `detectedMode: "codex-only"` と `mode: "codex-only"` → `passed: true`。(c) `detectedMode: "hybrid"` と `mode: "standalone"`、`reviewKind: "human"`、`humanApproved: true` → `passed: true`。(d) `detectedMode: "hybrid"` と `mode: "claude-only"` で非判断ゲート `G3` → `passed: true`、`cross_agent_review: "not-required"`。いずれも `deny_reason` を持たない。 |
 | `CANDIDATE-U-PSFD-004` | CLI が検出 mode を渡し、宣言による格下げを拒否 | 検出器を stub して `hybrid` にした環境で、判断ゲート `G4` に `--mode claude-only` と `--mode codex-only` をそれぞれ宣言する。合格する checklist と `--review-kind intra_runtime_subagent` を渡しても、exit code は非 0、JSON は `passed: false`、`deny_reason: "provider_stop_record_missing"`、`detected_mode: "hybrid"`。`.ut-tdd/gate_runs/` に `status: "failed"` の evidence が 1 件残る。fake provider は `--version` の probe 以外で起動されない。CLI が `detectedMode` を渡さない変異はこの oracle で fail する。 |
-| `CANDIDATE-U-PSFD-003` | custody 入口で同族 reviewer を受理しない | `authorFamily: "codex"` と `provider: "codex"`、`authorFamily: "claude"` と `provider: "claude"` の各組 (model は各 family の review 下限を満たす値) を渡す。いずれも `same_family_reviewer_denied` を返す。 |
+| `CANDIDATE-U-PSFD-003` | custody 入口で理由の無い同族 reviewer を受理しない | `authorFamily: "codex"` と `provider: "codex"`、`authorFamily: "claude"` と `provider: "claude"` の各組 (model は各 family の review 下限を満たす値) を渡す。いずれも `same_family_reviewer_denied` を返す。`fallbackReason` があれば拒否しない。 |
 
 ## 4. 既存契約との関係
 
-`dev/tests/gate-review-tier.test.ts` の UTV4-AC-032 (b) の test (hybrid で `intra_runtime_subagent` を判断ゲートの証拠にしない) は宣言 mode が `hybrid` の場合を見ており、AC-034 (b) の証跡ではない。本書の oracle はそれを置き換えない。対の admission 設計の L7 (`L7-provider-stop-fallback-admission-test-design.md`) の `CANDIDATE-U-PSFA-*` は、stop record を作れる producer が凍結されるまで `CANDIDATE` のままとする。
+`dev/tests/gate-review-tier.test.ts` の UTV4-AC-032 (b) の test (hybrid で `intra_runtime_subagent` を判断ゲートの証拠にしない) は宣言 mode が `hybrid` の場合を見ており、AC-034 (b) の証跡ではない。本書の oracle はそれを置き換えない。

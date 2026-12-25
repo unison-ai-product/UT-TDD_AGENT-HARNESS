@@ -101,6 +101,10 @@ node -e "const fs=require('fs'),d='.ut-tdd/logs/session';let n=0;for(const f of 
 `cross_agent` を称してはならない — 上限で別 family を使えなかった場合は
 `intra_runtime_subagent` として記録し、上限解除後に cross review を取り直す。
 
+審査は `ut-tdd claude|codex --role blind-reviewer --review-... --review-fallback-reason "<model と時刻と上限>"` で
+同じ family の別 process に依頼する。判断ゲートは `ut-tdd gate <id> --mode <mode> --fallback-reason "<同じ理由>"`。
+理由があれば merge gate が受け付ける。provider が 1 つしか無い環境では理由の指定は要らない。
+
 
 ## Doctor Invocation Discipline (PLAN-L7-442) の本文
 

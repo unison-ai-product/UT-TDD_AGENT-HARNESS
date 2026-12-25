@@ -28,6 +28,8 @@ export interface GateReviewInput {
   mode: ExecutionMode;
   /** 実行環境から検出した mode。CLI は `--mode` 宣言時だけ渡す (AC-034 (b) の格下げ検査用)。 */
   detectedMode?: ExecutionMode;
+  /** どの model が、いつ、どの利用上限で止まったか。hybrid からの fallback に要る。 */
+  fallbackReason?: string;
   reviewKind?: ReviewKind | string;
   workerModel?: string;
   reviewerModel?: string;
@@ -93,9 +95,9 @@ export function evaluateGateReview(input: GateReviewInput): GateReviewResult {
 
   if (
     input.detectedMode === "hybrid" &&
-    (input.mode === "claude-only" || input.mode === "codex-only")
+    (input.mode === "claude-only" || input.mode === "codex-only") &&
+    !input.fallbackReason?.trim()
   ) {
-    // 1.0.0 には認証済みの利用上限停止 record を作る主体が無いので、常に deny (AC-034 (b))。
     return {
       gate: input.gate,
       mode: input.mode,
@@ -105,7 +107,7 @@ export function evaluateGateReview(input: GateReviewInput): GateReviewResult {
       deny_reason: "provider_stop_record_missing",
       detected_mode: "hybrid",
       messages: [
-        "provider_stop_record_missing: hybrid から宣言 mode への fallback には利用上限停止の record が必要だが、1.0.0 では record を作れない。上限解除後に cross_agent review を取り直すこと",
+        "provider_stop_record_missing: hybrid から宣言 mode への fallback には利用上限停止の記録が要る。--fallback-reason に、どの model がいつどの上限で止まったかを書くこと",
       ],
     };
   }
@@ -137,7 +139,10 @@ export function evaluateGateReview(input: GateReviewInput): GateReviewResult {
       passed: messages.length === 0,
       review_kind: "intra_runtime_subagent",
       cross_agent_review: "unavailable",
-      messages: messages.length === 0 ? ["single-runtime checklist review ok"] : messages,
+      messages: [
+        ...(messages.length === 0 ? ["single-runtime checklist review ok"] : messages),
+        ...(input.fallbackReason ? [`fallback reason: ${input.fallbackReason}`] : []),
+      ],
     };
   }
 

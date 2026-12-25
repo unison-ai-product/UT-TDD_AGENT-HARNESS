@@ -1,5 +1,5 @@
 // 同じ head で審査をやり直せること、判定が worktree の場所に縛られないこと、FLAG が消えないこと。
-// oracle: dev/docs/test-design/harness/L7-unit/L7-review-verdict-rejection-recovery-test-design.md (CANDIDATE-U-RVREJ-011〜025)
+// oracle: dev/docs/test-design/harness/L7-unit/L7-review-verdict-rejection-recovery-test-design.md (CANDIDATE-U-RVREJ-011〜028)
 import { execFileSync } from "node:child_process";
 import {
   existsSync,
@@ -38,6 +38,9 @@ const roots: string[] = [];
 type Family = "codex" | "claude";
 type Verdict = "PASS" | "FLAG";
 const opposite = (family: Family): Family => (family === "codex" ? "claude" : "codex");
+/** 代替の理由がある依頼だけ、著者と同じ family が審査する。 */
+const reviewerOf = (value: ReviewAttestationRequest): Family =>
+  value.fallbackReason ? value.authorFamily : opposite(value.authorFamily);
 const MODEL = { claude: "claude-opus-5-5", codex: "gpt-6.1-sol" } as const;
 
 afterEach(() => {
@@ -84,7 +87,7 @@ function request(
 }
 
 function begin(root: string, value: ReviewAttestationRequest) {
-  const provider = opposite(value.authorFamily);
+  const provider = reviewerOf(value);
   return beginReviewAttempt({ repoRoot: root, request: value, provider, model: MODEL[provider] });
 }
 
@@ -98,7 +101,7 @@ function start(root: string, value: ReviewAttestationRequest): { attempt: number
 }
 
 function verdictText(value: ReviewAttestationRequest, attempt: number, verdict: Verdict): string {
-  const provider = opposite(value.authorFamily);
+  const provider = reviewerOf(value);
   return [
     "schema_version: ut-tdd.review-verdict/v1",
     `request_digest: ${reviewIdentityDigest(value)}`,
@@ -124,7 +127,7 @@ function finish(input: {
   exitCode?: number;
 }) {
   const { root, value, started, verdict } = input;
-  const provider = opposite(value.authorFamily);
+  const provider = reviewerOf(value);
   writeFileSync(started.path, verdictText(value, started.attempt, verdict), "utf8");
   return projectReviewVerdict({
     repoRoot: root,
@@ -413,5 +416,43 @@ describe("A16: 誤判定の FLAG の訂正", () => {
       pass(root, other);
       expect(gate(root).reasons).toContain("flagged");
     }
+  });
+});
+
+describe("A08: 別 family が使えないときの代替の審査", () => {
+  const fallback = (value: ReviewAttestationRequest) => ({
+    ...value,
+    fallbackReason: "gpt-6.1-sol: usage limit 2026-12-24T00:00Z",
+  });
+
+  it("CANDIDATE-U-RVREJ-026: 理由を記録した同じ family の審査で merge できる", () => {
+    const root = repo();
+    const value = fallback(request());
+    finish({ root, value, started: start(root, value), verdict: "PASS" });
+    expect(gate(root)).toMatchObject({ ok: true, verdict: "PASS", reasons: [] });
+    expect(readPolicyCustody(root, PR, HEAD)).toMatchObject([{ independent: false }]);
+  });
+
+  it("CANDIDATE-U-RVREJ-027: 理由の無い同じ family の審査は始められず、代替の FLAG も merge を止める", () => {
+    const root = repo();
+    const value = request();
+    expect(
+      beginReviewAttempt({ repoRoot: root, request: value, provider: "codex", model: MODEL.codex }),
+    ).toEqual({ ok: false, reason: "same_family_reviewer_denied" });
+    const substitute = fallback(value);
+    finish({ root, value: substitute, started: start(root, substitute), verdict: "FLAG" });
+    expect(gate(root).reasons).toContain("flagged");
+  });
+
+  it("CANDIDATE-U-RVREJ-028: 別 family の審査が利用上限で失敗した依頼を、同じ依頼のまま代替に切り替えられる", () => {
+    const root = repo();
+    const value = request();
+    finish({ root, value, started: start(root, value), verdict: "PASS", exitCode: 1 });
+    expect(gate(root).ok).toBe(false);
+    const substitute = fallback(value);
+    const second = start(root, substitute);
+    expect(second.attempt).toBe(2);
+    finish({ root, value: substitute, started: second, verdict: "PASS" });
+    expect(gate(root)).toMatchObject({ ok: true, verdict: "PASS" });
   });
 });

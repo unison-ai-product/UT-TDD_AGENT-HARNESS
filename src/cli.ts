@@ -2298,6 +2298,7 @@ program
   .option("--worker-model <model>", "worker provider/model id")
   .option("--reviewer-model <model>", "reviewer provider/model id")
   .option("--checklist <path>", "YAML checklist evidence for single-runtime review")
+  .option("--fallback-reason <text>", "which model hit which usage limit, and when")
   .option("--coverage-summary <path>", "coverage/coverage-summary.json evidence for G7")
   .option("--session <id>", "session_id to attach to gate run evidence")
   .option("--human-approved", "standalone human approval evidence")
@@ -2311,6 +2312,7 @@ program
         workerModel?: string;
         reviewerModel?: string;
         checklist?: string;
+        fallbackReason?: string;
         coverageSummary?: string;
         session?: string;
         humanApproved?: boolean;
@@ -2320,12 +2322,10 @@ program
       const { mode, detectedMode } = resolveGateModes(opts.mode, () => detectMode().mode);
       const { checklist, checklistMessages } = loadGateChecklist(opts.checklist);
       const review = evaluateGateReview({
+        ...opts,
         gate: id,
         mode,
         detectedMode,
-        reviewKind: opts.reviewKind,
-        workerModel: opts.workerModel,
-        reviewerModel: opts.reviewerModel,
         checklist,
         humanApproved: Boolean(opts.humanApproved),
       });

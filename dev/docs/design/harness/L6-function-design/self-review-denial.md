@@ -29,7 +29,7 @@ owner: PM
 
 範囲外 (理由つき):
 
-- single-provider の正式な対応。1.0.0 の保証は hybrid だけで、single-provider の確認は範囲に無い (UTV4-AC-062)。本書は「single-provider では author が packet を組めない」ことを拒否として固定するだけで、代替の経路は作らない。
+- single-provider の正式な対応。1.0.0 の保証は hybrid だけで、single-provider の確認は範囲に無い (UTV4-AC-062)。本書は「single-provider では author が packet を組めない」ことを拒否として固定する。片方の provider しか使えないときの代替の審査は `provider-stop-fallback-deny.md` §2 に従う。
 - 新しいアカウント、署名鍵、provider 側の隔離機能。namespace の共有は、既存の実行 context から導く。
 - `attackTrials` の配線と、`blind-review-packet.md` §4.2〜§4.4 の判断。
 

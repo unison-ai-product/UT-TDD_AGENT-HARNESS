@@ -1,11 +1,11 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolveRepositoryRoot } from "../feedback/repository-root.ts";
-import { projectReviewVerdict, reviewVerdictEnvelope } from "../feedback/review-attestation.ts";
+import { projectReviewVerdict } from "../feedback/review-attestation.ts";
 import {
   resolveReviewContextNamespaces,
   reviewMemoryNamespaceDenial,
 } from "../feedback/review-context-namespace.ts";
-import { sealReviewVerdict } from "../feedback/review-verdict-contract.ts";
+import { reviewVerdictEnvelope, sealReviewVerdict } from "../feedback/review-verdict-contract.ts";
 import {
   cleanupReviewAttempt,
   isStrictReviewRequest,

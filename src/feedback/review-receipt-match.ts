@@ -7,7 +7,11 @@
  */
 import { createHash } from "node:crypto";
 import type { ReviewReceipt, ReviewRequest } from "./review-dispatch.ts";
-import { type ReviewCustodyRequest, reviewIdentityDigest } from "./review-identity.ts";
+import {
+  isAcceptedReviewer,
+  type ReviewCustodyRequest,
+  reviewIdentityDigest,
+} from "./review-identity.ts";
 
 const DIGEST_PATTERN = /^[a-f0-9]{64}$/;
 const PROVIDERS = ["codex", "claude"] as const;
@@ -66,7 +70,7 @@ export function isReceiptAcceptedForRequest(
   const receiptAt = parseZonedTimestamp(receipt.at);
   return (
     receiptMatchesRequestIdentity(request, receipt) &&
-    receipt.reviewerFamily !== request.authorFamily &&
+    isAcceptedReviewer(request, receipt.reviewerFamily) &&
     requestedAt !== undefined &&
     receiptAt !== undefined &&
     receiptAt >= requestedAt &&
@@ -213,7 +217,7 @@ export function retainedReview(event: ReviewCustodyAuditEvent): RetainedReview |
     digestText(retained.verdict) !== event.verdictDigest ||
     reviewIdentityDigest(retained.request) !== event.requestDigest ||
     retained.request.exactHead !== event.exactHead ||
-    event.provider !== (retained.request.authorFamily === "codex" ? "claude" : "codex")
+    !isAcceptedReviewer(retained.request, event.provider)
   )
     return undefined;
   return retained;

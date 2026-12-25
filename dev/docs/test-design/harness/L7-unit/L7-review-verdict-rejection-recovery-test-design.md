@@ -54,6 +54,9 @@ issue: 1986
 | `CANDIDATE-U-RVREJ-023` | 余分な依頼 | 入力: (a) PASS より後に出た依頼、(b) memoryId の違う依頼を、どちらも未着手で残す。期待: PASS の前は `pending_request_for_head`、後は ok。反例: 同じ memoryId の前の依頼だけを外す実装。レベル: integration。 |
 | `CANDIDATE-U-RVREJ-024` | 誤判定の FLAG の訂正 | 入力: FLAG の後に、同じ head・同じ著者 family で新しい memoryId の依頼を出し、同じ family が PASS する。期待: PASS の前は `flagged`、後は ok で理由が空。反例: 空の commit で head を変えさせる実装。レベル: integration。 |
 | `CANDIDATE-U-RVREJ-025` | 訂正にならない PASS | 入力: (a) FLAG より前に出た依頼の PASS、(b) 別の family の PASS。期待: どちらも `flagged` で拒否。反例: 同じ head のどの PASS でも FLAG を外す実装。レベル: integration。 |
+| `CANDIDATE-U-RVREJ-026` | 理由を記録した代替 | 入力: `fallbackReason` のある依頼を、著者と同じ family が PASS する。期待: gate は ok。`readPolicyCustody` は `independent: false`。反例: family だけを見て拒否する実装、上位の統制の判定にも使う実装。レベル: integration。 |
+| `CANDIDATE-U-RVREJ-027` | 理由の無い同じ family と、代替の FLAG | 入力: (a) 理由の無い依頼を同じ family が始める。(b) 理由のある依頼を同じ family が FLAG する。期待: (a) は `same_family_reviewer_denied`、(b) は `flagged` で拒否。レベル: integration。 |
+| `CANDIDATE-U-RVREJ-028` | 審査の途中の利用上限 | 入力: 別 family の attempt 1 が exit 1 で失敗した後、同じ依頼に理由を付けて同じ family が PASS する。期待: attempt 2 が始まり、gate は ok。反例: 失敗した依頼が残って止まる実装。レベル: integration。 |
 
 ## 4. 既存テストとの関係
 

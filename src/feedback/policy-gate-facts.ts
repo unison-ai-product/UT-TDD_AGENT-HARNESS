@@ -81,7 +81,14 @@ export function readPolicyCustody(
     )
       text = null;
     ordered.push(
-      text === null ? corrupt : { exactHead: headSha, verdictText: text, independent: true },
+      text === null
+        ? corrupt
+        : {
+            exactHead: headSha,
+            verdictText: text,
+            // 上位の統制の判定に、同じ family の代替は使わない (HP-005・HP-008)。
+            independent: event.provider !== retainedReview(event)?.request.authorFamily,
+          },
     );
   }
   return ordered;

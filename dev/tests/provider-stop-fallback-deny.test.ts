@@ -27,7 +27,7 @@ const passingChecklist = () => ({
 });
 
 describe("provider stop fallback deny (AC-034 (b))", () => {
-  it("CANDIDATE-U-PSFD-001: hybrid 検出下の single-runtime 宣言を判断ゲートで拒否する", () => {
+  it("CANDIDATE-U-PSFD-001: hybrid 検出下の single-runtime 宣言は、利用上限の理由が無ければ判断ゲートで拒否する", () => {
     for (const gate of ["G4", "G0.5"]) {
       for (const mode of ["claude-only", "codex-only"] as const) {
         const r = evaluateGateReview({
@@ -41,6 +41,14 @@ describe("provider stop fallback deny (AC-034 (b))", () => {
         expect(r.deny_reason).toBe("provider_stop_record_missing");
         expect(r.detected_mode).toBe("hybrid");
         expect(r.messages[0]?.startsWith("provider_stop_record_missing: ")).toBe(true);
+        const reason = "gpt-6.1-sol: usage limit 2026-12-24T00:00Z";
+        const recorded = { gate, mode, detectedMode: "hybrid" as const, fallbackReason: reason };
+        expect(evaluateGateReview({ ...recorded, checklist: passingChecklist() })).toMatchObject({
+          passed: true,
+          review_kind: "intra_runtime_subagent",
+          messages: expect.arrayContaining([`fallback reason: ${reason}`]),
+        });
+        expect(evaluateGateReview(recorded).passed).toBe(false);
       }
     }
   });
@@ -74,7 +82,7 @@ describe("provider stop fallback deny (AC-034 (b))", () => {
     expect(d.cross_agent_review).toBe("not-required");
   });
 
-  it("CANDIDATE-U-PSFD-003: custody 入口で同族 reviewer を受理しない", () => {
+  it("CANDIDATE-U-PSFD-003: custody 入口は、理由の無い同族 reviewer を受理しない", () => {
     expect(
       reviewerAdmissionDenial({
         authorFamily: "codex",
@@ -89,6 +97,14 @@ describe("provider stop fallback deny (AC-034 (b))", () => {
         model: "claude-opus-4-8",
       }),
     ).toBe("same_family_reviewer_denied");
+    expect(
+      reviewerAdmissionDenial({
+        authorFamily: "codex",
+        provider: "codex",
+        model: "gpt-6.1-sol",
+        fallbackReason: "claude-opus-5-6: usage limit 2026-12-24T00:00Z",
+      }),
+    ).toBeUndefined();
   });
 
   it("CANDIDATE-U-PSFD-004: CLI が検出 mode を渡し、宣言による格下げを非 0 終了と failed evidence で拒否する", () => {

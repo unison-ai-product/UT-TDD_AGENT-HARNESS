@@ -6,14 +6,17 @@ import {
   projectReviewVerdict,
   type ReviewAttestationRequest,
   type ReviewVerdictProjectionResult,
-  reviewVerdictEnvelope,
 } from "./review-attestation.ts";
 import {
   resolveReviewContextNamespaces,
   strictReviewerDenial,
 } from "./review-context-namespace.ts";
 import { readReviewRecords, reviewInputRoots } from "./review-input-roots.ts";
-import { extractRoleVerdict, sealReviewVerdict } from "./review-verdict-contract.ts";
+import {
+  extractRoleVerdict,
+  reviewVerdictEnvelope,
+  sealReviewVerdict,
+} from "./review-verdict-contract.ts";
 import {
   beginReviewAttempt,
   hasTerminalReviewReceipt,

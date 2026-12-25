@@ -15,6 +15,22 @@ export interface ReviewCustodyRequest {
   /** author の model (自己申告、#2480)。あれば identity (v2) に含め、requestDigest に束縛する。 */
   readonly authorModel?: string;
   readonly invocationNonce?: string;
+  /**
+   * 別 family で審査できない理由 (利用上限で止まった model と時刻、または単一 provider の環境)。
+   * identity には含めない。あるときだけ、別 process で動いた同じ family の審査を受け付ける (#3088 A08)。
+   */
+  readonly fallbackReason?: string;
+}
+
+/** 審査者の family が著者と違うか、別 family で審査できない理由が依頼に記録されている。 */
+export function isAcceptedReviewer(
+  request: { readonly authorFamily: string; readonly fallbackReason?: string },
+  reviewer: string | undefined,
+): boolean {
+  return (
+    reviewer !== undefined &&
+    (reviewer !== request.authorFamily || Boolean(request.fallbackReason?.trim()))
+  );
 }
 
 function compareUtf16(left: string, right: string): number {

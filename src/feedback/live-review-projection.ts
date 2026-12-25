@@ -164,7 +164,7 @@ export function loadCanonicalLiveReviewRequest(input: {
         "authorFamily",
         "requestedAt",
         "invocationNonce",
-        ...("authorModel" in parsed ? ["authorModel"] : []),
+        ...["authorModel", "fallbackReason"].filter((key) => key in parsed),
       ])
     )
       return null;

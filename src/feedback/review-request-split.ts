@@ -20,6 +20,7 @@ export type ReviewRequestSplitVerdict = { ok: true } | { ok: false; reason: stri
 function restoreCustodyRequest(value: Record<string, unknown>): ReviewCustodyRequest | undefined {
   const { memoryId, pr, exactHead, reviewRevision, authorFamily, authorModel, invocationNonce } =
     value;
+  const { fallbackReason } = value;
   if (
     typeof memoryId !== "string" ||
     typeof pr !== "number" ||
@@ -40,6 +41,7 @@ function restoreCustodyRequest(value: Record<string, unknown>): ReviewCustodyReq
     // authorModel は v2 identity (#2480) の digest 入力。落とすと終端 receipt を v1 digest で探して見失う。
     ...(authorModel === undefined ? {} : { authorModel }),
     ...(invocationNonce === undefined ? {} : { invocationNonce }),
+    ...(typeof fallbackReason === "string" ? { fallbackReason } : {}),
   };
 }
 

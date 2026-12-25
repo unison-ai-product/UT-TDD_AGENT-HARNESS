@@ -5,6 +5,7 @@
  * 関連する実測 incident は #189 (verdict 前 merge) である。
  */
 
+import { isAcceptedReviewer } from "./review-identity.ts";
 import {
   dispatchVerdictFields,
   parseZonedTimestamp,
@@ -34,6 +35,7 @@ export interface ReviewRequest {
   reviewRevision: string;
   authorFamily: ReviewerFamily;
   requestedAt: string;
+  fallbackReason?: string;
 }
 
 export interface ReviewReceipt {
@@ -87,20 +89,14 @@ export interface ReviewDispatchResult {
   ok: boolean;
 }
 
-interface DispatchAnalysis {
-  entry: ReviewDispatchEntry;
-}
-
 const REVIEWER_FAMILIES: ReviewerFamily[] = ["claude", "codex"];
 const RECEIPT_KINDS: ReviewReceiptKind[] = ["acknowledged", "in_review", "verdict"];
 const VERDICTS: ReviewVerdict[] = ["PASS", "PASS-WEAK", "FLAG"];
 const PR_STATES: PrObservation["state"][] = ["OPEN", "MERGED", "CLOSED"];
 const HEAD_PATTERN = /^[0-9a-f]{40}$/;
 function isBlockingDiagnostic(diagnostic: string): boolean {
-  return (
-    diagnostic.startsWith("orphan_pr_observation:merged_without_request:") ||
-    diagnostic.startsWith("orphan_pr_observation:merged_head_without_request:") ||
-    diagnostic.startsWith("orphan_pr_observation:invalid_merged_observation:")
+  return /^orphan_pr_observation:(merged_without_request|merged_head_without_request|invalid_merged_observation):/.test(
+    diagnostic,
   );
 }
 
@@ -188,6 +184,9 @@ function uniqueRequests(
 }
 
 function compareCanonicalRequests(left: ReviewRequest, right: ReviewRequest): number {
+  // 別の worktree に残る元の依頼より、代替の理由を記録した方を採る。
+  const fallback = Number(Boolean(right.fallbackReason)) - Number(Boolean(left.fallbackReason));
+  if (fallback !== 0) return fallback;
   const leftTimestamp = parseZonedTimestamp(left.requestedAt);
   const rightTimestamp = parseZonedTimestamp(right.requestedAt);
   if (leftTimestamp == null && rightTimestamp != null) return -1;
@@ -325,7 +324,7 @@ interface DispatchObservationContext {
 function analyzeRequest(
   request: ReviewRequest,
   context: DispatchObservationContext,
-): DispatchAnalysis {
+): ReviewDispatchEntry {
   const { receipts, prs, nowMs, sla, globalReasons, duplicateRequestConflict } = context;
   const reasons = new Set([...globalReasons, ...validateRequest(request, nowMs)]);
   const progressDiagnostics = new Set<string>();
@@ -342,7 +341,7 @@ function analyzeRequest(
   const crossFamilyReceipts: ReviewReceipt[] = [];
   let sameFamilyVerdictObserved = false;
   for (const receipt of relevantReceipts) {
-    if (receipt.reviewerFamily === request.authorFamily) {
+    if (!isAcceptedReviewer(request, receipt.reviewerFamily)) {
       if (receipt.kind === "verdict") {
         sameFamilyVerdictObserved = true;
       } else {
@@ -460,21 +459,19 @@ function analyzeRequest(
   }
 
   return {
-    entry: {
-      memoryId: request.memoryId,
-      pr: request.pr,
-      exactHead: request.exactHead,
-      reviewRevision: request.reviewRevision,
-      authorFamily: request.authorFamily,
-      reviewerFamily: verdictReceipt?.reviewerFamily ?? acceptedCandidates.at(-1)?.reviewerFamily,
-      ...dispatchVerdictFields(verdictReceipt),
-      state,
-      breaches,
-      ageMinutes,
-      blocking,
-      reasons: [...reasons].sort(compareText),
-      progressDiagnostics: [...progressDiagnostics].sort(compareText),
-    },
+    memoryId: request.memoryId,
+    pr: request.pr,
+    exactHead: request.exactHead,
+    reviewRevision: request.reviewRevision,
+    authorFamily: request.authorFamily,
+    reviewerFamily: verdictReceipt?.reviewerFamily ?? acceptedCandidates.at(-1)?.reviewerFamily,
+    ...dispatchVerdictFields(verdictReceipt),
+    state,
+    breaches,
+    ageMinutes,
+    blocking,
+    reasons: [...reasons].sort(compareText),
+    progressDiagnostics: [...progressDiagnostics].sort(compareText),
   };
 }
 
@@ -539,7 +536,7 @@ export function analyzeReviewDispatch(input: {
   }
 
   const unique = uniqueRequests(input.requests, nowMs ?? Number.NaN);
-  const analyses = unique.requests.map((request) =>
+  const entries = unique.requests.map((request) =>
     analyzeRequest(request, {
       receipts: input.receipts,
       prs: input.prs,
@@ -549,21 +546,21 @@ export function analyzeReviewDispatch(input: {
       duplicateRequestConflict: unique.conflictingIdentities.has(identityKey(request)),
     }),
   );
-  analyses.sort(
+  entries.sort(
     (left, right) =>
-      left.entry.pr - right.entry.pr ||
-      compareText(left.entry.exactHead, right.entry.exactHead) ||
-      compareText(left.entry.memoryId, right.entry.memoryId) ||
-      compareText(left.entry.reviewRevision, right.entry.reviewRevision),
+      left.pr - right.pr ||
+      compareText(left.exactHead, right.exactHead) ||
+      compareText(left.memoryId, right.memoryId) ||
+      compareText(left.reviewRevision, right.reviewRevision),
   );
 
   return {
-    entries: analyses.map(({ entry }) => entry),
+    entries,
     diagnostics: [...diagnostics].sort(compareText),
     ok:
       globalReasons.size === 0 &&
       [...diagnostics].every((diagnostic) => !isBlockingDiagnostic(diagnostic)) &&
-      analyses.every(({ entry }) => entry.breaches.length === 0 && entry.reasons.length === 0),
+      entries.every((entry) => entry.breaches.length === 0 && entry.reasons.length === 0),
   };
 }
 

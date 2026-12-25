@@ -8,6 +8,7 @@ import { reviewerAdmissionDenial } from "./review-admission-check.ts";
 import {
   canonicalJson,
   canonicalReviewRevision,
+  isAcceptedReviewer,
   isStrictReviewRequest,
   REVIEW_REQUEST_SCHEMA_VERSION,
   type ReviewCustodyRequest,
@@ -130,7 +131,7 @@ export function terminalReviewReceipt(
     (event) =>
       isAttemptCompletedEvent(event) &&
       event.exactHead === request.exactHead &&
-      event.provider === (request.authorFamily === "codex" ? "claude" : "codex") &&
+      isAcceptedReviewer(request, event.provider) &&
       event.verdictPath === reviewVerdictPath(repoRoot, requestDigest, event.attempt) &&
       event.receiptFileDigest === receiptFileDigest &&
       !events.some(
@@ -162,7 +163,6 @@ function isAttemptFailureEvent(input: {
   attempt: number;
 }): boolean {
   const { repoRoot, event, request, attempt } = input;
-  const expectedProvider = request.authorFamily === "codex" ? "claude" : "codex";
   return (
     (event.kind === "attempt_execution_failed" || event.kind === "attempt_verdict_rejected") &&
     event.requestDigest === reviewIdentityDigest(request) &&
@@ -174,9 +174,7 @@ function isAttemptFailureEvent(input: {
     typeof event.model === "string" &&
     event.model.trim().length > 0 &&
     Number.isSafeInteger(event.exitCode) &&
-    ((event.kind === "attempt_execution_failed" &&
-      event.provider === expectedProvider &&
-      (event.exitCode as number) !== 0) ||
+    ((event.kind === "attempt_execution_failed" && (event.exitCode as number) !== 0) ||
       (event.kind === "attempt_verdict_rejected" && (event.exitCode as number) === 0)) &&
     typeof event.reason === "string" &&
     event.reason.trim().length > 0 &&
@@ -201,7 +199,7 @@ function isRetryableAttemptEvent(input: {
     event.requestDigest !== reviewIdentityDigest(request) ||
     event.attempt !== attempt ||
     event.exactHead !== request.exactHead ||
-    event.provider !== (request.authorFamily === "codex" ? "claude" : "codex") ||
+    !isAcceptedReviewer(request, event.provider) ||
     event.verdictPath !== reviewVerdictPath(repoRoot, event.requestDigest, attempt)
   )
     return false;
@@ -280,8 +278,10 @@ function recordAttemptOutcome(input: {
     return { ok: false, reason: "invalid_attempt_outcome" };
   if (typeof input.reason === "string" && !input.reason.trim())
     return { ok: false, reason: "invalid_attempt_outcome" };
-  const expectedProvider = input.request.authorFamily === "codex" ? "claude" : "codex";
-  if (input.kind === "attempt_execution_failed" && input.provider !== expectedProvider)
+  if (
+    input.kind === "attempt_execution_failed" &&
+    !isAcceptedReviewer(input.request, input.provider)
+  )
     return { ok: false, reason: "same_family_reviewer_denied" };
   const digest = reviewIdentityDigest(input.request);
   try {
@@ -457,6 +457,13 @@ export type ReviewAttemptResult =
   | { readonly ok: true; readonly attempt: number; readonly path: string }
   | { readonly ok: false; readonly reason: string };
 
+function removeReceiptTemporaries(directory: string, digest: string): void {
+  if (!existsSync(directory)) return;
+  for (const entry of readdirSync(directory)) {
+    if (entry.startsWith(`.${digest}.json.tmp-`)) rmSync(join(directory, entry), { force: true });
+  }
+}
+
 export function beginReviewAttempt(input: {
   repoRoot: string;
   request: ReviewCustodyRequest;
@@ -467,7 +474,11 @@ export function beginReviewAttempt(input: {
 }): ReviewAttemptResult {
   if (!isStrictReviewRequest(input.request))
     return { ok: false, reason: "invalid_review_revision" };
-  const denial = reviewerAdmissionDenial({ ...input, authorFamily: input.request.authorFamily });
+  const denial = reviewerAdmissionDenial({
+    ...input,
+    authorFamily: input.request.authorFamily,
+    fallbackReason: input.request.fallbackReason,
+  });
   if (denial) return { ok: false, reason: denial };
   if (!isListedModel(input.model))
     process.stderr.write(`review: warning reviewer_model_unlisted:${input.model}\n`);
@@ -489,13 +500,7 @@ export function beginReviewAttempt(input: {
   // A crash-window temp file is never a receipt: ignore and remove it at the
   // start of every attempt, whether or not a (orphan) receipt exists (§3.2, -018).
   try {
-    const directory = dirname(receiptPath);
-    if (existsSync(directory)) {
-      for (const entry of readdirSync(directory)) {
-        if (entry.startsWith(`.${digest}.json.tmp-`))
-          rmSync(join(directory, entry), { force: true });
-      }
-    }
+    removeReceiptTemporaries(dirname(receiptPath), digest);
   } catch {
     return { ok: false, reason: "review_custody_audit_unavailable" };
   }

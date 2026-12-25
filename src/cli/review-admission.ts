@@ -1,4 +1,5 @@
 import { reviewerAdmissionDenial } from "../feedback/review-admission-check.ts";
+import type { RuntimeDetection } from "../runtime/detect.ts";
 
 // review identity を渡した委譲の入口の検査 (#1600)。request を書く前に、失敗を文字列で返す。
 // 契約: dev/docs/design/harness/L6-function-design/review-request-admission.md §4
@@ -75,6 +76,7 @@ export function reviewAdmissionDenial(input: {
   provider: "codex" | "claude";
   model: string;
   authorModel?: string;
+  fallbackReason?: string;
 }): string | undefined {
   const shape = reviewShapeDenial(input.revision, input.extraArgs);
   if (shape) return shape;
@@ -83,5 +85,15 @@ export function reviewAdmissionDenial(input: {
     provider: input.provider,
     model: input.model,
     authorModel: input.authorModel,
+    fallbackReason: input.fallbackReason,
   });
+}
+
+/** 単一 provider の環境では理由を自分で記録し、利用上限の停止では呼び出し側に書かせる。 */
+export function reviewFallbackReason(
+  explicit: string | undefined,
+  detection: Pick<RuntimeDetection, "mode">,
+): string | undefined {
+  const single = detection.mode === "claude-only" || detection.mode === "codex-only";
+  return explicit?.trim() || (single ? `runtime mode ${detection.mode}` : undefined);
 }

@@ -47,6 +47,7 @@ import {
 import {
   reviewAdmissionDenial,
   reviewAuthorFamilyDenial,
+  reviewFallbackReason,
   reviewIdentityDeclared,
   reviewIdentityDenial,
 } from "./review-admission.ts";
@@ -258,6 +259,10 @@ function runtimeCommand(
     .option("--review-author-family <family>", "author family under review (codex|claude)")
     .option("--review-author-model <model>", "author model under review (optional, for audit)")
     .option("--review-memory-id <id>", "canonical review request memory identity")
+    .option(
+      "--review-fallback-reason <text>",
+      "why the other family cannot review: which model hit which usage limit, and when",
+    )
     .option("--execute", "execute provider CLI instead of dry-run")
     .option("--json", "JSON output")
     .action(
@@ -274,6 +279,7 @@ function runtimeCommand(
           reviewAuthorFamily?: string;
           reviewMemoryId?: string;
           reviewAuthorModel?: string;
+          reviewFallbackReason?: string;
           execute?: boolean;
           json?: boolean;
         },
@@ -324,6 +330,10 @@ function runtimeCommand(
           process.exitCode = 1;
           return;
         }
+        const fallbackReason =
+          provider === authorFamily
+            ? reviewFallbackReason(opts.reviewFallbackReason, detection)
+            : undefined;
         let reviewRequest: ReviewAttestationRequest | undefined =
           reviewIdentityRequested && authorFamily && reviewPr && reviewHead && reviewRevision
             ? canonicalizeReviewRequest({
@@ -336,6 +346,7 @@ function runtimeCommand(
                 authorFamily,
                 authorModel: opts.reviewAuthorModel,
                 requestedAt: startedAt,
+                ...(fallbackReason ? { fallbackReason } : {}),
               })
             : undefined;
         if (reviewRequest && !Number.isInteger(reviewRequest.pr)) {
@@ -352,6 +363,7 @@ function runtimeCommand(
                 provider,
                 model: routing.model,
                 authorModel: opts.reviewAuthorModel,
+                fallbackReason,
               })
             : undefined;
         if (admissionDenial) {
