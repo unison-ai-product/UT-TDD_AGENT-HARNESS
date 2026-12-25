@@ -56,6 +56,31 @@ describe("CANDIDATE-U-AUTOFIX-031 dev/scripts/git-hooks/commit-msg (Conventional
     expect(run.stderr).toContain("Conventional Commits");
   });
 
+  it("author の email が noreply でなければ値を出さずに知らせ、commit は止めない (#3088 C-11)", () => {
+    const root = mkdtempSync(join(tmpdir(), "ut-tdd-commit-msg-ident-"));
+    const personal = ["someone", "mail.co"].join("@");
+    const commitAs = (email: string) =>
+      spawnSync(
+        "git",
+        [
+          ...["-c", `core.hooksPath=${hooksDir}`, "-c", "commit.gpgsign=false"],
+          ...["-c", "user.name=fixture", "-c", `user.email=${email}`],
+          ...["commit", "-q", "--allow-empty", "-m", "feat: x"],
+        ],
+        { cwd: root, encoding: "utf8" },
+      );
+    try {
+      spawnSync("git", ["init", "-q"], { cwd: root });
+      const warned = commitAs(personal);
+      expect(warned.status, warned.stderr).toBe(0);
+      expect(warned.stderr).toContain("privacy scan");
+      expect(warned.stderr).not.toContain(personal);
+      expect(commitAs("1+bot@users.noreply.github.com").stderr).toBe("");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("実 git の commit と merge を core.hooksPath 経由で処理する (非 conventional は止め、既定の merge message は通す)", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-commit-msg-e2e-"));
     const git = (...args: string[]) =>

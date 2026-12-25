@@ -140,6 +140,8 @@ finding ごとに 1 行 `<location>:<line>:<kind>[:<reason>]` を出し、末尾
 - **出力の語彙を閉じる**: 出力に出してよいのは、当たりを含まない path、数字、commit の 16 進、sha256 の 16 進、本節と §7 の固定の語だけである。一致した部分文字列、行の内容、denylist の entry、denylist のファイルの中身、正規表現の compile の例外のメッセージ (JavaScript の例外は正規表現の本体を含む) を出さない。Pack の JSON の出力 (`privacyScan`) と、distribution が書く evidence も同じ値だけを持つ。
 - 件数が多くても全ての finding を出す (途中で切ると、どれを直したかを往復で確かめられなくなる)。
 
+- **commit のメタの当たりの直し方 (#3088 C-11)**: CLI は `commit:` の finding があるとき、直す手順を stderr に固定の文で出す。手順は、noreply の email を設定し、`origin/main` から切った新しい branch へ `git merge --squash` で変更を移して PR を出し直すことである。元の branch は書き換えない。`dev/scripts/git-hooks/commit-msg` は author / committer の email が noreply でないことを commit の時点で知らせる (止めない)。どちらも判定・除外・終了コードを変えず、email の値を出さない。
+
 ## 9. module の境界
 
 **新しい module に分ける**: 純粋関数は `src/lint/privacy-scan.ts`、I/O (git、artifact、denylist のファイルの読み出し) は `src/lint/privacy-scan-inputs.ts` に置く。`src/lint/secret-scan.ts` には足さない。理由は次のとおりである。
