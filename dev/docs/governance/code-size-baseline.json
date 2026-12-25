@@ -86,7 +86,7 @@
   "dev/tests/resource-kernel-pair-mapping.test.ts": { "lines": 640, "functionExcess": null },
   "dev/tests/review-attestation.test.ts": { "lines": 795, "functionExcess": null },
   "dev/tests/review-dispatch.test.ts": { "lines": 1073, "functionExcess": null },
-  "dev/tests/review-live-cli.test.ts": { "lines": 811, "functionExcess": null },
+  "dev/tests/review-live-cli.test.ts": { "lines": 798, "functionExcess": null },
   "dev/tests/review-merge-gate.test.ts": { "lines": 1053, "functionExcess": null },
   "dev/tests/review-receipt-supersession.test.ts": { "lines": 645, "functionExcess": null },
   "dev/tests/review-verdict-custody.test.ts": { "lines": 814, "functionExcess": null },

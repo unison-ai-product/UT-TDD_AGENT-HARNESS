@@ -298,7 +298,7 @@ describe("delegation routing (PLAN-L7-255)", () => {
     "gpt-6.1-sol'",
     "gpt 6.1 sol",
     "",
-    "claude-opus-5-5[1m]",
+    "gpt-6.1-sol[1m]",
   ].entries()) {
     describe(`M1 reviewer model fixture ${index}`, () => {
       it("U-CMDINPUT-003: reviewer invalid model syntax", () => {
@@ -318,7 +318,7 @@ describe("delegation routing (PLAN-L7-255)", () => {
     "gpt-6.1-sol'",
     "gpt 6.1 sol",
     "",
-    "claude-opus-5-5[1m]",
+    "gpt-6.1-sol[1m]",
   ].entries()) {
     describe(`M1 worker model fixture ${index}`, () => {
       it("U-CMDINPUT-003: worker invalid model syntax", () => {

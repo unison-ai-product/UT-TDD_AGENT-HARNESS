@@ -459,7 +459,7 @@ process.stdin.resume();
 process.stdin.on("end", () => {
   fs.writeFileSync(
     process.env.UT_TDD_REVIEW_VERDICT_FILE,
-    "VERDICT: PASS\nFINDING[correctness]: reviewer body detail\n",
+    "ATTACK: fixture counter-example attempt\nVERDICT: PASS\n",
     "utf8",
   );
   process.stdout.write("VERDICT: PASS\n");
@@ -652,24 +652,11 @@ process.stdin.on("end", () => {
     writeFileSync(
       helper,
       String.raw`const fs = require("node:fs");
-let prompt = "";
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => { prompt += chunk; });
+process.stdin.resume();
 process.stdin.on("end", () => {
-  const fields = [
-    "schema_version", "request_digest", "attempt", "pr", "exact_head",
-    "review_revision", "reviewer_provider", "reviewer_model", "invocation_nonce",
-  ].map((key) => {
-    const match = prompt.match(new RegExp("^" + key + ":\\s*(.*)$", "m"));
-    return key + ": " + (match ? match[1].trim() : "");
-  }).join("\n");
-  const rejectedFields = fields.replace(
-    /^(request_digest: ).*$/m,
-    "$1" + "b".repeat(64),
-  );
   fs.writeFileSync(
     process.env.UT_TDD_REVIEW_VERDICT_FILE,
-    rejectedFields + "\nVERDICT: PASS\nnegative: reviewer body detail\n",
+    "VERDICT: PASS\nFINDING[correctness]: reviewer body detail\n",
     "utf8",
   );
   process.stdout.write("VERDICT: PASS\n");

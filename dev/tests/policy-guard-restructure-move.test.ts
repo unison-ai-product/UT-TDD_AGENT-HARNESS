@@ -53,15 +53,10 @@ const provenMoves = (repo: MoveRepo, pin: RestructureMovePin | null = repo.pin) 
   );
 
 describe("移動表どおりの改名は引き上げに数えない (CANDIDATE-U-HPG-042)", () => {
-  it("key と文字列値の path だけが新しい名前に変わる → finding なし。pin が null なら HP-002", async () => {
+  it("key と文字列値の path だけが新しい名前に変わる → finding なし。pin が null でも git の rename で同じ", async () => {
     const repo = make();
     expect(await stageA(repo)).toEqual({ code: 0, ids: [], findings: [] });
-    const unpinned = await stageA(repo, null);
-    expect(unpinned.code).toBe(1);
-    expect(unpinned.ids).toEqual(["HP-002"]);
-    expect(new Set(unpinned.findings.map((finding) => finding.path))).toEqual(
-      new Set([NEW_SIZE, moved(OWNER_BASELINE)]),
-    );
+    expect(await stageA(repo, null)).toEqual({ code: 0, ids: [], findings: [] });
   });
 });
 
@@ -90,6 +85,7 @@ describe("移動表に無い rename も同じ entry とみなす (CANDIDATE-U-HP
           head: {
             [UNMOVED]: null,
             "dev/src/c.ts": "c\n",
+            [moved(OWNER_BASELINE)]: ownerBaseline([moved(RULES), "dev/src/c.ts"]),
             [NEW_SIZE]: sizeBaseline({
               [moved(MOVED_TEST)]: 10,
               [moved(DIR_TEST)]: 20,
@@ -137,8 +133,9 @@ describe("証明は merge-base に固定する (CANDIDATE-U-HPG-045)", () => {
     ["pin の定数", { [PIN]: "export const RESTRUCTURE_MOVE_PIN: Pin | null = null;\n" }],
     ["許可した pin の一覧", { [L6]: "# 一覧なし\n" }],
     ["RP の行", { [RP]: "# 行なし\n" }],
-  ])("%s が head にだけ有る → 空で、HP-002", async (_name, base) => {
-    const repo = make({ base });
+  ])("%s が head にだけ有る → 空で、改名と同時の引き上げは HP-002", async (_name, base) => {
+    const raised = sizeBaseline({ ...HEAD_SIZES, [moved(MOVED_TEST)]: 11 });
+    const repo = make({ base, head: { [NEW_SIZE]: raised } });
     expect(provenMoves(repo).size).toBe(0);
     expect((await stageA(repo)).ids).toContain("HP-002");
   });

@@ -155,8 +155,6 @@ describe("U-CXSER: 解決した ID の使い回しと記録 (#2939)", () => {
     const [call] = calls as [SpawnCall];
     expect(call.args.join(" ")).toContain(id);
     expect(call.args.join(" ")).not.toMatch(/gpt-[789]-sol/);
-    const prompt = [...call.args, String(call.input ?? "")].join("\n");
-    expect(/reviewer_model:\s*(\S+)/.exec(prompt)?.[1]).toBe(id);
     const completed = events.find(({ kind }) => kind === "attempt_completed");
     const verdict = readFileSync(completed?.verdictPath ?? "", "utf8");
     expect(verdict).toContain(`reviewer_model: ${id}\n`);

@@ -145,7 +145,7 @@ function makeTerminal(repo: string, request: ReviewAttestationRequest): void {
 
 /** live 入口で別 memoryId を出し、拒否の reason と副作用 (issueRequest / wake) が 0 であることを返す。 */
 function liveAttempt(repo: string) {
-  const issueRequest = vi.fn();
+  const issueRequest = vi.fn(() => ({ ok: false, reason: "issue_stub" }));
   const publishReviewWake = vi.fn();
   const result = dispatchLiveReview({
     repoRoot: repo,
@@ -391,7 +391,7 @@ describe("W2 review request split guard (issue #421, UTV4-AC-010)", () => {
       );
       expect(splitVerdict(repo)).toEqual({ ok: true });
       const live = liveAttempt(repo);
-      expect(live.issueRequest).toHaveBeenCalled();
+      expect(live.result).toEqual({ ok: false, reason: "issue_stub" });
       const pending = requestInput(CANONICAL_MEMORY_ID);
       expect(issueReviewRequest({ repoRoot: repo, request: pending, strict: true }).ok).toBe(true);
       expect(splitVerdict(repo)).toMatchObject({ ok: false });
