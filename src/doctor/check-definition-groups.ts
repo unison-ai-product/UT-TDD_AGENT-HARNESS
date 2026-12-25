@@ -100,7 +100,7 @@ import {
   checkOracleTestTrace,
   checkTrackedCanonical,
 } from "./source-trace.ts";
-import { checkToolchainPin } from "./toolchain.ts";
+import { checkConsumerToolchain, checkToolchainPin } from "./toolchain.ts";
 import { checkWindowsHide } from "./windows-hide.ts";
 import {
   checkFrontendDesignCoverage,
@@ -267,7 +267,11 @@ export function buildDoctorCheckDefinitionGroups(
         full("codex-hook-adapter", () => checkCodexHookAdapter(deps.repoRoot)),
         full("codex-wrapper-parity", () => checkCodexWrapperParity(deps)),
         full("windows-hide", () => checkWindowsHide(deps.repoRoot)),
-        fullAndToolchain("toolchain-pin", () => checkToolchainPin(deps.repoRoot)),
+        fullAndToolchain("toolchain-pin", () =>
+          options.profile === "consumer-toolchain"
+            ? checkConsumerToolchain(deps.repoRoot)
+            : checkToolchainPin(deps.repoRoot),
+        ),
         fullAndToolchain("claude-version-floor", () =>
           checkClaudeVersionFloor({ probePathClaude: deps.probePathClaude }),
         ),
