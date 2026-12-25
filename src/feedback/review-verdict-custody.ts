@@ -15,6 +15,7 @@ import { ensureDir } from "../shared/fs.ts";
 import type { ReviewFamily } from "../shared/review-family.ts";
 import { isIndependentReviewer, isReviewFamily } from "../shared/review-family.ts";
 import { reviewerAdmissionDenial } from "./review-admission-check.ts";
+import type { ReviewCustodyAuditEvent } from "./review-custody-audit-event.ts";
 import {
   canonicalJson,
   canonicalReviewRevision,
@@ -135,30 +136,7 @@ export function reviewCustodyAuditPath(repoRoot: string): string {
   return join(commonDir(repoRoot), "ut-tdd-runtime", "review-custody", "review-custody.jsonl");
 }
 
-export interface ReviewCustodyAuditEvent {
-  readonly kind:
-    | "attempt_execution_failed"
-    | "attempt_verdict_rejected"
-    | "attempt_outcome_conflict"
-    | "attempt_completed"
-    | "superseded_attempt"
-    | "cleanup_pending";
-  readonly requestDigest: string;
-  readonly attempt: number;
-  readonly exactHead: string;
-  readonly verdictPath: string;
-  readonly recordedAt: string;
-  readonly reason: string;
-  readonly provider?: ReviewFamily;
-  readonly model?: string;
-  readonly receiptDigest?: string;
-  readonly exitCode?: number;
-  readonly verdictDigest?: string;
-  /** sha256 of the exact bytes committed to the review receipt path. */
-  readonly receiptFileDigest?: string;
-  readonly oldAttemptDigest?: string;
-  readonly supersededAttempt?: number;
-}
+export type { ReviewCustodyAuditEvent };
 
 export function appendReviewCustodyAudit(repoRoot: string, event: ReviewCustodyAuditEvent): void {
   const path = reviewCustodyAuditPath(repoRoot);

@@ -1,15 +1,14 @@
 import { type SpawnSyncOptions, spawnSync } from "node:child_process";
 import type { Command } from "commander";
+import { prepareBlindDelegation } from "../feedback/blind-delegation.ts";
 import { resolveRepositoryRoot } from "../feedback/repository-root.ts";
 import {
   canonicalizeReviewRequest,
   issueReviewRequest,
   type projectReviewVerdict,
-  REVIEW_VERDICT_FILE_ENV,
   type ReviewAttestationRequest,
 } from "../feedback/review-attestation.ts";
 import { findSplitReviewRequest } from "../feedback/review-request-split.ts";
-import { reviewOutputContract } from "../feedback/review-verdict-contract.ts";
 import {
   beginReviewAttempt,
   reviewIdentityDigest,
@@ -18,7 +17,6 @@ import {
 import {
   type AdapterPlan,
   type AdapterProvider,
-  buildAdapterPlan,
   buildProviderInvocation,
 } from "../runtime/adapter.ts";
 import type { CodexModelPorts } from "../runtime/codex-model/resolution.ts";
@@ -31,6 +29,7 @@ import {
 import { dispatch, type nodeDeps, type SessionHookInput } from "../runtime/session-log.ts";
 import { resolveReviewAuthorship } from "../shared/review-family.ts";
 import { routeDelegation } from "./codex-launch.ts";
+import { buildDelegationPlan } from "./delegation-plan.ts";
 import {
   adapterExecutionEnv,
   beginRuntimeRecord,
@@ -106,6 +105,8 @@ export interface AdapterExecutionInput {
     verdictFile: string;
     attempt: number;
     startedAt: string;
+    /** blind の再検のときの前回指摘の件数 (L6 self-review-denial §4.1.2)。 */
+    rereviewFindingCount?: number;
     /** 対象の PR だけ。verdict 記録後に `harness-policy` status を投稿する (L6 §6)。 */
     policy?: ReviewPolicyContext;
   };
@@ -360,59 +361,44 @@ function runtimeCommand(
           process.exitCode = 1;
           return;
         }
+        const blind = prepareBlindDelegation({
+          repoRoot,
+          lane: routing.review_lane,
+          task,
+          request: reviewRequest,
+          provider,
+          model: routing.model,
+          authorModel: opts.reviewAuthorModel,
+        });
+        if (!blind.ok) {
+          process.stderr.write(`${blind.reason}\n`);
+          process.exitCode = 1;
+          return;
+        }
         const reviewPolicy = reviewPolicyForCli(repoRoot, reviewRequest, routing.review_lane);
         let reviewAttempt = 1;
         let reviewVerdictFile =
           reviewRequest && routing.review_lane
             ? reviewVerdictPath(repoRoot, reviewIdentityDigest(reviewRequest), reviewAttempt)
             : undefined;
-        const buildPlan = (verdictFile: string | undefined) => {
-          const metadata =
-            reviewRequest && verdictFile
-              ? {
-                  schemaVersion: "ut-tdd.review-verdict/v1",
-                  requestDigest: reviewIdentityDigest(reviewRequest),
-                  attempt: reviewAttempt,
-                  pr: reviewRequest.pr,
-                  exactHead: reviewRequest.exactHead,
-                  reviewRevision: reviewRequest.reviewRevision,
-                  reviewerProvider: provider,
-                  reviewerModel: routing.model,
-                  invocationNonce: reviewRequest.invocationNonce ?? "",
-                }
-              : undefined;
-          const taskForAdapter = routing.review_lane
-            ? `${task}${reviewPolicy ? `\n\n${reviewPolicy.section}` : ""}\n\n${reviewOutputContract(verdictFile, metadata, opts.role)}`
-            : task;
-          const nextPlan = buildAdapterPlan(
-            {
-              provider,
-              role: opts.role,
-              task: taskForAdapter,
-              model: routing.model,
-              effort: routing.effort,
-              execute: Boolean(opts.execute),
-              resolvedModel,
-            },
-            detection.mode,
-          );
-          if (provider === "claude" && verdictFile) {
-            const editRule = claudeReviewVerdictEditRule(repoRoot, verdictFile);
-            if (!editRule) {
-              return {
-                ...nextPlan,
-                available: false,
-                messages: [...nextPlan.messages, "review_verdict_permission_path_invalid"],
-              };
-            }
-            nextPlan.args.push("--allowedTools", editRule);
-          }
-          nextPlan.messages.push(...launch.auditLines);
-          if (verdictFile) {
-            nextPlan.env = { ...(nextPlan.env ?? {}), [REVIEW_VERDICT_FILE_ENV]: verdictFile };
-          }
-          return nextPlan;
+        const planInput = {
+          provider,
+          role: opts.role,
+          task: blind.task,
+          routing,
+          execute,
+          resolvedModel,
+          mode: detection.mode,
+          repoRoot,
+          sections: [reviewPolicy?.section, blind.rereviewSection],
+          auditLines: launch.auditLines,
         };
+        const buildPlan = (verdictFile: string | undefined) =>
+          buildDelegationPlan(planInput, {
+            request: reviewRequest,
+            verdictFile,
+            attempt: reviewAttempt,
+          });
         let plan = buildPlan(reviewVerdictFile);
         if (!plan.available) {
           process.stderr.write(`${plan.messages.join("\n")}\n`);
@@ -471,6 +457,7 @@ function runtimeCommand(
                     verdictFile: reviewVerdictFile,
                     attempt: reviewAttempt,
                     startedAt,
+                    rereviewFindingCount: blind.rereviewFindingCount,
                     ...(reviewPolicy ? { policy: reviewPolicy } : {}),
                   },
                 }

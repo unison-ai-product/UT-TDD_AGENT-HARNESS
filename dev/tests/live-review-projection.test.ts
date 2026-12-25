@@ -248,7 +248,7 @@ describe("live review projection (U-RVATT-023..026)", () => {
     try {
       const memoryPath = join(root, ".ut-tdd", "memory", "feedback-d3a.md");
       mkdirSync(join(root, ".ut-tdd", "memory"), { recursive: true });
-      writeFileSync(memoryPath, "review task", { encoding: "utf8", flag: "wx" });
+      writeFileSync(memoryPath, "blind-oracle: docs/design/x.md", { flag: "wx" });
       const canonical = issueReviewRequest({ repoRoot: root, request: canonicalRequest });
       expect(canonical.ok).toBe(true);
       if (!canonical.ok) return;
@@ -292,8 +292,8 @@ describe("live review projection (U-RVATT-023..026)", () => {
         args: [
           "--role",
           "blind-reviewer",
-          "--task-file",
-          memoryPath,
+          "--task",
+          '{"oraclePaths":["docs/design/x.md"]}',
           "--review-pr=218",
           "--review-head",
           head,
@@ -319,7 +319,7 @@ describe("live review projection (U-RVATT-023..026)", () => {
     try {
       const memoryPath = join(root, ".ut-tdd", "memory", "feedback-d3a.md");
       mkdirSync(join(root, ".ut-tdd", "memory"), { recursive: true });
-      writeFileSync(memoryPath, "review task", { encoding: "utf8", flag: "wx" });
+      writeFileSync(memoryPath, "blind-oracle: docs/design/x.md", { flag: "wx" });
       const canonical = issueReviewRequest({ repoRoot: root, request: canonicalRequest });
       if (!canonical.ok) throw new Error("fixture");
       const envelope: ClaudeReviewInboxEntry = {
