@@ -118,9 +118,9 @@ export function resolveDispatchAuthorModel(input: {
 }
 
 /**
- * author model は委譲の記録から導く。記録が無い PR は GUI の会話が書いたものなので、author model の無い
- * 依頼を出し、GUI の会話が `review submit` で判定を出せるようにする (#2274)。`live-consume` は、author
- * model の無い依頼を従来どおり拒否する。
+ * author model は委譲の記録から導く。GUI の会話が書いた PR には記録が無いので、申告も無ければ author
+ * model の無い依頼を出し、GUI の会話が `review submit` で判定を出せるようにする (#2274)。申告があるのに
+ * 記録が無ければ照合できないので拒否する。`live-consume` は author model の無い依頼を拒否する。
  */
 export function dispatchAuthorModel(input: {
   readonly repoRoot: string;
@@ -133,6 +133,6 @@ export function dispatchAuthorModel(input: {
   const { authorFamily } = input;
   if (authorFamily === "gemini") return { ok: true };
   const derived = resolveDispatchAuthorModel({ ...input, authorFamily });
-  if (!derived.ok && derived.reason === DELEGATION_RECORD_REASONS.missing) return { ok: true };
-  return derived;
+  const unrecorded = !derived.ok && derived.reason === DELEGATION_RECORD_REASONS.missing;
+  return unrecorded && input.declared === undefined ? { ok: true } : derived;
 }

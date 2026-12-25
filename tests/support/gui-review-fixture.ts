@@ -149,6 +149,8 @@ export async function cli(root: string, args: readonly string[], currentHead = H
     providerAvailable: () => true,
     validateReviewSubject: (_root, _pr, head) =>
       head === currentHead ? { ok: true } : { ok: false, reason: "pull_request_head_mismatch" },
+    // 開いている Claude の会話がある状態にする。実機の会話の有無に結果を依存させない。
+    resolveWakeTarget: () => ({ ok: true, workspaceId: "f".repeat(64), sessionId: CLAUDE_ID }),
     runReview,
     publishReceipt,
   });

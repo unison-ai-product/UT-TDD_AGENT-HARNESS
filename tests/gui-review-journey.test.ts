@@ -17,7 +17,7 @@ import { ensureTrackedProjectIdentity } from "./support/project-identity-fixture
 
 // 導入先の利用者の手順 (Pack #48) を、依頼から合流の判定まで通す。
 // Issue #907
-// 依頼の著者 model を求めない変更 (#2480) と、誤った依頼を後の PASS が置き換える変更 (#3088) を前提とする。
+// 誤った依頼を後の PASS が置き換える変更 (#3088) はまだ入っていないので、誤った依頼が残る head は合流できない。
 
 afterEach(cleanupGuiReviewRoots);
 
@@ -52,13 +52,16 @@ describe("GUI review journey (Pack #48)", () => {
 
   it.each(
     DIRECTIONS,
-  )("CANDIDATE-U-GUIRV-016: 著者 family を誤った依頼の後に %s 著で出し直すと、%s の GUI の審査で合流可能になる", async (author, reviewer) => {
+  )("CANDIDATE-U-GUIRV-016: 著者 family を誤った依頼の後に %s 著で出し直すと、%s の GUI から正しい依頼へ提出できる", async (author, reviewer) => {
     const root = fixture();
     expect((await dispatch(root, reviewer)).code).toBe(0);
     expect((await dispatch(root, author)).code).toBe(0);
     openSession(reviewer);
     const result = await submit(root, PASS);
     expect(result.code, result.stderr).toBe(0);
-    expect(gate(root)).toMatchObject({ ok: true, reasons: [], verdict: "PASS" });
+    expect(result.stdout).toContain(`reviewer=${reviewer}`);
+    const decision = gate(root);
+    expect(decision.ok).toBe(false);
+    expect(decision.reasons).toContain("pending_request_for_head");
   });
 });
