@@ -146,7 +146,7 @@ export function readDesignFreezes(
     }
   }
   const changed = confirmedDocs(git, [mergeBase, head]);
-  return [...changed, ...restoredDocs(git, head, frozenPaths, changed)].flatMap(
+  return [...changed, ...restoredDocs({ git, head, frozenPaths, changed })].flatMap(
     ({ path, ids, text, wasConfirmed }) => {
       const commit = ids.map((id) => lastFreeze.get(id)).find((sha) => sha !== undefined);
       if (commit === undefined && wasConfirmed) return [];
@@ -206,12 +206,13 @@ function confirmedDocs(git: GitCommandPort, range: readonly string[]): Confirmed
 }
 
 /** 区間で freeze し直したが、内容が merge-base と同じに戻り、差分に現れない文書。 */
-function restoredDocs(
-  git: GitCommandPort,
-  head: string,
-  frozenPaths: ReadonlySet<string>,
-  changed: readonly ConfirmedDoc[],
-): ConfirmedDoc[] {
+function restoredDocs(input: {
+  git: GitCommandPort;
+  head: string;
+  frozenPaths: ReadonlySet<string>;
+  changed: readonly ConfirmedDoc[];
+}): ConfirmedDoc[] {
+  const { git, head, frozenPaths, changed } = input;
   const covered = new Set(changed.flatMap((doc) => doc.ids));
   return [...frozenPaths]
     .filter((path) => !covered.has(placedDocId(path)))
