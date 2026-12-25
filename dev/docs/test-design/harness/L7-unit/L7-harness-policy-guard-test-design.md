@@ -58,7 +58,7 @@ issue: 2556
 |---|---|---|
 | CANDIDATE-U-HPG-042 | `runPolicyStageACommand` | 正例。移動表どおりに file が動き、baseline の key (`code-size` 型) と文字列値 (`design-doc-owner` 型) の path だけが新しい名前に変わる。baseline 自体も移動する → HP-002 の finding なし。同じ fixture で pin を `null` にすると HP-002 (今の挙動のまま) |
 | CANDIDATE-U-HPG-043 | `runPolicyStageACommand` | **移動に見せかけた許容量の増加**。042 の head で、(a) 移した key の数値を 1 増やす、(b) 新しい entry を 1 件足す、(c) 移した entry を 1 件消して別の entry を 1 件足す (件数は同じ)、(d) 旧 path の entry を残したまま新 path の entry も置く → それぞれ HP-002。反例: 新 path の entry を無条件に許す実装 |
-| CANDIDATE-U-HPG-044 | `runPolicyStageACommand` | **移動表に無い rename**。file と baseline の path を同時に改名し、git は類似度 100% の rename と判定するが、merge-base の移動表に行が無い → HP-002。移動先が移動表と違う名前のときも同じ。反例: git の rename 検出や配置の定数を証拠にする実装 |
+| CANDIDATE-U-HPG-044 | `runPolicyStageACommand` | **移動表に無い rename**。file と baseline の path を同時に改名し、git が rename と判定する → finding なし。移動先が移動表と違う名前のときも同じ。改名と同時に数値を 1 増やす → HP-002。反例: 改名を許容 entry の追加と読む実装、改名した entry の数値を比べない実装 |
 | CANDIDATE-U-HPG-045 | `readProvenMoves` | **PR が用意した移動表**。head だけに有る移動表・pin・許可した pin の一覧・RP の行に改名を足す → `M` に入らず HP-002。merge-base の移動表の digest が pin と違う、許可した一覧の行が無い、RP の行が無い場合も、それぞれ `M` は空 |
 | CANDIDATE-U-HPG-046 | `readProvenMoves` | **1 対 1 でない移動**。(a) 旧 path が head に残る (copy)、(b) 新 path が head に無い (削除)、(c) 新 path が merge-base に既に有る、(d) 移動表に有るがこの PR では動いていない → その組は `M` に入らず、baseline の path だけを変えた分は HP-002。成立している他の組は `M` に残る |
 | CANDIDATE-U-HPG-047 | `projectBaselineMoves` | 移動先の名前が base 側の baseline に既に有る → 1 件も写さない。旧 path を部分文字列として含む key、dir、glob は写さない。数値・真偽値は変わらない。同じ入力は同じ結果で、`moves` の順序に依らない |

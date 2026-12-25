@@ -82,25 +82,27 @@ describe("移動に見せかけた許容量の増加は止める (CANDIDATE-U-HP
   });
 });
 
-describe("移動表に無い rename は証拠にしない (CANDIDATE-U-HPG-044)", () => {
-  it("移動表に行の無い file の改名は、内容が同じでも HP-002", async () => {
-    const result = await stageA(
-      make({
-        head: {
-          [UNMOVED]: null,
-          "dev/src/c.ts": "c\n",
-          [NEW_SIZE]: sizeBaseline({
-            [moved(MOVED_TEST)]: 10,
-            [moved(DIR_TEST)]: 20,
-            "dev/src/c.ts": 30,
-          }),
-        },
-      }),
-    );
-    expect(result.ids).toEqual(["HP-002"]);
+describe("移動表に無い rename も同じ entry とみなす (CANDIDATE-U-HPG-044)", () => {
+  it("移動表に行の無い file の改名は通り、改名と同時の引き上げは HP-002", async () => {
+    const renamed = (allowance: number) =>
+      stageA(
+        make({
+          head: {
+            [UNMOVED]: null,
+            "dev/src/c.ts": "c\n",
+            [NEW_SIZE]: sizeBaseline({
+              [moved(MOVED_TEST)]: 10,
+              [moved(DIR_TEST)]: 20,
+              "dev/src/c.ts": allowance,
+            }),
+          },
+        }),
+      );
+    expect((await renamed(30)).ids).toEqual([]);
+    expect((await renamed(31)).ids).toEqual(["HP-002"]);
   });
 
-  it("移動先が移動表と違う名前でも HP-002", async () => {
+  it("移動先が移動表と違う名前でも通る", async () => {
     const elsewhere = "dev/tests/renamed.test.ts";
     const result = await stageA(
       make({
@@ -111,7 +113,7 @@ describe("移動表に無い rename は証拠にしない (CANDIDATE-U-HPG-044)"
         },
       }),
     );
-    expect(result.ids).toEqual(["HP-002"]);
+    expect(result.ids).toEqual([]);
   });
 });
 

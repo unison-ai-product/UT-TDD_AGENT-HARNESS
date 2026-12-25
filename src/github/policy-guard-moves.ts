@@ -3,7 +3,7 @@
  * 契約: dev/docs/design/harness/L6-function-design/harness-policy-guard.md §5「再編の移動」・§8。
  * oracle: CANDIDATE-U-HPG-042〜047 / 051 / 052。
  *
- * 移動の証拠は merge-base に固定した移動表だけで、PR の head からは path の有無だけを読む。
+ * 移動表による移動の証拠は merge-base に固定し、PR の head からは path の有無だけを読む。
  * pin と分類を削除する PR で、この file も削除する。
  */
 

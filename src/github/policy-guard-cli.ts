@@ -17,6 +17,7 @@ import {
 } from "./design-protection.ts";
 import type { RestructureMovePin } from "./design-protection-restructure-move.ts";
 import {
+  type GitChange,
   type GitCommandPort,
   GitDiffAdapterError,
   resolveCommit,
@@ -157,11 +158,16 @@ export function readUniquePlacement(
 function snapshotsFor(
   git: GitCommandPort,
   commits: { mergeBase: string; head: string },
-  scope: { paths: readonly string[]; pin: RestructureMovePin | null },
+  scope: { changes: readonly GitChange[]; pin: RestructureMovePin | null },
 ): BaselineSnapshot[] {
-  if (scope.paths.length === 0) return [];
-  const moves = readProvenMoves(git, commits, scope.pin);
-  return scope.paths.map((path) => {
+  const paths = [
+    ...new Set(scope.changes.flatMap((c) => (c.kind === "renamed" ? [c.from, c.path] : [c.path]))),
+  ].filter(isBaselinePath);
+  if (paths.length === 0) return [];
+  const moves = new Map(readProvenMoves(git, commits, scope.pin));
+  for (const change of scope.changes)
+    if (change.kind === "renamed") moves.set(change.from, change.path);
+  return paths.map((path) => {
     const base = readFirstPlacement(git, commits.mergeBase, path);
     return {
       path,
@@ -203,10 +209,6 @@ function evaluate(
   const changes = readDesignProtectionChanges(git, args.base, args.head);
   const headCommit = resolveCommit(git, args.head);
   const mergeBase = resolveMergeBase(git, resolveCommit(git, args.base), headCommit);
-  const paths = [
-    ...new Set(changes.flatMap((c) => (c.kind === "renamed" ? [c.from, c.path] : [c.path]))),
-  ];
-  const baselinePaths = paths.filter(isBaselinePath);
   return checkPolicyStageA({
     config: args.config,
     changes,
@@ -217,7 +219,7 @@ function evaluate(
       args.config.policyPath,
     ),
     provenance: ledgerProvenancePort,
-    baselines: snapshotsFor(git, { mergeBase, head: headCommit }, { paths: baselinePaths, pin }),
+    baselines: snapshotsFor(git, { mergeBase, head: headCommit }, { changes, pin }),
   });
 }
 
