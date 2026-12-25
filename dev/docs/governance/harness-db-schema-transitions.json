@@ -14,5 +14,21 @@
     "object": "vmodel_item_target_edges",
     "disposition": "rebuild",
     "dataPreservation": "projection table is dropped and recreated with the current CHECK; rows are re-projected from canonical V-model sources"
+  },
+  {
+    "fromVersion": 32,
+    "toVersion": 33,
+    "migration": "migrate@v33",
+    "object": "review_evidence_registry",
+    "disposition": "retire",
+    "dataPreservation": "table had no runtime writers or readers; dropped on migration from v32 or earlier"
+  },
+  {
+    "fromVersion": 32,
+    "toVersion": 33,
+    "migration": "migrate@v33",
+    "object": "idx_review_evidence_plan",
+    "disposition": "retire",
+    "dataPreservation": "dropped automatically with retired table review_evidence_registry"
   }
 ]

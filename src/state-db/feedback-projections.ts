@@ -239,34 +239,6 @@ function loadRefactorCandidateLifecycle(
   );
 }
 
-export function decideRefactorCandidate(
-  db: HarnessDb,
-  input: {
-    candidate_key: string;
-    state: Exclude<RefactorCandidateLifecycleState, "open">;
-    decided_at: string;
-    linked_plan_id?: string;
-  },
-): { ok: boolean; findings: string[] } {
-  const findings: string[] = [];
-  if (!input.candidate_key) findings.push("candidate_key is required");
-  if (input.state !== "rejected" && !input.linked_plan_id) {
-    findings.push("linked_plan_id is required for accepted or implemented candidates");
-  }
-  if (!input.decided_at) findings.push("decided_at is required");
-  if (findings.length > 0) return { ok: false, findings };
-  db.prepare(
-    `UPDATE refactor_candidates
-     SET state = ?, linked_plan_id = ?, decided_at = ?
-     WHERE candidate_key = ?`,
-  ).run(input.state, input.linked_plan_id ?? "", input.decided_at, input.candidate_key);
-  const updated = db
-    .prepare("SELECT candidate_key FROM refactor_candidates WHERE candidate_key = ? AND state = ?")
-    .get(input.candidate_key, input.state);
-  if (!updated) return { ok: false, findings: ["candidate not found"] };
-  return { ok: true, findings: [] };
-}
-
 export function projectRefactorCandidateSignals(
   repoRoot: string,
   db: HarnessDb,

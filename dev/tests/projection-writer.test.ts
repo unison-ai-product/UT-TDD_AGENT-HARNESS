@@ -15,7 +15,6 @@ import {
   DESIGN_QUALITY_CHECK_IDS,
 } from "../../src/state-db/design-detection.ts";
 import {
-  decideRefactorCandidate,
   projectFeedbackEvents,
   projectIssueApprovalGuardrails,
   projectIssueQueue,
@@ -612,28 +611,14 @@ export function evaluateAgentGuard(input: { stage: string; route: string; model:
           .prepare("SELECT state, linked_plan_id FROM refactor_candidates WHERE candidate_key = ?")
           .get(candidateKey);
         expect(initial).toMatchObject({ state: "open", linked_plan_id: "" });
-
-        expect(
-          decideRefactorCandidate(db, {
-            candidate_key: candidateKey,
-            state: "rejected",
-            decided_at: "2026-07-08T20:00:00.000Z",
-          }).ok,
-        ).toBe(true);
-        expect(rebuildHarnessDb(input).ok).toBe(true);
-
-        const preserved = db
-          .prepare("SELECT state, linked_plan_id FROM refactor_candidates WHERE candidate_key = ?")
-          .get(candidateKey);
-        expect(preserved).toMatchObject({ state: "rejected", linked_plan_id: "" });
         const signal = db
           .prepare("SELECT status FROM quality_signals WHERE source = ? AND subject_id = ?")
           .get("refactor-candidate-detector", "src/fixture.ts");
-        expect(signal).toMatchObject({ status: "pass" });
+        expect(signal).toMatchObject({ status: "warn" });
         const feedback = db
           .prepare("SELECT COUNT(*) AS n FROM feedback_events WHERE signal_type = ?")
           .get("refactor_candidate:split-module");
-        expect(Number(feedback?.n ?? 0)).toBe(0);
+        expect(Number(feedback?.n ?? 0)).toBe(1);
       } finally {
         db.close();
       }
@@ -713,28 +698,6 @@ export function evaluateAgentGuard(input: { stage: string; route: string; model:
           subject_id: "src/workflow/weak-module.ts#integration-structure-refactor",
           status: "warn",
         });
-
-        expect(
-          decideRefactorCandidate(db, {
-            candidate_key: candidate?.candidate_key ?? "",
-            state: "accepted",
-            linked_plan_id: "PLAN-L7-410-defect-routing-refactor-candidates",
-            decided_at: "2026-07-09T00:00:00.000Z",
-          }).ok,
-        ).toBe(true);
-        expect(rebuildHarnessDb(input).ok).toBe(true);
-
-        const preserved = db
-          .prepare("SELECT state, linked_plan_id FROM refactor_candidates WHERE candidate_key = ?")
-          .get(candidate?.candidate_key ?? "");
-        expect(preserved).toMatchObject({
-          state: "accepted",
-          linked_plan_id: "PLAN-L7-410-defect-routing-refactor-candidates",
-        });
-        const closedSignal = db
-          .prepare("SELECT status FROM quality_signals WHERE source = ?")
-          .get("verification-defect-routing");
-        expect(closedSignal).toMatchObject({ status: "pass" });
       } finally {
         db.close();
       }

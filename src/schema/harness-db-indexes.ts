@@ -165,11 +165,6 @@ export const HARNESS_DB_INDEXES: IndexDef[] = [
     columns: ["signal", "workflow", "gate"],
   },
   {
-    name: "idx_review_evidence_plan",
-    table: "review_evidence_registry",
-    columns: ["plan_id", "has_evidence"],
-  },
-  {
     name: "idx_descent_obligation_trace_status",
     table: "descent_obligations",
     columns: ["trace_key", "status", "required_layer"],

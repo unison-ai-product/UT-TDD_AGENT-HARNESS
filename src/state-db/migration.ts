@@ -159,6 +159,8 @@ export function migrate(db: HarnessDb): MigrationResult {
       const rebuiltVersion32TargetTables = rebuildVersion32TargetTables(db, fromVersion);
       // v31 は旧 CHECK を持つ投影表を再作成し、行は source から再投影する。
       if (fromVersion < 31) db.exec("DROP TABLE IF EXISTS document_scale_profile_entries");
+      // v33 は読み書きの無い review_evidence_registry 表を退役させる。
+      if (fromVersion < 33) db.exec("DROP TABLE IF EXISTS review_evidence_registry");
       const ddls = schemaDdl();
       for (const ddl of ddls.filter((s) => s.startsWith("CREATE TABLE"))) db.exec(ddl);
       const addedColumns = addMissingColumns(db);

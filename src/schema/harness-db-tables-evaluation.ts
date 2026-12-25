@@ -49,24 +49,6 @@ export const HARNESS_DB_EVALUATION_TABLES: TableDef[] = [
     ],
   },
   {
-    name: "review_evidence_registry",
-    columns: [
-      pk("review_evidence_id"),
-      col("plan_id"),
-      col("kind"),
-      col("status"),
-      col("has_evidence", "INTEGER"),
-      col("review_kind"),
-      col("verdict"),
-      col("reviewed_at"),
-      col("tests_green_at"),
-      col("worker_model"),
-      col("reviewer_model"),
-      col("source"),
-      col("indexed_at"),
-    ],
-  },
-  {
     name: "descent_obligations",
     columns: [
       pk("descent_obligation_id"),

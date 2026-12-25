@@ -4406,5 +4406,4413 @@
         ]
       }
     ]
+  },
+  {
+    "version": 32,
+    "tables": [
+      {
+        "name": "artifact_registry",
+        "columns": [
+          {
+            "name": "artifact_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "artifact_type",
+            "type": "TEXT"
+          },
+          {
+            "name": "path",
+            "type": "TEXT"
+          },
+          {
+            "name": "pair_artifact",
+            "type": "TEXT"
+          },
+          {
+            "name": "status",
+            "type": "TEXT"
+          },
+          {
+            "name": "updated_at",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "model_runs",
+        "columns": [
+          {
+            "name": "run_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "runtime",
+            "type": "TEXT"
+          },
+          {
+            "name": "model",
+            "type": "TEXT"
+          },
+          {
+            "name": "role",
+            "type": "TEXT"
+          },
+          {
+            "name": "drive",
+            "type": "TEXT"
+          },
+          {
+            "name": "plan_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "started_at",
+            "type": "TEXT"
+          },
+          {
+            "name": "completed_at",
+            "type": "TEXT"
+          },
+          {
+            "name": "evidence_path",
+            "type": "TEXT"
+          },
+          {
+            "name": "input_tokens",
+            "type": "INTEGER"
+          },
+          {
+            "name": "output_tokens",
+            "type": "INTEGER"
+          },
+          {
+            "name": "cached_input_tokens",
+            "type": "INTEGER"
+          },
+          {
+            "name": "reasoning_tokens",
+            "type": "INTEGER"
+          },
+          {
+            "name": "cost_usd",
+            "type": "REAL"
+          }
+        ]
+      },
+      {
+        "name": "trace_edges",
+        "columns": [
+          {
+            "name": "edge_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "from_artifact",
+            "type": "TEXT"
+          },
+          {
+            "name": "to_artifact",
+            "type": "TEXT"
+          },
+          {
+            "name": "edge_kind",
+            "type": "TEXT"
+          },
+          {
+            "name": "plan_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "status",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "coverage",
+        "columns": [
+          {
+            "name": "coverage_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "scope",
+            "type": "TEXT"
+          },
+          {
+            "name": "subject_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "metric",
+            "type": "TEXT"
+          },
+          {
+            "name": "value",
+            "type": "REAL"
+          },
+          {
+            "name": "threshold",
+            "type": "REAL"
+          },
+          {
+            "name": "status",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "findings",
+        "columns": [
+          {
+            "name": "finding_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "kind",
+            "type": "TEXT"
+          },
+          {
+            "name": "severity",
+            "type": "TEXT"
+          },
+          {
+            "name": "subject_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "source",
+            "type": "TEXT"
+          },
+          {
+            "name": "status",
+            "type": "TEXT"
+          },
+          {
+            "name": "evidence_path",
+            "type": "TEXT"
+          },
+          {
+            "name": "next_action",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "gate_runs",
+        "columns": [
+          {
+            "name": "gate_run_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "gate_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "plan_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "status",
+            "type": "TEXT"
+          },
+          {
+            "name": "checked_at",
+            "type": "TEXT"
+          },
+          {
+            "name": "evidence_path",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "drive_runs",
+        "columns": [
+          {
+            "name": "drive_run_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "plan_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "session_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "drive",
+            "type": "TEXT"
+          },
+          {
+            "name": "mode",
+            "type": "TEXT"
+          },
+          {
+            "name": "layer",
+            "type": "TEXT"
+          },
+          {
+            "name": "kind",
+            "type": "TEXT"
+          },
+          {
+            "name": "started_at",
+            "type": "TEXT"
+          },
+          {
+            "name": "completed_at",
+            "type": "TEXT"
+          },
+          {
+            "name": "status",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "hook_events",
+        "columns": [
+          {
+            "name": "event_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "session_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "plan_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "hook_name",
+            "type": "TEXT"
+          },
+          {
+            "name": "event_type",
+            "type": "TEXT"
+          },
+          {
+            "name": "occurred_at",
+            "type": "TEXT"
+          },
+          {
+            "name": "digest",
+            "type": "TEXT"
+          },
+          {
+            "name": "evidence_path",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "skill_invocations",
+        "columns": [
+          {
+            "name": "skill_invocation_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "session_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "plan_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "skill_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "layer",
+            "type": "TEXT"
+          },
+          {
+            "name": "drive",
+            "type": "TEXT"
+          },
+          {
+            "name": "fired_at",
+            "type": "TEXT"
+          },
+          {
+            "name": "source",
+            "type": "TEXT"
+          },
+          {
+            "name": "accepted",
+            "type": "INTEGER"
+          }
+        ]
+      },
+      {
+        "name": "skill_recommendations",
+        "columns": [
+          {
+            "name": "skill_recommendation_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "session_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "plan_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "skill_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "rank",
+            "type": "INTEGER"
+          },
+          {
+            "name": "score",
+            "type": "REAL"
+          },
+          {
+            "name": "reason",
+            "type": "TEXT"
+          },
+          {
+            "name": "recommended_at",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "feedback_events",
+        "columns": [
+          {
+            "name": "feedback_event_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "finding_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "plan_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "source_table",
+            "type": "TEXT"
+          },
+          {
+            "name": "source_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "source_generation",
+            "type": "TEXT"
+          },
+          {
+            "name": "source_color",
+            "type": "TEXT"
+          },
+          {
+            "name": "signal_type",
+            "type": "TEXT"
+          },
+          {
+            "name": "severity",
+            "type": "TEXT"
+          },
+          {
+            "name": "status",
+            "type": "TEXT"
+          },
+          {
+            "name": "next_action",
+            "type": "TEXT"
+          },
+          {
+            "name": "created_at",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "feedback_lifecycle",
+        "columns": [
+          {
+            "name": "lifecycle_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "feedback_event_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "source_generation",
+            "type": "TEXT"
+          },
+          {
+            "name": "state",
+            "type": "TEXT"
+          },
+          {
+            "name": "occurred_at",
+            "type": "TEXT"
+          },
+          {
+            "name": "reason",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "memory_entries",
+        "columns": [
+          {
+            "name": "memory_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "kind",
+            "type": "TEXT"
+          },
+          {
+            "name": "title",
+            "type": "TEXT"
+          },
+          {
+            "name": "body",
+            "type": "TEXT"
+          },
+          {
+            "name": "tags",
+            "type": "TEXT"
+          },
+          {
+            "name": "source_path",
+            "type": "TEXT"
+          },
+          {
+            "name": "updated_at",
+            "type": "TEXT"
+          },
+          {
+            "name": "content_hash",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "quality_signals",
+        "columns": [
+          {
+            "name": "signal_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "source",
+            "type": "TEXT"
+          },
+          {
+            "name": "subject_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "metric",
+            "type": "TEXT"
+          },
+          {
+            "name": "value",
+            "type": "REAL"
+          },
+          {
+            "name": "threshold",
+            "type": "REAL"
+          },
+          {
+            "name": "status",
+            "type": "TEXT"
+          },
+          {
+            "name": "computed_at",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "refactor_candidates",
+        "columns": [
+          {
+            "name": "candidate_key",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "kind",
+            "type": "TEXT"
+          },
+          {
+            "name": "path",
+            "type": "TEXT"
+          },
+          {
+            "name": "subject",
+            "type": "TEXT"
+          },
+          {
+            "name": "confidence",
+            "type": "TEXT"
+          },
+          {
+            "name": "score",
+            "type": "REAL"
+          },
+          {
+            "name": "threshold",
+            "type": "REAL"
+          },
+          {
+            "name": "state",
+            "type": "TEXT"
+          },
+          {
+            "name": "linked_plan_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "reason",
+            "type": "TEXT"
+          },
+          {
+            "name": "first_seen_at",
+            "type": "TEXT"
+          },
+          {
+            "name": "last_seen_at",
+            "type": "TEXT"
+          },
+          {
+            "name": "decided_at",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "test_runs",
+        "columns": [
+          {
+            "name": "test_run_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "session_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "plan_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "command",
+            "type": "TEXT"
+          },
+          {
+            "name": "runner",
+            "type": "TEXT"
+          },
+          {
+            "name": "runtime",
+            "type": "TEXT"
+          },
+          {
+            "name": "os",
+            "type": "TEXT"
+          },
+          {
+            "name": "shell",
+            "type": "TEXT"
+          },
+          {
+            "name": "scope",
+            "type": "TEXT"
+          },
+          {
+            "name": "started_at",
+            "type": "TEXT"
+          },
+          {
+            "name": "completed_at",
+            "type": "TEXT"
+          },
+          {
+            "name": "exit_code",
+            "type": "INTEGER"
+          },
+          {
+            "name": "evidence_path",
+            "type": "TEXT"
+          },
+          {
+            "name": "output_digest",
+            "type": "TEXT"
+          },
+          {
+            "name": "green_definition_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "status",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "test_cases",
+        "columns": [
+          {
+            "name": "test_case_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "test_run_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "test_file",
+            "type": "TEXT"
+          },
+          {
+            "name": "test_name",
+            "type": "TEXT"
+          },
+          {
+            "name": "plan_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "fr_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "artifact_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "kind",
+            "type": "TEXT"
+          },
+          {
+            "name": "oracle_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "name",
+            "type": "TEXT"
+          },
+          {
+            "name": "first_seen_at",
+            "type": "TEXT"
+          },
+          {
+            "name": "last_seen_at",
+            "type": "TEXT"
+          },
+          {
+            "name": "status",
+            "type": "TEXT"
+          },
+          {
+            "name": "duration_ms",
+            "type": "REAL"
+          },
+          {
+            "name": "evidence_path",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "test_results",
+        "columns": [
+          {
+            "name": "test_result_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "test_case_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "test_run_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "oracle_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "status",
+            "type": "TEXT"
+          },
+          {
+            "name": "duration_ms",
+            "type": "REAL"
+          },
+          {
+            "name": "failure_digest",
+            "type": "TEXT"
+          },
+          {
+            "name": "started_at",
+            "type": "TEXT"
+          },
+          {
+            "name": "completed_at",
+            "type": "TEXT"
+          },
+          {
+            "name": "message",
+            "type": "TEXT"
+          },
+          {
+            "name": "evidence_path",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "test_artifact_edges",
+        "columns": [
+          {
+            "name": "edge_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "test_artifact_edge_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "test_case_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "test_run_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "artifact_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "plan_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "source_path",
+            "type": "TEXT"
+          },
+          {
+            "name": "artifact_path",
+            "type": "TEXT"
+          },
+          {
+            "name": "edge_kind",
+            "type": "TEXT"
+          },
+          {
+            "name": "oracle_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "evidence_path",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "test_flake_events",
+        "columns": [
+          {
+            "name": "flake_event_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "test_case_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "window",
+            "type": "TEXT"
+          },
+          {
+            "name": "pass_count",
+            "type": "INTEGER"
+          },
+          {
+            "name": "fail_count",
+            "type": "INTEGER"
+          },
+          {
+            "name": "flake_score",
+            "type": "REAL"
+          },
+          {
+            "name": "computed_at",
+            "type": "TEXT"
+          },
+          {
+            "name": "evidence_path",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "search_index",
+        "columns": [
+          {
+            "name": "search_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "subject_type",
+            "type": "TEXT"
+          },
+          {
+            "name": "subject_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "path",
+            "type": "TEXT"
+          },
+          {
+            "name": "title",
+            "type": "TEXT"
+          },
+          {
+            "name": "tokens",
+            "type": "TEXT"
+          },
+          {
+            "name": "summary",
+            "type": "TEXT"
+          },
+          {
+            "name": "updated_at",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "workflow_runs",
+        "columns": [
+          {
+            "name": "workflow_run_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "plan_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "drive_run_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "workflow",
+            "type": "TEXT"
+          },
+          {
+            "name": "phase",
+            "type": "TEXT"
+          },
+          {
+            "name": "ready_status",
+            "type": "TEXT"
+          },
+          {
+            "name": "blocked_reason",
+            "type": "TEXT"
+          },
+          {
+            "name": "human_required",
+            "type": "INTEGER"
+          },
+          {
+            "name": "checked_at",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "guardrail_decisions",
+        "columns": [
+          {
+            "name": "guardrail_decision_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "plan_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "session_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "guardrail",
+            "type": "TEXT"
+          },
+          {
+            "name": "decision",
+            "type": "TEXT"
+          },
+          {
+            "name": "mode",
+            "type": "TEXT"
+          },
+          {
+            "name": "human_signoff_required",
+            "type": "INTEGER"
+          },
+          {
+            "name": "evidence_path",
+            "type": "TEXT"
+          },
+          {
+            "name": "decided_at",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "issue_queue",
+        "columns": [
+          {
+            "name": "issue_queue_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "source_event_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "plan_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "target",
+            "type": "TEXT"
+          },
+          {
+            "name": "title",
+            "type": "TEXT"
+          },
+          {
+            "name": "body",
+            "type": "TEXT"
+          },
+          {
+            "name": "status",
+            "type": "TEXT"
+          },
+          {
+            "name": "human_approval_required",
+            "type": "INTEGER"
+          },
+          {
+            "name": "approved_by",
+            "type": "TEXT"
+          },
+          {
+            "name": "approved_at",
+            "type": "TEXT"
+          },
+          {
+            "name": "external_issue_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "external_issue_url",
+            "type": "TEXT"
+          },
+          {
+            "name": "created_at",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "forward_escape_validation_certificates",
+        "columns": [
+          {
+            "name": "certificate_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "command_id",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "payload_digest",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "event_digest",
+            "type": "TEXT",
+            "notNull": true
+          }
+        ],
+        "unique": [
+          [
+            "command_id"
+          ],
+          [
+            "event_digest"
+          ]
+        ]
+      },
+      {
+        "name": "forward_escape_projection_events",
+        "columns": [
+          {
+            "name": "command_id",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "sequence",
+            "type": "INTEGER",
+            "notNull": true
+          },
+          {
+            "name": "event_json",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "previous_event_digest",
+            "type": "TEXT"
+          },
+          {
+            "name": "event_digest",
+            "type": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": [
+          "command_id",
+          "sequence"
+        ],
+        "unique": [
+          [
+            "event_digest"
+          ]
+        ],
+        "foreignKeys": [
+          {
+            "columns": [
+              "command_id"
+            ],
+            "referencedTable": "forward_escape_validation_certificates",
+            "referencedColumns": [
+              "command_id"
+            ],
+            "onDelete": "RESTRICT",
+            "onUpdate": "RESTRICT"
+          }
+        ]
+      },
+      {
+        "name": "trouble_events",
+        "columns": [
+          {
+            "name": "trouble_event_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "source_event_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "plan_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "category",
+            "type": "TEXT"
+          },
+          {
+            "name": "severity",
+            "type": "TEXT"
+          },
+          {
+            "name": "summary",
+            "type": "TEXT"
+          },
+          {
+            "name": "status",
+            "type": "TEXT"
+          },
+          {
+            "name": "created_at",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "retry_events",
+        "columns": [
+          {
+            "name": "retry_event_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "plan_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "workflow",
+            "type": "TEXT"
+          },
+          {
+            "name": "phase",
+            "type": "TEXT"
+          },
+          {
+            "name": "attempt_count",
+            "type": "INTEGER"
+          },
+          {
+            "name": "status",
+            "type": "TEXT"
+          },
+          {
+            "name": "created_at",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "improvement_log",
+        "columns": [
+          {
+            "name": "improvement_log_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "source_event_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "plan_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "category",
+            "type": "TEXT"
+          },
+          {
+            "name": "summary",
+            "type": "TEXT"
+          },
+          {
+            "name": "next_action",
+            "type": "TEXT"
+          },
+          {
+            "name": "status",
+            "type": "TEXT"
+          },
+          {
+            "name": "created_at",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "automation_assets",
+        "columns": [
+          {
+            "name": "asset_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "asset_type",
+            "type": "TEXT"
+          },
+          {
+            "name": "path",
+            "type": "TEXT"
+          },
+          {
+            "name": "trigger",
+            "type": "TEXT"
+          },
+          {
+            "name": "role",
+            "type": "TEXT"
+          },
+          {
+            "name": "capability",
+            "type": "TEXT"
+          },
+          {
+            "name": "skill_type",
+            "type": "TEXT"
+          },
+          {
+            "name": "category",
+            "type": "TEXT"
+          },
+          {
+            "name": "applies_layers",
+            "type": "TEXT"
+          },
+          {
+            "name": "applies_drive_models",
+            "type": "TEXT"
+          },
+          {
+            "name": "drift_status",
+            "type": "TEXT"
+          },
+          {
+            "name": "indexed_at",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "graph_nodes",
+        "columns": [
+          {
+            "name": "node_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "node_type",
+            "type": "TEXT"
+          },
+          {
+            "name": "subject_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "section_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "path",
+            "type": "TEXT"
+          },
+          {
+            "name": "name",
+            "type": "TEXT"
+          },
+          {
+            "name": "layer",
+            "type": "TEXT"
+          },
+          {
+            "name": "kind",
+            "type": "TEXT"
+          },
+          {
+            "name": "status",
+            "type": "TEXT"
+          },
+          {
+            "name": "source",
+            "type": "TEXT"
+          },
+          {
+            "name": "indexed_at",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "dependency_edges",
+        "columns": [
+          {
+            "name": "edge_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "from_node_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "to_node_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "edge_kind",
+            "type": "TEXT"
+          },
+          {
+            "name": "strength",
+            "type": "REAL"
+          },
+          {
+            "name": "source",
+            "type": "TEXT"
+          },
+          {
+            "name": "evidence_path",
+            "type": "TEXT"
+          },
+          {
+            "name": "is_expected",
+            "type": "INTEGER"
+          },
+          {
+            "name": "is_actual",
+            "type": "INTEGER"
+          },
+          {
+            "name": "indexed_at",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "impact_rules",
+        "columns": [
+          {
+            "name": "impact_rule_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "trigger_edge_kind",
+            "type": "TEXT"
+          },
+          {
+            "name": "trigger_node_type",
+            "type": "TEXT"
+          },
+          {
+            "name": "required_node_type",
+            "type": "TEXT"
+          },
+          {
+            "name": "required_action",
+            "type": "TEXT"
+          },
+          {
+            "name": "severity",
+            "type": "TEXT"
+          },
+          {
+            "name": "gate",
+            "type": "TEXT"
+          },
+          {
+            "name": "enabled",
+            "type": "INTEGER"
+          }
+        ]
+      },
+      {
+        "name": "impact_results",
+        "columns": [
+          {
+            "name": "impact_result_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "change_set_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "root_node_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "impacted_node_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "required_action",
+            "type": "TEXT"
+          },
+          {
+            "name": "status",
+            "type": "TEXT"
+          },
+          {
+            "name": "reason",
+            "type": "TEXT"
+          },
+          {
+            "name": "evidence_path",
+            "type": "TEXT"
+          },
+          {
+            "name": "computed_at",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "artifact_progress",
+        "columns": [
+          {
+            "name": "artifact_path",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "artifact_type",
+            "type": "TEXT"
+          },
+          {
+            "name": "artifact_hash",
+            "type": "TEXT"
+          },
+          {
+            "name": "state",
+            "type": "TEXT"
+          },
+          {
+            "name": "color",
+            "type": "TEXT"
+          },
+          {
+            "name": "linked_test_ids",
+            "type": "TEXT"
+          },
+          {
+            "name": "linked_test_paths",
+            "type": "TEXT"
+          },
+          {
+            "name": "linked_test_count",
+            "type": "INTEGER"
+          },
+          {
+            "name": "passed_test_run_ids",
+            "type": "TEXT"
+          },
+          {
+            "name": "passed_test_run_count",
+            "type": "INTEGER"
+          },
+          {
+            "name": "dependency_checked",
+            "type": "INTEGER"
+          },
+          {
+            "name": "dependency_check_run_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "dependency_checked_at",
+            "type": "TEXT"
+          },
+          {
+            "name": "dependency_check_source",
+            "type": "TEXT"
+          },
+          {
+            "name": "open_dependency_impacts",
+            "type": "INTEGER"
+          },
+          {
+            "name": "recovery_plan_ids",
+            "type": "TEXT"
+          },
+          {
+            "name": "reason",
+            "type": "TEXT"
+          },
+          {
+            "name": "indexed_at",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "artifact_progress_events",
+        "columns": [
+          {
+            "name": "artifact_progress_event_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "artifact_path",
+            "type": "TEXT"
+          },
+          {
+            "name": "artifact_type",
+            "type": "TEXT"
+          },
+          {
+            "name": "previous_color",
+            "type": "TEXT"
+          },
+          {
+            "name": "color",
+            "type": "TEXT"
+          },
+          {
+            "name": "state",
+            "type": "TEXT"
+          },
+          {
+            "name": "trigger",
+            "type": "TEXT"
+          },
+          {
+            "name": "test_run_ids",
+            "type": "TEXT"
+          },
+          {
+            "name": "dependency_check_run_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "recovery_plan_ids",
+            "type": "TEXT"
+          },
+          {
+            "name": "reason",
+            "type": "TEXT"
+          },
+          {
+            "name": "occurred_at",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "tool_runs",
+        "columns": [
+          {
+            "name": "tool_run_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "tool_name",
+            "type": "TEXT"
+          },
+          {
+            "name": "tool_version",
+            "type": "TEXT"
+          },
+          {
+            "name": "command",
+            "type": "TEXT"
+          },
+          {
+            "name": "input_scope",
+            "type": "TEXT"
+          },
+          {
+            "name": "exit_code",
+            "type": "INTEGER"
+          },
+          {
+            "name": "started_at",
+            "type": "TEXT"
+          },
+          {
+            "name": "completed_at",
+            "type": "TEXT"
+          },
+          {
+            "name": "evidence_path",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "diagram_artifacts",
+        "columns": [
+          {
+            "name": "diagram_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "graph_snapshot_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "format",
+            "type": "TEXT"
+          },
+          {
+            "name": "path",
+            "type": "TEXT"
+          },
+          {
+            "name": "renderer",
+            "type": "TEXT"
+          },
+          {
+            "name": "scope",
+            "type": "TEXT"
+          },
+          {
+            "name": "created_at",
+            "type": "TEXT"
+          },
+          {
+            "name": "evidence_path",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "graph_snapshots",
+        "columns": [
+          {
+            "name": "graph_snapshot_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "scope",
+            "type": "TEXT"
+          },
+          {
+            "name": "node_count",
+            "type": "INTEGER"
+          },
+          {
+            "name": "edge_count",
+            "type": "INTEGER"
+          },
+          {
+            "name": "hash",
+            "type": "TEXT"
+          },
+          {
+            "name": "created_at",
+            "type": "TEXT"
+          },
+          {
+            "name": "source_digest",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "mcp_server_profiles",
+        "columns": [
+          {
+            "name": "mcp_profile_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "name",
+            "type": "TEXT"
+          },
+          {
+            "name": "package_ref",
+            "type": "TEXT"
+          },
+          {
+            "name": "source_url",
+            "type": "TEXT"
+          },
+          {
+            "name": "transport",
+            "type": "TEXT"
+          },
+          {
+            "name": "command",
+            "type": "TEXT"
+          },
+          {
+            "name": "args_digest",
+            "type": "TEXT"
+          },
+          {
+            "name": "allowed_tools",
+            "type": "TEXT"
+          },
+          {
+            "name": "read_only",
+            "type": "INTEGER"
+          },
+          {
+            "name": "requires_network",
+            "type": "INTEGER"
+          },
+          {
+            "name": "requires_docker",
+            "type": "INTEGER"
+          },
+          {
+            "name": "requires_auth",
+            "type": "INTEGER"
+          },
+          {
+            "name": "risk_tier",
+            "type": "TEXT"
+          },
+          {
+            "name": "enabled",
+            "type": "INTEGER"
+          },
+          {
+            "name": "source",
+            "type": "TEXT"
+          },
+          {
+            "name": "indexed_at",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "mcp_profile_triggers",
+        "columns": [
+          {
+            "name": "trigger_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "mcp_profile_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "signal",
+            "type": "TEXT"
+          },
+          {
+            "name": "workflow",
+            "type": "TEXT"
+          },
+          {
+            "name": "layer",
+            "type": "TEXT"
+          },
+          {
+            "name": "gate",
+            "type": "TEXT"
+          },
+          {
+            "name": "reason",
+            "type": "TEXT"
+          },
+          {
+            "name": "enabled",
+            "type": "INTEGER"
+          }
+        ]
+      },
+      {
+        "name": "verification_profiles",
+        "columns": [
+          {
+            "name": "verification_profile_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "name",
+            "type": "TEXT"
+          },
+          {
+            "name": "profile_type",
+            "type": "TEXT"
+          },
+          {
+            "name": "package_refs",
+            "type": "TEXT"
+          },
+          {
+            "name": "requires_docker",
+            "type": "INTEGER"
+          },
+          {
+            "name": "requires_browser",
+            "type": "INTEGER"
+          },
+          {
+            "name": "requires_network",
+            "type": "INTEGER"
+          },
+          {
+            "name": "green_definition_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "trigger_signals",
+            "type": "TEXT"
+          },
+          {
+            "name": "enabled",
+            "type": "INTEGER"
+          }
+        ]
+      },
+      {
+        "name": "verification_recommendations",
+        "columns": [
+          {
+            "name": "verification_recommendation_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "change_set_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "plan_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "profile_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "profile_kind",
+            "type": "TEXT"
+          },
+          {
+            "name": "reason",
+            "type": "TEXT"
+          },
+          {
+            "name": "source_rule",
+            "type": "TEXT"
+          },
+          {
+            "name": "accepted",
+            "type": "INTEGER"
+          },
+          {
+            "name": "created_at",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "mcp_server_runs",
+        "columns": [
+          {
+            "name": "mcp_run_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "mcp_profile_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "session_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "plan_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "command",
+            "type": "TEXT"
+          },
+          {
+            "name": "method",
+            "type": "TEXT"
+          },
+          {
+            "name": "tool_name",
+            "type": "TEXT"
+          },
+          {
+            "name": "started_at",
+            "type": "TEXT"
+          },
+          {
+            "name": "completed_at",
+            "type": "TEXT"
+          },
+          {
+            "name": "exit_code",
+            "type": "INTEGER"
+          },
+          {
+            "name": "evidence_path",
+            "type": "TEXT"
+          },
+          {
+            "name": "normalized_status",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "external_tool_findings",
+        "columns": [
+          {
+            "name": "external_finding_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "source_run_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "source_kind",
+            "type": "TEXT"
+          },
+          {
+            "name": "finding_type",
+            "type": "TEXT"
+          },
+          {
+            "name": "severity",
+            "type": "TEXT"
+          },
+          {
+            "name": "subject_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "path",
+            "type": "TEXT"
+          },
+          {
+            "name": "status",
+            "type": "TEXT"
+          },
+          {
+            "name": "digest",
+            "type": "TEXT"
+          },
+          {
+            "name": "created_at",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "document_export_profiles",
+        "columns": [
+          {
+            "name": "document_export_profile_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "name",
+            "type": "TEXT"
+          },
+          {
+            "name": "source_doc_family",
+            "type": "TEXT"
+          },
+          {
+            "name": "format",
+            "type": "TEXT"
+          },
+          {
+            "name": "renderer",
+            "type": "TEXT"
+          },
+          {
+            "name": "package_ref",
+            "type": "TEXT"
+          },
+          {
+            "name": "source_url",
+            "type": "TEXT"
+          },
+          {
+            "name": "built_in",
+            "type": "INTEGER"
+          },
+          {
+            "name": "requires_package",
+            "type": "INTEGER"
+          },
+          {
+            "name": "requires_d2",
+            "type": "INTEGER"
+          },
+          {
+            "name": "enabled",
+            "type": "INTEGER"
+          },
+          {
+            "name": "risk_tier",
+            "type": "TEXT"
+          },
+          {
+            "name": "trigger_signals",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "document_export_runs",
+        "columns": [
+          {
+            "name": "document_export_run_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "profile_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "session_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "plan_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "source_doc_family",
+            "type": "TEXT"
+          },
+          {
+            "name": "source_paths_digest",
+            "type": "TEXT"
+          },
+          {
+            "name": "source_snapshot_hash",
+            "type": "TEXT"
+          },
+          {
+            "name": "redaction_profile",
+            "type": "TEXT"
+          },
+          {
+            "name": "started_at",
+            "type": "TEXT"
+          },
+          {
+            "name": "completed_at",
+            "type": "TEXT"
+          },
+          {
+            "name": "exit_code",
+            "type": "INTEGER"
+          },
+          {
+            "name": "evidence_path",
+            "type": "TEXT"
+          },
+          {
+            "name": "normalized_status",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "document_export_datasets",
+        "columns": [
+          {
+            "name": "document_export_dataset_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "export_run_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "dataset_kind",
+            "type": "TEXT"
+          },
+          {
+            "name": "row_count",
+            "type": "INTEGER"
+          },
+          {
+            "name": "column_digest",
+            "type": "TEXT"
+          },
+          {
+            "name": "source_paths",
+            "type": "TEXT"
+          },
+          {
+            "name": "source_section_digest",
+            "type": "TEXT"
+          },
+          {
+            "name": "created_at",
+            "type": "TEXT"
+          },
+          {
+            "name": "hash",
+            "type": "TEXT"
+          },
+          {
+            "name": "format",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "document_export_artifacts",
+        "columns": [
+          {
+            "name": "document_export_artifact_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "export_run_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "format",
+            "type": "TEXT"
+          },
+          {
+            "name": "path",
+            "type": "TEXT"
+          },
+          {
+            "name": "renderer",
+            "type": "TEXT"
+          },
+          {
+            "name": "byte_size",
+            "type": "INTEGER"
+          },
+          {
+            "name": "hash",
+            "type": "TEXT"
+          },
+          {
+            "name": "created_at",
+            "type": "TEXT"
+          },
+          {
+            "name": "evidence_path",
+            "type": "TEXT"
+          },
+          {
+            "name": "stale_status",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "document_export_triggers",
+        "columns": [
+          {
+            "name": "trigger_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "document_export_profile_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "signal",
+            "type": "TEXT"
+          },
+          {
+            "name": "workflow",
+            "type": "TEXT"
+          },
+          {
+            "name": "layer",
+            "type": "TEXT"
+          },
+          {
+            "name": "gate",
+            "type": "TEXT"
+          },
+          {
+            "name": "reason",
+            "type": "TEXT"
+          },
+          {
+            "name": "enabled",
+            "type": "INTEGER"
+          }
+        ]
+      },
+      {
+        "name": "github_project_item_projection",
+        "columns": [
+          {
+            "name": "projection_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "repository_id",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "project_id",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "project_item_id",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "plan_id",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "plan_revision",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "content_node_id",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "head_sha",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "sync_status",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "last_reconciled_at",
+            "type": "TEXT",
+            "notNull": true
+          }
+        ],
+        "unique": [
+          [
+            "repository_id",
+            "plan_id",
+            "plan_revision"
+          ]
+        ]
+      },
+      {
+        "name": "github_object_bindings",
+        "columns": [
+          {
+            "name": "binding_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "repository_id",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "plan_id",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "plan_revision",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "project_item_id",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "object_kind",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "object_id",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "object_url",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "head_sha",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "state",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "observed_at",
+            "type": "TEXT",
+            "notNull": true
+          }
+        ],
+        "unique": [
+          [
+            "repository_id",
+            "object_kind",
+            "object_id"
+          ]
+        ]
+      },
+      {
+        "name": "github_projection_outbox",
+        "columns": [
+          {
+            "name": "outbox_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "repository_id",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "plan_id",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "plan_revision",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "operation",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "payload_json",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "payload_digest",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "status",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "attempt_count",
+            "type": "INTEGER",
+            "notNull": true
+          },
+          {
+            "name": "last_error",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "created_at",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "updated_at",
+            "type": "TEXT",
+            "notNull": true
+          }
+        ],
+        "unique": [
+          [
+            "repository_id",
+            "plan_id",
+            "plan_revision",
+            "operation"
+          ]
+        ]
+      },
+      {
+        "name": "skill_evaluations",
+        "columns": [
+          {
+            "name": "skill_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "skill_rating",
+            "type": "REAL"
+          },
+          {
+            "name": "adoption_count",
+            "type": "INTEGER"
+          },
+          {
+            "name": "success_count",
+            "type": "INTEGER"
+          },
+          {
+            "name": "unused_flag",
+            "type": "INTEGER"
+          },
+          {
+            "name": "evaluated_at",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "poc_evaluations",
+        "columns": [
+          {
+            "name": "poc_evaluation_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "poc_success_rate",
+            "type": "REAL"
+          },
+          {
+            "name": "confirmed_count",
+            "type": "INTEGER"
+          },
+          {
+            "name": "rejected_count",
+            "type": "INTEGER"
+          },
+          {
+            "name": "pivot_count",
+            "type": "INTEGER"
+          },
+          {
+            "name": "total_count",
+            "type": "INTEGER"
+          },
+          {
+            "name": "evaluated_at",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "model_evaluations",
+        "columns": [
+          {
+            "name": "model",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "success_rate",
+            "type": "REAL"
+          },
+          {
+            "name": "run_count",
+            "type": "INTEGER"
+          },
+          {
+            "name": "success_count",
+            "type": "INTEGER"
+          },
+          {
+            "name": "evaluated_at",
+            "type": "TEXT"
+          },
+          {
+            "name": "total_input_tokens",
+            "type": "INTEGER"
+          },
+          {
+            "name": "total_output_tokens",
+            "type": "INTEGER"
+          },
+          {
+            "name": "total_cost_usd",
+            "type": "REAL"
+          },
+          {
+            "name": "tokens_per_success",
+            "type": "REAL"
+          },
+          {
+            "name": "cost_per_success",
+            "type": "REAL"
+          }
+        ]
+      },
+      {
+        "name": "review_evidence_registry",
+        "columns": [
+          {
+            "name": "review_evidence_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "plan_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "kind",
+            "type": "TEXT"
+          },
+          {
+            "name": "status",
+            "type": "TEXT"
+          },
+          {
+            "name": "has_evidence",
+            "type": "INTEGER"
+          },
+          {
+            "name": "review_kind",
+            "type": "TEXT"
+          },
+          {
+            "name": "verdict",
+            "type": "TEXT"
+          },
+          {
+            "name": "reviewed_at",
+            "type": "TEXT"
+          },
+          {
+            "name": "tests_green_at",
+            "type": "TEXT"
+          },
+          {
+            "name": "worker_model",
+            "type": "TEXT"
+          },
+          {
+            "name": "reviewer_model",
+            "type": "TEXT"
+          },
+          {
+            "name": "source",
+            "type": "TEXT"
+          },
+          {
+            "name": "indexed_at",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "descent_obligations",
+        "columns": [
+          {
+            "name": "descent_obligation_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "trace_key",
+            "type": "TEXT"
+          },
+          {
+            "name": "from_layer",
+            "type": "TEXT"
+          },
+          {
+            "name": "required_layer",
+            "type": "TEXT"
+          },
+          {
+            "name": "kind",
+            "type": "TEXT"
+          },
+          {
+            "name": "status",
+            "type": "TEXT"
+          },
+          {
+            "name": "reason",
+            "type": "TEXT"
+          },
+          {
+            "name": "defer_owner",
+            "type": "TEXT"
+          },
+          {
+            "name": "defer_spec",
+            "type": "TEXT"
+          },
+          {
+            "name": "source",
+            "type": "TEXT"
+          },
+          {
+            "name": "indexed_at",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "screens",
+        "columns": [
+          {
+            "name": "screen_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "name",
+            "type": "TEXT"
+          },
+          {
+            "name": "category",
+            "type": "TEXT"
+          },
+          {
+            "name": "url",
+            "type": "TEXT"
+          },
+          {
+            "name": "l1_ref",
+            "type": "TEXT"
+          },
+          {
+            "name": "status",
+            "type": "TEXT"
+          },
+          {
+            "name": "implemented",
+            "type": "INTEGER"
+          },
+          {
+            "name": "indexed_at",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "screen_trace",
+        "columns": [
+          {
+            "name": "screen_trace_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "screen_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "requirement_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "requirement_kind",
+            "type": "TEXT"
+          },
+          {
+            "name": "relation",
+            "type": "TEXT"
+          },
+          {
+            "name": "source",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "vmodel_sources",
+        "columns": [
+          {
+            "name": "source_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "ordinal",
+            "type": "INTEGER",
+            "notNull": true
+          },
+          {
+            "name": "source_title",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "disposition",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "target_ref",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "reason",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "row_digest",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "manifest_digest",
+            "type": "TEXT",
+            "notNull": true
+          }
+        ],
+        "unique": [
+          [
+            "ordinal"
+          ]
+        ],
+        "checks": [
+          {
+            "kind": "in",
+            "column": "disposition",
+            "values": [
+              "adopt",
+              "merge",
+              "reference",
+              "defer",
+              "not_applicable",
+              "reject"
+            ]
+          },
+          {
+            "kind": "compare",
+            "column": "ordinal",
+            "operator": ">",
+            "value": 0
+          }
+        ]
+      },
+      {
+        "name": "vmodel_categories",
+        "columns": [
+          {
+            "name": "category_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "category_name",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "row_digest",
+            "type": "TEXT",
+            "notNull": true
+          }
+        ]
+      },
+      {
+        "name": "vmodel_meta_source_mappings",
+        "columns": [
+          {
+            "name": "meta_source_ref",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "allowed_source_status",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "source_file_policy",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "reason",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "row_digest",
+            "type": "TEXT",
+            "notNull": true
+          }
+        ],
+        "checks": [
+          {
+            "kind": "in",
+            "column": "source_file_policy",
+            "values": [
+              "empty",
+              "required"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "vmodel_semantic_items",
+        "columns": [
+          {
+            "name": "item_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "item_name",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "category_id",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "source_status",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "source_ref",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "source_file",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "row_digest",
+            "type": "TEXT",
+            "notNull": true
+          }
+        ],
+        "foreignKeys": [
+          {
+            "columns": [
+              "category_id"
+            ],
+            "referencedTable": "vmodel_categories",
+            "referencedColumns": [
+              "category_id"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "vmodel_source_item_edges",
+        "columns": [
+          {
+            "name": "edge_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "source_id",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "item_id",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "source_status",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "source_file",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "row_digest",
+            "type": "TEXT",
+            "notNull": true
+          }
+        ],
+        "unique": [
+          [
+            "source_id",
+            "item_id"
+          ]
+        ],
+        "foreignKeys": [
+          {
+            "columns": [
+              "item_id"
+            ],
+            "referencedTable": "vmodel_semantic_items",
+            "referencedColumns": [
+              "item_id"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "vmodel_source_target_edges",
+        "columns": [
+          {
+            "name": "edge_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "source_id",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "disposition",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "target_type",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "target_ref",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "row_digest",
+            "type": "TEXT",
+            "notNull": true
+          }
+        ],
+        "unique": [
+          [
+            "source_id",
+            "target_type",
+            "target_ref"
+          ]
+        ],
+        "foreignKeys": [
+          {
+            "columns": [
+              "source_id"
+            ],
+            "referencedTable": "vmodel_sources",
+            "referencedColumns": [
+              "source_id"
+            ]
+          }
+        ],
+        "checks": [
+          {
+            "kind": "in",
+            "column": "disposition",
+            "values": [
+              "adopt",
+              "merge",
+              "reference",
+              "defer",
+              "not_applicable",
+              "reject"
+            ]
+          },
+          {
+            "kind": "in",
+            "column": "target_type",
+            "values": [
+              "artifact_family",
+              "artifact_path",
+              "target_slot"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "vmodel_item_target_edges",
+        "columns": [
+          {
+            "name": "edge_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "item_id",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "target_status",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "target_kind",
+            "type": "TEXT"
+          },
+          {
+            "name": "target_ref",
+            "type": "TEXT"
+          },
+          {
+            "name": "issue",
+            "type": "TEXT"
+          },
+          {
+            "name": "reason",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "source_digest",
+            "type": "TEXT",
+            "notNull": true
+          }
+        ],
+        "unique": [
+          [
+            "item_id"
+          ]
+        ],
+        "foreignKeys": [
+          {
+            "columns": [
+              "item_id"
+            ],
+            "referencedTable": "vmodel_semantic_items",
+            "referencedColumns": [
+              "item_id"
+            ]
+          }
+        ],
+        "checks": [
+          {
+            "kind": "in",
+            "column": "target_status",
+            "values": [
+              "pending_review",
+              "adopt",
+              "merge",
+              "reference",
+              "defer",
+              "not_applicable",
+              "reject"
+            ]
+          },
+          {
+            "kind": "or",
+            "expressions": [
+              {
+                "kind": "is-null",
+                "column": "target_kind"
+              },
+              {
+                "kind": "in",
+                "column": "target_kind",
+                "values": [
+                  "artifact_family",
+                  "artifact_path",
+                  "target_slot"
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "or",
+            "expressions": [
+              {
+                "kind": "and",
+                "expressions": [
+                  {
+                    "kind": "compare",
+                    "column": "target_status",
+                    "operator": "=",
+                    "value": "pending_review"
+                  },
+                  {
+                    "kind": "is-null",
+                    "column": "target_kind"
+                  },
+                  {
+                    "kind": "is-null",
+                    "column": "target_ref"
+                  }
+                ]
+              },
+              {
+                "kind": "and",
+                "expressions": [
+                  {
+                    "kind": "in",
+                    "column": "target_status",
+                    "values": [
+                      "adopt",
+                      "merge",
+                      "reference",
+                      "defer"
+                    ]
+                  },
+                  {
+                    "kind": "is-null",
+                    "column": "target_kind",
+                    "negate": true
+                  },
+                  {
+                    "kind": "is-null",
+                    "column": "target_ref",
+                    "negate": true
+                  }
+                ]
+              },
+              {
+                "kind": "in",
+                "column": "target_status",
+                "values": [
+                  "not_applicable",
+                  "reject"
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "or",
+            "expressions": [
+              {
+                "kind": "not",
+                "expression": {
+                  "kind": "compare",
+                  "column": "target_status",
+                  "operator": "=",
+                  "value": "defer"
+                }
+              },
+              {
+                "kind": "is-null",
+                "column": "issue",
+                "negate": true
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "document_scale_profiles",
+        "columns": [
+          {
+            "name": "profile_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "profile_axis",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "profile_rank",
+            "type": "INTEGER",
+            "notNull": true
+          },
+          {
+            "name": "description",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "default_status",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "default_detail",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "scope_policy",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "row_digest",
+            "type": "TEXT",
+            "notNull": true
+          }
+        ],
+        "unique": [
+          [
+            "profile_axis",
+            "profile_rank"
+          ]
+        ],
+        "checks": [
+          {
+            "kind": "in",
+            "column": "profile_axis",
+            "values": [
+              "size",
+              "product"
+            ]
+          },
+          {
+            "kind": "in",
+            "column": "default_status",
+            "values": [
+              "minimal",
+              "standard",
+              "required",
+              "profile_controlled",
+              "skipped"
+            ]
+          },
+          {
+            "kind": "in",
+            "column": "default_detail",
+            "values": [
+              "lite",
+              "standard",
+              "detailed"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "spec_defs",
+        "columns": [
+          {
+            "name": "spec_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "spec_kind",
+            "type": "TEXT"
+          },
+          {
+            "name": "layer",
+            "type": "TEXT"
+          },
+          {
+            "name": "sub_doc",
+            "type": "TEXT"
+          },
+          {
+            "name": "owner_artifact_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "owner_path",
+            "type": "TEXT"
+          },
+          {
+            "name": "section_anchor",
+            "type": "TEXT"
+          },
+          {
+            "name": "title",
+            "type": "TEXT"
+          },
+          {
+            "name": "lifecycle_status",
+            "type": "TEXT"
+          },
+          {
+            "name": "plan_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "source_path",
+            "type": "TEXT"
+          },
+          {
+            "name": "source_hash",
+            "type": "TEXT"
+          },
+          {
+            "name": "indexed_at",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "spec_relations",
+        "columns": [
+          {
+            "name": "relation_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "from_spec_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "to_spec_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "relation_kind",
+            "type": "TEXT"
+          },
+          {
+            "name": "plan_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "status",
+            "type": "TEXT"
+          },
+          {
+            "name": "source",
+            "type": "TEXT"
+          },
+          {
+            "name": "evidence_path",
+            "type": "TEXT"
+          },
+          {
+            "name": "indexed_at",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "document_catalog_entries",
+        "columns": [
+          {
+            "name": "document_catalog_entry_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "doc_type_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "layer",
+            "type": "TEXT"
+          },
+          {
+            "name": "sub_doc",
+            "type": "TEXT"
+          },
+          {
+            "name": "category",
+            "type": "TEXT"
+          },
+          {
+            "name": "requirement_class",
+            "type": "TEXT"
+          },
+          {
+            "name": "applicability",
+            "type": "TEXT"
+          },
+          {
+            "name": "default_status",
+            "type": "TEXT"
+          },
+          {
+            "name": "source_doc_family",
+            "type": "TEXT"
+          },
+          {
+            "name": "authoring_source_path",
+            "type": "TEXT"
+          },
+          {
+            "name": "projection_table",
+            "type": "TEXT"
+          },
+          {
+            "name": "profile_controlled",
+            "type": "INTEGER"
+          },
+          {
+            "name": "skip_reason_required",
+            "type": "INTEGER"
+          },
+          {
+            "name": "source_path",
+            "type": "TEXT"
+          },
+          {
+            "name": "indexed_at",
+            "type": "TEXT"
+          }
+        ],
+        "unique": [
+          [
+            "doc_type_id"
+          ]
+        ]
+      },
+      {
+        "name": "document_scale_profile_entries",
+        "columns": [
+          {
+            "name": "document_scale_profile_entry_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "profile_id",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "doc_type_id",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "decision",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "detail_override",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "status_override",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "reason",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "required_plan_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "row_digest",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "source_path",
+            "type": "TEXT",
+            "notNull": true
+          },
+          {
+            "name": "indexed_at",
+            "type": "TEXT",
+            "notNull": true
+          }
+        ],
+        "unique": [
+          [
+            "profile_id",
+            "doc_type_id"
+          ]
+        ],
+        "foreignKeys": [
+          {
+            "columns": [
+              "profile_id"
+            ],
+            "referencedTable": "document_scale_profiles",
+            "referencedColumns": [
+              "profile_id"
+            ]
+          },
+          {
+            "columns": [
+              "doc_type_id"
+            ],
+            "referencedTable": "document_catalog_entries",
+            "referencedColumns": [
+              "doc_type_id"
+            ]
+          }
+        ],
+        "checks": [
+          {
+            "kind": "in",
+            "column": "decision",
+            "values": [
+              "adopt",
+              "conditional",
+              "skip",
+              "defer"
+            ]
+          },
+          {
+            "kind": "in",
+            "column": "detail_override",
+            "values": [
+              "lite",
+              "standard",
+              "detailed"
+            ]
+          },
+          {
+            "kind": "in",
+            "column": "status_override",
+            "values": [
+              "minimal",
+              "standard",
+              "required",
+              "profile_controlled",
+              "skipped"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "document_scale_profile_reviews",
+        "columns": [
+          {
+            "name": "document_scale_profile_review_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "profile_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "doc_type_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "document_scale_profile_entry_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "document_catalog_entry_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "decision",
+            "type": "TEXT"
+          },
+          {
+            "name": "detail_override",
+            "type": "TEXT"
+          },
+          {
+            "name": "status_override",
+            "type": "TEXT"
+          },
+          {
+            "name": "reason",
+            "type": "TEXT"
+          },
+          {
+            "name": "required_plan_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "catalog_layer",
+            "type": "TEXT"
+          },
+          {
+            "name": "catalog_sub_doc",
+            "type": "TEXT"
+          },
+          {
+            "name": "requirement_class",
+            "type": "TEXT"
+          },
+          {
+            "name": "catalog_default_status",
+            "type": "TEXT"
+          },
+          {
+            "name": "catalog_profile_controlled",
+            "type": "INTEGER"
+          },
+          {
+            "name": "catalog_skip_reason_required",
+            "type": "INTEGER"
+          },
+          {
+            "name": "source_path",
+            "type": "TEXT"
+          },
+          {
+            "name": "indexed_at",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "spec_rag_closure_entries",
+        "columns": [
+          {
+            "name": "spec_rag_entry_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "spec_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "spec_kind",
+            "type": "TEXT"
+          },
+          {
+            "name": "layer",
+            "type": "TEXT"
+          },
+          {
+            "name": "sub_doc",
+            "type": "TEXT"
+          },
+          {
+            "name": "rag",
+            "type": "TEXT"
+          },
+          {
+            "name": "closure_status",
+            "type": "TEXT"
+          },
+          {
+            "name": "requires_test",
+            "type": "INTEGER"
+          },
+          {
+            "name": "upstream_count",
+            "type": "INTEGER"
+          },
+          {
+            "name": "downstream_count",
+            "type": "INTEGER"
+          },
+          {
+            "name": "test_count",
+            "type": "INTEGER"
+          },
+          {
+            "name": "finding_count",
+            "type": "INTEGER"
+          },
+          {
+            "name": "impact_summary",
+            "type": "TEXT"
+          },
+          {
+            "name": "source_path",
+            "type": "TEXT"
+          },
+          {
+            "name": "indexed_at",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "detector_route_candidates",
+        "columns": [
+          {
+            "name": "route_candidate_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "source_table",
+            "type": "TEXT"
+          },
+          {
+            "name": "source_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "detector_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "finding_kind",
+            "type": "TEXT"
+          },
+          {
+            "name": "severity",
+            "type": "TEXT"
+          },
+          {
+            "name": "subject_kind",
+            "type": "TEXT"
+          },
+          {
+            "name": "subject_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "filing_target_id",
+            "type": "TEXT"
+          },
+          {
+            "name": "target_layer",
+            "type": "TEXT"
+          },
+          {
+            "name": "target_sub_doc",
+            "type": "TEXT"
+          },
+          {
+            "name": "candidate_status",
+            "type": "TEXT"
+          },
+          {
+            "name": "reason",
+            "type": "TEXT"
+          },
+          {
+            "name": "evidence_path",
+            "type": "TEXT"
+          },
+          {
+            "name": "computed_at",
+            "type": "TEXT"
+          }
+        ]
+      },
+      {
+        "name": "agent_contracts",
+        "columns": [
+          {
+            "name": "agent_contract_id",
+            "type": "TEXT",
+            "primaryKey": true
+          },
+          {
+            "name": "target_path",
+            "type": "TEXT"
+          },
+          {
+            "name": "defines",
+            "type": "TEXT"
+          },
+          {
+            "name": "read_first",
+            "type": "TEXT"
+          },
+          {
+            "name": "done_when",
+            "type": "TEXT"
+          },
+          {
+            "name": "source_path",
+            "type": "TEXT"
+          },
+          {
+            "name": "source_hash",
+            "type": "TEXT"
+          },
+          {
+            "name": "indexed_at",
+            "type": "TEXT"
+          }
+        ]
+      }
+    ],
+    "indexes": [
+      {
+        "name": "idx_trace_from_to",
+        "table": "trace_edges",
+        "columns": [
+          "from_artifact",
+          "to_artifact"
+        ]
+      },
+      {
+        "name": "idx_findings_subject_status",
+        "table": "findings",
+        "columns": [
+          "subject_id",
+          "status",
+          "severity"
+        ]
+      },
+      {
+        "name": "idx_hook_session_plan",
+        "table": "hook_events",
+        "columns": [
+          "session_id",
+          "plan_id",
+          "occurred_at"
+        ]
+      },
+      {
+        "name": "idx_skill_plan_skill",
+        "table": "skill_invocations",
+        "columns": [
+          "plan_id",
+          "skill_id",
+          "fired_at"
+        ]
+      },
+      {
+        "name": "idx_issue_queue_plan_status",
+        "table": "issue_queue",
+        "columns": [
+          "plan_id",
+          "status",
+          "created_at"
+        ]
+      },
+      {
+        "name": "idx_trouble_events_plan_category",
+        "table": "trouble_events",
+        "columns": [
+          "plan_id",
+          "category",
+          "created_at"
+        ]
+      },
+      {
+        "name": "idx_retry_events_plan_phase",
+        "table": "retry_events",
+        "columns": [
+          "plan_id",
+          "workflow",
+          "phase"
+        ]
+      },
+      {
+        "name": "idx_improvement_log_status",
+        "table": "improvement_log",
+        "columns": [
+          "status",
+          "created_at"
+        ]
+      },
+      {
+        "name": "idx_search_subject",
+        "table": "search_index",
+        "columns": [
+          "subject_type",
+          "subject_id"
+        ]
+      },
+      {
+        "name": "idx_graph_node_type_subject",
+        "table": "graph_nodes",
+        "columns": [
+          "node_type",
+          "subject_id"
+        ]
+      },
+      {
+        "name": "idx_graph_path",
+        "table": "graph_nodes",
+        "columns": [
+          "path"
+        ]
+      },
+      {
+        "name": "idx_dependency_from_kind",
+        "table": "dependency_edges",
+        "columns": [
+          "from_node_id",
+          "edge_kind"
+        ]
+      },
+      {
+        "name": "idx_dependency_to_kind",
+        "table": "dependency_edges",
+        "columns": [
+          "to_node_id",
+          "edge_kind"
+        ]
+      },
+      {
+        "name": "idx_impact_change_status",
+        "table": "impact_results",
+        "columns": [
+          "change_set_id",
+          "status"
+        ]
+      },
+      {
+        "name": "idx_artifact_progress_color",
+        "table": "artifact_progress",
+        "columns": [
+          "color",
+          "state"
+        ]
+      },
+      {
+        "name": "idx_artifact_progress_tests",
+        "table": "artifact_progress",
+        "columns": [
+          "passed_test_run_count",
+          "dependency_checked"
+        ]
+      },
+      {
+        "name": "idx_artifact_progress_events_path",
+        "table": "artifact_progress_events",
+        "columns": [
+          "artifact_path",
+          "occurred_at"
+        ]
+      },
+      {
+        "name": "idx_feedback_source",
+        "table": "feedback_events",
+        "columns": [
+          "source_table",
+          "source_id"
+        ]
+      },
+      {
+        "name": "idx_feedback_lifecycle_event",
+        "table": "feedback_lifecycle",
+        "columns": [
+          "feedback_event_id",
+          "source_generation",
+          "occurred_at"
+        ]
+      },
+      {
+        "name": "idx_refactor_candidates_state",
+        "table": "refactor_candidates",
+        "columns": [
+          "state",
+          "confidence",
+          "last_seen_at"
+        ]
+      },
+      {
+        "name": "idx_refactor_candidates_plan",
+        "table": "refactor_candidates",
+        "columns": [
+          "linked_plan_id",
+          "state"
+        ]
+      },
+      {
+        "name": "idx_memory_kind_updated",
+        "table": "memory_entries",
+        "columns": [
+          "kind",
+          "updated_at"
+        ]
+      },
+      {
+        "name": "idx_tool_name_scope",
+        "table": "tool_runs",
+        "columns": [
+          "tool_name",
+          "input_scope"
+        ]
+      },
+      {
+        "name": "idx_diagram_scope_format",
+        "table": "diagram_artifacts",
+        "columns": [
+          "scope",
+          "format"
+        ]
+      },
+      {
+        "name": "idx_mcp_profile_name",
+        "table": "mcp_server_profiles",
+        "columns": [
+          "name"
+        ]
+      },
+      {
+        "name": "idx_mcp_triggers_signal",
+        "table": "mcp_profile_triggers",
+        "columns": [
+          "signal",
+          "workflow",
+          "gate"
+        ]
+      },
+      {
+        "name": "idx_mcp_runs_profile_plan",
+        "table": "mcp_server_runs",
+        "columns": [
+          "mcp_profile_id",
+          "plan_id",
+          "started_at"
+        ]
+      },
+      {
+        "name": "idx_verification_profile_type",
+        "table": "verification_profiles",
+        "columns": [
+          "profile_type",
+          "enabled"
+        ]
+      },
+      {
+        "name": "idx_verification_recommendations_change",
+        "table": "verification_recommendations",
+        "columns": [
+          "change_set_id",
+          "profile_kind",
+          "accepted"
+        ]
+      },
+      {
+        "name": "idx_external_tool_findings_subject",
+        "table": "external_tool_findings",
+        "columns": [
+          "subject_id",
+          "status",
+          "severity"
+        ]
+      },
+      {
+        "name": "idx_document_export_run_family",
+        "table": "document_export_runs",
+        "columns": [
+          "source_doc_family",
+          "plan_id"
+        ]
+      },
+      {
+        "name": "idx_document_export_run_snapshot",
+        "table": "document_export_runs",
+        "columns": [
+          "source_snapshot_hash"
+        ]
+      },
+      {
+        "name": "idx_document_export_artifact_format",
+        "table": "document_export_artifacts",
+        "columns": [
+          "format",
+          "stale_status"
+        ]
+      },
+      {
+        "name": "idx_document_export_profile_family",
+        "table": "document_export_profiles",
+        "columns": [
+          "source_doc_family",
+          "format",
+          "enabled"
+        ]
+      },
+      {
+        "name": "idx_document_export_triggers_signal",
+        "table": "document_export_triggers",
+        "columns": [
+          "signal",
+          "workflow",
+          "gate"
+        ]
+      },
+      {
+        "name": "idx_review_evidence_plan",
+        "table": "review_evidence_registry",
+        "columns": [
+          "plan_id",
+          "has_evidence"
+        ]
+      },
+      {
+        "name": "idx_descent_obligation_trace_status",
+        "table": "descent_obligations",
+        "columns": [
+          "trace_key",
+          "status",
+          "required_layer"
+        ]
+      },
+      {
+        "name": "idx_skill_evaluations_unused",
+        "table": "skill_evaluations",
+        "columns": [
+          "unused_flag",
+          "skill_rating"
+        ]
+      },
+      {
+        "name": "idx_poc_evaluations_rate",
+        "table": "poc_evaluations",
+        "columns": [
+          "poc_success_rate",
+          "evaluated_at"
+        ]
+      },
+      {
+        "name": "idx_model_evaluations_rate",
+        "table": "model_evaluations",
+        "columns": [
+          "success_rate",
+          "evaluated_at"
+        ]
+      },
+      {
+        "name": "idx_screens_category",
+        "table": "screens",
+        "columns": [
+          "category",
+          "screen_id"
+        ]
+      },
+      {
+        "name": "idx_screen_trace_screen",
+        "table": "screen_trace",
+        "columns": [
+          "screen_id",
+          "requirement_kind"
+        ]
+      },
+      {
+        "name": "idx_spec_defs_owner",
+        "table": "spec_defs",
+        "columns": [
+          "owner_path",
+          "section_anchor"
+        ]
+      },
+      {
+        "name": "idx_spec_defs_kind_layer_status",
+        "table": "spec_defs",
+        "columns": [
+          "spec_kind",
+          "layer",
+          "lifecycle_status"
+        ]
+      },
+      {
+        "name": "idx_spec_defs_plan",
+        "table": "spec_defs",
+        "columns": [
+          "plan_id"
+        ]
+      },
+      {
+        "name": "idx_spec_relations_from_kind",
+        "table": "spec_relations",
+        "columns": [
+          "from_spec_id",
+          "relation_kind"
+        ]
+      },
+      {
+        "name": "idx_spec_relations_to_kind",
+        "table": "spec_relations",
+        "columns": [
+          "to_spec_id",
+          "relation_kind"
+        ]
+      },
+      {
+        "name": "idx_document_catalog_layer_subdoc",
+        "table": "document_catalog_entries",
+        "columns": [
+          "layer",
+          "sub_doc",
+          "applicability"
+        ]
+      },
+      {
+        "name": "idx_document_catalog_doc_type",
+        "table": "document_catalog_entries",
+        "columns": [
+          "doc_type_id",
+          "default_status"
+        ]
+      },
+      {
+        "name": "idx_document_scale_profile_entry",
+        "table": "document_scale_profile_entries",
+        "columns": [
+          "profile_id",
+          "doc_type_id",
+          "decision"
+        ]
+      },
+      {
+        "name": "idx_document_scale_profile_review",
+        "table": "document_scale_profile_reviews",
+        "columns": [
+          "profile_id",
+          "decision",
+          "catalog_layer"
+        ]
+      },
+      {
+        "name": "idx_spec_rag_closure_rag_status",
+        "table": "spec_rag_closure_entries",
+        "columns": [
+          "rag",
+          "closure_status"
+        ]
+      },
+      {
+        "name": "idx_spec_rag_closure_spec",
+        "table": "spec_rag_closure_entries",
+        "columns": [
+          "spec_id",
+          "requires_test"
+        ]
+      },
+      {
+        "name": "idx_detector_candidates_source",
+        "table": "detector_route_candidates",
+        "columns": [
+          "source_table",
+          "source_id"
+        ]
+      },
+      {
+        "name": "idx_detector_candidates_filing",
+        "table": "detector_route_candidates",
+        "columns": [
+          "filing_target_id",
+          "severity",
+          "candidate_status"
+        ]
+      },
+      {
+        "name": "idx_detector_candidates_subject",
+        "table": "detector_route_candidates",
+        "columns": [
+          "subject_id"
+        ]
+      },
+      {
+        "name": "idx_agent_contracts_target",
+        "table": "agent_contracts",
+        "columns": [
+          "target_path"
+        ]
+      },
+      {
+        "name": "idx_vmodel_source_ordinal",
+        "table": "vmodel_sources",
+        "columns": [
+          "ordinal"
+        ]
+      },
+      {
+        "name": "idx_vmodel_item_category_source",
+        "table": "vmodel_semantic_items",
+        "columns": [
+          "category_id",
+          "source_ref",
+          "item_id"
+        ]
+      },
+      {
+        "name": "idx_vmodel_source_item",
+        "table": "vmodel_source_item_edges",
+        "columns": [
+          "source_id",
+          "item_id"
+        ]
+      },
+      {
+        "name": "idx_vmodel_source_target",
+        "table": "vmodel_source_target_edges",
+        "columns": [
+          "source_id",
+          "target_type",
+          "target_ref"
+        ]
+      },
+      {
+        "name": "idx_vmodel_item_target_status",
+        "table": "vmodel_item_target_edges",
+        "columns": [
+          "item_id",
+          "target_status",
+          "target_kind"
+        ]
+      },
+      {
+        "name": "idx_document_scale_profile_axis_rank",
+        "table": "document_scale_profiles",
+        "columns": [
+          "profile_axis",
+          "profile_rank"
+        ]
+      },
+      {
+        "name": "idx_github_project_sync_status",
+        "table": "github_project_item_projection",
+        "columns": [
+          "repository_id",
+          "sync_status",
+          "plan_id"
+        ]
+      },
+      {
+        "name": "idx_github_binding_plan_kind",
+        "table": "github_object_bindings",
+        "columns": [
+          "repository_id",
+          "plan_id",
+          "object_kind",
+          "state"
+        ]
+      },
+      {
+        "name": "idx_github_outbox_status",
+        "table": "github_projection_outbox",
+        "columns": [
+          "status",
+          "updated_at",
+          "outbox_id"
+        ]
+      }
+    ]
   }
 ]

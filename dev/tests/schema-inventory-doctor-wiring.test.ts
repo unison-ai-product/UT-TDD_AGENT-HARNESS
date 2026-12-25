@@ -165,10 +165,16 @@ describe("schema-inventory doctor wiring (AC-036 b / #1128)", () => {
       tables: typeof HARNESS_DB_TABLES;
       indexes: typeof HARNESS_DB_INDEXES;
     }>;
+    const v32 = manifests.find((entry) => entry.version === 32);
+    expect(v32).toBeDefined();
+    expect(v32?.tables.filter((table) => table.name !== "review_evidence_registry")).toEqual(
+      HARNESS_DB_TABLES,
+    );
+    expect(v32?.indexes.filter((index) => index.name !== "idx_review_evidence_plan")).toEqual(
+      HARNESS_DB_INDEXES,
+    );
     const v31 = manifests.find((entry) => entry.version === 31);
     expect(v31).toBeDefined();
-    expect(v31?.tables).toEqual(HARNESS_DB_TABLES);
-    expect(v31?.indexes).toEqual(HARNESS_DB_INDEXES);
     for (const name of ["vmodel_source_target_edges", "vmodel_item_target_edges"]) {
       const table = v31?.tables.find((entry) => entry.name === name);
       expect(table).toBeDefined();
