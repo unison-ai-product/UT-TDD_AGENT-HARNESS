@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { GIT_TIMEOUT_MS, isGitTimeout } from "./pr-merge-progress.ts";
 
@@ -41,4 +41,27 @@ export function reviewInputRoots(repoRoot: string): string[] {
     throw new Error("review_input_worktree_enumeration_failed");
   }
   return [...roots.values()].sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
+}
+
+/**
+ * 1 つの root の request / receipt を file 名の順で読む。読めない file は警告して飛ばす。どの PR の
+ * ものか分からないので、止めると無関係な PR まで止まる。
+ */
+export function readReviewRecords(root: string, category: "requests" | "receipts"): unknown[] {
+  const directory = join(root, ".ut-tdd", "review", category);
+  if (!existsSync(directory)) return [];
+  return readdirSync(directory)
+    .filter((name) => name.endsWith(".json"))
+    .sort()
+    .flatMap((name) => {
+      const path = join(directory, name);
+      try {
+        const value: unknown = JSON.parse(readFileSync(path, "utf8"));
+        if (typeof value === "object" && value !== null && !Array.isArray(value)) return [value];
+      } catch {
+        // 下の警告へ進む。
+      }
+      process.stderr.write(`review: warning unreadable_review_record_skipped:${path}\n`);
+      return [];
+    });
 }

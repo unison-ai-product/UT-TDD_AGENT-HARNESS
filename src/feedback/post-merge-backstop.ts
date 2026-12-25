@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ghCommandEnv } from "../github/gh-command.ts";
 import {
@@ -8,6 +8,7 @@ import {
   type ReviewReceipt,
   type ReviewRequest,
 } from "./review-dispatch.ts";
+import { readReviewRecords } from "./review-input-roots.ts";
 import type { MergeExecutionReceipt } from "./review-merge-gate.ts";
 
 /** `git log -1 --format=%cI $(git merge-base HEAD origin/main)` の UTC 値。 */
@@ -151,22 +152,13 @@ function defaultFetchMergedPrPage(
   };
 }
 
-function readJsonFiles<T>(repoRoot: string, category: "requests" | "receipts"): T[] {
-  const directory = join(repoRoot, ".ut-tdd", "review", category);
-  if (!existsSync(directory)) return [];
-  return readdirSync(directory)
-    .filter((name) => name.endsWith(".json"))
-    .sort()
-    .map((name) => JSON.parse(readFileSync(join(directory, name), "utf8")) as T);
-}
-
 export function readReviewInputs(repoRoot: string): {
   requests: ReviewRequest[];
   receipts: ReviewReceipt[];
 } {
   return {
-    requests: readJsonFiles<ReviewRequest>(repoRoot, "requests"),
-    receipts: readJsonFiles<ReviewReceipt>(repoRoot, "receipts"),
+    requests: readReviewRecords(repoRoot, "requests") as ReviewRequest[],
+    receipts: readReviewRecords(repoRoot, "receipts") as ReviewReceipt[],
   };
 }
 

@@ -37,7 +37,7 @@ PR #417 の closing review で、同じ `(pr, exactHead, reviewRevision)` に対
 2. 同じ `pr` かつ同じ `exactHead` の request のうち、`memoryId` が入力と同じものは対象にしない (同じ memoryId の再入力は既存 request の再利用経路であり、拒否しない)。
 3. `memoryId` が異なる request について、終端かどうかを custody で判定する。request ファイルから `ReviewCustodyRequest` (`memoryId` / `pr` / `exactHead` / `reviewRevision` / `authorFamily` と任意の `invocationNonce`) を復元し、いずれかの root で `hasTerminalReviewReceipt(root, request)` (`review-verdict-custody.ts`) が真なら「終端」とする。それ以外はすべて「非終端」とする。非終端が 1 件でもあれば `review_request_split:non_terminal_other_memory_for_head:memoryId=<既存>` で拒否する。
 4. receipt ファイルの存在だけでは終端としない。`hasTerminalReviewReceipt` は attempt_completed の audit 事象、receipt の digest、supersede / conflict の不在を検証するので、空の receipt (`{}`)、対応する audit 事象の無い孤立 receipt、digest が一致しない receipt は非終端であり、拒否の対象のままである。receipt file が無い root では audit の控え (`review-verdict-rejection-recovery.md` §4.6) で判定する。終端の別 memoryId の request、別 PR、別 HEAD の request は対象にしない。
-5. request ファイルが JSON として読めない、JSON のトップレベルがオブジェクトでない、または同じ PR / exactHead の request で `memoryId` が文字列でない、あるいは `ReviewCustodyRequest` を復元できないとき、判定できないので `review_request_split_unreadable:<file>` で fail-close する。新しい request の mint、provider 起動、wake は行わない。
+5. JSON として読めない file、object でない file、`ReviewCustodyRequest` を復元できない file は飛ばす。どの PR の依頼か分からず、止めると無関係な PR の審査まで止まるためである。
 6. `reviewInputRoots` が失敗したら (§2.2.3)、例外を伝播せず `review_request_split_roots_failed:<git_timeout:worktree_list | review_input_worktree_enumeration_failed>` で fail-close する。新しい request の mint、provider 起動、wake は行わない。
 
 ### 2.2 reviewInputRoots
@@ -59,7 +59,7 @@ PR #417 の closing review で、同じ `(pr, exactHead, reviewRevision)` に対
 
 ## 4. 不変条件
 
-1. 拒否した呼び出し (非終端の別 memoryId、判定不能、root 列挙の失敗) は provider を起動せず、wake せず、request も receipt も増やさない。
+1. 拒否した呼び出し (非終端の別 memoryId、root 列挙の失敗) は provider を起動せず、wake せず、request も receipt も増やさない。
 2. 同じ memoryId の再入力は拒否されず、request の件数が変わらない。
 3. 別 worktree から呼んでも、同じ Git common dir の canonical request を解決して拒否する。
 4. merge gate は canonical の PASS receipt だけで merge-ready に到達できる (分裂した 2 件目が存在しないため)。

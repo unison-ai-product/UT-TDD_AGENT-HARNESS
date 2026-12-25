@@ -11,7 +11,7 @@ created: 2026-11-26
 issue: 1986
 ---
 
-> **L6 contract marker**: `surfaceVerdictRejection(result, request, attempt) => RejectionNotice` と `recordStrictVerdictRejection(input) => VerdictRejectionRecord` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。本書は、reviewer の verdict が拒否されたときに (a) 理由を実行した側へ出す規則と (b) 同じ request の次の attempt で取り直せる条件を凍結する。oracle は `dev/docs/test-design/harness/L7-unit/L7-review-verdict-rejection-recovery-test-design.md` の `CANDIDATE-U-RVREJ-001`〜`021` が固定する (L7 pair は本書と同時に起票する。011〜021 は §4.5〜§4.7 の oracle で、2026-12-24 に足した)。行番号は 2026-11-26 の `origin/main` (`b7d5ca65f`) で測った。
+> **L6 contract marker**: `surfaceVerdictRejection(result, request, attempt) => RejectionNotice` と `recordStrictVerdictRejection(input) => VerdictRejectionRecord` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。本書は、reviewer の verdict が拒否されたときに (a) 理由を実行した側へ出す規則と (b) 同じ request の次の attempt で取り直せる条件を凍結する。oracle は `dev/docs/test-design/harness/L7-unit/L7-review-verdict-rejection-recovery-test-design.md` の `CANDIDATE-U-RVREJ-001`〜`025` が固定する (L7 pair は本書と同時に起票する。011〜025 は §4.5〜§4.7 の oracle で、2026-12-24 に足した)。行番号は 2026-11-26 の `origin/main` (`b7d5ca65f`) で測った。
 
 # verdict 拒否の表示と同一 request での再試行 - 機能設計 (Issue #1986)
 
@@ -116,7 +116,7 @@ request・receipt・verdict の file は審査した worktree にあり、worktr
 - `hasTerminalReviewReceipt` は、呼び出した worktree に receipt file が無ければ控えで判定する。審査した worktree を畳んだ後は、どこからやり直しても `review_receipt_already_exists` になる。審査した worktree 自身で receipt file だけが無いのは、書き込みの途中で止まった形なので、従来どおり次の attempt を許す。ただし控えが FLAG なら許さない。
 - policy の判定 (`readPolicyCustody`) は、verdict file が無ければ控えの本文を読む。file があって digest が合わないときは従来どおり拒否する。
 - FLAG も控えに残る。worktree を畳んでも FLAG は消えない。
-- audit の読めない行は、merge gate の入力では飛ばす。控えは file を補うだけなので、従来より弱くならない。審査の開始は従来どおり `attempt_outcome_indeterminate` で止まる。
+- request・receipt の読めない file は警告して、audit の読めない行はそのまま飛ばす。1 件の破損で無関係な PR の審査と merge を止めない。request は一時 file からの置き換えで書き、書きかけを残さない。
 
 控えの無い古い `attempt_completed` は、従来の規則 (receipt file の有無と digest) で扱う。
 
@@ -173,7 +173,7 @@ oracle は L7 pair で固定する。正式 ID への昇格は src を含まな�
 | CANDIDATE-U-RVREJ-008 | memoryId が違う request の PASS (receipt あり) は、古い pending を閉じず、merge は拒否される |
 | CANDIDATE-U-RVREJ-009 | receipt と `attempt_completed` の後の再実行は `review_receipt_already_exists`。`requestedAt` も変わらない |
 | CANDIDATE-U-RVREJ-010 | 再試行を経ても、拒否された verdict の本文と `attempt_verdict_rejected` event が audit に残る |
-| CANDIDATE-U-RVREJ-011〜021 | 正本: L7 |
+| CANDIDATE-U-RVREJ-011〜025 | 正本: L7 |
 
 ## 7. 実装順序 (別 PR、1 PR = 1 論点)
 

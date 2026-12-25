@@ -1,7 +1,15 @@
 // 同じ head で審査をやり直せること、判定が worktree の場所に縛られないこと、FLAG が消えないこと。
-// oracle: dev/docs/test-design/harness/L7-unit/L7-review-verdict-rejection-recovery-test-design.md (CANDIDATE-U-RVREJ-011〜021)
+// oracle: dev/docs/test-design/harness/L7-unit/L7-review-verdict-rejection-recovery-test-design.md (CANDIDATE-U-RVREJ-011〜025)
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -309,6 +317,24 @@ describe("A03: 判定は審査した worktree の場所に縛られない", () =
     expect(forged).not.toBe(text);
     writeFileSync(path, forged, "utf8");
     expect(gate(root)).toMatchObject({ ok: false, verdict: null });
+  });
+});
+
+describe("A15: 壊れた記録", () => {
+  it("CANDIDATE-U-RVREJ-022: 壊れた依頼 file・receipt・監査の行があっても、審査と merge を止めない", () => {
+    const root = repo();
+    for (const category of ["requests", "receipts"]) {
+      mkdirSync(join(root, ".ut-tdd", "review", category), { recursive: true });
+      writeFileSync(join(root, ".ut-tdd", "review", category, "broken.json"), '{"pr": 9', "utf8");
+    }
+    const path = reviewCustodyAuditPath(root);
+    mkdirSync(join(path, ".."), { recursive: true });
+    writeFileSync(path, '{"kind":"attempt_comp\n', "utf8");
+    const value = request();
+    finish({ root, value, started: start(root, value), verdict: "PASS" });
+    expect(gate(root)).toMatchObject({ ok: true, verdict: "PASS" });
+    // 依頼は一時 file から置き換えるので、書きかけの file は残らない。
+    expect(readdirSync(join(root, ".ut-tdd", "review", "requests"))).toHaveLength(2);
   });
 });
 

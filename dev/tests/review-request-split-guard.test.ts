@@ -380,79 +380,21 @@ describe("W2 review request split guard (issue #421, UTV4-AC-010)", () => {
     }
   });
 
-  it("CANDIDATE-U-RVSPLIT-008 UTV4-AC-010 (a) fail-close: 壊れた JSON の request は読み飛ばさず review_request_split_unreadable で拒否し、副作用が 0", () => {
+  it("CANDIDATE-U-RVSPLIT-008: 壊れた request file は飛ばし、無関係な審査を止めない。読める別の依頼は見落とさない", () => {
     const repo = newGitRepo();
     try {
       writeRequestFile(repo, "broken.json", "{not json");
-      expect(splitVerdict(repo)).toEqual({
-        ok: false,
-        reason: "review_request_split_unreadable:broken.json",
-      });
-      const live = liveAttempt(repo);
-      expect(live.result).toMatchObject({
-        ok: false,
-        reason: "review_request_split_unreadable:broken.json",
-      });
-      expect(live.issueRequest).not.toHaveBeenCalled();
-      expect(live.publishReviewWake).not.toHaveBeenCalled();
-      const cli = spawnSync(
-        process.execPath,
-        [
-          join(root, "src", "cli.ts"),
-          "claude",
-          "--role",
-          "blind-reviewer",
-          "--task",
-          "closing review",
-          "--review-pr",
-          "410",
-          "--review-head",
-          HEAD,
-          "--review-revision",
-          revisionFor(WRAPPER_MEMORY_ID),
-          "--review-author-model",
-          CODEX_AUTHOR_MODEL,
-          "--review-author-family",
-          "codex",
-          "--review-author-model",
-          CODEX_AUTHOR_MODEL,
-          "--review-memory-id",
-          WRAPPER_MEMORY_ID,
-          "--execute",
-        ],
-        { cwd: repo, encoding: "utf8", timeout: 120_000 },
-      );
-      expect(cli.status).not.toBe(0);
-      expect(`${cli.stderr}`).toMatch(/review_request_split_unreadable:broken\.json/);
-      expect(requestFiles(repo)).toEqual(["broken.json"]);
-    } finally {
-      rmSync(repo, { recursive: true, force: true });
-    }
-  });
-
-  it("CANDIDATE-U-RVSPLIT-009 UTV4-AC-010 (a) fail-close: 同じ PR/HEAD で memoryId が文字列でない request も読み飛ばさず拒否する", () => {
-    const repo = newGitRepo();
-    try {
       writeRequestFile(
         repo,
         "numeric.json",
-        JSON.stringify({
-          memoryId: 7,
-          pr: 410,
-          exactHead: HEAD,
-          reviewRevision: "r",
-          authorFamily: "codex",
-          authorModel: CODEX_AUTHOR_MODEL,
-        }),
+        JSON.stringify({ memoryId: 7, pr: 410, exactHead: HEAD }),
       );
-      expect(splitVerdict(repo)).toEqual({
-        ok: false,
-        reason: "review_request_split_unreadable:numeric.json",
-      });
+      expect(splitVerdict(repo)).toEqual({ ok: true });
       const live = liveAttempt(repo);
-      expect(live.result).toMatchObject({ ok: false });
-      expect(live.issueRequest).not.toHaveBeenCalled();
-      expect(live.publishReviewWake).not.toHaveBeenCalled();
+      expect(live.issueRequest).toHaveBeenCalled();
+      const pending = requestInput(CANONICAL_MEMORY_ID);
+      expect(issueReviewRequest({ repoRoot: repo, request: pending, strict: true }).ok).toBe(true);
+      expect(splitVerdict(repo)).toMatchObject({ ok: false });
     } finally {
       rmSync(repo, { recursive: true, force: true });
     }

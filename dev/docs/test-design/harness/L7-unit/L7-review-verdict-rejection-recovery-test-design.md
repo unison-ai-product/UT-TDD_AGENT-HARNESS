@@ -13,7 +13,7 @@ issue: 1986
 
 ## 1. 位置付け
 
-対になる設計文書は `dev/docs/design/harness/L6-function-design/review-verdict-rejection-recovery.md` の §4 方式、§5 不変条件、§6 単体契約である。共有の `dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md` には索引行を足さない。本書は候補の oracle `CANDIDATE-U-RVREJ-001`〜`021` を記録する。011〜021 (L6 §4.5〜§4.7) の実体は `dev/tests/review-same-head-retry.test.ts` である。
+対になる設計文書は `dev/docs/design/harness/L6-function-design/review-verdict-rejection-recovery.md` の §4 方式、§5 不変条件、§6 単体契約である。共有の `dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md` には索引行を足さない。本書は候補の oracle `CANDIDATE-U-RVREJ-001`〜`025` を記録する。011〜025 (L6 §4.5〜§4.7) の実体は `dev/tests/review-same-head-retry.test.ts` である。
 
 昇格の手順: src を含まない昇格 PR で、候補を正式 ID `U-RVREJ-*` に改め、各ケースを `it.fails` として `dev/tests/` に入れる (Red の実測を同じ PR に束縛する)。実装 PR は `it.fails` を `it` に戻す最小実装 (Green) を入れ、そのあとに Refactor の commit を足す。ID の接頭辞 `RVREJ` は、既存の `RVATT` / `RVMG` / `RVADM` が verdict 拒否の表示と再試行を対象にしていないため新設した。
 
@@ -50,6 +50,7 @@ issue: 1986
 | `CANDIDATE-U-RVREJ-019` | 控えの改変 | 入力: FLAG の控えの receipt 本文を PASS に書き換える。期待: digest が合わないので使わず、gate は拒否。反例: digest を照合しない実装。レベル: unit。 |
 | `CANDIDATE-U-RVREJ-020` | 誤った依頼の置き換え | 入力: 著者 family を誤った依頼を始めて放置し、同じ memoryId の正しい依頼を後から PASS させる。期待: PASS の前は `pending_request_for_head`、後は ok。反例: 依頼 file の手動削除を要する実装。レベル: integration。 |
 | `CANDIDATE-U-RVREJ-021` | 置き換えない依頼 | 入力: (a) 誤った依頼に記録済みの FLAG、(b) 未記録の FLAG、(c) PASS より後に出た依頼、(d) memoryId の違う依頼。期待: どれも gate が拒否する。反例: 同じ head の PASS で他の依頼をすべて外す実装。レベル: integration。 |
+| `CANDIDATE-U-RVREJ-022` | 壊れた記録 | 入力: 書きかけの依頼 file と receipt file、監査の書きかけの行がある状態で審査を PASS させる。期待: gate は ok で、一時 file が残らない。反例: 1 件の破損で無関係な PR を止める実装。レベル: integration。 |
 
 ## 4. 既存テストとの関係
 

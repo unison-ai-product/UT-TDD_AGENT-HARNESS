@@ -114,7 +114,7 @@ describe("review-dispatch-orphan doctor check", () => {
     }
   });
 
-  it("CANDIDATE-U-RVORPH-004 入力が無ければ OK、壊れていれば OK と言わず例外にしない", () => {
+  it("CANDIDATE-U-RVORPH-004 入力が無ければ OK、壊れた file は飛ばして例外にしない", () => {
     const empty = mkdtempSync(join(tmpdir(), "rvorph-empty-"));
     const broken = fixture([], [], { requests: "{" });
     const nullRequest = fixture([], [], { requests: "null" });
@@ -122,12 +122,12 @@ describe("review-dispatch-orphan doctor check", () => {
     try {
       const result = checkReviewDispatchOrphans(empty, NOW);
       expect(result).toEqual({ ok: true, messages: ["review-dispatch-orphan — OK"] });
-      for (const unreadable of [broken, nullRequest, nullReceipt]) {
-        const bad = checkReviewDispatchOrphans(unreadable.root, NOW);
-        expect(bad.ok).toBe(true);
-        expect(bad.messages).toHaveLength(1);
-        expect(bad.messages[0]).toContain("入力を読めない");
+      for (const unreadable of [broken, nullRequest]) {
+        expect(checkReviewDispatchOrphans(unreadable.root, NOW)).toEqual(result);
       }
+      expect(checkReviewDispatchOrphans(nullReceipt.root, NOW).messages.join("\n")).toContain(
+        "受領の無い依頼 1 件",
+      );
     } finally {
       removeTestTree(empty);
       broken.done();

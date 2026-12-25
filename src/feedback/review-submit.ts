@@ -1,5 +1,4 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { writeFileSync } from "node:fs";
 import type { ReviewerSessionResult } from "../runtime/reviewer-session.ts";
 import { reviewerAdmissionDenial } from "./review-admission-check.ts";
 import {
@@ -12,7 +11,7 @@ import {
   resolveReviewContextNamespaces,
   strictReviewerDenial,
 } from "./review-context-namespace.ts";
-import { reviewInputRoots } from "./review-input-roots.ts";
+import { readReviewRecords, reviewInputRoots } from "./review-input-roots.ts";
 import { extractRoleVerdict } from "./review-verdict-contract.ts";
 import {
   beginReviewAttempt,
@@ -56,16 +55,7 @@ export type ReviewSubmissionPreparation =
   | { readonly ok: true; readonly submission: ReviewSubmission }
   | Denied;
 
-function readRequests(root: string): ReviewAttestationRequest[] {
-  const directory = join(root, ".ut-tdd", "review", "requests");
-  if (!existsSync(directory)) return [];
-  return readdirSync(directory)
-    .filter((name) => name.endsWith(".json"))
-    .map((name) => JSON.parse(readFileSync(join(directory, name), "utf8")));
-}
-
 interface RequestsForHead {
-  readonly ok: true;
   readonly open: readonly (StoredReviewRequest & ReviewRequestCandidate)[];
   /** 判定が済んだ依頼。 */
   readonly finished: readonly ReviewRequestCandidate[];
@@ -76,25 +66,18 @@ function collectRequests(input: {
   readonly repoRoot: string;
   readonly pr: number;
   readonly head: string;
-}): RequestsForHead | Denied {
-  let stored: StoredReviewRequest[];
-  try {
-    stored = reviewInputRoots(input.repoRoot).flatMap((root) =>
-      readRequests(root)
-        .filter((request) => request.pr === input.pr && request.exactHead === input.head)
-        .map((request) => ({ root, request })),
-    );
-  } catch {
-    // 読めない request を飛ばすと、別の依頼への判定になりうる。
-    return { ok: false, reason: "review_request_unreadable" };
-  }
+}): RequestsForHead {
+  const stored = reviewInputRoots(input.repoRoot).flatMap((root) =>
+    (readReviewRecords(root, "requests") as ReviewAttestationRequest[])
+      .filter((request) => request.pr === input.pr && request.exactHead === input.head)
+      .map((request) => ({ root, request })),
+  );
   const strict = stored
     .filter(({ request }) => isValidReviewRequest(request) && isStrictReviewRequest(request))
     .map((entry) => ({ ...entry, digest: reviewIdentityDigest(entry.request) }));
   const finished = strict.filter(({ root, request }) => hasTerminalReviewReceipt(root, request));
   const finishedDigests = new Set(finished.map(({ digest }) => digest));
   return {
-    ok: true,
     open: strict.filter(({ digest }) => !finishedDigests.has(digest)),
     finished,
   };
@@ -151,7 +134,6 @@ export function prepareReviewSubmission(input: {
   readonly resolveReviewer: () => ReviewerSessionResult;
 }): ReviewSubmissionPreparation {
   const requests = collectRequests(input);
-  if (!requests.ok) return requests;
   const reviewer = input.resolveReviewer();
   if (!reviewer.ok) return reviewer;
   const found = selectRequest(requests, reviewer, input.requestId);

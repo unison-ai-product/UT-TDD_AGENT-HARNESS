@@ -1,7 +1,7 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import type { ReviewReceipt, ReviewRequest } from "./review-dispatch.ts";
-import { reviewInputRoots } from "./review-input-roots.ts";
+import { readReviewRecords, reviewInputRoots } from "./review-input-roots.ts";
 import {
   isReceiptAcceptedForRequest,
   parseZonedTimestamp,
@@ -16,13 +16,6 @@ import {
 } from "./review-verdict-custody.ts";
 
 export type ReviewRequestSplitVerdict = { ok: true } | { ok: false; reason: string };
-
-/** 判定不能 (読めない・復元できない request) を示す内部の目印。 */
-const UNREADABLE = Symbol("unreadable");
-
-function unreadable(name: string): ReviewRequestSplitVerdict {
-  return { ok: false, reason: `review_request_split_unreadable:${name}` };
-}
 
 function restoreCustodyRequest(value: Record<string, unknown>): ReviewCustodyRequest | undefined {
   const { memoryId, pr, exactHead, reviewRevision, authorFamily, authorModel, invocationNonce } =
@@ -50,17 +43,6 @@ function restoreCustodyRequest(value: Record<string, unknown>): ReviewCustodyReq
   };
 }
 
-/** request ファイルを読む。JSON として読めない・オブジェクトでないなら UNREADABLE。 */
-function readRequestFile(path: string): Record<string, unknown> | typeof UNREADABLE {
-  try {
-    const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return UNREADABLE;
-    return parsed as Record<string, unknown>;
-  } catch {
-    return UNREADABLE;
-  }
-}
-
 /**
  * custody (attempt 完了・receipt digest・supersede/conflict) が揃うときだけ終端とみなす。
  * audit は全 worktree で共有なので、呼び出した root のほかは receipt file を持つ root だけを調べる。
@@ -84,25 +66,16 @@ function isTerminalInAnyRoot(
 function collectOtherMemoryRequests(
   roots: readonly string[],
   input: { memoryId: string; pr: number; exactHead: string },
-): ReviewCustodyRequest[] | ReviewRequestSplitVerdict {
-  const others: ReviewCustodyRequest[] = [];
-  for (const root of roots) {
-    const directory = join(root, ".ut-tdd", "review", "requests");
-    if (!existsSync(directory)) continue;
-    for (const name of readdirSync(directory)
-      .filter((entry) => entry.endsWith(".json"))
-      .sort()) {
-      const value = readRequestFile(join(directory, name));
-      if (value === UNREADABLE) return unreadable(name);
-      if (value.pr !== input.pr || value.exactHead !== input.exactHead) continue;
-      if (typeof value.memoryId !== "string") return unreadable(name);
-      if (value.memoryId === input.memoryId) continue;
-      const restored = restoreCustodyRequest(value);
-      if (restored === undefined) return unreadable(name);
-      others.push(restored);
-    }
-  }
-  return others;
+): ReviewCustodyRequest[] {
+  return roots
+    .flatMap((root) => readReviewRecords(root, "requests"))
+    .flatMap((value) => restoreCustodyRequest(value as Record<string, unknown>) ?? [])
+    .filter(
+      (request) =>
+        request.pr === input.pr &&
+        request.exactHead === input.exactHead &&
+        request.memoryId !== input.memoryId,
+    );
 }
 
 /**
@@ -113,7 +86,7 @@ function collectOtherMemoryRequests(
  * - 同じ memoryId の再入力は拒否しない (既存 request を再利用する経路)。
  * - 探索は同じ Git common dir の全 worktree (`reviewInputRoots`) を対象にする。
  * - 終端は receipt ファイルの存在ではなく custody (`hasTerminalReviewReceipt`) で判定する。
- * - 判定不能 (読めない request・worktree 列挙の失敗) は例外にせず fail-close する。
+ * - worktree 列挙の失敗は例外にせず fail-close する。読めない request は警告して飛ばす。
  */
 export function findSplitReviewRequest(input: {
   repoRoot: string;
@@ -127,7 +100,6 @@ export function findSplitReviewRequest(input: {
     return { ok: false, reason: `review_request_split_roots_failed:${message}` };
   }
   const others = collectOtherMemoryRequests(roots, input.request);
-  if (!Array.isArray(others)) return others;
   const pending = others.find((request) => !isTerminalInAnyRoot(input.repoRoot, roots, request));
   if (!pending) return { ok: true };
   return {

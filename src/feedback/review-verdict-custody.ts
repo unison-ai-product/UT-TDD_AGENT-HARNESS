@@ -627,24 +627,11 @@ export function cleanupReviewAttempt(input: {
   }
 }
 
+/** 読めない行は飛ばす。1 行の破損で全 PR の審査と merge を止めない。 */
 export function readReviewCustodyAudit(repoRoot: string): ReviewCustodyAuditEvent[] {
   const path = reviewCustodyAuditPath(repoRoot);
   if (!existsSync(path)) return [];
   return readFileSync(path, "utf8")
-    .split(/\r?\n/)
-    .filter(Boolean)
-    .map((line) => JSON.parse(line) as ReviewCustodyAuditEvent);
-}
-
-/**
- * merge gate が読む控え。Git でない root (fixture) には無い。読めない行は飛ばす: 控えは
- * worktree の file を補うだけで、1 行の破損で全 PR の merge を止めない。
- */
-export function readRetainedReviews(repoRoot: string): RetainedReview[] {
-  if (!existsSync(join(repoRoot, ".git"))) return [];
-  const path = reviewCustodyAuditPath(repoRoot);
-  if (!existsSync(path)) return [];
-  const events = readFileSync(path, "utf8")
     .split(/\r?\n/)
     .flatMap((line) => {
       try {
@@ -654,5 +641,10 @@ export function readRetainedReviews(repoRoot: string): RetainedReview[] {
         return [];
       }
     });
-  return effectiveRetainedEvents(events).map((event) => event.retained);
+}
+
+/** merge gate が読む控え。Git でない root (fixture) には無い。 */
+export function readRetainedReviews(repoRoot: string): RetainedReview[] {
+  if (!existsSync(join(repoRoot, ".git"))) return [];
+  return effectiveRetainedEvents(readReviewCustodyAudit(repoRoot)).map((event) => event.retained);
 }

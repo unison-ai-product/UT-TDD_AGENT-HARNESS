@@ -7,6 +7,7 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  renameSync,
   rmSync,
   unlinkSync,
   writeFileSync,
@@ -145,7 +146,10 @@ function persist(input: { repoRoot: string; category: "requests" | "receipts"; v
   const directory = join(repoRoot, ".ut-tdd", "review", category);
   ensureDir(directory, { recursive: true });
   const path = join(directory, `${valueDigest}.json`);
-  writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`, "utf8");
+  // 途中で止まっても書きかけの file を残さない。
+  const temporary = `${path}.tmp-${process.pid}-${randomUUID()}`;
+  writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, "utf8");
+  renameSync(temporary, path);
   return { path, digest: valueDigest };
 }
 

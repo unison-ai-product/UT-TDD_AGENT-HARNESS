@@ -273,7 +273,7 @@ describe("GUI review submit (Issue #907)", () => {
     expect(claudeProjectSlug("/home/me/my_app.web")).toBe("-home-me-my-app-web");
   });
 
-  it("CANDIDATE-U-GUIRV-012: 別 worktree の request を見つけ、曖昧・読めない request は選ばない", async () => {
+  it("CANDIDATE-U-GUIRV-012: 別 worktree の request を見つけ、曖昧な request は選ばず、読めない file は飛ばす", async () => {
     const root = fixture();
     const linkedParent = mkdtempSync(join(tmpdir(), "ut-gui-review-linked-"));
     const linked = join(linkedParent, "wt");
@@ -291,7 +291,7 @@ describe("GUI review submit (Issue #907)", () => {
     issue(root, "codex", { memoryId: "memory:other-2" });
     expect((await submit(root, PASS)).stderr).toContain("review_request_ambiguous");
     writeFileSync(join(root, ".ut-tdd", "review", "requests", "broken.json"), "{");
-    expect((await submit(root, PASS)).stderr).toContain("review_request_unreadable");
+    expect((await submit(root, PASS)).stderr).toContain("review_request_ambiguous");
     expect(files(root, "receipts")).toEqual([]);
   });
 });

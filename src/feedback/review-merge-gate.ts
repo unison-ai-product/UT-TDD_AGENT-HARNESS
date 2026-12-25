@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { PolicyGateDecision } from "../github/policy-guard-review.ts";
 import type { BaselinePreview } from "./baseline-preview.ts";
@@ -11,7 +11,7 @@ import {
   type ReviewRequest,
   type ReviewVerdict,
 } from "./review-dispatch.ts";
-import { reviewInputRoots } from "./review-input-roots.ts";
+import { readReviewRecords, reviewInputRoots } from "./review-input-roots.ts";
 import {
   type AdmissionIdentity,
   ciDenyReasons,
@@ -124,7 +124,6 @@ export interface PrMergeResult {
 }
 
 const REVIEW_LOG_PATH = join(".ut-tdd", "logs", "review-merge-gate.jsonl");
-const REVIEW_INPUT_CATEGORIES = ["requests", "receipts"] as const;
 
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -138,17 +137,12 @@ function errorCode(error: unknown): unknown {
 
 function readReviewFiles<T>(
   roots: readonly string[],
-  category: (typeof REVIEW_INPUT_CATEGORIES)[number],
+  category: "requests" | "receipts",
   retained: readonly T[],
 ): T[] {
   const values = new Map<string, T>(retained.map((value) => [canonicalJson(value), value]));
   for (const root of roots) {
-    const directory = join(root, ".ut-tdd", "review", category);
-    if (!existsSync(directory)) continue;
-    for (const name of readdirSync(directory)
-      .filter((entry) => entry.endsWith(".json"))
-      .sort()) {
-      const value = JSON.parse(readFileSync(join(directory, name), "utf8")) as T;
+    for (const value of readReviewRecords(root, category) as T[]) {
       values.set(canonicalJson(value), value);
     }
   }

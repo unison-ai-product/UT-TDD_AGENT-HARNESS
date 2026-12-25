@@ -57,7 +57,7 @@ family、model、session の指定は option に置かない。手入力の宣�
 
 次の順で判定し、最初の拒否を返す。どの拒否でも attempt・verdict・receipt を書かない。
 
-1. **request の収集**: `reviewInputRoots` の全 root から、`pr` と `exactHead` が一致する strict な request を集め、終端 (`hasTerminalReviewReceipt`) とそれ以外に分ける。読めない request file があれば `review_request_unreadable` (読み飛ばさない)。
+1. **request の収集**: `reviewInputRoots` の全 root から、`pr` と `exactHead` が一致する strict な request を集め、終端 (`hasTerminalReviewReceipt`) とそれ以外に分ける。読めない request file は警告して飛ばす。
 2. **審査者の特定**: §3.3。
 3. **request の決定**: 終端でない request のうち、著者が審査者と別 family のものを候補とする。著者 family を誤った依頼が残っていても、正しい依頼の審査を止めない。
    - 候補が 1 種類なら、それを使う。以後の custody の読み書きは、request が保存されている root で行う。

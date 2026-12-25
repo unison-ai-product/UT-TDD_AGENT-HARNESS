@@ -305,7 +305,7 @@ describe("repo-local review verdict custody (U-RVATT-030..035)", () => {
     }
   });
 
-  it("U-RVATT-038: 壊れた監査JSONLはtyped indeterminateで停止する", () => {
+  it("U-RVATT-038: 監査JSONLの壊れた行は飛ばし、依頼を止めない", () => {
     const root = gitRoot();
     try {
       const digest = reviewIdentityDigest(request());
@@ -316,8 +316,7 @@ describe("repo-local review verdict custody (U-RVATT-030..035)", () => {
       mkdirSync(dirname(auditPath), { recursive: true });
       writeFileSync(auditPath, '{"broken":\n', "utf8");
       const result = issueReviewRequest({ repoRoot: root, request: request(), strict: true });
-      expect(result).toEqual({ ok: false, reason: "attempt_outcome_indeterminate" });
-      expect(existsSync(join(root, ".ut-tdd", "review", "requests"))).toBe(false);
+      expect(result.ok).toBe(true);
       expect(readFileSync(receiptPath, "utf8")).toBe('{"verdict":"PASS"}\n');
     } finally {
       rmSync(root, { recursive: true, force: true });
