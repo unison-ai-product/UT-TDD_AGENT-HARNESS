@@ -155,7 +155,7 @@ describe("Codex model series (Issue #2939)", () => {
       resolvedAt: recordOf("gpt-6.2-sol", DAY_MS).resolvedAt,
     });
     expect(modelOf(run("gpt-6-sol"))).toBe("gpt-6.1-sol");
-    expect(reasonOf(run(undefined))).toBe("codex_model_list_unavailable");
+    expect(run(undefined)).toMatchObject({ model: "gpt-6.1-sol", source: "unverified" });
   });
 
   it("CANDIDATE-U-CXSER-007: 古い一覧が既知の最新を隠しても、下の版へ後退しない", () => {
@@ -189,7 +189,7 @@ describe("Codex model series (Issue #2939)", () => {
     expect(reasonOf(resolveCodexModel("sol", ports))).toBe("codex_model_series_not_listed");
   });
 
-  it("CANDIDATE-U-CXSER-009: 取得できないときは、記録の有無と経過日数だけで決まる", () => {
+  it("CANDIDATE-U-CXSER-009: 取得できないときは、古い記録でも続ける", () => {
     const broken: CodexModelListOutput = { stdout: "{", cacheText: undefined, endedAt: NOW };
     const run = (output: CodexModelListOutput | undefined, ageMs: number | undefined) =>
       resolveCodexModel(
@@ -201,8 +201,10 @@ describe("Codex model series (Issue #2939)", () => {
       );
     for (const output of [undefined, broken]) {
       expect(run(output, 7 * DAY_MS)).toMatchObject({ model: "gpt-6.2-sol", source: "unverified" });
-      expect(reasonOf(run(output, 7 * DAY_MS + 1))).toBe("codex_model_record_expired");
-      expect(reasonOf(run(output, -DAY_MS))).toBe("codex_model_record_expired");
+      expect(run(output, 90 * DAY_MS)).toMatchObject({
+        model: "gpt-6.2-sol",
+        source: "unverified",
+      });
       expect(reasonOf(run(output, undefined))).toBe("codex_model_list_unavailable");
     }
   });

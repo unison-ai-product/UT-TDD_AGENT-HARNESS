@@ -2,7 +2,7 @@
  * Codex の GUI lane が起動する subagent のモデルの検査 (Issue #2939)。
  * 契約: dev/docs/design/harness/L6-function-design/codex-gui-lane-model-currency.md §5
  *
- * 最新が分からないことを理由に許可する経路は置かない。
+ * 一覧を確かめられないことと、表に無い系列は、警告して通す (Issue #3088 B19)。
  */
 import {
   type CodexModelId,
@@ -16,7 +16,11 @@ import {
   type GuiCodexModelPorts,
   nodeGuiCodexModelPorts,
 } from "./gui-lookup.ts";
-import type { CodexModelReason, CodexModelResolution } from "./resolution.ts";
+import {
+  CODEX_MODEL_NEVER,
+  type CodexModelReason,
+  type CodexModelResolution,
+} from "./resolution.ts";
 
 const PREFIX = "[ut-tdd-guard]";
 /** subagent の既定の系列。`model` が無いときの直し方に使う。 */
@@ -29,7 +33,6 @@ const RETRY_REMEDY =
   "通信と Codex のログインを確かめて、起動し直してください。検査が一覧の取得をもう一度試みます。";
 export const CODEX_MODEL_REMEDY: Readonly<Record<CodexModelReason, string>> = {
   codex_model_list_unavailable: RETRY_REMEDY,
-  codex_model_record_expired: RETRY_REMEDY,
   codex_model_series_not_listed:
     "提供側の一覧にこの系列がありません。起動し直しても直りません。役割の割当の変更が要るので、control lane に知らせてください。",
   codex_model_latest_unavailable:
@@ -66,10 +69,21 @@ export function evaluateCodexSpawn(
       `subagent の model が指定されていません (root のモデルを引き継ぎます)。${useInstead(latest)}`,
     );
   }
+  const warn = (message: string): GuardDecision => ({
+    code: 0,
+    message: `${PREFIX} WARN: ${message}`,
+  });
   if (!parsed) {
+    if (/^gpt-\d+(\.\d+)*-[a-z]+$/i.test(requested)) {
+      return warn(`model=${requested} は系列の表に無いので、最新かを確かめずに続けます。`);
+    }
     return block(`model=${requested} は Codex の世代付き ID ではありません。${useInstead(latest)}`);
   }
-  if (!latest.ok) return block(unknownLatest(latest.series, latest.reason));
+  if (!latest.ok) {
+    return latest.reason === "codex_model_list_unavailable"
+      ? warn(`Codex の一覧を取得できず、記録もありません。model=${requested} で続けます。`)
+      : block(unknownLatest(latest.series, latest.reason));
+  }
   const known = parseCodexModelId(latest.model);
   if (known?.series !== parsed.series) {
     return block(`model=${requested} の系列の最新を判定できません。`);
@@ -84,7 +98,8 @@ export function evaluateCodexSpawn(
       : block(`model=${requested} は提供中の一覧にありません。${useInstead(latest)}`);
   }
   // 時刻は一覧を確かめた時刻で、ID を確かめた時刻とは限らない (知らせと同じ意味にする)。
-  const checked = `一覧を最後に確かめたのは ${ageText(latest.resolvedAt, now)}、今わかる最も新しい ID は ${latest.model} (最新かは未確認) です`;
+  const age = latest.resolvedAt === CODEX_MODEL_NEVER ? "無し" : ageText(latest.resolvedAt, now);
+  const checked = `一覧を最後に確かめたのは ${age}、今わかる最も新しい ID は ${latest.model} (最新かは未確認) です`;
   return {
     code: 0,
     message: `${PREFIX} WARN: Codex の一覧を更新できません。${checked}。model=${requested} で続けます。`,

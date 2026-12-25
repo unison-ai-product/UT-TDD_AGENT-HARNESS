@@ -9,7 +9,6 @@ import { fetchCodexModelListWith, guiListInvocation } from "./gui-engine.ts";
 import { codexModelRecordRoot, createCodexModelRecordStore } from "./record-store.ts";
 import {
   CODEX_MODEL_REASONS,
-  CODEX_MODEL_RECORD_MAX_AGE_MS,
   type CodexModelListing,
   type CodexModelPorts,
   type CodexModelRecord,
@@ -38,18 +37,12 @@ export interface GuiCodexModelLookup {
 
 export function createGuiCodexModelLookup(ports: GuiCodexModelPorts): GuiCodexModelLookup {
   let listing: CodexModelListing | undefined;
-  const usable = (record: CodexModelRecord | undefined): boolean =>
-    record !== undefined &&
-    codexModelRecordAgeMs(record, ports.now()) <= CODEX_MODEL_RECORD_MAX_AGE_MS;
 
   const refetched = (series: CodexModelSeries): CodexModelResolution => {
     listing ??= refreshCodexModelList(ports);
-    const gui = readCodexModelRecordSafely(ports, series);
-    let record = gui;
-    if (!usable(gui)) {
-      const cli = readCodexModelRecordSafely({ readRecord: ports.readCliRecord }, series);
-      record = usable(cli) ? cli : (gui ?? cli);
-    }
+    const record =
+      readCodexModelRecordSafely(ports, series) ??
+      readCodexModelRecordSafely({ readRecord: ports.readCliRecord }, series);
     return decideCodexModel({ series, listing, record, now: ports.now() });
   };
 

@@ -36,7 +36,10 @@ describe("U-CXSER: CLI の起動経路の解決 (#2939)", () => {
     for (const requested of ["sol", "gpt-6.1-sol", "gpt-6.2-sol"]) {
       expect(modelOf(requested), requested).toBe("gpt-6.2-sol");
     }
-    expect(modelOf("gpt-reserve")).toContain("codex_model_series_unknown");
+    expect(modelOf("gpt-reserve")).toBe("gpt-reserve");
+    const offline = () => memoryPorts({ outputs: [undefined] });
+    expect(modelOf("gpt-6.2-sol", offline())).toBe("gpt-6.2-sol");
+    expect(modelOf("sol", offline())).toContain("codex_model_list_unavailable");
   });
 
   it("CANDIDATE-U-CXSER-006: 確かめられないときは、最後に refreshed で解決した時刻を出力する", () => {

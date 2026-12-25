@@ -177,11 +177,9 @@ describe("Codex GUI lane の subagent の検査 (Issue #2939)", () => {
       memoryPorts({ gui: { luna: recordOf(LATEST.luna, 0, past) } }),
       "取得し直せれば",
     );
-    deniedWith(
-      "codex_model_record_expired",
-      memoryPorts({ gui: { luna: recordOf(LATEST.luna, 7 * DAY_MS + 1) } }),
-      "ログイン",
-    );
+    // 古い記録でも続ける。
+    const old = memoryPorts({ gui: { luna: recordOf(LATEST.luna, 30 * DAY_MS) } });
+    expect(check(LATEST.luna, old).code).toBe(0);
   });
 
   it("CANDIDATE-U-CXGUI-016: CLI の記録・汚染・例外・時間切れ", () => {

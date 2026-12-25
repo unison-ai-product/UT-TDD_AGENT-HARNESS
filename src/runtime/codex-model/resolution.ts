@@ -2,7 +2,8 @@
  * Codex の系列を最新世代の ID へ解決する (Issue #2939)。
  * 契約: dev/docs/design/harness/L6-function-design/codex-model-series-resolution.md §4
  *
- * 最新と確かめられないときに、下の版や別の系列へ替える経路は置かない。I/O は port で受ける。
+ * 最新と確かめられないときは、分かる中で最も新しい ID で続ける (Issue #3088 B19)。別の系列へは替えない。
+ * I/O は port で受ける。
  */
 import {
   CODEX_MODEL_SERIES_NAMES,
@@ -15,17 +16,16 @@ import {
 
 export const CODEX_MODEL_REASONS = {
   listUnavailable: "codex_model_list_unavailable",
-  recordExpired: "codex_model_record_expired",
   seriesNotListed: "codex_model_series_not_listed",
   latestUnavailable: "codex_model_latest_unavailable",
 } as const;
 export type CodexModelReason = (typeof CODEX_MODEL_REASONS)[keyof typeof CODEX_MODEL_REASONS];
 
 const MINUTE_MS = 60_000;
+/** 一覧を一度も確かめられていないときの `resolvedAt`。 */
+export const CODEX_MODEL_NEVER = "never";
 /** cache の `fetched_at` を、今回の取得の証拠とみなす幅 (L6 §4.2)。 */
 const LIST_FRESHNESS_MS = 10 * MINUTE_MS;
-/** 最後の解決結果で続けられる期間 (L6 §4.3)。 */
-export const CODEX_MODEL_RECORD_MAX_AGE_MS = 7 * 24 * 60 * MINUTE_MS;
 
 /** 最後の `refreshed` の結果。`model: null` は、最新の一覧にその系列が無かったことを表す。 */
 export interface CodexModelRecord {
@@ -148,9 +148,10 @@ export function decideCodexModel(input: {
       ? { ok: true, series, model: listed, source: "refreshed", resolvedAt: now.toISOString() }
       : stop(CODEX_MODEL_REASONS.seriesNotListed);
   }
-  if (!record) return stop(CODEX_MODEL_REASONS.listUnavailable);
-  if (codexModelRecordAgeMs(record, now) > CODEX_MODEL_RECORD_MAX_AGE_MS) {
-    return stop(CODEX_MODEL_REASONS.recordExpired);
+  if (!record) {
+    return listed
+      ? { ok: true, series, model: listed, source: "unverified", resolvedAt: CODEX_MODEL_NEVER }
+      : stop(CODEX_MODEL_REASONS.listUnavailable);
   }
   if (record.model === null) return stop(CODEX_MODEL_REASONS.seriesNotListed);
   const model = newestCodexModelId([record.model, ...(listed ? [listed] : [])], series);

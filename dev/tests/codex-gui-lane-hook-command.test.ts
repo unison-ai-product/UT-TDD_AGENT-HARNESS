@@ -112,7 +112,7 @@ describe("hook の command を通した検査 (Issue #2939)", () => {
     }
   }, 120_000);
 
-  it("CANDIDATE-U-CXGUI-006: 取得が時間切れでも、7 日以内の記録と比べて続ける", () => {
+  it("CANDIDATE-U-CXGUI-006: 取得が時間切れでも、記録と比べて続ける", () => {
     reset();
     box.setEngine({ sleepMs: 60_000 });
     seed("gui", "luna", LATEST.luna, 3 * DAY_MS);
@@ -122,22 +122,19 @@ describe("hook の command を通した検査 (Issue #2939)", () => {
     expect(spawnAgent("gpt-5.6-luna").status).toBe(2);
   }, 180_000);
 
-  it("CANDIDATE-U-CXGUI-013: 比べるものが無ければ、最新の ID でも拒否する", () => {
+  it("CANDIDATE-U-CXGUI-013: 比べるものが無ければ、警告して続ける", () => {
     for (const stub of [
       { exitCode: 1, refreshed: true, models: LIST_A },
       { refreshed: false, models: LIST_B },
     ]) {
       reset();
       box.setEngine(stub);
-      for (const model of ["gpt-5.6-luna", LATEST.luna]) {
-        const result = spawnAgent(model);
-        expect(result.status).toBe(2);
-        expect(result.stderr).toContain("codex_model_list_unavailable");
-        expect(result.stderr).toContain("ログイン");
-      }
+      const result = spawnAgent(LATEST.luna);
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stderr).toContain("WARN");
     }
     for (const output of [undefined, bundledOutput(LIST_B)]) {
-      expect(check(LATEST.luna, memoryPorts({ outputs: [output] })).code).toBe(2);
+      expect(check(LATEST.luna, memoryPorts({ outputs: [output] })).code).toBe(0);
     }
     box.setEngine({ refreshed: true, models: LIST_A });
     const recovered = spawnAgent(LATEST.luna);

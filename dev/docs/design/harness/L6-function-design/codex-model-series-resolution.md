@@ -116,10 +116,9 @@ runtime 間のやりとりの基本経路は GUI lane である (PO ルール 20
 | `refreshed` で候補が無い | `codex_model_series_not_listed` で止める。提供側が系列を外したと分かっているので、古い記録へは戻らない |
 | `unverified` で、最後の解決結果がある | 今回の出力の最大と、最後の解決結果のうち、版が大きいほうを使って続ける。古い一覧の `hide` や欠落を理由に、最後の解決結果を外さない。保存済みの記録は書き換えない |
 | `unverified` で、選んだ ID の提供終了日が過ぎている | `codex_model_latest_unavailable` で止める。下の版へは進まない |
-| `unverified` で、最後の解決結果が 7 日より古い | `codex_model_record_expired` で止める。長く確かめられていない記録を、最新として使い続けないためである |
-| `unverified` で、最後の解決結果が無い | `codex_model_list_unavailable` で止める。同梱の一覧は古いことがあり、最新だと示せないためである |
+| `unverified` で、最後の解決結果が無い | 今回の出力の最大を使って続ける。候補も無ければ、指定が世代付き ID ならそのまま起動して警告し、系列名だけなら `codex_model_list_unavailable` で止める (Issue #3088 B19) |
 
-- 止める条件は、続ける条件より先に当てはめる。GUI の経路も同じ表に従う。最新が分からないことを理由に、指定の ID をそのまま通す経路は無い。
+- 止める条件は、続ける条件より先に当てはめる。GUI の経路も同じ表に従う。記録の古さでは止めない。
 - どの場合も、別の系列には替えない。
 - `unverified` で続けるときは、stderr に、使う ID と、最後に `refreshed` で解決した時刻を出す。
 
@@ -134,7 +133,7 @@ runtime 間のやりとりの基本経路は GUI lane である (PO ルール 20
 
 - 系列名でも世代付き ID でも、系列に直して §4.3 で解決する。worker も判断ゲート role も同じで、例外は置かない。`--model gpt-6.1-sol` は Sol の最新で起動する。
 - 指定と解決後の ID が違うときは、両方を stderr と audit に出す。
-- 系列の表に無い ID は `codex_model_series_unknown` で拒否する。
+- 系列の表に無い指定は、そのまま起動して `codex_model_series_unknown` の警告を出す (Issue #3088 B19)。
 - 判断ゲート role の下限は、系列の rank で従来どおり判定する。
 
 ### 4.6 記録

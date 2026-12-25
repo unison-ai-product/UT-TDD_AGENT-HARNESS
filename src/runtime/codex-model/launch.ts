@@ -4,15 +4,22 @@
  *
  * 起動 1 回につき 1 回だけ呼び、返った ID を引数・判定・記録のすべてで使う。
  */
-import { codexModelSeriesOf } from "../../shared/codex-model-series.ts";
+import { codexModelSeriesOf, parseCodexModelId } from "../../shared/codex-model-series.ts";
 import { nodeCodexCliModelPorts } from "./node-ports.ts";
-import { type CodexModelPorts, resolveCodexModel } from "./resolution.ts";
-
-export const CODEX_MODEL_SERIES_UNKNOWN = "codex_model_series_unknown";
+import { CODEX_MODEL_REASONS, type CodexModelPorts, resolveCodexModel } from "./resolution.ts";
 
 export type CodexLaunchModel =
   | { readonly ok: true; readonly model: string; readonly audit: string }
   | { readonly ok: false; readonly message: string };
+
+/** 確かめられないまま、指定のモデルで起動する。 */
+function requestedAsIs(requested: string, why: string): CodexLaunchModel {
+  return {
+    ok: true,
+    model: requested,
+    audit: `codex_model_resolution: WARN ${why}; requested=${requested} model=${requested} source=requested`,
+  };
+}
 
 /** 指定した世代付き ID は系列の指定として扱う。下の版や別の系列へは替えない。 */
 export function resolveCodexLaunchModel(
@@ -21,11 +28,11 @@ export function resolveCodexLaunchModel(
   ports: CodexModelPorts = nodeCodexCliModelPorts(repoRoot),
 ): CodexLaunchModel {
   const series = codexModelSeriesOf(requested);
-  if (!series) {
-    return { ok: false, message: `${CODEX_MODEL_SERIES_UNKNOWN}: requested=${requested}` };
-  }
+  if (!series) return requestedAsIs(requested, "codex_model_series_unknown");
   const resolved = resolveCodexModel(series, ports);
   if (!resolved.ok) {
+    if (resolved.reason === CODEX_MODEL_REASONS.listUnavailable && parseCodexModelId(requested))
+      return requestedAsIs(requested, resolved.reason);
     return { ok: false, message: `${resolved.reason}: requested=${requested} series=${series}` };
   }
   return {
