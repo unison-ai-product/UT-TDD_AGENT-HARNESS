@@ -2,7 +2,7 @@
 layer: L6
 sub_doc: function-spec
 artifact_role: supplemental_governance_enforcement
-status: confirmed
+status: draft
 pair_artifact: dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md
 parent_doc: docs/plans/PLAN-L6-09-governance-enforcement.md
 issue: 1360
@@ -49,15 +49,17 @@ created: 2026-06-04
 | 関数 | Signature | pre | post | invariant | oracle |
 |---|---|---|---|---|---|
 | `evaluateGateReview` | evaluateGateReview(input: GateReviewInput, deps: GateReviewDeps) => GateReviewResult | gate id、execution mode、review kind、worker model、reviewer/checklist evidence を与える。 | mode ごとに有効な cross-agent、intra-runtime、human review evidence の場合だけ pass を返す。 | naive self-review と same-model approval は judgment-gate evidence として有効にしない。 | U-FR-L1-05 |
-| `checkReviewEvidence` | checkReviewEvidence(input: ReviewEvidenceInput, deps: ReviewEvidenceDeps) => ReviewEvidenceResult | target PLAN frontmatter と current test/doctor evidence を与える。 | missing review evidence、invalid review tier、test-after-review ordering を violation として返す。 | confirmed/completed の design または implementation PLAN は review evidence を silent skip できない。 | U-FR-L1-17 |
+| `evaluateMergeGate` | evaluateMergeGate(input: MergeGateInput) => MergeGateDecision | 対象 PR の番号、review の依頼と判定の記録、GitHub から観測した head を与える。 | 現在の head の依頼がすべて `merge_ready` の場合だけ ok を返し、それ以外は理由を返す。 | 2 回の観測の間で head が変わった PR は merge 可にしない。 | U-FR-L1-17 |
 | `analyzeRuleDrift` | analyzeRuleDrift(docs: RuleAdapterDocs) => RuleDriftResult | AGENTS / CLAUDE adapter docs を text として与える。 | old runtime command routing、env prefix、local state path、agent name について missing shared marker と forbidden legacy adapter marker を返す。 | marker parity が green のまま adapter docs が legacy runtime routing を再導入してはならない。 | U-RDRIFT-001..004 |
+
+退役済み (#2040 / PR #2703): PLAN frontmatter `review_evidence` を読む `checkReviewEvidence` (`src/lint/review-evidence.ts`) は撤去した。
 
 Type/pseudocode substance（型と擬似コードの実体）:
 
 | 関数 | type body | pseudocode / implementation_state |
 |---|---|---|
 | `evaluateGateReview` | `GateReviewInput { gate_id; execution_mode; review_kind; worker_model; reviewer_model?; human_signoff?; checklist_evidence[] } -> GateReviewResult { ok; violations[]; accepted_tier }` | `src/gate/review-tier.ts` で実装。pseudocode = gate policy を load し、same-model self approval を reject し、required evidence がある場合だけ cross-agent/intra-runtime/human を accept する。 |
-| `checkReviewEvidence` | `ReviewEvidenceInput { plan_path; frontmatter; tests_green_at?; reviewed_at?; doctor_ok? } -> ReviewEvidenceResult { ok; missing[]; stale_approval[]; ordering_violations[] }` | `src/lint/review-evidence.ts` で実装。pseudocode = PLAN review_evidence を parse し、confirmed/completed には reviewer/verdict を必須化し、draft approve residue と test-after-review ordering を reject する。 |
+| `evaluateMergeGate` | `{ pr; requests[]; receipts[]; facts; now; policy? } -> MergeGateDecision { ok; pr; headSha; verdict; state; reasons[]; authorizedEntry; entriesForHead[] }` | `src/feedback/review-merge-gate.ts` で実装。pseudocode = PR と head の一致を確かめ、現在の head の依頼と判定を集約し、依頼が無い・判定が無い・FLAG・blocking finding のいずれかがあれば理由を付けて拒否する。 |
 
 ## §3 統合点
 
