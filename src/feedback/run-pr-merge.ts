@@ -8,7 +8,7 @@ import {
   type BaselineConflictCheckResult,
   checkBaselineConflictWithPreview,
 } from "./baseline-conflict.ts";
-import { checkEvidenceMark, deriveEvidenceTier, type EvidenceTier } from "./merge-evidence-tier.ts";
+import { deriveEvidenceTier, type EvidenceTier } from "./merge-evidence-tier.ts";
 import type { MergeGateConfig } from "./merge-gate-config.ts";
 import { holdDenyReason } from "./merge-hold.ts";
 import { pocAdmissionReasons, unionReasons } from "./poc-admission-gate.ts";
@@ -20,7 +20,6 @@ import {
   type AdmissionMark,
   attemptMerge,
   buildMergedPreview,
-  checkSelfAdmissionMark,
   deriveAdmissionMark,
   errorMessage,
   evaluateMergeGate,
@@ -38,7 +37,7 @@ function readAdmissionIdentity(ports: GhPrMergePorts, pr: number): AdmissionIden
   try {
     return ports.readAdmission?.(pr) ?? unknown;
   } catch {
-    // 取得できない場合は identity が null のまま残り、checkSelfAdmissionMark が merge 前に deny する (fail-closed)。
+    // 取得できない token (GitHub App・Actions) では receipt に selfAdmission: "unknown" を残して通す。
     return unknown;
   }
 }
@@ -103,17 +102,15 @@ function readGateFacts(
   }
 }
 
-/** admission の印と evidence tier を導き、どちらかで deny するなら理由を返す (Issue #2473)。 */
+/** admission の印と evidence tier を導く。tier を導けなければ deny の理由を返す (Issue #2473)。 */
 function admissionAndTier(
   ports: GhPrMergePorts,
   pr: number,
   decision: MergeGateDecision,
 ): { denied: string | null; admission: AdmissionMark; evidenceTier: EvidenceTier | null } {
-  const identity = readAdmissionIdentity(ports, pr);
-  const admission = deriveAdmissionMark(identity);
+  const admission = deriveAdmissionMark(readAdmissionIdentity(ports, pr));
   const evidenceTier = deriveEvidenceTier(decision.authorizedEntry);
-  const denied =
-    checkSelfAdmissionMark(identity, admission) ?? checkEvidenceMark(evidenceTier, admission);
+  const denied = evidenceTier === null ? "evidence_tier_unresolved" : null;
   return { denied, admission, evidenceTier };
 }
 

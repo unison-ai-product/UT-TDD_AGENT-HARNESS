@@ -78,19 +78,6 @@ export function deriveAdmissionMark(identity: AdmissionIdentity): AdmissionMark 
   return { admitter, selfAdmission: author.toLowerCase() === admitter.toLowerCase() };
 }
 
-/** author = admitter なのに印が無ければ deny の理由を返す。それ以外は null。 */
-export function checkSelfAdmissionMark(
-  identity: AdmissionIdentity,
-  mark: AdmissionMark,
-): string | null {
-  const { author, admitter } = identity;
-  if (author === null || admitter === null) return "admission_identity_unresolved";
-  if (author.toLowerCase() === admitter.toLowerCase() && mark.selfAdmission !== true) {
-    return "self_admission_mark_missing";
-  }
-  return null;
-}
-
 export interface MergeResultPreview extends BaselinePreview {
   postMergeTreeSha?: string | null;
   treeMatch?: boolean | "unknown";

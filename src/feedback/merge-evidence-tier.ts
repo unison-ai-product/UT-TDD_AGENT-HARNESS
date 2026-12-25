@@ -32,18 +32,3 @@ export function deriveEvidenceTier(
   if (author === null || reviewer === null) return null;
   return author === reviewer ? "intra_runtime_subagent" : "cross_agent";
 }
-
-/**
- * tier と自己 admission の印の組み合わせを検査する。deny 理由、または通過なら null。
- * tier を導けなければ deny する。同族 (intra_runtime_subagent) の merge は印を boolean で残す。
- */
-export function checkEvidenceMark(
-  tier: EvidenceTier | null,
-  mark: { selfAdmission: boolean | "unknown" },
-): string | null {
-  if (tier === null) return "evidence_tier_unresolved";
-  if (tier === "intra_runtime_subagent" && typeof mark.selfAdmission !== "boolean") {
-    return "self_admission_mark_missing";
-  }
-  return null;
-}

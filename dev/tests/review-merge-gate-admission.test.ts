@@ -1,12 +1,10 @@
 import type { execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  checkSelfAdmissionMark,
   createGhPrMergePorts,
-  deriveAdmissionMark,
   type GhPrMergePorts,
   runPrMerge,
 } from "../../src/feedback/review-merge-gate.ts";
@@ -36,12 +34,7 @@ describe("W3a: merge receipt の admitter と自己 admission の印 (Issue #247
         now: () => now,
         ports: withAdmission as GhPrMergePorts,
       });
-      const log = readdirSync(join(root, ".ut-tdd", "logs")).find((n) => n.endsWith(".jsonl"));
-      const kinds = readFileSync(join(root, ".ut-tdd", "logs", log ?? ""), "utf8")
-        .trim()
-        .split("\n")
-        .map((line) => (JSON.parse(line) as { receiptKind: string }).receiptKind);
-      return { result, written: receipt(root) as Record<string, unknown>, merged, kinds };
+      return { result, written: receipt(root) as Record<string, unknown>, merged };
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -69,7 +62,7 @@ describe("W3a: merge receipt の admitter と自己 admission の印 (Issue #247
     expect(written).toMatchObject({ admitter: "bob", selfAdmission: false });
   });
 
-  it("CANDIDATE-U-RVMG-ADM-003: author / admitter を確認できなければ merge 前に deny する (fail-closed, negative)", () => {
+  it("CANDIDATE-U-RVMG-ADM-003: author / admitter を確認できなければ、確認できないことを記録して merge する", () => {
     const unresolved: Array<Admission | "throw" | undefined> = [
       undefined,
       { author: null, admitter: "bob" },
@@ -78,38 +71,11 @@ describe("W3a: merge receipt の admitter と自己 admission の印 (Issue #247
       "throw",
     ];
     for (const admission of unresolved) {
-      const { result, written, merged, kinds } = mergeWith(admission);
-      expect(result).toMatchObject({ ok: false, reason: "admission_identity_unresolved" });
-      expect(merged).toBe(0);
-      expect(kinds).not.toContain("merge_intent");
+      const { result, written, merged } = mergeWith(admission);
+      expect(result).toMatchObject({ ok: true, decision: "merge" });
+      expect(merged).toBe(1);
       expect(written).toMatchObject({ receiptKind: "merge_result", selfAdmission: "unknown" });
     }
-  });
-
-  // trace: UTV4-AC-066 (e) 自己 admission を印なしで記録しない。
-  it("CANDIDATE-U-RVMG-ADM-004: author = admitter で印が無ければ deny する (negative)", () => {
-    const identity = { author: "Unison-AI-Product", admitter: "unison-ai-product" };
-    expect(
-      checkSelfAdmissionMark(identity, { admitter: identity.admitter, selfAdmission: false }),
-    ).toBe("self_admission_mark_missing");
-    expect(
-      checkSelfAdmissionMark(identity, { admitter: identity.admitter, selfAdmission: "unknown" }),
-    ).toBe("self_admission_mark_missing");
-    expect(checkSelfAdmissionMark(identity, deriveAdmissionMark(identity))).toBeNull();
-    for (const partial of [
-      { author: null, admitter: "bob" },
-      { author: "alice", admitter: null },
-    ]) {
-      expect(checkSelfAdmissionMark(partial, deriveAdmissionMark(partial))).toBe(
-        "admission_identity_unresolved",
-      );
-    }
-    expect(
-      checkSelfAdmissionMark(
-        { author: "alice", admitter: "bob" },
-        { admitter: "bob", selfAdmission: false },
-      ),
-    ).toBeNull();
   });
 
   it("CANDIDATE-U-RVMG-ADM-005: gh port は author と admitter を gh から読む (取得失敗は null)", () => {

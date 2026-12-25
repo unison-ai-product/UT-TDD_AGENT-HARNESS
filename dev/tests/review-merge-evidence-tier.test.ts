@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { checkEvidenceMark, deriveEvidenceTier } from "../../src/feedback/merge-evidence-tier.ts";
+import { deriveEvidenceTier } from "../../src/feedback/merge-evidence-tier.ts";
 import { type GhPrMergePorts, runPrMerge } from "../../src/feedback/review-merge-gate.ts";
 import { now, ports, writeRequest, writeVerdict } from "./support/review-merge-gate-fixture.ts";
 
@@ -101,14 +101,13 @@ describe("W3a: merge receipt の evidence tier (Issue #2473, AC-067 (b))", () =>
 
   // trace: UTV4-AC-067 (b) 同族 (AI blind lane 代替) の tier と印を純粋関数で検証する。
   // 同族 reviewer の merge 自体は既存の same_family_reviewer deny で拒否され続けるため、end-to-end の成功は主張しない。
-  it("CANDIDATE-U-RVMG-TIER-002: 同族なら deriveEvidenceTier は intra_runtime_subagent を返し、印 true は通過する", () => {
+  it("CANDIDATE-U-RVMG-TIER-002: 同族なら deriveEvidenceTier は intra_runtime_subagent を返す", () => {
     expect(deriveEvidenceTier({ authorFamily: "claude", reviewerFamily: "claude" })).toBe(
       "intra_runtime_subagent",
     );
     expect(deriveEvidenceTier({ authorFamily: "codex", reviewerFamily: "codex" })).toBe(
       "intra_runtime_subagent",
     );
-    expect(checkEvidenceMark("intra_runtime_subagent", { selfAdmission: true })).toBeNull();
   });
 
   // trace: UTV4-AC-067 (b) 族は大文字小文字を区別しない (L6 §2)。
@@ -138,16 +137,6 @@ describe("W3a: merge receipt の evidence tier (Issue #2473, AC-067 (b))", () =>
     for (const entry of unresolved) {
       expect(deriveEvidenceTier(entry)).toBeNull();
     }
-    expect(checkEvidenceMark(null, { selfAdmission: true })).toBe("evidence_tier_unresolved");
-  });
-
-  // trace: UTV4-AC-067 (b) 参加人数 1 で AI blind lane が代えたのに印を記録しない merge は deny する (negative)。
-  it("CANDIDATE-U-RVMG-TIER-004: intra_runtime_subagent で印が boolean でなければ deny する (negative)", () => {
-    expect(checkEvidenceMark("intra_runtime_subagent", { selfAdmission: "unknown" })).toBe(
-      "self_admission_mark_missing",
-    );
-    expect(checkEvidenceMark("intra_runtime_subagent", { selfAdmission: true })).toBeNull();
-    expect(checkEvidenceMark("cross_agent", { selfAdmission: "unknown" })).toBeNull();
   });
 
   // trace: UTV4-AC-067 (b) attempt が失敗した merge_failed の receipt も tier を持つ。intent receipt は tier を持たない。
