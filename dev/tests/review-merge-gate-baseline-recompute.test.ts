@@ -168,8 +168,8 @@ describe.sequential("review merge gate baseline recompute (Issue #1559)", {
       (previewPath) => {
         expect(injectedGate(null).check(previewPath)).toMatchObject({ ok: true, findings: [] });
         expect(
-          injectedGate("code-size-baseline-grown", { over: 0, stale: 0 }).check(previewPath),
-        ).toMatchObject({ ok: false, summary: { over: 0, stale: 0 } });
+          injectedGate("code-size-baseline-grown", { over: 0 }).check(previewPath),
+        ).toMatchObject({ ok: false, summary: { over: 0 } });
         expect(
           injectedGate("code-size-stale-baseline", { stale: 1 }).check(previewPath).findings,
         ).toHaveLength(1);
@@ -329,7 +329,6 @@ describe.sequential("review merge gate baseline recompute (Issue #1559)", {
         [
           injectedGate("code-size-baseline-grown", {
             over: 0,
-            stale: 0,
             name: "code-size",
             baselinePath: CODE_SIZE_BASELINE_PATH,
             forceFinding: true,

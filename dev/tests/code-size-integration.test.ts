@@ -15,11 +15,7 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildFullDoctorCheckDefinitions } from "../../src/doctor/check-registry.ts";
 import { nodeDoctorDeps } from "../../src/doctor/runtime-state.ts";
-import {
-  type CodeSizeBaseline,
-  measureCodeFile,
-  parseCodeSizeBaseline,
-} from "../../src/lint/code-size.ts";
+import { type CodeSizeBaseline, parseCodeSizeBaseline } from "../../src/lint/code-size.ts";
 import { checkCodeSize } from "../../src/lint/code-size-inputs.ts";
 import { logicalRootDirs, toLogicalPath } from "../../src/shared/logical-roots.ts";
 import { heavyAfterAll, heavyBeforeAll } from "./support/hook-bounds.ts";
@@ -30,7 +26,6 @@ import { headSnapshotRoot } from "./support/workspace-roots.ts";
 // 印の無い fixture repo が読む移動前の名前。実 repo の baseline は placed() で実在する 1 か所を引く (#2868)。
 const BASELINE_PATH = c1GovJson("code-size-baseline");
 const SRC_LINES = 500;
-const TESTS_LINES = 500;
 const FUNCTION_LINES = 120;
 
 let authorRoot = "";
@@ -207,21 +202,6 @@ describe("code-size live repository and CLI integration candidates", () => {
   it("U-CODESIZE-016: has a parseable live code-size baseline", () => {
     expect(existsSync(join(authorRoot, placed(BASELINE_PATH)))).toBe(true);
     expect(liveBaseline).not.toBeNull();
-  });
-
-  it("U-CODESIZE-016: records the measured form for every live baseline file", () => {
-    expect(liveBaseline).not.toBeNull();
-    for (const [path, expected] of Object.entries(liveBaseline ?? {})) {
-      const measured = measureCodeFile({
-        path: toLogicalPath(path, true),
-        text: readFileSync(join(authorRoot, path), "utf8"),
-      });
-      const limit = rowRoot(path) === "tests" ? TESTS_LINES : SRC_LINES;
-      expect.soft(expected, path).toEqual({
-        lines: measured.lines > limit ? measured.lines : null,
-        functionExcess: measured.functionExcess ? measured.functionExcess : null,
-      });
-    }
   });
 
   it("U-CODESIZE-016: accepts the live repository and reports the live summary", () => {

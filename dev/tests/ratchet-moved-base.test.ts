@@ -143,14 +143,17 @@ describe("doc-split", () => {
 
   it("移動と同時に基準を引き上げると落ちる", () => {
     const result = checkDocSplit(repo(base, files(doc, DOC_SPLIT_BASELINE_PATH, 1310)));
-    expect(kinds(result.findings)).toEqual(["doc-split-baseline-grown"]);
+    expect(kinds(result.findings)).toEqual(["doc-split-baseline-grown", "doc-split-required"]);
   });
 
   it("比較元に基準が本当に無ければ、初回の記録として merge-base の実測と照合する", () => {
     const old = otherSide(doc);
     const recorded = files(doc, DOC_SPLIT_BASELINE_PATH, 1310);
     const result = checkDocSplit(repo({ [old]: body(1300) }, recorded));
-    expect(kinds(result.findings)).toEqual(["doc-split-initial-baseline-grown"]);
+    expect(kinds(result.findings)).toEqual([
+      "doc-split-initial-baseline-grown",
+      "doc-split-required",
+    ]);
   });
 });
 
@@ -182,6 +185,7 @@ describe("design-doc-owner", () => {
     };
     expect(checkDesignDocOwnerRepo(repo(base, head)).messages).toEqual([
       `design-doc-owner - violation: down.baseline_grew ${unlisted}`,
+      `design-doc-owner - violation: down.owner_missing ${unlisted}`,
     ]);
   });
 });
@@ -202,7 +206,10 @@ describe("code-size", () => {
 
   it("移動と同時に基準を引き上げると、比較元の基準との差で落ちる", () => {
     const root = repo(base, files(CODE_SIZE_BASELINE_PATH, 610));
-    expect(kinds(checkCodeSize(root).findings)).toEqual(["code-size-baseline-grown"]);
+    expect(kinds(checkCodeSize(root).findings)).toEqual([
+      "code-size-baseline-grown",
+      "code-size-required",
+    ]);
   });
 });
 

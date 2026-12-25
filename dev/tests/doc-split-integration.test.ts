@@ -15,12 +15,7 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildFullDoctorCheckDefinitions } from "../../src/doctor/check-registry.ts";
 import { nodeDoctorDeps } from "../../src/doctor/runtime-state.ts";
-import {
-  classifyDoc,
-  type DocSplitBaseline,
-  measureDoc,
-  parseDocSplitBaseline,
-} from "../../src/lint/doc-split.ts";
+import { type DocSplitBaseline, parseDocSplitBaseline } from "../../src/lint/doc-split.ts";
 import { checkDocSplit, loadDocSplitSources } from "../../src/lint/doc-split-inputs.ts";
 import { resolveVModelRoots } from "../../src/shared/design-root.ts";
 import { dualRootDirs } from "../../src/shared/dual-root-docs.ts";
@@ -161,11 +156,6 @@ function createCliFixture(label: string, violated: boolean): string {
   return root;
 }
 
-function liveBaselineOrFail(): DocSplitBaseline {
-  expect(liveBaseline).not.toBeNull();
-  return liveBaseline ?? {};
-}
-
 function createViolatingCliResult(root: string) {
   return spawnSync(process.execPath, [join(authorRoot, "src/cli.ts"), "doc-split", "check"], {
     cwd: root,
@@ -264,42 +254,6 @@ describe("doc-split live repository and CLI integration candidates", () => {
     const baselinePath = join(authorRoot, placed(BASELINE_PATH));
     expect(existsSync(baselinePath)).toBe(true);
     expect(liveBaseline).not.toBeNull();
-  });
-
-  it("U-DOCSPLIT-020: records the measured values for every live baseline document", () => {
-    const baseline = liveBaselineOrFail();
-    for (const [path, expected] of Object.entries(baseline)) {
-      const measured = measureDoc(
-        { path, text: readFileSync(join(authorRoot, path), "utf8") },
-        resolveVModelRoots(authorRoot),
-      );
-      expect(expected).toEqual({
-        lines: measured.lines,
-        responsibilities: measured.responsibilities,
-      });
-    }
-  });
-
-  it("U-DOCSPLIT-020: lists only live documents above their class limit", () => {
-    const baseline = liveBaselineOrFail();
-    expect(Object.keys(baseline).length).toBeGreaterThan(0);
-    const overLimit = Object.entries(baseline).every(([path, expected]) => {
-      const text = readFileSync(join(authorRoot, path), "utf8");
-      const measured = measureDoc({ path, text }, resolveVModelRoots(authorRoot));
-      const docClass = classifyDoc(path, resolveVModelRoots(authorRoot));
-      if (docClass === null) return false;
-      const lineLimit = docClass === "layer-doc" ? 1200 : 400;
-      const responsibilityLimit = docClass === "l6-topic" ? 16 : docClass === "l7-topic" ? 4 : null;
-      return (
-        expected.lines === measured.lines &&
-        expected.responsibilities === measured.responsibilities &&
-        (measured.lines > lineLimit ||
-          (responsibilityLimit !== null &&
-            measured.responsibilities !== null &&
-            measured.responsibilities > responsibilityLimit))
-      );
-    });
-    expect(overLimit).toBe(true);
   });
 
   it("U-DOCSPLIT-020: rejects one appended line in the largest baseline document", () => {

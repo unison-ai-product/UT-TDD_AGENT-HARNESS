@@ -467,7 +467,7 @@ describe("code size gate candidate oracles", () => {
       source("src/ok.ts", lines(3)),
     ]);
     expect(mixed.findings).toHaveLength(0);
-    expect(mixed.summary).toEqual({ checked: 1, over: 0, stale: 0, baseline: 0 });
+    expect(mixed.summary).toEqual({ checked: 1, over: 0, baseline: 0 });
   });
 
   it("U-CODESIZE-014: parses valid baselines and rejects broken ones", () => {

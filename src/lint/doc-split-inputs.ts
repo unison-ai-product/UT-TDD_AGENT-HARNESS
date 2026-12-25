@@ -200,16 +200,13 @@ function loadChangedBaseMeasures(
   const origin = Object.keys(baseline)
     .filter((path) => changed.has(path))
     .map((path) => [path, renames.find((item) => item.to === path)?.from ?? path] as const);
-  const measured = loadMergeBaseMeasures(
-    repoRoot,
-    origin.map(([, from]) => from),
-  );
-  if (measured.kind === "unreadable") return null;
+  // 同じ文書 ID が 2 つある配置では実測を 1 つに決められないので、その行は下げずに行の値を上限にする。
   return Object.fromEntries(
-    origin.map(([path, from]) => [
-      path,
-      measured.measures[from] ?? { lines: 0, responsibilities: 0 },
-    ]),
+    origin.flatMap(([path, from]) => {
+      const measured = loadMergeBaseMeasures(repoRoot, [from]);
+      if (measured.kind === "unreadable") return [];
+      return [[path, measured.measures[from] ?? { lines: 0, responsibilities: 0 }]];
+    }),
   );
 }
 
