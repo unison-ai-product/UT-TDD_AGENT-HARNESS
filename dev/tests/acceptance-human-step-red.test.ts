@@ -255,13 +255,13 @@ describe("Issue #2067 Red: 受入文書の検査 (AC-101 (c))", () => {
     expect(at("AT-R5")).toContain("no_machine_verifier");
     for (const id of ["AT-R6", "AT-R7", "AT-R8"]) expect(at(id)).toContain("unresolvable_verifier");
     expect(at("AT-R6")).toContain("human_step_phrase");
-    // 主語が人でない画面操作の動詞だけでは落とさない (#3088 C-17)。
-    expect(at("AT-R10")).not.toContain("human_step_phrase");
     expect(at("AT-R11")).toContain("verifier_not_bound");
     expect(at("AT-R11")).not.toContain("unresolvable_verifier");
     expect(at("AT-R12")).toContain("step_without_executable");
     expect(at("AT-R13")).toContain("step_without_executable");
-    for (const id of ["AT-R2", "AT-R3", "AT-R4", "AT-R9", "AT-R10"]) expect(at(id)).toEqual([]);
+    for (const id of ["AT-R2", "AT-R3", "AT-R4", "AT-R9"]) expect(at(id)).toEqual([]);
+    // 主語が人でない画面操作の動詞は見ず、AT-R10 は構造の検査だけで落ちる (#3088 C-17)。
+    expect(at("AT-R10")).toEqual(["step_without_executable"]);
   });
 
   it("CANDIDATE-U-HFACC-005: 否定の形は人の操作の記述にならない", async () => {
