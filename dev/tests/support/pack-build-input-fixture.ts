@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
   buildCleanDistributionPlan,
@@ -44,14 +44,21 @@ export function copyPackFiles(
     const from = join(sourceRoot, ...pair.sourcePath.split("/"));
     const to = join(targetRoot, ...pair.artifactPath.split("/"));
     mkdirSync(dirname(to), { recursive: true });
-    cpSync(from, to, { recursive: true });
-    if (!renderer.renders(pair.artifactPath)) continue;
     const file = readRegularFileSync(from, { rejectSymlink: true });
-    if (file.kind !== "file") continue;
+    if (file.kind !== "file") {
+      cpSync(from, to, { recursive: true });
+      continue;
+    }
+    // 1 file を 1 回で書く。Windows では cpSync の後の上書きが fixture の準備の大半を占める。
+    const { mode } = statSync(from);
+    if (!renderer.renders(pair.artifactPath)) {
+      writeFileSync(to, file.bytes, { mode });
+      continue;
+    }
     const rendered = renderer.render(pair, file.bytes);
     if (!rendered.ok)
       throw new Error(`fixture Pack references: ${JSON.stringify(rendered.reasons)}`);
-    writeFileSync(to, rendered.bytes);
+    writeFileSync(to, rendered.bytes, { mode });
   }
 }
 
