@@ -20,7 +20,7 @@ issue: 871
 
 `UTV4-AC-087` (v4 の必須の受入) は、登録簿に無い外部の依存を機械で止めることを求める。いまは `package.json` の依存に、新しく足してよいかの記録の置き場と機械の照合が無い。ゼロトラストダウンロード原則 (`dev/docs/governance/operating-rules-general.md`) は「入れる前に審査して記録する」と定める。
 
-PO の決定 (2026-12-11、#2574 のコメント): 署名鍵と承認の暗号検証は採らない。依存の採否は、必要になったその場で PO が決める。エージェントはその場で PO に確認し、結果を登録簿の entry に記録する。PO に新しい手作業 (署名・別の承認の手順) を足さず、署名鍵や承認の暗号検証の仕組みも作らない。ただし HP-005 のとおり、decision の出どころは、既存の PO の指示 record の出どころ検査 (UTV4-FR-001、HP-008 と同じ機構) で機械検証する (§2、§7)。新しい検証機構は作らない。
+PO の決定 (2026-12-11、#2574 のコメント): 署名鍵と承認の暗号検証は採らない。依存の採否は、必要になったその場で PO が決める。エージェントはその場で PO に確認し、結果を登録簿の entry に記録する。PO に新しい手作業 (署名・別の承認の手順) を足さず、署名鍵や承認の暗号検証の仕組みも作らない。採否の出どころは機械で照合しない (#3088 C-05)。照合は、決定台帳の行を先に合流する PR を要し、依存の追加を 2 段にしていた。採否の確認は、登録簿の行の差分を読む review が担う。
 
 本書は、JSON の正本 `dev/docs/governance/dependency-registry.json` と、PR で新しく増えた直接依存をそれに照合する lint を定める。
 
@@ -43,10 +43,8 @@ lint はネットワークを使わず、何も取得しない。
 ```
 
 - **entry の同一性**: `name` (npm の package 名)。同じ `name` の entry は 1 件だけ。
-- **必須欄**: `name`、`version` (exact。`1.2.3` の形で、範囲 (`^` / `~` / `>=` / `*`) や tag は不可)、`license` (SPDX の単一 ID または複合式 (`OR` / `AND` / 括弧)。式は空白を 1 つに畳んで比較する)、`purpose` (採用または不採用の理由の文。空文字は不可)、`decision` (`adopted` または `rejected`)、`decision_record` (その決定を表す PO の指示 record の識別子)。
-- **採否の記録**: `decision` は、PO がその場で決めた結果を、エージェントが書く。出どころは `decision_record` が指す PO の指示 record を、既存の出どころ検査 (UTV4-FR-001) へ渡して照合する (§7)。lint は署名・承認の暗号検証を行わない (§1)。`rejected` の entry は、同じ依存を再び提案しないための記録である。
-- **決定台帳との束縛**: `decision_record` は既存の PO 決定台帳 (`dev/docs/governance/candidates/v4-decision-ledger.json`) の行の `decision_id` を指す。台帳は新設せず、行に任意項目 `dependency_decisions` (配列) を足す。1 要素は `{ "name": <依存名>, "version": <exact の版>, "target_digest": <entry の revision> }` で、PO の指示が対象の依存と版、採否の内容 (revision) を名指しする。`target_digest` は、その entry の revision 全体、すなわち `[name, version, license, purpose, decision]` の 5 要素をこの順に並べた JSON 配列 (`JSON.stringify`。`license` は空白を畳んだ式、各文字列の CRLF は LF に正規化) の UTF-8 の sha256 (小文字の 16 進) である (欄の順序は固定で正本。区切り文字の衝突を避けるため `|` 連結にしない)。`purpose` を含めるので、採用理由の文面を書き換えると別の revision になり、旧い record では検証済みにならない。`decision_record` 自体は含めない (自己参照になるため)。
-- **照合 (adapter)**: 台帳は merge-base 側から読む (この PR が自分で足した行を根拠にさせない)。次をすべて満たす行があるときだけ、その依存の `decisionProvenance` を true とする。(1) `decision_id` が `decision_record` と一致する (どちらかが空文字なら、一致しても拒否する。照合の前に空の識別子を除く)、(2) 行が `status: active` かつ `verified: true` (HP-008 と同じ、発注者の言葉の引用として検証済みの行)、(3) `dependency_decisions` に `name`・`version`・`target_digest` がすべて一致する要素がある。台帳が読めない・JSON でない・配列でないときは全件 false (fail-close)。`license`・`purpose`・`decision` の書き換えは `target_digest` を変えるので、別 revision の流用になり拒否される。
+- **必須欄**: `name`、`version` (exact。`1.2.3` の形で、範囲 (`^` / `~` / `>=` / `*`) や tag は不可)、`license` (SPDX の単一 ID または複合式 (`OR` / `AND` / 括弧)。式は空白を 1 つに畳んで比較する)、`purpose` (採用または不採用の理由の文。空文字は不可)、`decision` (`adopted` または `rejected`)。
+- **採否の記録**: `decision` は、PO がその場で決めた結果を、エージェントが書く。lint は署名・承認の暗号検証も出どころの照合も行わない (§1)。`rejected` の entry は、同じ依存を再び提案しないための記録である。
 - entry は `name` の code point 昇順で並べる (差分を読みやすくする。並びの乱れは §7 の `dependency-registry-unsorted`)。
 - 登録簿は **全依存の台帳ではない**。既存の依存 (登録簿ができる前から入っているもの) の entry は要らない。新しく増えた直接依存だけが照合の対象である (§3)。baseline (既存違反の台帳) は持たない。
 
@@ -78,13 +76,12 @@ lint はネットワークを使わず、何も取得しない。
 
 ## 6. 規則 (d): v4 の補強だけを理由とする依存
 
-entry の `purpose` が v4 の補強・強化・比較・参考を述べるだけの語 (`v4 の補強`、`reinforce`、`benchmark only`、`参考` を、正規化した文字列の部分一致で判定) のとき、`decision` が `adopted` なら **`dependency-reinforcement-only`** (fail-close)。判定語は定数 `REINFORCEMENT_MARKERS` に置き、追加は設計書の改訂で行う。`rejected` の entry の `purpose` は不採用の理由であり、この規則の対象外とする。参考にした OSS は、依存にせず名前と参考にした点だけを記録する (AC-087 (d))。記録の置き場は本書の範囲外。
+entry の `purpose` が v4 の補強・強化・比較・参考を述べるだけの語 (`v4 の補強`、`reinforce`、`benchmark only` を、正規化した文字列の部分一致で判定) のとき、`decision` が `adopted` なら **`dependency-reinforcement-only`** (fail-close)。判定語は定数 `REINFORCEMENT_MARKERS` に置き、追加は設計書の改訂で行う。`rejected` の entry の `purpose` は不採用の理由であり、この規則の対象外とする。参考にした OSS は、依存にせず名前と参考にした点だけを記録する (AC-087 (d))。記録の置き場は本書の範囲外。
 
 ## 7. その他の finding
 
 - **`dependency-registry-schema-invalid`** (fail-close): `schema_version` が違う、必須欄が無い、`version` が exact でない、`decision` が許容値の外、`license` が SPDX の式として解釈できない。
 - **`dependency-registry-unsorted`** (fail-close): entry が `name` の昇順でない。
-- **`dependency-decision-provenance-unverified`** (fail-close): `decision_record` が無い、既存の PO の指示 record に無い、出どころが発注者の言葉の引用でない (AI・memory・session summary・AI の解釈)、または対象 (その entry の `name` と `version`) と revision に束縛されていない。エージェントが偽造した record を根拠に、license が lockfile と一致し `decision` が `adopted` の entry を足しても通さない。判定は adapter が既存の出どころ検査を呼んで得た結果を入力 (`decisionProvenance`) として受け取り、純粋関数は結果の写像だけを見る。
 - **`dependency-registry-input-unreadable`** (fail-close): §3 の入力または登録簿を読めない。「登録簿が無い」を「依存なし」とみなさない。
 
 `ok` は finding が 0 件のときだけ true。finding は `rule` / `name` の順で一意に並べる。`dependency-registry-unsorted` は入力の並びそのものの診断なので、入力の順序によって出る・出ないが変わってよい。それ以外の finding (意味的 finding) の集合と並びは、新しい依存と entry の入力順に依存しない。出力の末尾に `new=<新しい依存の数> registered=<entry 数> findings=<件数>` を出す。メッセージは修正の指示を含む。
@@ -99,12 +96,12 @@ entry の `purpose` が v4 の補強・強化・比較・参考を述べるだ�
 | `analyzeDependencyRegistry` | `analyzeDependencyRegistry(input: DependencyRegistryInput) => DependencyRegistryResult` | §9 の Pre | `{ ok, findings, summary }` | 意味的 finding は入力順に依存しない (`dependency-registry-unsorted` だけは入力の並びの診断) | `CANDIDATE-U-DEPREG-005`〜`012` |
 | `checkDependencyRegistry` | `checkDependencyRegistry(repoRoot: string) => { messages: string[]; ok: boolean }` | repo root | I/O を合成して `analyzeDependencyRegistry` を呼ぶ | 例外を握りつぶさない。書き込まない | `CANDIDATE-U-DEPREG-013` |
 
-型: `NewDependency = { name: string; spec: string }`、`DependencyRegistryInput = { newDependencies: readonly NewDependency[]; registry: DependencyRegistry; lockfileLicenses: Readonly<Record<string, string | null>>; decisionProvenance: Readonly<Record<string, boolean>> }` (`max-source-params` に合わせて 1 つの object)。`registry` は parse 済みの登録簿。登録簿の parse 失敗は adapter が `dependency-registry-input-unreadable` へ写す。
+型: `NewDependency = { name: string; spec: string }`、`DependencyRegistryInput = { newDependencies: readonly NewDependency[]; registry: DependencyRegistry; lockfileLicenses: Readonly<Record<string, string | null>> }` (`max-source-params` に合わせて 1 つの object)。`registry` は parse 済みの登録簿。登録簿の parse 失敗は adapter が `dependency-registry-input-unreadable` へ写す。
 
 ## 9. 不変条件 (DbC)
 
 - Pre: 入力は新しい依存、登録簿、lockfile の license の写像。読み取りだけを行い、ファイルを書かず、ネットワークを使わない。
-- Post: `ok` は finding が 0 件のときだけ true。同じ入力から同じ出力。`dependency-reinforcement-only` と `dependency-rejected` は理由の文や記録の追加では解除できない (entry の `decision` / `purpose` の改訂だけが解除する)。署名・承認の暗号検証は行わない (§1)。出どころは既存の検査で照合する (§7)。
+- Post: `ok` は finding が 0 件のときだけ true。同じ入力から同じ出力。`dependency-reinforcement-only` と `dependency-rejected` は理由の文や記録の追加では解除できない (entry の `decision` / `purpose` の改訂だけが解除する)。署名・承認の暗号検証は行わない (§1)。出どころは照合しない (§1)。
 - Invariant: baseline を持たない。bump だけの PR は常に通る。
 
 ## 10. 配線・段階・範囲外

@@ -55,7 +55,7 @@ describe("checkDependencyRegistry (#871)", () => {
     expect(u.messages.join("\n")).toContain("dependency-registry-input-unreadable");
   });
 
-  it("CANDIDATE-U-DEPREG-014 adapter rejects a registered dependency without a PO ledger record", () => {
+  it("CANDIDATE-U-DEPREG-014 the dependency and its registry entry can land in one change", () => {
     const entries = [
       {
         name: "zod",
@@ -63,12 +63,17 @@ describe("checkDependencyRegistry (#871)", () => {
         license: "MIT",
         purpose: "スキーマ検証",
         decision: "adopted",
-        decision_record: "V4D-900",
       },
     ];
-    const root = fixture({ withOrigin: true, headDeps: { yaml: "2.8.1", zod: "3.0.0" }, entries });
-    const r = checkDependencyRegistry(root);
-    expect(r.ok).toBe(false);
-    expect(r.messages.join("\n")).toContain("dependency-decision-provenance-unverified zod");
+    const root = fixture({ withOrigin: true, headDeps: { yaml: "2.8.1", zod: "3.0.0" } });
+    writeFileSync(
+      join(root, DEPENDENCY_REGISTRY_PATH),
+      JSON.stringify({ schema_version: "dependency-registry.v2", entries }),
+    );
+    writeFileSync(
+      join(root, "package-lock.json"),
+      JSON.stringify({ packages: { "node_modules/zod": { license: "MIT" } } }),
+    );
+    expect(checkDependencyRegistry(root)).toMatchObject({ ok: true });
   });
 });

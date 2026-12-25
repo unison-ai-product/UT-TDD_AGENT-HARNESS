@@ -6,7 +6,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { checkPairRetirement } from "../../src/gate/pair-retirement.ts";
 import { CODE_SIZE_BASELINE_PATH } from "../../src/lint/code-size.ts";
 import { checkCodeSize, loadCodeSizeMergeBaseMeasures } from "../../src/lint/code-size-inputs.ts";
-import { dependencyEntryDigest } from "../../src/lint/dependency-decision-provenance.ts";
 import {
   checkDependencyRegistry,
   DEPENDENCY_REGISTRY_PATH,
@@ -26,7 +25,6 @@ import {
   evaluateRedTeamRepoGate,
   BASELINE_PATH as REDTEAM_PATH,
 } from "../../src/redteam/repo-gate.ts";
-import { DECISION_LEDGER_PATH } from "../../src/shared/decision-ledger.ts";
 import { pathAtCommit } from "../../src/shared/path-at-commit.ts";
 import {
   createPairRetirementGitFixture,
@@ -171,48 +169,6 @@ describe("比較元を読む検査", () => {
     expect(measure({ [test.moved]: lines(2000) })).toEqual({ kind: "found", measures: {} });
   });
 
-  it("CANDIDATE-U-LOGPATH-027 決定台帳が両方にあれば採用の根拠にしない", () => {
-    const entry = {
-      name: "zod",
-      version: "3.0.0",
-      license: "MIT",
-      purpose: "スキーマ検証",
-      decision: "adopted" as const,
-      decision_record: "V4D-900",
-    };
-    const ledger = JSON.stringify([
-      {
-        decision_id: "V4D-900",
-        status: "active",
-        verified: true,
-        dependency_decisions: [
-          { name: "zod", version: "3.0.0", target_digest: dependencyEntryDigest(entry) },
-        ],
-      },
-    ]);
-    const registry = JSON.stringify({ schema_version: "dependency-registry.v2", entries: [entry] });
-    const check = (ledgers: Files) => {
-      const common = { [DEPENDENCY_REGISTRY_PATH]: registry, ...ledgers };
-      return checkDependencyRegistry(
-        repo(
-          { ...common, "package.json": JSON.stringify({ dependencies: {} }) },
-          {
-            ...common,
-            "package.json": JSON.stringify({ dependencies: { zod: "3.0.0" } }),
-            "package-lock.json": JSON.stringify({
-              packages: { "node_modules/zod": { license: "MIT" } },
-            }),
-          },
-        ),
-      );
-    };
-    expect(check({ [sides(DECISION_LEDGER_PATH).old]: ledger }).ok).toBe(true);
-    const ambiguous = check(both(DECISION_LEDGER_PATH, ledger));
-    expect(ambiguous.ok).toBe(false);
-    expect(ambiguous.messages.join("\n")).toContain(
-      "dependency-decision-provenance-unverified zod",
-    );
-  });
 
   const script = resolve("dev/scripts/oracle-baseline-ratchet.mjs");
   const oraclePath = sides(at("docs", "governance", "oracle-test-trace-baseline.json"));

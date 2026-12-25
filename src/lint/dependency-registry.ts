@@ -2,6 +2,7 @@
  * 依存の登録簿と lint の純粋関数 (issue #871、UTV4-AC-087)。
  * 契約: dev/docs/design/harness/L6-function-design/dependency-registry.md
  * 承認の検証・署名・allowlist は持たない (PO 決定 2026-12-11)。
+ * 登録簿の行と依存の追加は同じ PR に書ける。採否の出どころは照合しない (#3088 C-05)。
  */
 
 export interface RegistryEntry {
@@ -10,8 +11,6 @@ export interface RegistryEntry {
   license: string;
   purpose: string;
   decision: "adopted" | "rejected";
-  /** その決定を表す PO の指示 record (V4 決定台帳の decision_id)。 */
-  decision_record: string;
 }
 
 export interface DependencyRegistry {
@@ -28,8 +27,6 @@ export interface DependencyRegistryInput {
   newDependencies: readonly NewDependency[];
   registry: DependencyRegistry;
   lockfileLicenses: Readonly<Record<string, string | null>>;
-  /** name → 既存の出どころ検査 (UTV4-FR-001) の結果。無い名前は未検証 (false) とみなす。 */
-  decisionProvenance: Readonly<Record<string, boolean>>;
 }
 
 export type DependencyRegistryRule =
@@ -40,7 +37,6 @@ export type DependencyRegistryRule =
   | "dependency-license-mismatch"
   | "dependency-license-unverifiable"
   | "dependency-reinforcement-only"
-  | "dependency-decision-provenance-unverified"
   | "dependency-registry-schema-invalid"
   | "dependency-registry-unsorted"
   | "dependency-registry-input-unreadable";
@@ -63,7 +59,6 @@ export const REINFORCEMENT_MARKERS: readonly string[] = [
   "v4の補強",
   "reinforce",
   "benchmarkonly",
-  "参考",
 ];
 
 const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
@@ -172,7 +167,7 @@ export type RegistryInspection =
 
 function inspectEntry(raw: unknown, index: number): RegistryEntry | string {
   if (!isRecord(raw)) return `entries[${index}] is not an object`;
-  const { name, version, license, purpose, decision, decision_record } = raw;
+  const { name, version, license, purpose, decision } = raw;
   if (typeof name !== "string" || name === "") return `entries[${index}].name is required`;
   if (typeof version !== "string" || !EXACT_VERSION.test(version))
     return `${name}: version must be exact (x.y.z)`;
@@ -181,14 +176,12 @@ function inspectEntry(raw: unknown, index: number): RegistryEntry | string {
   if (typeof purpose !== "string" || purpose.trim() === "") return `${name}: purpose is empty`;
   if (decision !== "adopted" && decision !== "rejected")
     return `${name}: decision must be adopted or rejected`;
-  if (typeof decision_record !== "string") return `${name}: decision_record is required`;
   return {
     name,
     version,
     license: normalizeLicense(license),
     purpose,
     decision,
-    decision_record,
   };
 }
 
@@ -232,18 +225,11 @@ const f = (
   message: string,
 ): DependencyRegistryFinding => ({ rule, name, message });
 
-/** 新規 dependency の照合に使う lockfile license と decision provenance (coding-rule max-source-params のため object にまとめる)。 */
-interface NewDependencyEvidence {
-  readonly lock: Readonly<Record<string, string | null>>;
-  readonly provenance: Readonly<Record<string, boolean>>;
-}
-
 function checkNewDependency(
   dep: NewDependency,
   entry: RegistryEntry,
-  evidence: NewDependencyEvidence,
+  lock: Readonly<Record<string, string | null>>,
 ): DependencyRegistryFinding[] {
-  const { lock, provenance } = evidence;
   const out: DependencyRegistryFinding[] = [];
   if (entry.decision === "rejected") {
     out.push(
@@ -261,14 +247,6 @@ function checkNewDependency(
         "dependency-registry-version-mismatch",
         dep.name,
         `${dep.name} の package.json の値 "${dep.spec}" が登録簿の version "${entry.version}" と一致しない。exact の版で固定する`,
-      ),
-    );
-  if (provenance[dep.name] !== true)
-    out.push(
-      f(
-        "dependency-decision-provenance-unverified",
-        dep.name,
-        `${dep.name} の decision_record "${entry.decision_record}" が、PO の指示 record として ${dep.name}@${entry.version} と revision に束縛されていると確認できない。PO の指示を台帳へ記録してから参照する`,
       ),
     );
   const actual = Object.hasOwn(lock, dep.name) ? lock[dep.name] : null;
@@ -332,7 +310,6 @@ function unregisteredMessage(dep: NewDependency): string {
     license: "<SPDX>",
     purpose: "<採用の理由>",
     decision: "adopted",
-    decision_record: "<V4D-nnn>",
   });
   return `${dep.name} は登録簿に無い新しい依存。採否は PO にその場で確認し、結果を dev/docs/governance/dependency-registry.json に書く。雛形: ${stub}`;
 }
@@ -340,7 +317,7 @@ function unregisteredMessage(dep: NewDependency): string {
 export function analyzeDependencyRegistry(
   input: DependencyRegistryInput,
 ): DependencyRegistryResult {
-  const { newDependencies, registry, lockfileLicenses, decisionProvenance } = input;
+  const { newDependencies, registry, lockfileLicenses } = input;
   const findings = checkEntries(registry.entries);
   const duplicated = new Set(
     findings.filter((x) => x.rule === "dependency-registry-duplicate").map((x) => x.name),
@@ -351,10 +328,7 @@ export function analyzeDependencyRegistry(
       findings.push(f("dependency-unregistered", dep.name, unregisteredMessage(dep)));
     else if (!duplicated.has(dep.name))
       findings.push(
-        ...checkNewDependency(dep, matches[0] as RegistryEntry, {
-          lock: lockfileLicenses,
-          provenance: decisionProvenance,
-        }),
+        ...checkNewDependency(dep, matches[0] as RegistryEntry, lockfileLicenses),
       );
   }
   const seen = new Set<string>();
