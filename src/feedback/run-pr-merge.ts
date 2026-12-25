@@ -11,7 +11,6 @@ import {
 import { checkEvidenceMark, deriveEvidenceTier, type EvidenceTier } from "./merge-evidence-tier.ts";
 import type { MergeGateConfig } from "./merge-gate-config.ts";
 import { holdDenyReason } from "./merge-hold.ts";
-import { pocAdmissionReasons, unionReasons } from "./poc-admission-gate.ts";
 import { evaluatePolicyGateForPr } from "./policy-gate-facts.ts";
 import { emitMergeProgress } from "./pr-merge-progress.ts";
 import { evaluateRefactorJudgementGate } from "./refactor-judgement-gate.ts";
@@ -209,20 +208,19 @@ export function runPrMerge(input: {
   const holdReason = holdDenyReason(input.ports.readHoldFacts, input.pr);
   if (holdReason !== null) return deny(holdReason, { headSha: facts.headSha });
 
-  const poc = pocAdmissionReasons(input.ports.readPocAdmissionFacts, input.pr); // #2470: review と独立に評価
   emitMergeProgress("review-inputs");
   let decision: MergeGateDecision;
   try {
     decision = evaluateDecision({ ...input, repoRoot, facts, now: timestamp });
   } catch (error) {
-    return deny(unionReasons(poc, [`review_input_failed:${errorMessage(error)}`]), {
+    return deny(`review_input_failed:${errorMessage(error)}`, {
       headSha: facts.headSha,
     });
   }
   const refactorDecision = evaluateRefactorChanges(refactorChanges, decision.entriesForHead);
-  const allDenyReasons = unionReasons(poc, [...decision.reasons, ...refactorDecision.reasons]);
-  if (!decision.ok || !refactorDecision.ok || poc.length > 0) {
-    return deny(allDenyReasons || "merge_not_ready", decision);
+  if (!decision.ok || !refactorDecision.ok) {
+    const reasons = [...new Set([...decision.reasons, ...refactorDecision.reasons])].sort();
+    return deny(reasons.join(",") || "merge_not_ready", decision);
   }
 
   if (decision.headSha === null || decision.verdict === null || decision.authorizedEntry === null) {

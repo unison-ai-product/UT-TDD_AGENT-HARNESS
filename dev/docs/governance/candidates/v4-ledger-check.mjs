@@ -100,14 +100,6 @@ for (const [i, d] of ledger.entries()) {
         if (!validPolicyChange(c)) fail(`${at}: policy_changes の要素は { path, pr (正の整数), target_digest (sha256 hex) }`);
       }
   }
-  if (d.poc_adoptions !== undefined) {
-    if (!Array.isArray(d.poc_adoptions) || d.poc_adoptions.length === 0) fail(`${at}: poc_adoptions は空でない配列`);
-    else
-      for (const a of d.poc_adoptions) {
-        if (!(a && typeof a === "object" && Number.isInteger(a.poc_issue) && a.poc_issue > 0))
-          fail(`${at}: poc_adoptions の要素は { poc_issue (正の整数) }`);
-      }
-  }
   if (!Array.isArray(d.maps_to)) fail(`${at}: maps_to が配列でない`);
   if (d.status === "superseded" && !d.superseded_by) fail(`${at}: superseded なのに superseded_by が無い`);
   if (d.status === "active" && d.superseded_by) fail(`${at}: active なのに superseded_by がある`);

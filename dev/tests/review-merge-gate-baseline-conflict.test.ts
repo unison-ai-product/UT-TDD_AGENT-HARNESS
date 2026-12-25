@@ -25,7 +25,6 @@ import { registerPrMergeCommands } from "../../src/cli/pr-merge.ts";
 import { BASELINE_GATES, evaluateBaselineConflict } from "../../src/feedback/baseline-conflict.ts";
 import { type GhPrMergePorts, runPrMerge } from "../../src/feedback/review-merge-gate.ts";
 import { resolveVModelRoots } from "../../src/shared/design-root.ts";
-import { noPocFacts } from "./fixtures/merge-ports.ts";
 import { heavyAfterAll, heavyBeforeAll } from "./support/hook-bounds.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
@@ -254,7 +253,6 @@ function countingPorts(headSha: string): { ports: GhPrMergePorts; merges: () => 
       readAdmission: () => ({ author: "alice", admitter: "bob" }),
       readHoldFacts: () => ({ prLabels: [], issues: [], unreadable: [], labelsReadable: true }),
       readPolicyFacts: () => ({ changedPaths: [], statuses: [] }),
-      readPocAdmissionFacts: noPocFacts,
       getPullRequestChanges: () => [],
       getPullRequest: () => ({
         pr: 465,

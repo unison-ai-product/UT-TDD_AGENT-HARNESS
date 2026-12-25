@@ -26,7 +26,7 @@
 | UTV4-FR-015 要求intake | UTV4-BR-009 | UTV4-AC-024 | R03 → R07 | 後続consumerの適用も同じ共通契約を使用。表は計画上の対応であり、実装済み/受入済みを意味しない。 | 0.5.0 | 簡素化 |
 | UTV4-FR-016 discoveryからIR compile | UTV4-BR-009, UTV4-BR-010 | UTV4-AC-025 | R03 → R07 | 後続consumerの適用も同じ共通契約を使用。表は計画上の対応であり、実装済み/受入済みを意味しない。 | 対象外 | 撤回 |
 | UTV4-FR-017 PoC別axisとS4 | UTV4-BR-010 | UTV4-AC-026 | R03 → R07 | 後続consumerの適用も同じ共通契約を使用。表は計画上の対応であり、実装済み/受入済みを意味しない。 | 0.5.0 | 簡素化 |
-| UTV4-FR-018 prototype反応とproduction昇格 | UTV4-BR-010 | UTV4-AC-027 | R03 → R07 | 後続consumerの適用も同じ共通契約を使用。表は計画上の対応であり、実装済み/受入済みを意味しない。 | 0.5.0 | 簡素化 |
+| UTV4-FR-018 prototype反応とproduction昇格 | UTV4-BR-010 | UTV4-AC-027 | R03 → R07 | 後続consumerの適用も同じ共通契約を使用。表は計画上の対応であり、実装済み/受入済みを意味しない。 | 対象外 | 撤回 |
 | UTV4-FR-019 Memory retirement | UTV4-BR-011 | UTV4-AC-028, UTV4-AC-091 | R03 → R09 | 後続consumerの適用も同じ共通契約を使用。表は計画上の対応であり、実装済み/受入済みを意味しない。 | 0.4.0 | 簡素化 |
 | UTV4-FR-020 学習資産ownerと失効 | UTV4-BR-011 | UTV4-AC-029 | R03 → R09 | 後続consumerの適用も同じ共通契約を使用。表は計画上の対応であり、実装済み/受入済みを意味しない。 | 対象外 | 撤回 |
 | UTV4-FR-021 skill applicability registry | UTV4-BR-012 | UTV4-AC-030 | R03 → R09 | 後続consumerの適用も同じ共通契約を使用。表は計画上の対応であり、実装済み/受入済みを意味しない。 | 対象外 | 撤回 |
@@ -117,7 +117,7 @@
 | UTV4-BR-007 | UTV4-FR-010, UTV4-FR-011 (先送り) | R09 |
 | UTV4-BR-008 | UTV4-FR-012 (先送り), UTV4-FR-034 | R05 |
 | UTV4-BR-009 | UTV4-FR-015, UTV4-FR-016 (撤回) | R07 |
-| UTV4-BR-010 | UTV4-FR-017, UTV4-FR-018, UTV4-FR-028 (先送り) | R07 |
+| UTV4-BR-010 | UTV4-FR-017, UTV4-FR-018 (撤回), UTV4-FR-028 (先送り) | R07 |
 | UTV4-BR-011 | UTV4-FR-019, UTV4-FR-020 (撤回) | R09 |
 | UTV4-BR-012 | UTV4-FR-021 (撤回), UTV4-FR-022 (撤回) | R09 |
 | UTV4-BR-013 | UTV4-FR-013, UTV4-FR-023, UTV4-FR-024 (先送り), UTV4-FR-051 | R08 |

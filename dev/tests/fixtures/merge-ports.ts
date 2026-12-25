@@ -23,20 +23,6 @@ export function openPrFacts(pr: number, head: string): MergeGateFacts {
   };
 }
 
-/** PoC admission の対象外 (poc ラベルも poc/* head も無い) PR の事実 (#2470)。pr merge の fake ports が必須の readPocAdmissionFacts に使う。 */
-export const noPocFacts = () => ({
-  headRef: "feat/x",
-  baseRef: "main",
-  ledgerText: "[]",
-  ledgerAbsent: false,
-  linkedIssues: [] as {
-    number: number;
-    state: "open" | "closed";
-    labels: string[];
-    body: string;
-  }[],
-});
-
 /** 対象外 (policy 文書・設計書に触れない) PR の事実 (#2556)。pr merge の fake ports が必須の readPolicyFacts に使う。 */
 export const noPolicyFacts = () => ({ changedPaths: [] as string[], statuses: [] });
 
@@ -47,9 +33,8 @@ export const noGateConfig = (): MergeGateConfig => ({
   requiredChecks: null,
 });
 
-/** hold / policy / PoC admission の 3 つの必須 port を「対象外」で束ねる (pr merge の fake ports に展開する)。 */
+/** hold / policy の 2 つの必須 port を「対象外」で束ねる (pr merge の fake ports に展開する)。 */
 export const noGuardFacts = {
   readHoldFacts: noHoldFacts,
   readPolicyFacts: noPolicyFacts,
-  readPocAdmissionFacts: noPocFacts,
 };

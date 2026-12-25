@@ -36,7 +36,7 @@
 | UTV4-AC-024 | UTV4-FR-015 | R07 | no | 0.5.0 | 未実行 |
 | UTV4-AC-025 | UTV4-FR-016 (撤回) | R07 | no | 対象外 | 未実行 |
 | UTV4-AC-026 | UTV4-FR-017 | R07 | no | 0.5.0 | 未実行 |
-| UTV4-AC-027 | UTV4-FR-018 | R07 | yes | 0.5.0 | 未実行 |
+| UTV4-AC-027 | UTV4-FR-018 (撤回) | R07 | no | 対象外 | 未実行 |
 | UTV4-AC-028 | UTV4-FR-019 | R09 | yes | 0.4.0 | 証跡あり ((b) のみ。dev/tests/memory.test.ts:63-77 (secret)、:83-120 (raw log 8 形)、dev/tests/memory-progress-statement.test.ts:67-90 (progress 語)。test は読んだだけで未実行。受入済みではない。非著者判定待ち) |
 | UTV4-AC-029 | UTV4-FR-020 (撤回) | R09 | no | 対象外 | 未実行 |
 | UTV4-AC-030 | UTV4-FR-021 (撤回) | R09 | no | 対象外 | 未実行 |

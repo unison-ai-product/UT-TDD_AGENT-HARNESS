@@ -415,7 +415,7 @@ production 工程と別 axis に置く (FR-017) だけでは足りず、**PoC �
 検知して S4 decision を強制する**。PoC record = 問い (仮説)・期限・許容規模 (file / test / 外部接続 / 本番設定の有無)・成立 / 不成立の
 oracle・S4 decision 期日。許容規模や期限を超えた PoC は compiler が `poc_overrun` finding を出し、S4 decision (confirmed → Forward
 reentry / rejected / pivot) が record されるまで新規 PoC チケットの発行を fence する。PoC 成果物は S4 confirmed + 正規 V-pair を経ずに
-production path へ昇格しない (FR-018 と同一)。PoC 期の設定・規約 (AGENT / CI / hook) は production へ引き継がず、設計の結論として起こす。
+production path へ昇格しない。PoC 期の設定・規約 (AGENT / CI / hook) は production へ引き継がず、設計の結論として起こす。
 
 
 足す機構だけでは並行 AI 開発は肥大する。削る作業を人の気分ではなく **発火条件の projection + チケット compile** で発生させ、

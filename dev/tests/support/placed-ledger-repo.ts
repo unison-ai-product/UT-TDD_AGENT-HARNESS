@@ -1,5 +1,5 @@
 /**
- * 決定台帳の配置 (L6 poc-merge-admission.md §3) の test が使う一時の git repo。
+ * 決定台帳の配置の test が使う一時の git repo。
  * 作業木を使わず `git fast-import` 1 回で commit を作り、`origin/main` を差し替える。
  */
 import { execFileSync } from "node:child_process";

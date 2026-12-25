@@ -98,7 +98,7 @@ yes にするのは、失敗すると次のどれかが起きる受入である�
 | UTV4-AC-024 | UTV4-FR-015 | intake に未確定の field (例: actor が空) があるまま、AI が値を補って L3 compile へ進める。 | negative テスト | deny する。question event が作られる。compile 結果は `human_decision_required` か `backflow_required`。 | no | 維持 |
 | UTV4-AC-025 | UTV4-FR-016 (撤回) | (a) UTV4-FR-058 の条件 (出どころ検証つきの PO の指示の record、または PoC の判定記録 + 非著者 family の review の PASS) を満たさずに L3 IR を frozen にする。(b) 同じ L2 event log から candidate を 2 回作り直す。 | negative テスト + 決定性テスト | (a) fail-close する。(b) byte が同一になる。 | no | 維持 |
 | UTV4-AC-026 | UTV4-FR-017 | (a) チケットの schema や CLI に S0〜S4 の状態値を置く。(b) 判定記録 (結論と根拠) の無い PoC チケットを閉じる。(c) 判定記録の無い PoC の成果を production の成果として数える。 | lint + negative テスト | (a) lint が fail-close する。(b) deny する。(c) 数えない。 | no | 既存を更新 |
-| UTV4-AC-027 | UTV4-FR-018 | 【(c) は撤回: UTV4-FR-018 は構造化還元を要件にしない。確かめる対象が無い】(a) 判定記録が採用を示す前に、PoC チケットの成果物を production path へ merge する。(b) 採用の後でも、production 側の別チケット無しに merge する。(c) (撤回) | negative テスト | (a)(b) merge admission が deny する。(c) は上の印のとおり確かめない。 | yes | 既存を更新 |
+| UTV4-AC-027 | UTV4-FR-018 (撤回) | (撤回) | ― | 確かめない。 | no | 既存を更新 |
 | UTV4-AC-028 | UTV4-FR-019 | 【(a) は撤回: UTV4-FR-019 は retirement record を持たない。確かめる対象が無い】(a) (撤回) (b) progress 語・raw log・secret を含む memory を add する。 | negative テスト | (a) は上の印のとおり確かめない。(b) fail-close する。 | yes | 維持 |
 | UTV4-AC-091 | UTV4-FR-019 | 【(b) は撤回: 遷移の仕組みが無く、UTV4-FR-019 は退役を CLAUDE.md の手順にした】(a) runtime がプロバイダー個別の標準メモリの directory へ教訓を書こうとする。(b) (撤回) | negative テスト (hook と memory lifecycle) | (a) hook が書き込みを拒否し、`ut-tdd memory add` を案内する。(b) は上の印のとおり確かめない。 | yes | 新規 |
 | UTV4-AC-029 | UTV4-FR-020 (撤回) | (a) 学習資産の owner に skill 名 / provider 名 / folder を設定する。(b) 依存する provider の版が変わる。 | negative テスト | (a) deny する。(b) 関連する資産が revalidation_required へ移る。 | no | 維持 |

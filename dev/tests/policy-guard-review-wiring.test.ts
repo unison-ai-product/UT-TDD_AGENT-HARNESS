@@ -13,7 +13,6 @@ import {
   parsePolicyIds,
   policyDigest,
 } from "../../src/github/policy-guard-review.ts";
-import { noPocFacts } from "./fixtures/merge-ports.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 /**
@@ -238,7 +237,6 @@ describe("merge gate の配線は fail-close (L6 §7)", () => {
           readAdmission: () => ({ author: "alice", admitter: "bob" }),
           readHoldFacts: () => ({ prLabels: [], issues: [], unreadable: [], labelsReadable: true }),
           readPolicyFacts: readPolicyFacts as GhPrMergePorts["readPolicyFacts"],
-          readPocAdmissionFacts: noPocFacts,
           getPullRequestChanges: () => [],
           getPullRequest: () => ({
             pr: 7,

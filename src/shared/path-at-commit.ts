@@ -66,7 +66,7 @@ export type PlacedFile =
   | { state: "conflict"; paths: string[] };
 
 /**
- * 旧・新の配置のどれかにある文書を読み、状態だけを返す (L6 poc-merge-admission.md §3、#2470・#2868)。
+ * 旧・新の配置のどれかにある文書を読み、状態だけを返す (#2868)。
  * 採否は呼び出し側が決める。git の失敗と空の本文は throw し、`absent` にしない。
  */
 export function readPlacedFile(git: GitRead, commit: string, path: string): PlacedFile {
