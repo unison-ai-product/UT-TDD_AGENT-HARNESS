@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_fr_unit_coverage
 pair_artifact: dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md
@@ -101,7 +101,7 @@ issue: 848
 | FR-L1-14 | dev/docs/design/harness/L6-function-design/function-spec.md | `routeReverseR4` は Forward merge 前に reverse type、forward_routing、promotion_strategy を検証する。 | U-FR-L1-14 |
 | FR-L1-15 | dev/docs/design/harness/L6-function-design/function-spec.md | `decideDiscoveryS4` は hypothesis evidence、PoC verification、decide outcome を検証する。 | U-FR-L1-15 |
 | FR-L1-16 | dev/docs/design/harness/L6-function-design/function-spec.md | `routeFiling` と失敗 routing 全順序 (Incident > Recovery > Reverse > Refactor) は本番障害 signal を Incident mode (troubleshoot+recovery、dev/docs/process/modes/incident.md) へ最優先で routing し、escalation 境界で requires_human_approval へ昇格する。旧マッピング (forced-stop-feedback.md = セッション強制停止 feedback 分類) は別概念への誤配線であり PLAN-L7-459 H8 で是正。 | U-FR-L1-16 |
-| FR-L1-17 | dev/docs/design/harness/L6-function-design/governance-enforcement.md | `checkReviewEvidence` と CI evidence contract は CI/PR acceptance 前に local gate proof を要求する。 | U-FR-L1-17 |
+| FR-L1-17 | dev/docs/design/harness/L6-function-design/governance-enforcement.md | `evaluateMergeGate` は現在の head の review 判定が `merge_ready` でない PR の merge を拒否する (`ut-tdd pr merge`)。 | U-FR-L1-17 |
 | FR-L1-18 | dev/docs/design/harness/L6-function-design/module-drift.md | `analyzeModuleDrift` と doctor aggregation は dependency/contract/connection/regression gap を表面化する。 | U-FR-L1-18 |
 | FR-L1-19 | dev/docs/design/harness/L6-function-design/function-spec.md | `emitFeedbackEvents` は repeated failure、successful recipe、prevention rule を learning input として集約する。 | U-FR-L1-19 |
 | FR-L1-20 | dev/docs/design/harness/L6-function-design/session-log.md | `compressPlanDigest` と DB projection contract は execution log、failure、budget、metrics input を保持する。 | U-FR-L1-20 |

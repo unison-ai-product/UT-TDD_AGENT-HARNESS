@@ -467,7 +467,7 @@ function surfaceSessionStartDigestToStdout(
   const memory = readMemoryThroughService(repoRoot, { limit: 5 }, project);
   let unclaimedInbox: ReturnType<typeof recoverAndSummarizeClaudeInboxForSessionStart> | undefined;
   try {
-    unclaimedInbox = recoverAndSummarizeClaudeInboxForSessionStart({ repoRoot });
+    unclaimedInbox = recoverAndSummarizeClaudeInboxForSessionStart({ repoRoot, project });
   } catch {
     unclaimedInbox = undefined;
   }
