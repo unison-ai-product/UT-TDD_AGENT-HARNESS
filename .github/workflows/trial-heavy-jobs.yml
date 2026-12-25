@@ -111,7 +111,7 @@ jobs:
         env:
           WINDOWS_CI_LANE: ${{ needs.classify.outputs.lane }}
           WINDOWS_CI_EVIDENCE_LEG: linux
-        run: node dev/scripts/windows-ci-shard-evidence.mjs lane
+        run: node scripts/windows-ci-shard-evidence.mjs lane
 
       - name: upload Linux harness lane evidence
         uses: actions/upload-artifact@v4
@@ -126,7 +126,7 @@ jobs:
         env:
           UNIT_DONE_UNIT: harness-check-linux
           UNIT_DONE_REPORT: ${{ runner.temp }}/unit-vitest-report.json
-        run: node dev/scripts/ci-unit-done.mjs
+        run: node scripts/ci-unit-done.mjs
 
       - name: upload unit done marker (linux)
         uses: actions/upload-artifact@v4
@@ -141,7 +141,7 @@ jobs:
           CI_AGGREGATE_SLOT: linux
           CI_AGGREGATE_EVIDENCE_FILE: ${{ runner.temp }}/lane-evidence.json
           CI_AGGREGATE_SUCCESS_FILE: ${{ runner.temp }}/lane-success.json
-        run: node dev/scripts/ci-unit-done.mjs
+        run: node scripts/ci-unit-done.mjs
 
       - name: upload Linux harness lane aggregate success marker
         uses: actions/upload-artifact@v4
@@ -190,7 +190,7 @@ jobs:
         env:
           WINDOWS_CI_LANE: ${{ steps.classify.outputs.lane }}
           WINDOWS_CI_EVIDENCE_LEG: ${{ matrix.shard }}
-        run: node dev/scripts/windows-ci-shard-evidence.mjs lane
+        run: node scripts/windows-ci-shard-evidence.mjs lane
 
       - name: upload harness lane evidence
         uses: actions/upload-artifact@v4
@@ -225,7 +225,7 @@ jobs:
         env:
           WINDOWS_CI_EVIDENCE_LEG: ${{ matrix.shard }}
           WINDOWS_CI_SHARD_RESULT: ${{ steps.windows-full-regression.outcome }}
-        run: node dev/scripts/windows-ci-shard-evidence.mjs shard
+        run: node scripts/windows-ci-shard-evidence.mjs shard
 
       - name: upload Windows shard evidence
         if: ${{ steps.classify.outputs.lane == 'full' }}
@@ -258,7 +258,7 @@ jobs:
           UNIT_DONE_UNIT: harness-check-windows
           UNIT_DONE_JOB_INDEX: ${{ strategy.job-index }}
           UNIT_DONE_REPORT: ${{ runner.temp }}/windows-vitest-report.json
-        run: node dev/scripts/ci-unit-done.mjs
+        run: node scripts/ci-unit-done.mjs
 
       - name: upload unit done marker (windows)
         uses: actions/upload-artifact@v4
@@ -273,7 +273,7 @@ jobs:
           CI_AGGREGATE_SLOT: ${{ steps.lane-evidence.outputs.leg }}
           CI_AGGREGATE_EVIDENCE_FILE: ${{ runner.temp }}/lane-evidence.json
           CI_AGGREGATE_SUCCESS_FILE: ${{ runner.temp }}/lane-success.json
-        run: node dev/scripts/ci-unit-done.mjs
+        run: node scripts/ci-unit-done.mjs
 
       - name: upload harness lane aggregate success marker
         uses: actions/upload-artifact@v4
@@ -289,7 +289,7 @@ jobs:
           CI_AGGREGATE_SLOT: ${{ steps.shard-evidence.outputs.index }}/3
           CI_AGGREGATE_EVIDENCE_FILE: ${{ runner.temp }}/shard-evidence.json
           CI_AGGREGATE_SUCCESS_FILE: ${{ runner.temp }}/shard-success.json
-        run: node dev/scripts/ci-unit-done.mjs
+        run: node scripts/ci-unit-done.mjs
 
       - name: upload Windows shard aggregate success marker
         if: ${{ steps.classify.outputs.lane == 'full' }}
@@ -321,7 +321,7 @@ jobs:
         env:
           NODE_GENERATION_LANE: linux
           NODE_GENERATION_EVIDENCE_FILE: ${{ runner.temp }}/node-generation-evidence.json
-        run: node dev/scripts/node-generation-ci.mjs
+        run: node scripts/node-generation-ci.mjs
 
       - name: upload sealed Node generation evidence (node-generation-linux)
         uses: actions/upload-artifact@v4
@@ -337,7 +337,7 @@ jobs:
       - name: write unit done marker (node-generation-linux)
         env:
           UNIT_DONE_UNIT: node-generation-linux
-        run: node dev/scripts/ci-unit-done.mjs
+        run: node scripts/ci-unit-done.mjs
 
       - name: upload unit done marker (node-generation-linux)
         uses: actions/upload-artifact@v4
@@ -352,7 +352,7 @@ jobs:
           CI_AGGREGATE_SLOT: linux
           CI_AGGREGATE_EVIDENCE_FILE: ${{ runner.temp }}/node-generation-evidence.json
           CI_AGGREGATE_SUCCESS_FILE: ${{ runner.temp }}/node-generation-success.json
-        run: node dev/scripts/ci-unit-done.mjs
+        run: node scripts/ci-unit-done.mjs
 
       - name: upload Node generation aggregate success marker (linux)
         uses: actions/upload-artifact@v4
@@ -383,7 +383,7 @@ jobs:
         env:
           NODE_GENERATION_LANE: windows
           NODE_GENERATION_EVIDENCE_FILE: ${{ runner.temp }}/node-generation-evidence.json
-        run: node dev/scripts/node-generation-ci.mjs
+        run: node scripts/node-generation-ci.mjs
 
       - name: upload sealed Node generation evidence (node-generation-windows)
         uses: actions/upload-artifact@v4
@@ -399,7 +399,7 @@ jobs:
       - name: write unit done marker (node-generation-windows)
         env:
           UNIT_DONE_UNIT: node-generation-windows
-        run: node dev/scripts/ci-unit-done.mjs
+        run: node scripts/ci-unit-done.mjs
 
       - name: upload unit done marker (node-generation-windows)
         uses: actions/upload-artifact@v4
@@ -414,7 +414,7 @@ jobs:
           CI_AGGREGATE_SLOT: windows
           CI_AGGREGATE_EVIDENCE_FILE: ${{ runner.temp }}/node-generation-evidence.json
           CI_AGGREGATE_SUCCESS_FILE: ${{ runner.temp }}/node-generation-success.json
-        run: node dev/scripts/ci-unit-done.mjs
+        run: node scripts/ci-unit-done.mjs
 
       - name: upload Node generation aggregate success marker (windows)
         uses: actions/upload-artifact@v4
