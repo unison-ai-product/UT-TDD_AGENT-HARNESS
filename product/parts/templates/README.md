@@ -6,11 +6,16 @@ issue: 676
 
 # port index: checked ZIP テンプレートの移植先
 
-`Vモデル設計ドキュメント_checked.zip` (repo root、gitignore 対象、PO 承認済み公開移植: issue #676) の `templates/NN_*.yaml` 57 本 (01〜53、96、102、108、109) を、本書で「slot source」か「optional」のどちらか一方だけに分類する (CANDIDATE-U-RCDEV-021)。分類の根拠は `dev/docs/governance/vmodel-document-disposition-catalog.md` の `target` 列であり、L2 (直接 source 無し) と L6 (既存テンプレートを正とする例外) は例外扱いとし、構成元は各テンプレート冒頭に記載する。
+`Vモデル設計ドキュメント_checked.zip` (repo root、gitignore 対象、PO 承認済み公開移植: issue #676) の `templates/NN_*.yaml` 57 本 (01〜53、96、102、108、109) を、本書で「slot source」か「optional」のどちらか一方だけに分類する (CANDIDATE-U-RCDEV-021)。分類の根拠は harness の `vmodel-document-disposition-catalog.md` の `target` 列であり、L2 (直接 source 無し) と L6 (既存テンプレートを正とする例外) は例外扱いとし、構成元は各テンプレート冒頭に記載する。
 
-## 1. slot source (required 21 slot、`product/parts/templates/design/` と `test-design/`)
+## 1. slot source (required 21 slot)
 
-「テンプレート file」の列は、本 repo の実 file 名である。bundle と Pack が使う名前 (`docs/templates/vmodel/<file>`) は変わらず、`src/setup/vmodel-template-writer.ts` が配置の行 (TPR-060〜074) で対応を引く。
+Pack では、テンプレートは本書と同じ `docs/templates/vmodel/` の直下にある。「テンプレート file」の列は harness の repo の名前で、次の 4 本だけは Pack での名前が違う。
+
+- `L9-integration-test-design.md`: Pack では `L8-integration-test-design.md` (v3.1 の番号)
+- `L10-system-test-design.md`: Pack では `L9-system-test-design.md` (v3.1 の番号)
+- `L11-ux-validation.md`: Pack では `L10-ux-validation.md` (v3.1 の番号)
+- `L12-trace-uat.md`: Pack では `L11-trace-uat.md` (v3.1 の番号)
 
 | slot (`doc_type_id`) | テンプレート file | zip source (ZIP-DOC-NNN) |
 | --- | --- | --- |
@@ -38,7 +43,7 @@ issue: 676
 
 21 slot の全てに、frontmatter の `doc_type_id` が一致するテンプレートが exactly 1 本ある (CANDIDATE-U-RCDEV-019)。`DOC-L2-SCREEN` は 04 基本設計書の画面節と `diagrams.yaml` の 画面遷移図 (semantic item catalog `d_screen`) から構成 (直接 source 無し)。`DOC-L6-FUNCTION-SPEC` の L6 雛形は `L6-function-spec.md` の 1 本である (7 必須要素と ZIP-DOC-024 の補足を持つ。旧 `docs/templates/design/L6-function-spec-template.md` は #2427 で統合した。Clean Pack では従来の artifact path `docs/templates/design/L6-function-spec-template.md` に出力する)。
 
-## 2. optional (27 本、`product/parts/templates/optional/`)
+## 2. optional (27 本、`optional/`)
 
 | zip 番号 | zip entry (decoded) | sha256 | disposition (根拠: disposition catalog) | テンプレート |
 | --- | --- | --- | --- | --- |
@@ -70,7 +75,7 @@ issue: 676
 | 108 | `108_リファクタリング設計書.yaml` | `sha256:a3fabe03164f4cf994f03d78aacc3375da0bc29b70242e5b64814116aaf3f59c` | merge → `dev/docs/process/modes/refactor.md` | `optional/108-refactoring-design.md` |
 | 109 | `109_QA診断・品質チェックリスト.yaml` | `sha256:d8f006a5f82f7ff26469818a73c3d6414077b3836c5db6233333d77c4a78496a` | merge → `dev/docs/process/gates.md` | `optional/109-qa-quality-checklist.md` |
 
-optional テンプレートの実体は `product/parts/templates/optional/NNN-<slug>.md` である (PR-T2 で移植)。ファイル名は zip 番号と英語の slug で作る。optional テンプレートは V-model の layer に束ねないため、frontmatter に `layer` / `doc_type_id` を持たず、`template_kind: optional` と provenance (`source_id`、zip entry、sha256) と disposition を持つ。
+optional テンプレートの実体は `optional/NNN-<slug>.md` である (PR-T2 で移植)。ファイル名は zip 番号と英語の slug で作る。optional テンプレートは V-model の layer に束ねないため、frontmatter に `layer` / `doc_type_id` を持たず、`template_kind: optional` と provenance (`source_id`、zip entry、sha256) と disposition を持つ。
 
 ## 3. 同梱しないもの (ADR-001)
 
@@ -78,5 +83,5 @@ zip `tools/*.py` (27 entry) と `requirements.txt` は同梱しない。検査�
 
 ## 4. 管理 yaml (第 2 の SSoT を作らない)
 
-`profiles.yaml` / `catalog.yaml` / `diagrams.yaml` / `traceability.yaml` / `wbs.yaml` は 別ファイルとして出荷しない。既存正本 (`dev/docs/governance/vmodel-document-scale-profiles.md` / `vmodel-document-catalog.md` / `vmodel-semantic-item-catalog.md`) へ merge する。この merge 作業は PR-T2 が所有する (CANDIDATE-U-RCDEV-025)。
+`profiles.yaml` / `catalog.yaml` / `diagrams.yaml` / `traceability.yaml` / `wbs.yaml` は 別ファイルとして出荷しない。harness の既存正本 (`vmodel-document-scale-profiles.md` / `vmodel-document-catalog.md` / `vmodel-semantic-item-catalog.md`) へ merge する。この merge 作業は PR-T2 が所有する (CANDIDATE-U-RCDEV-025)。
 
