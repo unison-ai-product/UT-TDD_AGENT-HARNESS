@@ -66,9 +66,9 @@ describe("移動 PR の revert (#3088 C-21)", { timeout: 180_000 }, () => {
       git(root, "checkout", "--quiet", "main");
       put(root, "src/a.ts", "export const at = null;\n");
       const advanced = commit(root, "fix: a");
-      git(root, "mv", NEW, "docs/design/harness/y.md");
+      mkdirSync(dirname(join(root, OLD)), { recursive: true });
+      git(root, "mv", NEW, OLD);
       put(root, "src/a.ts", `export const at = "${OLD}";\n`);
-      git(root, "mv", "docs/design/harness/y.md", OLD);
       commit(root, "revert by hand after main advanced");
       expect(check(advanced).ok).toBe(false);
     } finally {

@@ -12,7 +12,9 @@ set -euo pipefail
 # author / committer の email が noreply でなければ知らせる (commit は止めない)。CI の privacy scan は
 # push した commit の email の形を拒否するので、push の前なら amend で直せる (#3088 C-11)。値は表示しない。
 for ident in GIT_AUTHOR_IDENT GIT_COMMITTER_IDENT; do
-  email="$(git var "$ident" 2>/dev/null | sed -E 's/^.*<([^>]*)>.*$/\1/' || true)"
+  email="$(git var "$ident" 2>/dev/null || true)"
+  email="${email##*<}"
+  email="${email%%>*}"
   case "$email" in
     '' | *@users.noreply.github.com | noreply@* | no-reply@* | *@example.* | *.example | *.invalid | *.test | *.localhost) ;;
     *)
