@@ -14,13 +14,13 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { ensureDir } from "../shared/fs.ts";
-import { extractScopedVerdict } from "./blind-rereview.ts";
 import {
   isReviewAuthorship,
   isReviewFamily,
   type ReviewAuthorship,
   type ReviewFamily,
 } from "../shared/review-family.ts";
+import { extractScopedVerdict } from "./blind-rereview.ts";
 import { type ReviewContextNamespaces, strictReviewerDenial } from "./review-context-namespace.ts";
 import type { ReviewReceipt } from "./review-dispatch.ts";
 import {
