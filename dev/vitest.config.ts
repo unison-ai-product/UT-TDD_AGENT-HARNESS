@@ -12,6 +12,7 @@ const assertionRequiredExport = fileURLToPath(
 
 // testTimeout は既定 30 秒。GitHub Actions の Windows runner (CI=true かつ win32) だけ 90 秒にする。
 // Windows runner の速度のばらつきによる偽の timeout を避けるためで、local と Linux CI は 30 秒のまま。
+// hookTimeout も同じ値にする (Vitest の既定の 10 秒では、fixture を組む beforeAll が Windows CI で時間切れになる)。
 export function resolveVitestTestTimeoutMs(input: { ci?: string; platform: string }): number {
   return input.ci === "true" && input.platform === "win32" ? 90_000 : 30_000;
 }
@@ -33,6 +34,7 @@ export default defineConfig({
     include: ["dev/tests/**/*.test.ts"],
     exclude: ["node_modules/**", "dist/**", "coverage/**", ".git/**", "**/.ut-tdd/**"],
     testTimeout: resolveVitestTestTimeoutMs({ ci: process.env.CI, platform: process.platform }),
+    hookTimeout: resolveVitestTestTimeoutMs({ ci: process.env.CI, platform: process.platform }),
     ...(localMaxWorkers === undefined ? {} : { maxWorkers: localMaxWorkers }),
     setupFiles: ["dev/tests/windows-hide-setup.ts", "dev/tests/claude-probe-fence-setup.ts"],
     globalSetup: ["dev/tests/global-setup.ts"],
