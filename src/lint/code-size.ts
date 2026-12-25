@@ -27,6 +27,8 @@ export interface CodeSizeInput {
   baseline: CodeSizeBaseline;
   previousBaseline: CodeSizeBaseline | null;
   mergeBaseMeasures: CodeSizeBaseline | null;
+  /** 変更した baseline の file の merge-base の実測 (記録形)。行より小さければこちらが上限になる (#3088 C-09)。 */
+  changedBaseMeasures?: CodeSizeBaseline;
   renames: readonly CodeRename[];
 }
 
@@ -60,7 +62,6 @@ export interface CodeSizeFinding {
 export interface CodeSizeSummary {
   checked: number;
   over: number;
-  stale: number;
   baseline: number;
 }
 
@@ -89,7 +90,6 @@ export const CODE_SIZE_BASELINE_PATH = "docs/governance/code-size-baseline.json"
 
 const FUNCTION_LIMIT = CODE_SIZE_LIMITS.src.functionLines;
 const REQUIRED = "code-size-required";
-const STALE = "code-size-stale-baseline";
 const CLASS_CHANGED = "code-size-class-changed";
 const BASELINE_GROWN = "code-size-baseline-grown";
 const INITIAL_GROWN = "code-size-initial-baseline-grown";
@@ -382,36 +382,35 @@ const finding = (path: string, kind: string, reason: string): CodeSizeFinding =>
   reason,
 });
 
-/** 行 (baseline があればその値、無ければ class の上限) と関数超過量の許容値。 */
-function allowedValues(
+/**
+ * 行 (baseline があればその値、無ければ class の上限) と関数超過量の許容値。
+ * `base` があれば行との小さい方を取るので、減った分は書き換えずに上限へ反映される。
+ */
+export function allowedValues(
   codeClass: CodeClass,
   row: CodeSizeBaselineRow | undefined,
-): CodeSizeBaselineRow {
+  base?: CodeSizeBaselineRow,
+): { lines: number; functionExcess: number } {
+  const limit = CODE_SIZE_LIMITS[codeClass].lines;
+  const lines = row?.lines ?? limit;
+  const functionExcess = codeClass === "src" ? (row?.functionExcess ?? 0) : 0;
+  if (!row || !base) return { lines, functionExcess };
   return {
-    lines: row?.lines ?? CODE_SIZE_LIMITS[codeClass].lines,
-    functionExcess: codeClass === "src" ? (row?.functionExcess ?? 0) : 0,
+    lines: Math.min(lines, base.lines ?? limit),
+    functionExcess: Math.min(functionExcess, base.functionExcess ?? 0),
   };
 }
 
-function checkMeasure(measure: CodeMeasure, row: CodeSizeBaselineRow | undefined) {
-  const allowed = allowedValues(measure.codeClass, row);
-  const excess = measure.functionExcess ?? 0;
-  if (row) {
-    if (measure.lines > (allowed.lines ?? 0) || excess > (allowed.functionExcess ?? 0)) {
-      return [finding(measure.path, REQUIRED, "exceeds-baseline")];
-    }
-  } else if (measure.lines > CODE_SIZE_LIMITS[measure.codeClass].lines || excess > 0) {
-    return [finding(measure.path, REQUIRED, "new-file-over-limit")];
+function checkMeasure(
+  measure: CodeMeasure,
+  row: CodeSizeBaselineRow | undefined,
+  base?: CodeSizeBaselineRow,
+) {
+  const allowed = allowedValues(measure.codeClass, row, base);
+  if (measure.lines <= allowed.lines && (measure.functionExcess ?? 0) <= allowed.functionExcess) {
+    return [];
   }
-  if (!row) return [];
-  const recorded = recordForm(measure);
-  const same =
-    (row.lines ?? null) === recorded.lines &&
-    (row.functionExcess || null) === recorded.functionExcess;
-  if (same) return [];
-  const reason =
-    recorded.lines === null && recorded.functionExcess === null ? "within-limit" : "shrunk";
-  return [finding(measure.path, STALE, reason)];
+  return [finding(measure.path, REQUIRED, row ? "exceeds-baseline" : "new-file-over-limit")];
 }
 
 function previousRowOf(
@@ -473,11 +472,8 @@ export function analyzeCodeSize(input: CodeSizeInput): CodeSizeResult {
   const findings: CodeSizeFinding[] = [];
   if (measures.length === 0) findings.push(finding("src,tests", INPUT_UNREADABLE, "no-source"));
   for (const measure of measures) {
-    findings.push(...checkMeasure(measure, input.baseline[measure.path]));
-  }
-  const measuredPaths = new Set(measures.map((measure) => measure.path));
-  for (const path of Object.keys(input.baseline)) {
-    if (!measuredPaths.has(path)) findings.push(finding(path, STALE, "missing-file"));
+    const row = input.baseline[measure.path];
+    findings.push(...checkMeasure(measure, row, input.changedBaseMeasures?.[measure.path]));
   }
   for (const rename of input.renames) {
     const from = classifyCodeFile(rename.from);
@@ -499,7 +495,6 @@ export function analyzeCodeSize(input: CodeSizeInput): CodeSizeResult {
     summary: {
       checked: measures.length,
       over: count(REQUIRED),
-      stale: count(STALE),
       baseline: Object.keys(input.baseline).length,
     },
   };

@@ -129,7 +129,7 @@ describe("code size gate filesystem and git adapter candidate oracles", () => {
       expect(loadPreviousCodeSizeBaseline(root)).toEqual({ kind: "absent" });
       const result = checkCodeSize(root);
       expect(result.ok).toBe(true);
-      expect(hasMessage(result, "checked=1 over=0 stale=0 baseline=0")).toBe(true);
+      expect(hasMessage(result, "checked=1 over=0 baseline=0")).toBe(true);
     } finally {
       removeRepo(root);
     }
@@ -200,7 +200,7 @@ describe("code size gate filesystem and git adapter candidate oracles", () => {
         .toEqual({ kind: "found", renames: [{ from: oldPath, to: newPath }] });
       const result = checkCodeSize(root);
       expect(result.ok).toBe(true);
-      expect(hasMessage(result, "checked=1 over=0 stale=0 baseline=1")).toBe(true);
+      expect(hasMessage(result, "checked=1 over=0 baseline=1")).toBe(true);
     } finally {
       removeRepo(root);
     }

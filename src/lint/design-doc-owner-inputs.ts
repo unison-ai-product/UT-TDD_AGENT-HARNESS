@@ -4,8 +4,8 @@ import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
 import { dualRootDirs, listDualRootDocPaths } from "../shared/dual-root-docs.ts";
 import { logicalDocPath, logicalName } from "../shared/logical-scan.ts";
 import { pathAtCommit } from "../shared/path-at-commit.ts";
-import { boundedGit, mergeBaseCommit, showAtCommit } from "./bounded-git.ts";
-import { checkDesignDocOwners, type DesignDocOwnerDoc } from "./design-doc-owner.ts";
+import { boundedGit, changedSinceCommit, mergeBaseCommit, showAtCommit } from "./bounded-git.ts";
+import { checkDesignDocOwners, countOwners, type DesignDocOwnerDoc } from "./design-doc-owner.ts";
 
 export const DESIGN_DOC_OWNER_BASELINE_PATH = "dev/docs/governance/design-doc-owner-baseline.json";
 const ROOTS = ["docs/design", "docs/test-design"] as const;
@@ -43,6 +43,7 @@ function baselinePathAt(repoRoot: string, commit: string): string {
 export interface DesignDocOwnerBase {
   previous: string[] | null;
   baseTreeDocs: string[];
+  ownedAtBase?: string[];
 }
 
 /** 比較元の一覧 (導入 PR は null) と merge-base の tree の設計文書。読めなければ throw (fail-close)。 */
@@ -58,7 +59,16 @@ export function loadDesignDocOwnerBase(repoRoot: string): DesignDocOwnerBase {
   );
   if (tree === null) throw new Error("merge-base tree unreadable");
   const baseTreeDocs = tree.split("\n").filter((p) => p.endsWith(".md"));
-  return { previous: text === "absent" ? null : parseBaseline(text), baseTreeDocs };
+  const changed = changedSinceCommit(repoRoot, commit);
+  if (changed === null) throw new Error("changed files unreadable");
+  const ownedAtBase = baseTreeDocs
+    .filter((path) => changed.has(path))
+    .filter((path) => {
+      const body = showAtCommit(repoRoot, commit, path);
+      if (body === null) throw new Error("merge-base doc unreadable");
+      return body !== "absent" && countOwners(body).count > 0;
+    });
+  return { previous: text === "absent" ? null : parseBaseline(text), baseTreeDocs, ownedAtBase };
 }
 
 export function checkDesignDocOwnerRepo(
@@ -87,6 +97,7 @@ export function checkDesignDocOwnerRepo(
         grandfathered,
         previousGrandfathered: base.previous,
         baseTreeDocs: base.baseTreeDocs,
+        ownedAtBase: base.ownedAtBase,
       },
     });
     if (r.ok) return { messages: ["design-doc-owner - ok: owner は 1 名 (猶予を除く)"], ok: true };

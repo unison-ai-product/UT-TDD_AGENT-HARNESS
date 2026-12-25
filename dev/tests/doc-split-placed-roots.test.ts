@@ -107,7 +107,7 @@ describe("doc-split roots resolved by resolveVModelRoots (#2876)", () => {
   it("CANDIDATE-U-DSROOT-003: reports the same summary and finding kinds in both layouts", () => {
     const legacy = checkDocSplit(legacyRoot);
     const placed = checkDocSplit(placedRoot);
-    expect(legacy.messages.at(-1)).toBe("checked=7 over=1 stale=0 baseline=0");
+    expect(legacy.messages.at(-1)).toBe("checked=7 over=1 baseline=0");
     expect(placed.messages.at(-1)).toBe(legacy.messages.at(-1));
     const shape = (result: ReturnType<typeof checkDocSplit>) =>
       result.findings.map((item) => [item.path.replace(/^dev\//, ""), item.kind, item.reason]);
@@ -237,6 +237,6 @@ describe("doc-split across the root move history (#2876)", () => {
     const result = checkDocSplit(root);
     expect(result.findings).toEqual([]);
     expect(result.ok).toBe(true);
-    expect(result.messages.at(-1)).toBe("checked=2 over=0 stale=0 baseline=1");
+    expect(result.messages.at(-1)).toBe("checked=2 over=0 baseline=1");
   });
 });

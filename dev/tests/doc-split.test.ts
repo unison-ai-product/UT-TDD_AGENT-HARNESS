@@ -174,29 +174,41 @@ describe("doc split gate candidate oracles", () => {
     }
   });
 
-  it("U-DOCSPLIT-009: requires baseline updates for shrinkage", () => {
+  it("U-DOCSPLIT-009: passes shrinkage and caps regrowth at the merge-base measure", () => {
     const path = l6("baseline");
     const baseline = { [path]: { lines: 500, responsibilities: 20 } };
     for (const text of [documentText(499, 20), documentText(500, 19), documentText(499, 19)]) {
-      const result = analyze([source(path, text)], baseline);
-      expect(reasons(result, "doc-split-stale-baseline")).toContain("shrunk");
+      expect(analyze([source(path, text)], baseline).findings).toHaveLength(0);
+    }
+    const lowered = (text: string) =>
+      analyzeDocSplit({
+        sources: [source(path, text)],
+        baseline,
+        previousBaseline: baseline,
+        mergeBaseMeasures: null,
+        changedBaseMeasures: { [path]: { lines: 450, responsibilities: 18 } },
+        renames: [],
+        roots: ROOTS,
+      });
+    expect(lowered(documentText(450, 18)).findings).toHaveLength(0);
+    for (const text of [documentText(451, 18), documentText(450, 19)]) {
+      expect(reasons(lowered(text), "doc-split-required")).toContain("exceeds-baseline");
     }
   });
 
-  it("U-DOCSPLIT-010: retires baselines that reach the limit", () => {
+  it("U-DOCSPLIT-010: passes baselines that reach the limit", () => {
     const path = l6("baseline");
     const baseline = { [path]: { lines: 500, responsibilities: 20 } };
     for (const text of [documentText(400, 16), documentText(100, 3)]) {
-      const result = analyze([source(path, text)], baseline);
-      expect(reasons(result, "doc-split-stale-baseline")).toContain("within-limit");
+      expect(analyze([source(path, text)], baseline).findings).toHaveLength(0);
     }
   });
 
-  it("U-DOCSPLIT-011: rejects a baseline entry with no source file", () => {
+  it("U-DOCSPLIT-011: ignores a baseline entry with no source file", () => {
     const result = analyze([source(l6("present"), documentText(401, 1))], {
       [l6("gone")]: { lines: 500, responsibilities: 20 },
     });
-    expect(reasons(result, "doc-split-stale-baseline")).toContain("missing-file");
+    expect(result.findings).toHaveLength(1);
     expect(reasons(result, "doc-split-required")).toContain("new-doc-over-limit");
   });
 
@@ -207,9 +219,7 @@ describe("doc split gate candidate oracles", () => {
     expect(
       reasons(analyze([source(path, documentText(1301, 2))], baseline), "doc-split-required"),
     ).toContain("exceeds-baseline");
-    expect(
-      reasons(analyze([source(path, documentText(1299, 2))], baseline), "doc-split-stale-baseline"),
-    ).toContain("shrunk");
+    expect(analyze([source(path, documentText(1299, 2))], baseline).findings).toHaveLength(0);
     expect(analyze([source(path, documentText(1300, 100))], baseline).findings).toHaveLength(0);
   });
 
@@ -426,17 +436,14 @@ describe("doc split gate candidate oracles", () => {
       ),
     ).not.toHaveLength(0);
     expect(
-      reasons(
-        analyze(
-          [source(newPath, documentText(500, 20))],
-          { ...carried, [oldPath]: previous[oldPath] },
-          previous,
-          null,
-          [{ from: oldPath, to: newPath }],
-        ),
-        "doc-split-stale-baseline",
-      ),
-    ).toContain("missing-file");
+      analyze(
+        [source(newPath, documentText(500, 20))],
+        { ...carried, [oldPath]: previous[oldPath] },
+        previous,
+        null,
+        [{ from: oldPath, to: newPath }],
+      ).findings,
+    ).toHaveLength(0);
     for (const rename of [
       { from: oldPath, to: "docs/design/harness/L5-detailed-design/big.md" },
       { from: `${L7}L7-x-test-design.md`, to: `${L7}x-test-design.md` },

@@ -106,9 +106,14 @@ describe("design doc owner lint: checkDesignDocOwners", () => {
     ];
     expect(run(docs, [OK_PATH]).findings).toEqual([{ path: other, code: "down.owner_missing" }]);
   });
-  it("CANDIDATE-U-DOWN-014: owner を得た猶予の文書は baseline_stale、入力に無い一覧の path は無視", () => {
-    const r = run([okDoc], [OK_PATH, "dev/docs/design/harness/L6-function-design/gone.md"]);
-    expect(r.findings).toEqual([{ path: OK_PATH, code: "down.baseline_stale" }]);
+  it("CANDIDATE-U-DOWN-014: owner を得た猶予の文書は通し、merge-base で持っていた owner を消せば落とす", () => {
+    const listed = [OK_PATH, "dev/docs/design/harness/L6-function-design/gone.md"];
+    expect(run([okDoc], listed).findings).toEqual([]);
+    const removed = checkDesignDocOwners({
+      docs: [{ path: OK_PATH, text: fm("") }],
+      config: { ...config(listed, null, listed), ownedAtBase: [OK_PATH] },
+    });
+    expect(removed.findings).toEqual([{ path: OK_PATH, code: "down.owner_missing" }]);
   });
 });
 

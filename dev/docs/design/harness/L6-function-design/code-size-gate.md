@@ -100,12 +100,12 @@ git ls-files src dev/tests | grep -E '\.(ts|tsx|mts|cts)$' | grep -v '\.d\.ts$' 
 1. **`code-size-required`** (fail-close)。
    - `exceeds-baseline`: baseline に行があり、`lines` か `functionExcess` が行の値 (`null` なら class の上限、関数超過量は 0) より大きい。
    - `new-file-over-limit`: baseline に行が無く、`lines` が上限を超えるか `functionExcess` が 0 より大きい。
-2. **`code-size-stale-baseline`** (fail-close)。`required` に当たらず、baseline の行が記録形と一致しない。`shrunk` (値が縮んだ。同じ PR で行を減らす)、`within-limit` (記録形が行を持たない。行を消す)、`missing-file` (path が走査対象に無い。行を消す)。
+2. **減った分**: 行より小さい merge-base の実測がある変更 file は、その値を上限にする (class の上限より下げない)。減った分は finding にせず、baseline の行は書き換えなくてよい (#3088 C-09)。消えた path の行は無視する。
 3. **`code-size-class-changed`** (fail-close)。doc-split gate §6 の 3 と同じ。
 4. **`code-size-baseline-grown`**、**`code-size-initial-baseline-new-entry`**、**`code-size-initial-baseline-grown`**、**`code-size-baseline-base-unreadable`** (fail-close)。§5。
 5. **`code-size-input-unreadable`** (fail-close)。走査対象が 1 本も無い、または adapter が対象を読めなかった。入力が読めないことを違反なしと取り違えない。
 
-`ok` は上の finding が 0 件のときだけ true。finding は `path`、`kind`、`reason` の順で一意に並べる。出力は finding ごとのメッセージ (§7) と、末尾に `checked=<走査したファイル数> over=<required の件数> stale=<stale-baseline の件数> baseline=<baseline の行数>` を出す。
+`ok` は上の finding が 0 件のときだけ true。finding は `path`、`kind`、`reason` の順で一意に並べる。出力は finding ごとのメッセージ (§7) と、末尾に `checked=<走査したファイル数> over=<required の件数> baseline=<baseline の行数>` を出す。
 
 ## 7. 分割先の指示
 
@@ -151,14 +151,13 @@ git ls-files src dev/tests | grep -E '\.(ts|tsx|mts|cts)$' | grep -v '\.d\.ts$' 
 
 ### 9.1 baseline の縮小追従 (#2284、#2280 D)
 
-縮小は人の判断を要さない (§5 は縮小しか許さない) ので、`code-size-stale-baseline` の `shrunk` / `within-limit` / `missing-file` を直すためだけの追従 PR を要らなくする。増加は今までどおり人の判断で、generator は増加を書かない。
+減った分は gate が落とさない (§6)。`sync` は baseline の file を実測に合わせて整える任意の command である。増加は今までどおり人の判断で、generator は増加を書かない。
 
 - **入口**: `ut-tdd code-size sync`。実測 (§3) と現在の baseline から `shrinkCodeSizeBaseline` で新しい baseline を作り、`dev/docs/governance/code-size-baseline.json` だけに書く。`--dry-run` は書かず、変更の一覧だけを出す。
 - **縮める規則**: baseline の各行を、同じ path の実測の記録形 (`recordForm`) と比べる。(a) 記録形の `lines` が baseline の `lines` より小さい (`shrunk`) なら実測値に直す。(b) 記録形が `lines` も `functionExcess` も持たない (`within-limit`) なら行を消す。(c) path が走査対象に無い (`missing-file`) なら行を消す。ただし rename の `from` に当たる path の行は触れず、`untouched` に載せる (行の付け替えは人が行う、§5)。`functionExcess` も同じ向きで、実測値以下へ縮める。
 - **増やさない**: 実測が baseline の値を超える行 (`exceeds-baseline`)、`null` の行が非 `null` へ変わる場合、baseline に無い path は書き換えず追加もしない。baseline に行が無く上限を超える新規ファイル (`new-file-over-limit`) の path も `untouched` に載せる。これらは `untouched` に載せ、gate の finding として残る。増加の承認は baseline の行を人が編集する PR の review で行い、generator は代行しない。
-- **出力の形**: 1 行 1 path、path の昇順で、現行ファイルと同じ書式にする (並行 PR の衝突を減らし、`regenerate` と同様に決定的にする)。同じ入力へ 2 回かけても結果は同じで、`sync` の直後の `analyzeCodeSize` は、`untouched` に載った path を除いて `shrunk` / `within-limit` / `missing-file` を 1 件も出さない。`untouched` の path は gate の finding として残る (rename の `from` の行は `missing-file`、その `to` は行が無ければ `new-file-over-limit` になりうる)。
+- **出力の形**: 1 行 1 path、path の昇順で、現行ファイルと同じ書式にする (並行 PR の衝突を減らし、`regenerate` と同様に決定的にする)。同じ入力へ 2 回かけても結果は同じで、
 - **終了コード**: `untouched` が空なら 0、空でなければ 1 (gate がなお落ちるため)。縮小分は `untouched` があっても書く。
-- **gate の指示**: stale のメッセージ (§7) の末尾に `run: ut-tdd code-size sync` を付ける。
 
 Bun 負債の allowlist (`src/lint/runtime-portability.ts` の `BUN_*_DEBT_ALLOWLIST`) は同じ規則で縮める。ただし pin が TS の定数で、自動書き換えには JSON の登録簿への移行が先に要る。本節の範囲外とし、別の slice (#2284 の後続 AC) で扱う。
 

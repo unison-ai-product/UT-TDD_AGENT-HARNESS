@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
 import { dualRootDirs } from "../shared/dual-root-docs.ts";
 import { logicalRootDirs, toLogicalPath } from "../shared/logical-roots.ts";
-import { boundedGit, mergeBaseCommit, showAtCommit } from "./bounded-git.ts";
+import { boundedGit, changedSinceCommit, mergeBaseCommit, showAtCommit } from "./bounded-git.ts";
 import {
   analyzeCodeSize,
   CODE_SIZE_BASELINE_PATH,
@@ -192,6 +192,33 @@ function loadCurrentBaseline(repoRoot: string): ReturnType<typeof logicalBaselin
   }
 }
 
+/**
+ * 変更した baseline の file の merge-base の実測。merge-base に無い・上限内の file は両方 null。
+ * rename した file は元の path で引く。
+ */
+function loadChangedBaseMeasures(
+  repoRoot: string,
+  files: { actualPaths: Map<string, string>; renames: readonly CodeRename[] },
+  baseline: CodeSizeBaseline,
+): CodeSizeBaseline | null {
+  const commit = mergeBaseCommit(repoRoot);
+  const changed = commit === null ? null : changedSinceCommit(repoRoot, commit);
+  if (changed === null) return null;
+  const origin = new Map(
+    Object.keys(baseline)
+      .filter((path) => changed.has(files.actualPaths.get(path) ?? path))
+      .map((path) => [path, files.renames.find((item) => item.to === path)?.from ?? path]),
+  );
+  const measured = loadCodeSizeMergeBaseMeasures(repoRoot, [...origin.values()]);
+  if (measured.kind === "unreadable") return null;
+  return Object.fromEntries(
+    [...origin].map(([path, from]) => [
+      path,
+      measured.measures[from] ?? { lines: null, functionExcess: null },
+    ]),
+  );
+}
+
 /** finding と案内に出す path。走査した file、baseline の key の順に実際の path を引く。 */
 function shownPaths(
   repoRoot: string,
@@ -325,12 +352,28 @@ export function checkCodeSize(repoRoot: string): {
     });
     ok = false;
   }
+  const renames = renamed.kind === "found" ? renamed.renames : [];
+  const changedBaseMeasures = loadChangedBaseMeasures(
+    repoRoot,
+    { actualPaths: loaded.actualPaths, renames },
+    current?.baseline ?? {},
+  );
+  if (changedBaseMeasures === null) {
+    messages.push(`${CODE_SIZE_BASELINE_PATH}:code-size-baseline-base-unreadable:changed-files`);
+    adapterFindings.push({
+      path: CODE_SIZE_BASELINE_PATH,
+      kind: "code-size-baseline-base-unreadable",
+      reason: "changed-files",
+    });
+    ok = false;
+  }
   const input = {
     sources: loaded.sources,
     baseline: current?.baseline ?? {},
     previousBaseline,
     mergeBaseMeasures,
-    renames: renamed.kind === "found" ? renamed.renames : [],
+    changedBaseMeasures: changedBaseMeasures ?? {},
+    renames,
   };
   const result = analyzeCodeSize(input);
   messages.push(

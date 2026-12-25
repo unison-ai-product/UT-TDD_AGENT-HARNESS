@@ -65,3 +65,9 @@ export function showAtCommit(
   const file = fileAtCommit(repoRoot, commit, path);
   return file === null || file === "absent" ? file : file.text;
 }
+
+/** commit から作業木までに変わった path (rename は削除と追加に分ける)。読めなければ null。 */
+export function changedSinceCommit(repoRoot: string, commit: string): Set<string> | null {
+  const out = boundedGit(repoRoot, ["diff", "--no-renames", "--name-only", "-z", commit], "diff");
+  return out === null ? null : new Set(out.split("\0").filter((path) => path !== ""));
+}

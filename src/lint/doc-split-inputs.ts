@@ -14,7 +14,13 @@ import {
   type VModelRoots,
 } from "../shared/design-root.ts";
 import { placedDocId, resolveUniqueDualRootDoc } from "../shared/dual-root-docs.ts";
-import { boundedGit, fileAtCommit, mergeBaseCommit, showAtCommit } from "./bounded-git.ts";
+import {
+  boundedGit,
+  changedSinceCommit,
+  fileAtCommit,
+  mergeBaseCommit,
+  showAtCommit,
+} from "./bounded-git.ts";
 import {
   analyzeDocSplit,
   classifyDoc,
@@ -182,6 +188,31 @@ function previousDocSplitRoots(repoRoot: string): VModelRoots {
   return commit === null ? resolveVModelRoots(repoRoot) : rootsAtCommit(repoRoot, commit);
 }
 
+/** 変更した baseline の文書の merge-base の実測。merge-base に無い文書は 0。rename した文書は元の path で引く。 */
+function loadChangedBaseMeasures(
+  repoRoot: string,
+  renames: readonly DocRename[],
+  baseline: DocSplitBaseline,
+): DocSplitBaseline | null {
+  const commit = mergeBaseCommit(repoRoot);
+  const changed = commit === null ? null : changedSinceCommit(repoRoot, commit);
+  if (changed === null) return null;
+  const origin = Object.keys(baseline)
+    .filter((path) => changed.has(path))
+    .map((path) => [path, renames.find((item) => item.to === path)?.from ?? path] as const);
+  const measured = loadMergeBaseMeasures(
+    repoRoot,
+    origin.map(([, from]) => from),
+  );
+  if (measured.kind === "unreadable") return null;
+  return Object.fromEntries(
+    origin.map(([path, from]) => [
+      path,
+      measured.measures[from] ?? { lines: 0, responsibilities: 0 },
+    ]),
+  );
+}
+
 export function checkDocSplit(repoRoot: string): {
   messages: string[];
   ok: boolean;
@@ -210,21 +241,26 @@ export function checkDocSplit(repoRoot: string): {
   const renamed = loadRenamedDocs(repoRoot);
   if (renamed.kind === "unreadable") adapterFindings.push(baseUnreadable("renames"));
 
+  const renames = renamed.kind === "found" ? renamed.renames : [];
+  const changedBaseMeasures = loadChangedBaseMeasures(repoRoot, renames, baseline);
+  if (changedBaseMeasures === null) adapterFindings.push(baseUnreadable("changed-files"));
+
   const result = analyzeDocSplit({
     sources: loaded.sources,
     baseline,
     previousBaseline: previous.kind === "found" ? previous.baseline : null,
     mergeBaseMeasures,
-    renames: renamed.kind === "found" ? renamed.renames : [],
+    changedBaseMeasures: changedBaseMeasures ?? {},
+    renames,
     roots: resolveVModelRoots(repoRoot),
     previousRoots: previousDocSplitRoots(repoRoot),
   });
   const findings = [...result.findings, ...adapterFindings].sort(compareDocSplitFindings);
-  const { checked, over, stale } = result.summary;
+  const { checked, over } = result.summary;
   return {
     messages: [
       ...findings.map((item) => item.message),
-      `checked=${checked} over=${over} stale=${stale} baseline=${result.summary.baseline}`,
+      `checked=${checked} over=${over} baseline=${result.summary.baseline}`,
     ],
     ok: findings.length === 0,
     findings,

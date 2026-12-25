@@ -243,7 +243,7 @@ describe("doc split gate filesystem and git adapter candidate oracles", () => {
       const result = checkDocSplit(root);
       expect(result.ok).toBe(true);
       expect(hasFindingMessage(result)).toBe(false);
-      expect(hasMessage(result, "checked=1 over=0 stale=0 baseline=1")).toBe(true);
+      expect(hasMessage(result, "checked=1 over=0 baseline=1")).toBe(true);
     } finally {
       removeRepo(root);
     }
@@ -309,13 +309,13 @@ describe("doc split gate filesystem and git adapter candidate oracles", () => {
       const result = checkDocSplit(root);
       expect(result.ok).toBe(true);
       expect(hasFindingMessage(result)).toBe(false);
-      expect(hasMessage(result, "checked=1 over=0 stale=0 baseline=1")).toBe(true);
+      expect(hasMessage(result, "checked=1 over=0 baseline=1")).toBe(true);
     } finally {
       removeRepo(root);
     }
   });
 
-  it("U-DOCSPLIT-024(a): reports a missing-file finding when the baseline is not transferred", () => {
+  it("U-DOCSPLIT-024(a): does not carry an old row to the new path", () => {
     const oldPath = `${L6}big.md`;
     const newPath = `${L6}sub/big.md`;
     const root = initRepo({
@@ -329,7 +329,7 @@ describe("doc split gate filesystem and git adapter candidate oracles", () => {
 
       const result = checkDocSplit(root);
       expect(result.ok).toBe(false);
-      expect(hasMessage(result, "missing-file")).toBe(true);
+      expect(hasMessage(result, "doc-split-required")).toBe(true);
     } finally {
       removeRepo(root);
     }
@@ -394,7 +394,7 @@ describe("doc split gate filesystem and git adapter candidate oracles", () => {
       const result = checkDocSplit(root);
       expect(result.ok).toBe(true);
       expect(hasFindingMessage(result)).toBe(false);
-      expect(hasMessage(result, "checked=1 over=0 stale=0 baseline=0")).toBe(true);
+      expect(hasMessage(result, "checked=1 over=0 baseline=0")).toBe(true);
     } finally {
       removeRepo(root);
     }

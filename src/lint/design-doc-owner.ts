@@ -6,7 +6,6 @@ export type DesignDocOwnerCode =
   | "down.owner_missing"
   | "down.owner_multiple"
   | "down.frontmatter_unreadable"
-  | "down.baseline_stale"
   | "down.baseline_grew";
 
 export interface DesignDocOwnerFinding {
@@ -26,6 +25,8 @@ export interface DesignDocOwnerConfig {
   previousGrandfathered: readonly string[] | null;
   /** merge-base の tree にある設計文書の path。比較元が null (導入 PR) のとき、一覧の path はこの集合に含まれる必要がある。null は読めない扱いで fail-close。 */
   baseTreeDocs: readonly string[] | null;
+  /** 変更した文書のうち merge-base で owner を持っていた path。猶予の対象にしない (#3088 C-09)。 */
+  ownedAtBase?: readonly string[];
 }
 
 export interface DesignDocOwnerResult {
@@ -70,15 +71,14 @@ export function checkDesignDocOwners(input: {
   const findings: DesignDocOwnerFinding[] = [];
   // 一覧と文書は文書 ID (placedDocId) で照合する。#2237 の移動の前後で同じ文書は同じ ID になる。
   const grandfathered = new Set(input.config.grandfathered.map(placedDocId));
+  const owned = new Set((input.config.ownedAtBase ?? []).map(placedDocId));
   for (const doc of input.docs) {
     const { count, unreadable } = countOwners(doc.text);
     const id = placedDocId(doc.path);
     if (unreadable) findings.push({ path: doc.path, code: "down.frontmatter_unreadable" });
     else if (count >= 2) findings.push({ path: doc.path, code: "down.owner_multiple" });
-    else if (count === 0 && !grandfathered.has(id))
+    else if (count === 0 && (!grandfathered.has(id) || owned.has(id)))
       findings.push({ path: doc.path, code: "down.owner_missing" });
-    else if (count === 1 && grandfathered.has(id))
-      findings.push({ path: doc.path, code: "down.baseline_stale" });
   }
   const previous = input.config.previousGrandfathered;
   // 比較元が無い (導入 PR) ときは、merge-base の tree に既に有る文書だけを猶予の対象にする。

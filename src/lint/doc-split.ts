@@ -29,6 +29,8 @@ export interface DocSplitInput {
   baseline: DocSplitBaseline;
   previousBaseline: DocSplitBaseline | null;
   mergeBaseMeasures: DocSplitBaseline | null;
+  /** 変更した baseline の文書の merge-base の実測。行より小さければこちらが上限になる (#3088 C-09)。 */
+  changedBaseMeasures?: DocSplitBaseline;
   renames: readonly DocRename[];
   /** 走査した root。`resolveVModelRoots(repoRoot)` の結果を渡す (consumer-doc-split.md §2)。 */
   roots: VModelRoots;
@@ -57,7 +59,6 @@ export interface DocSplitFinding {
 export interface DocSplitSummary {
   checked: number;
   over: number;
-  stale: number;
   baseline: number;
 }
 
@@ -159,11 +160,19 @@ const loosens = (recorded: Measured, bound: Measured): boolean =>
   exceeds(recorded, bound) ||
   (bound.responsibilities !== null && recorded.responsibilities === null);
 
-const isSmaller = (value: Measured, limit: Measured): boolean =>
-  value.lines < limit.lines ||
-  (value.responsibilities !== null &&
-    limit.responsibilities !== null &&
-    value.responsibilities < limit.responsibilities);
+/** 行と merge-base の実測の小さい方。実測が上限内 (無い文書を含む) なら上限まで下がる。 */
+function lowered(recorded: Measured, base: Measured | undefined, limit: Measured): Measured {
+  if (!base) return recorded;
+  const bound = (row: number, measured: number, cap: number) =>
+    Math.min(row, Math.max(measured, cap));
+  return {
+    lines: bound(recorded.lines, base.lines, limit.lines),
+    responsibilities:
+      recorded.responsibilities === null || limit.responsibilities === null
+        ? recorded.responsibilities
+        : bound(recorded.responsibilities, base.responsibilities ?? 0, limit.responsibilities),
+  };
+}
 
 function kebab(name: string): string {
   const slug = name
@@ -257,6 +266,7 @@ function documentFindings(
   measures: readonly DocMeasure[],
   baseline: DocSplitBaseline,
   context: MessageContext,
+  changedBase: DocSplitBaseline,
 ): DocSplitFinding[] {
   const findings: DocSplitFinding[] = [];
   for (const measure of measures) {
@@ -268,18 +278,9 @@ function documentFindings(
     });
     if (recorded === undefined) {
       if (exceeds(measure, limit)) findings.push(required("new-doc-over-limit", limit));
-    } else if (exceeds(measure, recorded)) {
-      findings.push(required("exceeds-baseline", recorded));
-    } else if (!exceeds(measure, limit)) {
-      findings.push(docSplitFinding(measure.path, "doc-split-stale-baseline", "within-limit"));
-    } else if (isSmaller(measure, recorded)) {
-      findings.push(docSplitFinding(measure.path, "doc-split-stale-baseline", "shrunk"));
-    }
-  }
-  const present = new Set(measures.map((measure) => measure.path));
-  for (const path of Object.keys(baseline)) {
-    if (!present.has(path)) {
-      findings.push(docSplitFinding(path, "doc-split-stale-baseline", "missing-file"));
+    } else {
+      const bound = lowered(recorded, changedBase[measure.path], limit);
+      if (exceeds(measure, bound)) findings.push(required("exceeds-baseline", bound));
     }
   }
   return findings;
@@ -369,7 +370,12 @@ export function analyzeDocSplit(input: DocSplitInput): DocSplitResult {
       : [];
   const findings = [
     ...unreadable,
-    ...documentFindings(measures, input.baseline, { roots, splitOf }),
+    ...documentFindings(
+      measures,
+      input.baseline,
+      { roots, splitOf },
+      input.changedBaseMeasures ?? {},
+    ),
     ...classChangeFindings(input.renames, {
       previous: input.previousRoots ?? roots,
       current: roots,
@@ -383,7 +389,6 @@ export function analyzeDocSplit(input: DocSplitInput): DocSplitResult {
     summary: {
       checked: measures.length,
       over: count("doc-split-required"),
-      stale: count("doc-split-stale-baseline"),
       baseline: Object.keys(input.baseline).length,
     },
   };

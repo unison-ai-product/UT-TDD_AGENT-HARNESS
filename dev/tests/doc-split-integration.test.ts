@@ -256,7 +256,7 @@ describe("doc-split live repository and CLI integration candidates", () => {
       .reduce((sum, root) => sum + countMarkdownFiles(root), 0);
     const expectedBaseline = Object.keys(liveBaseline ?? {}).length;
     expect(result.messages).toContain(
-      `checked=${expectedChecked} over=0 stale=0 baseline=${expectedBaseline}`,
+      `checked=${expectedChecked} over=0 baseline=${expectedBaseline}`,
     );
   });
 

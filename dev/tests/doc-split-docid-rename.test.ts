@@ -114,7 +114,7 @@ describe("文書 ID による引き継ぎ (CANDIDATE-U-DOCSPLIT-031)", () => {
     repo(() => move(NEW));
     expectNoGitRename();
     expect(loadRenamedDocs(root)).toEqual({ kind: "found", renames: [{ from: OLD, to: NEW }] });
-    expect(messages()).toEqual({ ok: true, text: "checked=1 over=0 stale=0 baseline=1" });
+    expect(messages()).toEqual({ ok: true, text: "checked=1 over=0 baseline=1" });
   });
 
   it("CANDIDATE-U-DOCSPLIT-031: (b) 行数が増えた移動は baseline の引き上げ", () => {
@@ -184,7 +184,7 @@ describe("文書 ID による引き継ぎ (CANDIDATE-U-DOCSPLIT-031)", () => {
         { from: L12, to: L12_NEW },
       ],
     });
-    expect(messages()).toEqual({ ok: true, text: "checked=2 over=0 stale=0 baseline=2" });
+    expect(messages()).toEqual({ ok: true, text: "checked=2 over=0 baseline=2" });
   });
 
   it("CANDIDATE-U-DOCSPLIT-031: (f)+(h) R の組があっても 1 対 1 でない ID は組にしない", () => {

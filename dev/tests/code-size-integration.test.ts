@@ -236,7 +236,7 @@ describe("code-size live repository and CLI integration candidates", () => {
     expect
       .soft(result.messages)
       .toContain(
-        `checked=${checked} over=0 stale=0 baseline=${Object.keys(liveBaseline ?? {}).length}`,
+        `checked=${checked} over=0 baseline=${Object.keys(liveBaseline ?? {}).length}`,
       );
   });
 
