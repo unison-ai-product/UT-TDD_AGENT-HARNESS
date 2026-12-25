@@ -54,7 +54,7 @@ setup が作るもの:
 
 作られたファイルは、確認してから commit してください。
 
-`.github/ISSUE_TEMPLATE/` や `.editorconfig` のように使わないファイルは、人の判断で消して commit してかまいません。残りの生成物を commit してあれば、生成 CI の setup は消したファイルを作り直しません。ただし、`AGENTS.md`、`CLAUDE.md`、`.claude/CLAUDE.md`、`.claude/settings.json`、`.codex/`、`ut-tdd.project.json`、`.gitignore`、`.github/workflows/harness-check.yml` はハーネスが動くのに必要なので消さないでください。版上げでは無いファイルがもう一度作られます。使わないものは、消したまま commit してください。
+`.github/ISSUE_TEMPLATE/` や `.editorconfig` のように使わないファイルは、人の判断で消して commit してかまいません。残りの生成物を commit してあれば、生成 CI の setup は消したファイルを作り直しません。ただし、`AGENTS.md`、`CLAUDE.md`、`.claude/CLAUDE.md`、`.claude/settings.json`、`.codex/`、`ut-tdd.project.json`、`.gitignore`、`.github/workflows/harness-check.yml` はハーネスが動くのに必要なので消さないでください。版上げと、同じ版の流し直しでは、無いファイルがもう一度作られます。使わないものは、消したまま commit してください。
 
 release asset からの導入 (`--consumer-runtime-release`) は `--solo` だけに対応しています (`--team` や `--dry-run` と一緒に指定すると exit 1 で止まります)。
 チーム開発で使う場合は、上の手順で導入したあとに、launcher で次を実行します。まず `--dry-run` を付けて書き込む内容を確かめ、問題なければ `--dry-run` を外して実行してください。
@@ -113,7 +113,7 @@ GitHub で Pack リポジトリを **Watch → Custom → Releases** に設定�
    node <フォルダ>/<版>.ut-tdd.mjs setup --solo --consumer-runtime-release <フォルダ> --expected-consumer-digest <consumer anchor>
    ```
 
-   成功すると exit 0 で終わり、`.ut-tdd/runtime/activation/active.json` が新しい版を指します。同じ版を指定した場合は `already-installed` で終わり、bundle、`active.json`、履歴は変わりません。ただし、まだ書き換えていない旧い guard 登録が `.claude/settings.json` に残っている場合は、その登録だけを書き換えます。この書き換えを確定できなかった場合は `consumer_runtime_indeterminate` で止まります (下の「Claude の guard 登録の書き換え」)。
+   成功すると exit 0 で終わり、`.ut-tdd/runtime/activation/active.json` が新しい版を指します。同じ版を指定した場合は `already-installed` で終わり、bundle、`active.json`、履歴は変わりません。ただし、版上げと同じく、まだ書き換えていない旧い hook の登録と生成物 (下の「setup は、次の順で進みます」の最後の 2 項) は書き直します。書いたファイルは `+` で表示されます。hook の登録の書き換えを確定できなかった場合は `consumer_runtime_indeterminate` で止まります (下の「Claude の guard 登録の書き換え」)。
 3. §2 の動作確認チェックリストを実行します (最低限、`node .ut-tdd/bin/ut-tdd.mjs doctor --setup-smoke` が `OK (checked=23, failed=0)` になること)。
 4. setup が `+` で表示したファイルと `git status` の差分を確認し、版上げだけの 1 つの commit にします。commit しないと、生成 CI の差分検査で止まります。
 
@@ -123,12 +123,12 @@ setup は、次の順で進みます。
 - 新しい版の bundle を、旧版とは別の場所に作り、検証します。
 - 検証がすべて通った後にだけ、`active.json` を 1 回の rename で新しい版へ切り替えます。
 - `.ut-tdd/bin/ut-tdd.mjs` は書き換えません。
-- `active.json` の切り替えが成功した後に、`.claude/settings.json` の旧い guard 登録を書き換えます (下の「Claude の guard 登録の書き換え」)。
-- 続けて、`AGENTS.md` / `CLAUDE.md` / `.claude/CLAUDE.md` の管理ブロックと `.gitignore` の管理範囲を新しい版の内容にし、無くなっている生成ファイルを作り直します。管理ブロックの外と、既にあるほかのファイルは変えません。
+- `active.json` の切り替えが成功した後に、`.claude/settings.json` の旧い guard 登録と、`.claude/settings.json` / `.codex/hooks.json` の記録用 hook の旧い timeout を書き換えます (下の「Claude の guard 登録の書き換え」)。
+- 続けて、`AGENTS.md` / `CLAUDE.md` / `.claude/CLAUDE.md` の管理ブロックと `.gitignore` の管理範囲を新しい版の内容にし、無くなっている生成ファイルを作り直し、生成 CI の版の指定を合わせます。harness の hook が 1 つも無い `.claude/settings.json` / `.codex/hooks.json` には hook を追記します。管理ブロックの外と、既にあるほかのファイルは変えません。
 
 `active.json` の切り替えより前に失敗した場合は、`active.json` は切り替わらず、旧版がそのまま動きます。切り替えの後に失敗した場合 (後始末や fsync の失敗など) と、旧版へ復元できなかった場合は、`consumer_runtime_indeterminate` で止まります。このとき `active.json` が新しい版を指したままのことがあり、どちらの版が動くかは保証しません。下の表のとおり、同じコマンドを繰り返さずに人に渡してください。
 
-**Claude の guard 登録の書き換え**: 版上げのとき、`.claude/settings.json` の `hooks.PreToolUse` にある、canary.7 が生成した `agent-guard` と `work-guard` の登録 (旧版の標準の形と完全に一致するもの 2 つ) だけを、新しい形に書き換えます。利用者が書いた entry、その範囲の外の bytes (インデント、キーの順、改行を含む)、ファイルの mode は変わりません。設定がない場合、対象の登録がない場合、すでに新しい形の場合は、何も書き込みません。書き換えの前に元の内容を照合し、更新の途中でこのファイルが別に書き換えられたことを検出した場合は、利用者の変更を保ったまま `consumer_runtime_indeterminate` で止まります。同じ版を指定して流し直したときも、まだ書き換えていない旧い登録があれば同じ処理を行います。
+**Claude の guard 登録の書き換え**: 版上げのとき、`.claude/settings.json` の `hooks.PreToolUse` にある、canary.7 が生成した `agent-guard` と `work-guard` の登録 (旧版の標準の形と完全に一致するもの 2 つ) だけを、新しい形に書き換えます。利用者が書いた entry、その範囲の外の bytes (インデント、キーの順、改行を含む)、ファイルの mode は変わりません。設定がない場合、対象の登録がない場合、すでに新しい形の場合は、何も書き込みません。書き換えの前に元の内容を照合し、更新の途中でこのファイルが別に書き換えられたことを検出した場合は、利用者の変更を保ったまま `consumer_runtime_indeterminate` で止まります。記録用 hook は、旧版の標準の形と一致する登録の `timeout` の値だけを、同じ方法で書き換えます。初回の導入と、同じ版を指定して流し直したときも、まだ書き換えていない旧い登録があれば同じ処理を行います。
 
 **旧版の残し方**: 切り替え後も、旧版の bundle は消さずに残ります。残す世代数の上限と、古い版の掃除はまだ決めていません ([#481](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/481))。
 
