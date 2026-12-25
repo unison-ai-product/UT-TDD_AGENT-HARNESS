@@ -146,7 +146,10 @@ function emitHookAndProgressFeedback(db: HarnessDb, ctx: EmitContext): void {
       plan_id: String(hook.plan_id ?? ""),
       source_table: "hook_events",
       source_id: id,
-      source_generation: ctx.makeId("feedback-generation", `hook_events:${id}:memory_promotion_missed`),
+      source_generation: ctx.makeId(
+        "feedback-generation",
+        `hook_events:${id}:memory_promotion_missed`,
+      ),
       source_color: "",
       signal_type: "memory_promotion_missed",
       severity: "info",
@@ -176,7 +179,10 @@ function emitHookAndProgressFeedback(db: HarnessDb, ctx: EmitContext): void {
           ? `continue recovery workflow for ${artifactPath}: ${recoveryPlanIds}`
           : `run linked tests or add test evidence for ${artifactPath}: ${reason}`;
     ctx.push({
-      feedback_event_id: ctx.makeId("feedback:artifact-progress", `${artifactPath}:${color}:${state}`),
+      feedback_event_id: ctx.makeId(
+        "feedback:artifact-progress",
+        `${artifactPath}:${color}:${state}`,
+      ),
       finding_id: "",
       plan_id: "",
       source_table: "artifact_progress",

@@ -13,6 +13,6 @@
   "dev/docs/test-design/harness/L7-unit/L7-agent-guard-delegation-boundary-test-design.md": { "lines": 173, "responsibilities": 15 },
   "dev/docs/test-design/harness/L7-unit/L7-release-consumer-dev-start-test-design.md": { "lines": 223, "responsibilities": 5 },
   "dev/docs/test-design/harness/L7-unit/L7-session-start-order-test-design.md": { "lines": 74, "responsibilities": 6 },
-  "dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md": { "lines": 2846, "responsibilities": 126 },
+  "dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md": { "lines": 2806, "responsibilities": 126 },
   "dev/docs/test-design/harness/L7-unit/L7-vmodel-pair-map-test-design.md": { "lines": 114, "responsibilities": 19 }
 }
