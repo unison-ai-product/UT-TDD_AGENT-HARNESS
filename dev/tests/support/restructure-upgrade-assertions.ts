@@ -1,3 +1,9 @@
+import {
+  guardBootstrapHookArgs,
+  hookTimeoutSeconds,
+  previousGuardBootstrapHookArgs,
+} from "../../../src/lint/project-hook.ts";
+
 type GuardEntry = { hooks: Array<Record<string, unknown>>; [key: string]: unknown };
 export type GuardSettings = {
   hooks: { PreToolUse: GuardEntry[]; [key: string]: unknown };
@@ -18,6 +24,78 @@ export function changeFirstGuard<T extends GuardSettings>(
       ),
     },
   } as T;
+}
+
+/** 現行の guard 登録を持つ consumer の settings。 */
+export function currentGuardSettings() {
+  return {
+    acceptanceSeed: "kept",
+    permissions: { allow: ["a"] },
+    hooks: {
+      PreToolUse: [
+        {
+          matcher: "Agent|Task",
+          hooks: [
+            {
+              type: "command",
+              command: "node",
+              args: [...guardBootstrapHookArgs("agent-guard")],
+              timeout: hookTimeoutSeconds("agent-guard"),
+              onFailure: "block",
+              statusMessage: "agent-guard: generic subagent type and model check",
+            },
+          ],
+        },
+        {
+          matcher: "Edit|Write|MultiEdit",
+          hooks: [
+            {
+              type: "command",
+              command: "node",
+              args: [...guardBootstrapHookArgs("work-guard")],
+              timeout: hookTimeoutSeconds("work-guard"),
+              onFailure: "block",
+              statusMessage: "work-guard: foreign edit protection",
+            },
+          ],
+        },
+      ],
+    },
+  };
+}
+
+/** canary.14 が導入した guard 登録。版上げが現行の登録へ移す。 */
+export function priorGuardSettings(): GuardSettings {
+  const priorSettings = currentGuardSettings() as GuardSettings;
+  priorSettings.hooks.PreToolUse = [
+    {
+      matcher: "Agent|Task",
+      hooks: [
+        {
+          type: "command",
+          command: "node",
+          args: [...previousGuardBootstrapHookArgs("agent-guard")],
+          timeout: 60,
+          onFailure: "block",
+          statusMessage: "agent-guard: generic subagent type and model check",
+        },
+      ],
+    },
+    {
+      matcher: "Edit|Write|MultiEdit",
+      hooks: [
+        {
+          type: "command",
+          command: "node",
+          args: [...previousGuardBootstrapHookArgs("work-guard")],
+          timeout: 60,
+          onFailure: "block",
+          statusMessage: "work-guard: foreign edit protection",
+        },
+      ],
+    },
+  ];
+  return priorSettings;
 }
 
 export type FreshInstall = { records: Map<string, string>; texts: Record<string, string> };
