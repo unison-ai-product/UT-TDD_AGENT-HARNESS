@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readCiAggregateArtifacts } from "../../src/github/ci-aggregate-artifact-reader.ts";
-import { admitNodeGenerationAggregate } from "../../src/lint/node-generation-ci-policy.ts";
+import { admitNodeGenerationAggregate } from "../../src/runtime/node-generation-ci-policy.ts";
 import {
   admitWindowsShardAggregate,
   type WindowsShardAggregateInput,

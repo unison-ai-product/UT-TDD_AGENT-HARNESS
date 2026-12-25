@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { admitNodeGenerationAggregate } from "../../src/lint/node-generation-ci-policy.ts";
+import { admitNodeGenerationAggregate } from "../../src/runtime/node-generation-ci-policy.ts";
 import { resolveAggregateSlots } from "../../src/github/ci-aggregate-attempt-resolution.ts";
 import { readCiAggregateArtifacts } from "../../src/github/ci-aggregate-artifact-reader.ts";
 

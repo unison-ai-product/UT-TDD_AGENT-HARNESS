@@ -3,7 +3,7 @@ import {
   admitNodeGenerationAggregate as admitNodeGenerationAggregateBase,
   type NodeGenerationCiEvidence,
   type NodeGenerationCiExpectedBinding,
-} from "../../src/lint/node-generation-ci-policy.ts";
+} from "../../src/runtime/node-generation-ci-policy.ts";
 
 const revision = "a".repeat(40);
 const artifactDigest = `sha256:${"b".repeat(64)}`;
