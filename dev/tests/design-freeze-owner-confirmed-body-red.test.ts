@@ -271,7 +271,7 @@ describe("design freeze owner gate: confirmed 文書の本文保護 (issue #2784
   });
 
   it("CANDIDATE-U-DFRZ-016: L8 以降・L10・内容を変えない改名・削除・追加は本文保護の対象外", () => {
-    const l10 = "docs/design/harness/L10-ux/x.md";
+    const l10 = "docs/design/harness/L10-ux/x.md"; // v3.1 の番号のまま残す経過措置の path (O-08)
     const l8 = "docs/test-design/harness/L8-x-test-design.md";
     withRepo(
       {

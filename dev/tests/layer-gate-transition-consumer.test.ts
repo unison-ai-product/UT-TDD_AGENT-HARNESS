@@ -155,9 +155,9 @@ describe("final v2 gates on an old-placement consumer", () => {
 
   it.each([
     ["G8", "docs/process/l8-discrepancy-register.yaml"],
-    ["G9", "docs/test-design/L8-integration-test-design.md"],
-    ["G10", "docs/test-design/L9-system-test-design.md"],
-    ["G11", "docs/test-design/L10-ux-validation-test-design.md"],
+    ["G9", "docs/test-design/L8-integration-test-design.md"], // v3.1 の番号の導入先の path
+    ["G10", "docs/test-design/L9-system-test-design.md"], // v3.1 の番号の導入先の path
+    ["G11", "docs/test-design/L10-ux-validation-test-design.md"], // v3.1 の番号の導入先の path
     ["G12", "docs/test-design/L12-acceptance-test-design.md"],
     ["G13", "docs/process/evidence/g13-post-deploy-verification-design.md"],
   ])("rejects consumer %s when its required target is absent", (gate, path) => {
