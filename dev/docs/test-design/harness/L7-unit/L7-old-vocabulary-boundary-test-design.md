@@ -17,7 +17,7 @@ issue: 2419
 >
 > 本改訂 r6 (2026-12-24、Issue #2419) は、対の L6 の r6 に合わせて、CANDIDATE-U-TPREG-031 (導入先へ届く名前の列) を足す。ほかの刺激と期待結果は変えない。非著者 family の review を受けるまで、対の L6 と共に status を draft とする。
 
-対になる設計文書は `dev/docs/design/harness/L6-function-design/old-vocabulary-boundary.md` (§2 語彙と一致の境界、§4 関数契約)。`dev/docs/test-design/harness/L7-unit/L7-target-placement-registry-test-design.md` の §6 にあった oracle (015〜018) を、行数の上限 (400 行) のために本書へ移し、019・020 を足した。これら 6 件の刺激と期待結果は凍結済みのまま正式 oracle に昇格する。r4 で足した 021〜025 は、Red のテストを足す commit で候補から正式 ID (`U-TPREG-021..025`) に昇格した。番号・刺激・期待結果は昇格の前後で変えていない。030 と 031 は候補のまま残す。021〜025 と 030・031 のテストは `dev/tests/ac082-vocabulary-boundary.test.ts` が引用する。
+対になる設計文書は `dev/docs/design/harness/L6-function-design/old-vocabulary-boundary.md` (§2 語彙と一致の境界、§4 関数契約)。`dev/docs/test-design/harness/L7-unit/L7-target-placement-registry-test-design.md` の §6 にあった oracle (015〜018) を、行数の上限 (400 行) のために本書へ移し、019・020 を足した。これら 6 件の刺激と期待結果は凍結済みのまま正式 oracle に昇格する。r4 で足した 021〜025 は、Red のテストを足す commit で候補から正式 ID (`U-TPREG-021..025`) に昇格した。番号・刺激・期待結果は昇格の前後で変えていない。030 と 031 は候補のまま残す。021〜025 と 030・031 のテストは、AC-082 の検査器を直す後続の変更 (#2419) で `dev/tests/ac082-vocabulary-boundary.test.ts` に足す。
 
 ## 1. AC-082 (a) の旧語の検査
 
