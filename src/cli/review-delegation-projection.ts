@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { resolveRepositoryRoot } from "../feedback/repository-root.ts";
 import { projectReviewVerdict } from "../feedback/review-attestation.ts";
 import {
@@ -47,6 +47,15 @@ export function namespaceRefusal(
   return { executed: false, exit_code: 1, signal: null, review: { ok: false, reason } };
 }
 
+/** 審査者が書いた本文。無ければ undefined (projection が欠落として拒否する)。 */
+function readVerdictBody(path: string): string | undefined {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return undefined;
+  }
+}
+
 /** 子 process の終了後に verdict を projection し、strict なら attempt の作業 file を片付ける。 */
 export function projectDelegatedReview(input: {
   readonly plan: AdapterPlan;
@@ -67,9 +76,9 @@ export function projectDelegatedReview(input: {
       reviewerEnv: input.childEnv,
     });
     const reviewer = { provider: plan.provider, model: plan.model ?? "unknown" };
-    if (input.childStatus === 0 && existsSync(review.verdictFile)) {
+    const body = input.childStatus === 0 ? readVerdictBody(review.verdictFile) : undefined;
+    if (body !== undefined) {
       const envelope = reviewVerdictEnvelope(review.request, reviewer, review.attempt);
-      const body = readFileSync(review.verdictFile, "utf8");
       writeFileSync(review.verdictFile, sealReviewVerdict(envelope, body), "utf8");
     }
     const result = projectReviewVerdict({
