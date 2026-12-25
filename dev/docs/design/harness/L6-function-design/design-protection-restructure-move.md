@@ -243,7 +243,7 @@ interface RestructureMovePin {
 - gate の判定の code は、CI で head 側の checkout から実行される (本体と同じ信頼の境界)。§4 の gate の module の規則は、head 側の gate が自分の file を検査するものなので、成り立つのは「判定の code は正直で、データ (pin など) だけを変えた」場合までである。本書は信頼のモデルを本体より強くしない。gate の code そのものを変える PR は、本体と同じく通常の実装 PR の review で扱う。
 - gate は codemod を、`dev/scripts/` の入口を起動する subprocess として port 越しに呼ぶ。`src/github/` から `dev/scripts/` を import しない (層の向きを変えない)。CI の checkout は `fetch-depth: 0` なので、移動表の `base_commit` の object を読める。
 - 手編集の一覧を直すたびに、一覧の版上げ・本書の pin の行の契約 PR (凍結の PR と同じ文書 PR にまとめてよい)・定数の実装 PR が要る。そのため一覧は、pin を有効にする前に、使い捨ての branch (#2323 のリハーサルと同じ形) で移動 PR を Green まで収束させて確定し、その後に 1 回だけ pin を置く。
-- 移動 PR の merge の後で移動を戻すことは、通常の revert PR ではできない (保護対象の変更を含む実装 PR として BLOCK)。戻すときは、逆向きの移動表を新しく凍結し、本書の手順で新しい pin を置く。
+- 移動 PR の merge の後で移動を戻すときは、通常の revert PR を使う。gate は、違反した path を `main` の first parent 上で最後に変えた commit を求め、PR の差分がその commit の完全な逆差分 (全 path の mode と blob が一致) なら通す (`src/github/design-protection-revert.ts`)。移動の後に同じ file が変わっていて完全な逆差分にならないときは、従来どおり BLOCK し、逆向きの移動表と新しい pin で戻す。
 - 層番号が変わる移動を含む表の pin は、§5 の「実施層の振り直し」の実装が `main` に入ってから、許可した pin の一覧に載せる。gate の module は記帳の path ではないので (`src/github/design-protection.ts` を除く)、実装は `T0` より前に入れる。
 - 移動表が、自分の置き場 (`moveTablePath`) や手編集の一覧の置き場を移動する場合、codemod が pin の path の文字列を書き換え、`B` の tree で見つからず `restructure-table-missing` で止まる (fail-close)。そのような表は本書の対象にしない。
 - 移動 PR の merge の後の `main` は、`executed_at_layer` が振り直し済みなので、`test-design-naming` の違反を持ち越さない。表示名の振り直しの PR を待つ間も、doctor の例外は要らない。

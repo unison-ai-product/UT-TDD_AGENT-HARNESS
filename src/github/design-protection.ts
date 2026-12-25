@@ -18,6 +18,7 @@ import {
   type DesignFreezeOwnerGateResult,
 } from "./design-freeze-owner.ts";
 import { evaluateRetirement, type RetirementResult } from "./design-protection-retirement.ts";
+import { findExactRevert } from "./design-protection-revert.ts";
 
 import {
   type GitChange,
@@ -78,6 +79,8 @@ export interface DesignProtectionResult {
   error?: { code: string; detail: string };
   restructure?: RestructureResult;
   retirement?: RetirementResult;
+  /** この PR が完全に取り消す、main に入った commit。 */
+  revertOf?: string;
 }
 
 interface DesignProtectionPaths {
@@ -198,14 +201,23 @@ export function checkDesignProtection(input: {
     restructure: { evaluated: false, reasons: [] },
   };
   if (classification !== "implementation" || violations.length === 0) return result;
+  const headCommit = resolveCommit(input.git, input.headRef);
+  const mergeBase = resolveMergeBase(
+    input.git,
+    resolveCommit(input.git, input.baseRef),
+    headCommit,
+  );
+  const revertOf = findExactRevert({
+    git: input.git,
+    mergeBase,
+    headCommit,
+    violationPath: violations[0].from ?? violations[0].path,
+  });
+  if (revertOf) return { ...result, ok: true, violations: [], revertOf };
   const retirement = evaluateRetirement({
     git: input.git,
-    mergeBase: resolveMergeBase(
-      input.git,
-      resolveCommit(input.git, input.baseRef),
-      resolveCommit(input.git, input.headRef),
-    ),
-    headCommit: resolveCommit(input.git, input.headRef),
+    mergeBase,
+    headCommit,
     changes,
     violations,
     protectedPrefixes: paths.protected,
@@ -281,7 +293,9 @@ export function runDesignProtectionCommand(
         ? "design-protection: PASS (restructure-move)"
         : result.retirement?.evaluated
           ? "design-protection: PASS (retirement)"
-          : "design-protection: PASS",
+          : result.revertOf
+            ? `design-protection: PASS (revert of ${result.revertOf})`
+            : "design-protection: PASS",
     );
     if (result.restructure?.evaluated) {
       deps.write(

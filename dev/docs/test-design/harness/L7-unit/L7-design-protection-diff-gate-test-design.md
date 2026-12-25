@@ -201,3 +201,9 @@ temp の実 git repository で共通 commit O に既存の設計 x.md と実装 
 | ID | Target | Oracle |
 | --- | --- | --- |
 | CANDIDATE-U-FREEZE-CONTRACT-005 | `integrationExecutionLayers(testDesignPath)` / `analyzeForwardFreezeContracts(input)` | 結合テスト設計の `executed_at_layer` に許す値は、旧配置 (file 名の層が L8) では L8 だけ、移動後 (file 名の層が L9) では L8 と L9 とする。旧配置の L9、どちらの配置でも L7・L10・欠落は `l8-execution-layer-mismatch`。移動後に残った L8 を拒むのは `test-design-naming` で、本検査は重ねて拒まない (移動の commit の新しい違反を、codemod 契約 §9 の集合 D だけに保つ)。殺す mutation: L9 を旧配置でも許す / 移動後に L9 だけを許す / 値の検査を外す |
+
+移動 PR の revert の oracle は次の 1 件である (別文書 §10、#3088 C-21)。
+
+| ID | Target | Oracle |
+| --- | --- | --- |
+| U-DPROT-086 | `checkDesignProtection(input)` / `findExactRevert(input)` | 保護対象と実装を一緒に動かした merge commit を `git revert -m 1` した PR は、間に無関係な commit があっても `ok=true` で `revertOf` がその commit になる。保護対象をもう 1 行変えた revert と、移動の後に同じ file が変わった `main` への手作業の戻しは BLOCK。殺す mutation: path の一致だけを見て blob を比べない / 差分の一部の一致で通す |
