@@ -159,7 +159,7 @@ export function selectPackBuildInputs(
 コメント、上の表に無い文字列、文書は変えない。file 全体への文字列置換や、移動表の新 path から旧 path への逆算はしない (§5.2 の前方解決と同じ理由)。
 
 **Pack の lint の範囲**: 投影で参照が短くなると、biome が 1 行に収める import と import の並び順が source と変わる。投影は行数を変えないので、
-投影が働く Pack では `package.json` の `scripts.lint` が `biome check src tests` に一致するときだけ `biome lint src tests` にする (整形と並び順は source の CI が同じ code で検査する)。
+投影が働く Pack では `package.json` の `scripts.lint` が 参照の投影を適用した後の値が `biome check src tests` に一致するときだけ `biome lint src tests` にする (整形と並び順は source の CI が同じ code で検査する)。
 投影が働かない入力では変えないので、保存済みの release の replay は変わらない。
 
 **計算の仕方**
