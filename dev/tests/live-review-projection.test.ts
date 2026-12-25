@@ -9,7 +9,6 @@ import {
   type LiveReviewProjectionPorts,
   type LiveReviewRequestInput,
   type LiveReviewVerdictPorts,
-  oppositeReviewProvider,
   publishLiveReviewVerdict,
 } from "../../src/feedback/live-review-projection.ts";
 import { scanPostMergeBackstop } from "../../src/feedback/post-merge-backstop.ts";
@@ -22,6 +21,7 @@ import type {
 import { issueReviewRequest, projectReviewVerdict } from "../../src/feedback/review-attestation.ts";
 import { type GhPrMergePorts, runPrMerge } from "../../src/feedback/review-merge-gate.ts";
 import type { ClaudeReviewInboxEntry } from "../../src/runtime/claude-memory-wake.ts";
+import { reviewerCandidates } from "../../src/shared/review-family.ts";
 import { ensureTrackedProjectIdentity } from "./support/project-identity-fixture.ts";
 import { okAttestation } from "./support/review-attestation-namespaces.ts";
 import { facts, ports } from "./support/review-merge-gate-fixture.ts";
@@ -207,7 +207,7 @@ describe("live review projection (U-RVATT-023..026)", () => {
     ["claude", "codex"],
     ["other", null],
   ] as const)("U-RVATT-024 routes author %s to reviewer %s", (author, reviewer) => {
-    expect(oppositeReviewProvider(author)).toBe(reviewer);
+    expect(reviewerCandidates({ authorFamily: author })[0] ?? null).toBe(reviewer);
   });
 
   it("U-RVATT-024 denies unknown and unavailable opposite providers without writing", () => {

@@ -125,14 +125,14 @@ describe("W3a: merge receipt の evidence tier (Issue #2473, AC-067 (b))", () =>
     expect(deriveEvidenceTier({ authorFamily: "CODEX", reviewerFamily: "codex" })).toBe(
       "intra_runtime_subagent",
     );
-    expect(deriveEvidenceTier({ authorFamily: "Claude", reviewerFamily: "Gemini" })).toBeNull();
+    expect(deriveEvidenceTier({ authorFamily: "Claude", reviewerFamily: "Mistral" })).toBeNull();
   });
 
   // trace: UTV4-AC-067 (b) tier を導出できない review は通さない (fail-closed, negative)。
   it("CANDIDATE-U-RVMG-TIER-003: 族を判別できない entry は tier null で、記録が無ければ merge は実行されない", () => {
     const unresolved = [
       { authorFamily: "claude" },
-      { authorFamily: "claude", reviewerFamily: "gemini" },
+      { authorFamily: "claude", reviewerFamily: "mistral" },
       { reviewerFamily: "codex" },
     ] as unknown as Array<{ authorFamily: Family; reviewerFamily?: Family }>;
     for (const entry of unresolved) {

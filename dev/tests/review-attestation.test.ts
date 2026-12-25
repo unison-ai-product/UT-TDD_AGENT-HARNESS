@@ -20,7 +20,6 @@ import {
   REVIEW_VERDICT_FILE_ENV,
   type ReviewAttestation,
   type ReviewAttestationRequest,
-  resolveReviewAuthorFamily,
 } from "../../src/feedback/review-attestation.ts";
 import { analyzeReviewDispatch } from "../../src/feedback/review-dispatch.ts";
 import { REVIEW_OUTPUT_CONTRACT } from "../../src/feedback/review-verdict-contract.ts";
@@ -28,6 +27,7 @@ import {
   beginReviewAttempt,
   REVIEW_VERDICT_SCHEMA_VERSION,
 } from "../../src/feedback/review-verdict-custody.ts";
+import { resolveReviewAuthorship as author } from "../../src/shared/review-family.ts";
 import { okAttestation } from "./support/review-attestation-namespaces.ts";
 
 const head = "a".repeat(40);
@@ -484,13 +484,12 @@ describe("review attestation (U-RVATT)", () => {
   // `receipt.reviewerFamily === request.authorFamily` が恒偽になり、
   // 「Claude の成果物を Claude がレビューした」を永久に検出できない fail-open になる。
   it("U-RVATT-013: 著者族の解決は provider を参照せず、判別不能なら null を返す", () => {
-    expect(resolveReviewAuthorFamily({ currentRuntime: "codex" })).toBe("codex");
-    expect(resolveReviewAuthorFamily({ currentRuntime: "claude" })).toBe("claude");
-    expect(resolveReviewAuthorFamily({ currentRuntime: null })).toBe(null);
-    expect(resolveReviewAuthorFamily({ explicit: "codex", currentRuntime: "claude" })).toBe(
-      "codex",
-    );
-    expect(resolveReviewAuthorFamily({ explicit: "bogus", currentRuntime: "claude" })).toBe(null);
+    expect(author({ currentRuntime: "codex" })).toEqual({ authorFamily: "codex" });
+    expect(author({ currentRuntime: "claude" })).toEqual({ authorFamily: "claude" });
+    expect(author({ currentRuntime: null })).toBe(null);
+    const explicit = (value: string) => author({ explicit: value, currentRuntime: "claude" });
+    expect(explicit("codex")).toEqual({ authorFamily: "codex" });
+    expect(explicit("bogus")).toBe(null);
   });
 
   it("U-RVATT-014 (UTV4-AC-022): 同族 (claude 著者 / claude レビュアー) は merge_ready にならない", () => {

@@ -110,7 +110,7 @@ describe("L8 discrepancy register (pure)", () => {
       (reg) => ((reg as unknown as { discrepancies: unknown }).discrepancies = "x"),
       (reg) => ((reg.discrepancies[0] as unknown as Record<string, unknown>).extra = 1),
       (reg) => (reg.discrepancies[0].disposition = "ignore"),
-      (reg) => (reg.discrepancies[0].author_family = "gemini"),
+      (reg) => (reg.discrepancies[0].author_family = "mistral"),
       (reg) =>
         ((reg.discrepancies[0] as unknown as { disposition: string }).disposition =
           "ignore,backfill_design"),

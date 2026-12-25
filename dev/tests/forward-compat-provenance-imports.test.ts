@@ -131,7 +131,7 @@ describe("Issue #2319 Red: UTV4-AC-111 (a) — 記録の書き手の欄", () => 
   it.each([
     ["operator_id", "alice"],
     ["machine_id", "not-a-uuid"],
-    ["lane.provider", "gemini"],
+    ["lane.provider", "mistral"],
   ])("CANDIDATE-U-FCR-004 %s の形が違う記録は record-writer-field-malformed", async (field, value) => {
     const impl = await loadProvenance();
     const writer = okWriter();

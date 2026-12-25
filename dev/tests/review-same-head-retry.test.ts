@@ -19,6 +19,7 @@ import {
   reviewCustodyAuditPath,
   reviewIdentityDigest,
 } from "../../src/feedback/review-verdict-custody.ts";
+import type { ReviewFamily } from "../../src/shared/review-family.ts";
 import { okAttestation } from "./support/review-attestation-namespaces.ts";
 
 // 実 git を何度も起動するので、混んだ PC では既定の 5 秒に収まらない。
@@ -29,7 +30,7 @@ const PR = 77;
 const roots: string[] = [];
 type Family = "codex" | "claude";
 type Verdict = "PASS" | "FLAG";
-const opposite = (family: Family): Family => (family === "codex" ? "claude" : "codex");
+const opposite = (family: ReviewFamily): Family => (family === "codex" ? "claude" : "codex");
 const MODEL = { claude: "claude-opus-5-5", codex: "gpt-6.1-sol" } as const;
 
 afterEach(() => {

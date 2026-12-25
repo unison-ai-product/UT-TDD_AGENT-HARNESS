@@ -188,7 +188,7 @@ describe("CANDIDATE-U-REDTEAM-007 不正な family", () => {
     expect(
       attackRecordAdmissionDenial({
         attackerFamily: "",
-        authorFamily: "gemini",
+        authorFamily: "mistral",
         targetKind: "harness_self",
       }),
     ).toBe("invalid_family");
