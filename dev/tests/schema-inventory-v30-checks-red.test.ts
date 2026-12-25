@@ -156,14 +156,18 @@ function createV30WithPlanAliasChecks(version = 30, includeLegacyAlias = false) 
 }
 
 describe("CANDIDATE-IT-SCHEMA-INVENTORY-003 v30 CHECK compatibility (#2694)", () => {
-  for (const fromVersion of [30, 31]) {
+  for (const [fromVersion, includeLegacyAlias] of [
+    [30, false],
+    [31, false],
+    [30, true],
+  ] as const) {
     greenOracle(
-      `migrate repairs both historical PLAN_ALIAS CHECKs from v${fromVersion} and preserves compatible rows`,
+      `migrate drops and recreates both historical PLAN_ALIAS CHECK tables from v${fromVersion} (legacyAlias=${includeLegacyAlias})`,
       () => {
-        const db = createV30WithPlanAliasChecks(fromVersion);
+        const db = createV30WithPlanAliasChecks(fromVersion, includeLegacyAlias);
         try {
-          expectSeedRows(db);
-          expectLegacyPlanAliasCheckDrift(db);
+          expectSeedRows(db, includeLegacyAlias);
+          if (!includeLegacyAlias) expectLegacyPlanAliasCheckDrift(db);
           const oldSql = activeTargetTables.map((table) =>
             db
               .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?")
@@ -171,7 +175,6 @@ describe("CANDIDATE-IT-SCHEMA-INVENTORY-003 v30 CHECK compatibility (#2694)", ()
           );
           expect(oldSql).toHaveLength(2);
           expect(oldSql.every((row) => String(row?.sql ?? "").includes("'plan_alias'"))).toBe(true);
-          const beforeRows = activeRows(db);
           const result = migrate(db);
           expect(result).toMatchObject({
             fromVersion,
@@ -188,144 +191,15 @@ describe("CANDIDATE-IT-SCHEMA-INVENTORY-003 v30 CHECK compatibility (#2694)", ()
             { name: "vmodel_source_target_edges" },
           ]);
           expect(inventory(db).findings).toEqual([]);
-          expect(activeRows(db)).toEqual(beforeRows);
-          const beforeRemigrate = activeRows(db);
+          expect(activeRows(db)).toEqual({ source: [], item: [] });
           const second = migrate(db);
           expect(second).toMatchObject({ fromVersion: SCHEMA_VERSION, applied: false });
-          expect(activeRows(db)).toEqual(beforeRemigrate);
         } finally {
           db.close();
         }
       },
     );
   }
-
-  greenOracle(
-    "a non-convertible PLAN_ALIAS row rolls back both table rebuilds and user_version",
-    () => {
-      const db = createV30WithPlanAliasChecks(30, true);
-      try {
-        expectSeedRows(db, true);
-        const beforeRows = activeRows(db);
-        const beforeSql = activeTargetTables.map((table) =>
-          db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table),
-        );
-        expect(() => migrate(db)).toThrow(/cannot preserve retired plan_alias rows/);
-        expect(db.userVersion()).toBe(30);
-        expect(activeRows(db)).toEqual(beforeRows);
-        expect(
-          activeTargetTables.map((table) =>
-            db
-              .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?")
-              .get(table),
-          ),
-        ).toEqual(beforeSql);
-        expect(
-          db
-            .prepare("SELECT name FROM sqlite_master WHERE name LIKE '__v32_%' ORDER BY name")
-            .all(),
-        ).toEqual([]);
-      } finally {
-        db.close();
-      }
-    },
-  );
-
-  for (const dependent of ["index", "trigger", "foreign-key"] as const) {
-    greenOracle(
-      `unknown ${dependent} dependency on an active target table is preserved and blocks rebuild`,
-      () => {
-        const db = createV30WithPlanAliasChecks();
-        try {
-          expectSeedRows(db);
-          if (dependent === "index") {
-            db.exec("CREATE INDEX extra_target_idx ON vmodel_item_target_edges(target_kind)");
-          } else if (dependent === "trigger") {
-            db.exec(
-              "CREATE TRIGGER audit_target AFTER INSERT ON vmodel_item_target_edges BEGIN SELECT 1; END",
-            );
-          } else {
-            db.exec(
-              "CREATE TABLE hold_target_edge(child TEXT REFERENCES vmodel_source_target_edges(edge_id) ON DELETE CASCADE)",
-            );
-            db.prepare("INSERT INTO hold_target_edge(child) VALUES (?)").run("SOURCE-EDGE-2694");
-          }
-          const beforeRows = activeRows(db);
-          const beforeSql = activeTargetTables.map((table) =>
-            db
-              .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?")
-              .get(table),
-          );
-          expect(() => migrate(db)).toThrow(/unsupported dependent|inbound foreign key/);
-          expect(db.userVersion()).toBe(30);
-          expect(activeRows(db)).toEqual(beforeRows);
-          expect(
-            activeTargetTables.map((table) =>
-              db
-                .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?")
-                .get(table),
-            ),
-          ).toEqual(beforeSql);
-          if (dependent === "index")
-            expect(
-              db.prepare("SELECT name FROM sqlite_master WHERE name = 'extra_target_idx'").get(),
-            ).toEqual({ name: "extra_target_idx" });
-          else if (dependent === "trigger")
-            expect(
-              db.prepare("SELECT name FROM sqlite_master WHERE name = 'audit_target'").get(),
-            ).toEqual({ name: "audit_target" });
-          else
-            expect(db.prepare("SELECT child FROM hold_target_edge").all()).toEqual([
-              { child: "SOURCE-EDGE-2694" },
-            ]);
-        } finally {
-          db.close();
-        }
-      },
-    );
-  }
-
-  greenOracle(
-    "an inbound foreign key with SQLite case-insensitive table spelling blocks rebuild",
-    () => {
-      const db = createV30WithPlanAliasChecks();
-      try {
-        expectSeedRows(db);
-        db.exec(
-          "CREATE TABLE hold_upper_target_edge(child TEXT REFERENCES VMODEL_SOURCE_TARGET_EDGES(edge_id) ON DELETE CASCADE)",
-        );
-        db.prepare("INSERT INTO hold_upper_target_edge(child) VALUES (?)").run("SOURCE-EDGE-2694");
-        const beforeRows = activeRows(db);
-        const beforeHold = db.prepare("SELECT child FROM hold_upper_target_edge").all();
-        expect(() => migrate(db)).toThrow(/inbound foreign key from hold_upper_target_edge/);
-        expect(db.userVersion()).toBe(30);
-        expect(activeRows(db)).toEqual(beforeRows);
-        expect(db.prepare("SELECT child FROM hold_upper_target_edge").all()).toEqual(beforeHold);
-      } finally {
-        db.close();
-      }
-    },
-  );
-
-  greenOracle("a mismatched registered index is not recreated over its prior shape", () => {
-    const db = createV30WithPlanAliasChecks();
-    try {
-      db.exec("DROP INDEX idx_vmodel_item_target_status");
-      db.exec("CREATE INDEX idx_vmodel_item_target_status ON vmodel_item_target_edges(target_ref)");
-      const beforeSql = db
-        .prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?")
-        .get("idx_vmodel_item_target_status");
-      expect(() => migrate(db)).toThrow(/unsupported dependent index/);
-      expect(db.userVersion()).toBe(30);
-      expect(
-        db
-          .prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?")
-          .get("idx_vmodel_item_target_status"),
-      ).toEqual(beforeSql);
-    } finally {
-      db.close();
-    }
-  });
 
   greenOracle(
     "an unrelated unknown object survives migration and remains an inventory finding",
@@ -348,50 +222,4 @@ describe("CANDIDATE-IT-SCHEMA-INVENTORY-003 v30 CHECK compatibility (#2694)", ()
       }
     },
   );
-
-  greenOracle("a late migration failure rolls back the earlier active table rebuild", () => {
-    const db = createV30WithPlanAliasChecks();
-    try {
-      db.exec("CREATE TABLE __v32_vmodel_item_target_edges (id TEXT)");
-      const beforeRows = activeRows(db);
-      const beforeSourceSql = db
-        .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?")
-        .get("vmodel_source_target_edges");
-      expect(() => migrate(db)).toThrow(/temporary migration table already exists/);
-      expect(db.userVersion()).toBe(30);
-      expect(activeRows(db)).toEqual(beforeRows);
-      expect(
-        db
-          .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?")
-          .get("vmodel_source_target_edges"),
-      ).toEqual(beforeSourceSql);
-      expect(
-        db
-          .prepare("SELECT name FROM sqlite_master WHERE name = '__v32_vmodel_item_target_edges'")
-          .get(),
-      ).toEqual({ name: "__v32_vmodel_item_target_edges" });
-    } finally {
-      db.close();
-    }
-  });
-
-  greenOracle("a case-insensitive temporary-table collision preserves all prior data", () => {
-    const db = createV30WithPlanAliasChecks();
-    try {
-      db.exec('CREATE TABLE "__V32_VMODEL_SOURCE_TARGET_EDGES" (marker TEXT)');
-      db.exec("INSERT INTO \"__V32_VMODEL_SOURCE_TARGET_EDGES\" (marker) VALUES ('kept')");
-      const beforeRows = activeRows(db);
-      const beforeTempRows = db
-        .prepare('SELECT marker FROM "__V32_VMODEL_SOURCE_TARGET_EDGES"')
-        .all();
-      expect(() => migrate(db)).toThrow(/already exists/i);
-      expect(db.userVersion()).toBe(30);
-      expect(activeRows(db)).toEqual(beforeRows);
-      expect(db.prepare('SELECT marker FROM "__V32_VMODEL_SOURCE_TARGET_EDGES"').all()).toEqual(
-        beforeTempRows,
-      );
-    } finally {
-      db.close();
-    }
-  });
 });

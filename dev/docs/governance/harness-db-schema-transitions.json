@@ -5,7 +5,7 @@
     "migration": "migrate@v32",
     "object": "vmodel_source_target_edges",
     "disposition": "rebuild",
-    "dataPreservation": "rows copied unchanged; plan_alias rows are rejected and require canonical-source rebuild"
+    "dataPreservation": "projection table is dropped and recreated with the current CHECK; rows are re-projected from canonical V-model sources"
   },
   {
     "fromVersion": 31,
@@ -13,6 +13,6 @@
     "migration": "migrate@v32",
     "object": "vmodel_item_target_edges",
     "disposition": "rebuild",
-    "dataPreservation": "rows copied unchanged; plan_alias rows are rejected and require canonical-source rebuild"
+    "dataPreservation": "projection table is dropped and recreated with the current CHECK; rows are re-projected from canonical V-model sources"
   }
 ]
