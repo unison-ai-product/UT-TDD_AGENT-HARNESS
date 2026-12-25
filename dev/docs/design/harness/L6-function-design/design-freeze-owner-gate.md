@@ -77,7 +77,7 @@ AC-040 (a) は別で、owner lint は `design-doc-owner-baseline.json` の縮小
 
 ## 6. 信頼の限界 (正直な前提)
 
-- freeze commit の family は commit trailer の自己申告である。`provider-family-authority.ts` は commit trailer を custody の信頼根として受理しないと定めており、本 gate も custody ではない。CI を通すための lint であり、故意の偽装は防げない (「運用を支える」方針。偽装の防止は provider 別 GitHub App などの外部権限設計で、PO の承認を要する別件)。
+- freeze commit の family は commit trailer の自己申告である。本 gate は custody ではない。CI を通すための lint であり、故意の偽装は防げない (「運用を支える」方針。偽装の防止は provider 別 GitHub App などの外部権限設計で、PO の承認を要する別件)。
 - 実 repo の commit author と committer は全て同一の GitHub user で、runtime を区別できるのは trailer だけである。
 - owner の値は `PM` のような役割名で、family を含まない。AC-040 (b) を機械で見るには、freeze される文書が owner の family を `owner: PM (claude)` の形で宣言する新しい書式を要する。この書式は新規 freeze にだけ求め、既存の `owner: PM` の 72 件は freeze し直すときに直す。
 

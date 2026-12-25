@@ -17,13 +17,6 @@ const exemptions: GhExemption[] = [
     reason: "共用runnerのoptionsを注入実行子経由で渡す。call siteから解決できない",
   },
   {
-    site: "src/feedback/adapters/gh-attestation-verifier.ts:createGhAttestationVerifier",
-    kind: "unresolved",
-    count: 1,
-    oracle: "U-CMDINPUT-018 / U-CMDINPUT-019",
-    reason: "既定runnerのoptionsを注入実行子経由で渡す。call siteから解決できない",
-  },
-  {
     site: "src/feedback/post-merge-backstop.ts:defaultFetchMergedPrPage",
     kind: "timeout-only",
     count: 1,
@@ -144,14 +137,7 @@ describe("CANDIDATE-U-CMDINPUT-032 scan power", () => {
       expect(scanGhSource(src(`${exec}("gh", args, opts)`)).launches).toHaveLength(1);
     });
   }
-  it("detects the attestation default runner and ignores gh --version", () => {
-    const att = [
-      {
-        path: "src/feedback/adapters/gh-attestation-verifier.ts",
-        text: `export function createGhAttestationVerifier() { defaultRunner(binary ?? "gh", args); }`,
-      },
-    ];
-    expect(scanGhSource(att).launches).toHaveLength(1);
+  it("ignores gh --version", () => {
     const ver = [
       { path: "src/cli/distribution.ts", text: `function g() { spawnSync("gh", ["--version"]); }` },
     ];

@@ -4,8 +4,6 @@ import ts from "typescript";
 // AST 走査が見つけた全ての gh 起動に timeout と ghCommandEnv(process.env) を要求する。
 
 const ghExecutors = new Set(["execFileSync", "spawnSync", "spawn", "run", "runGh"]);
-const ATTESTATION_SITE =
-  "src/feedback/adapters/gh-attestation-verifier.ts:createGhAttestationVerifier";
 
 export interface GhLaunch {
   site: string;
@@ -40,18 +38,6 @@ function functionPath(node: ts.Node): string {
 
 function stringEquals(node: ts.Expression | undefined, value: string): boolean {
   return node !== undefined && ts.isStringLiteralLike(node) && node.text === value;
-}
-
-function isAttestationDefault(call: ts.CallExpression, site: string): boolean {
-  if (site !== ATTESTATION_SITE || calleeName(call) !== "defaultRunner") return false;
-  const binary = call.arguments[0];
-  return (
-    stringEquals(binary, "gh") ||
-    (binary !== undefined &&
-      ts.isBinaryExpression(binary) &&
-      binary.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken &&
-      stringEquals(binary.right, "gh"))
-  );
 }
 
 function isVersionProbe(call: ts.CallExpression, path: string): boolean {
@@ -128,12 +114,8 @@ export function scanGhSource(files: { path: string; text: string }[]): {
       if (ts.isCallExpression(node)) {
         const literalGh =
           ghExecutors.has(calleeName(node)) && stringEquals(node.arguments[0], "gh");
-        if (literalGh || calleeName(node) === "defaultRunner") {
-          const site = `${path}:${functionPath(node)}`;
-          if ((literalGh && !isVersionProbe(node, path)) || isAttestationDefault(node, site)) {
-            launches.push({ site, call: node });
-          }
-        }
+        if (literalGh && !isVersionProbe(node, path))
+          launches.push({ site: `${path}:${functionPath(node)}`, call: node });
       }
       ts.forEachChild(node, visit);
     };

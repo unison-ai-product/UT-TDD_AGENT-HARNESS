@@ -6,7 +6,7 @@ export interface GithubWorkflowDoc {
   file: string;
   content: string;
   profile: "source" | "pack";
-  role: "runtime" | "source_template" | "pack_template" | "setup_builtin" | "attestation_runtime";
+  role: "runtime" | "source_template" | "pack_template" | "setup_builtin";
 }
 
 export interface LoadGithubCiPolicyDocsInput {
@@ -14,8 +14,6 @@ export interface LoadGithubCiPolicyDocsInput {
   setupBuiltinWorkflow?: string;
   runtimeProfile: GithubWorkflowDoc["profile"];
 }
-
-export const ATTESTATION_WORKFLOW_FILE = ".github/workflows/review-attestation.yml";
 
 export function resolveGithubCiRuntimeProfile(repoRoot: string): GithubWorkflowDoc["profile"] {
   const parsed = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8")) as {
@@ -55,8 +53,6 @@ export function loadGithubCiPolicyDocs(input: LoadGithubCiPolicyDocsInput): Gith
     role: "runtime",
     profile: input.runtimeProfile,
   });
-  if (input.runtimeProfile === "source")
-    addCandidate(ATTESTATION_WORKFLOW_FILE, { role: "attestation_runtime", profile: "source" });
   addCandidate(join("docs", "templates", "github", "common", "harness-check.yml"), {
     role: "source_template",
     profile: "source",

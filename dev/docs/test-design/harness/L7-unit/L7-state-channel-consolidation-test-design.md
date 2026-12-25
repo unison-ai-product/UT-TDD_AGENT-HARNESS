@@ -44,7 +44,6 @@ updated: 2026-10-15
 | U-STCHAN-011 | cutover 後に `--review-memory-id x` を渡す | exit 1、`review_memory_id_retired`、request を作らない | cutover 後も受理する / `reviewIdentityRequested` に残す |
 | U-STCHAN-012 | `.ut-tdd/memory` が存在しない repo で `review live-dispatch --task-file t.md`。さらに、同じ `pr` / `exactHead` / `authorFamily` で task 本文だけ違う 2 入力を渡す | request と通知が作られ、task が `.ut-tdd/review/requests/<digest>.task.md` に複製される。`readCanonicalMemoryByIdentity` は呼ばれない。2 入力の digest と request path は一致し (task を identity に入れない)、digest は canonical identity の 4 key から独立に計算した値と一致する。task の複製先は同じ `<digest>.task.md` で、同一 digest で task 本文が既存と違う場合は先勝ちで上書きしない (既存の task 複製を保持し、警告を出す) | memory の読み取りを残す / task を identity に入れる |
 | U-STCHAN-013 | v2 の request に `memoryId` key を足した JSON を `loadCanonicalLiveReviewRequest` に通す | `null` (exact key 違反) | exact key の検査を緩める |
-| U-STCHAN-014 | custody runner に env `UT_TDD_CUSTODY_MEMORY_ID` なしで v2 request を渡す | 動く (必須でなくなる) | 環境変数を必須のまま残す |
 | U-STCHAN-015 | `ut-tdd notify claude --ref <同 repo の PR コメント URL> --body x` | `ut-tdd.notification/v1`、`purpose=note`、`memory_id` / `memoryPath` を持たない entry が runtime bus に載る | entry に memory 項目を残す |
 | U-STCHAN-016 | `--ref` なし、または別 repo の URL、または非 GitHub URL | exit 1、entry を書かない | ref を任意にする / repo 照合を外す |
 | U-STCHAN-017 | window 中に v3 / v4 の旧 entry と v1 entry を同時に inbox へ置く | Stop hook の選択が両方を復号し、claim・terminal 判定が従来どおり (U-MEMWAKE-* の回帰) | 旧 entry の復号を落とす / 新 entry だけ選ぶ |

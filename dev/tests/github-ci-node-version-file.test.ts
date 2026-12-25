@@ -28,13 +28,13 @@ const REAL_DOCS = loadGithubCiPolicyDocs({
 const PACK_FIXTURE = (/const PACK_WORKFLOW = `([\s\S]*?)\n`;/.exec(
   readFileSync(join(REPO_ROOT, "dev/tests", "github-ci-policy.test.ts"), "utf8"),
 ) ?? [])[1] as string;
-const SOURCE_ROLES: Role[] = ["runtime", "attestation_runtime", "pack_template"];
+const SOURCE_ROLES: Role[] = ["runtime", "pack_template"];
 const CONSUMER_ROLES: Role[] = ["source_template", "setup_builtin"];
 
 // Green 後の形: source workflow と Pack template は .node-version を参照し、consumer template は literal を保つ。
 function greenDocs(): GithubWorkflowDoc[] {
   return REAL_DOCS.map((doc) =>
-    doc.role === "runtime" || doc.role === "attestation_runtime" || doc.role === "pack_template"
+    doc.role === "runtime" || doc.role === "pack_template"
       ? { ...doc, content: doc.content.split(LITERAL).join(FILE_FORM) }
       : doc,
   );
@@ -55,7 +55,7 @@ function replaceNth(content: string, needle: string, index: number, to: string):
   );
 }
 
-// 実ファイルを無加工で検査する。source workflow / attestation / Pack template は .node-version 参照、
+// 実ファイルを無加工で検査する。source workflow / Pack template は .node-version 参照、
 // consumer template (実ファイルと CONSUMER_CI_WORKFLOW) は NODE_TOOLCHAIN_POLICY の literal を保つ。
 function expectRealShape(roles: Role[]): void {
   for (const doc of REAL_DOCS.filter((d) => roles.includes(d.role))) {
@@ -101,12 +101,11 @@ describe("Issue #1873 node-version-file Red oracles", () => {
     );
   });
 
-  it.fails("CANDIDATE-U-CIPOL-045: attestation and Pack template both use node-version-file", () => {
-    expectRealShape(["attestation_runtime", "pack_template"]);
+  it.fails("CANDIDATE-U-CIPOL-045: Pack template uses node-version-file", () => {
+    expectRealShape(["pack_template"]);
     expect(PACK_FIXTURE, "Pack policy fixture literal").not.toContain(LITERAL);
     expect(PACK_FIXTURE, "Pack policy fixture file form").toContain(FILE_FORM);
     expectGreenShape();
-    expectViolation(mutate("attestation_runtime", (c) => c.split(FILE_FORM).join(LITERAL)));
     expectViolation(mutate("pack_template", (c) => c.split(FILE_FORM).join(LITERAL)));
   });
 

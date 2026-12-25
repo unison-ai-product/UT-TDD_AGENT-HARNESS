@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  ATTESTATION_WORKFLOW_FILE,
   loadGithubCiPolicyDocs,
   resolveGithubCiRuntimeProfile,
 } from "../../src/lint/load-github-ci-policy-docs.ts";
@@ -18,7 +17,6 @@ function makeWorkflowTree(): string {
   mkdirSync(workflowDir, { recursive: true });
   mkdirSync(templateDir, { recursive: true });
   writeFileSync(join(workflowDir, "harness-check.yml"), workflow);
-  writeFileSync(join(repo, ATTESTATION_WORKFLOW_FILE), workflow);
   writeFileSync(join(templateDir, "harness-check.yml"), workflow);
   writeFileSync(join(templateDir, "pack-harness-check.yml"), workflow);
   return repo;
@@ -48,7 +46,6 @@ describe("GitHub CI policy document loader", () => {
       });
       expect(docs.map(({ file, role, profile }) => [file, role, profile])).toEqual([
         [".github/workflows/harness-check.yml", "runtime", "source"],
-        [ATTESTATION_WORKFLOW_FILE, "attestation_runtime", "source"],
         ["docs/templates/github/common/harness-check.yml", "source_template", "source"],
         ["docs/templates/github/common/pack-harness-check.yml", "pack_template", "pack"],
         ["setup-builtin:common/harness-check.yml", "setup_builtin", "source"],

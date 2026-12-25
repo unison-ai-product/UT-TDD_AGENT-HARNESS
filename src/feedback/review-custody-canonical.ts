@@ -107,5 +107,3 @@ export function computeReviewRevision(identity: ReviewRequestIdentity): ReviewRe
   if (!canonical.ok) return canonical;
   return { ok: true, value: `${REVIEW_REVISION_PREFIX}${sha256Hex(canonical.value)}` };
 }
-
-export const REVIEW_REVISION_PATTERN = /^rv1-[0-9a-f]{64}$/;

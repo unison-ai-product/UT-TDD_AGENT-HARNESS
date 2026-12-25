@@ -21,17 +21,16 @@ L5 `internal-processing.md` の「Node toolchain authority」節の項目 2 (sou
    持ち方だけを改める。審査済みの 1 点（版）の正本は `.node-version` であり、`NODE_TOOLCHAIN_POLICY.nodeVersion` との完全一致は
    `toolchain-pin` が引き続き検査する。Node の封印（版・archive digest・`dev/docs/governance/node-toolchain-provenance.json`・
    executable receipt）は変えない。新しい機構・rule は足さない。
-   - **source workflow（実測 2026-11-20: `harness-check.yml` に 5 か所、`review-attestation.yml` に 1 か所の `node-version` リテラル）**:
+   - **source workflow（実測 2026-11-20: `harness-check.yml` に 5 か所の `node-version` リテラル）**:
      `actions/setup-node@v4` の `with` は `node-version-file: .node-version` を持ち、`node-version` キーを持たない。`cache: npm` など
      他のキーは変えない。`node-version-file` は checkout 済みの作業ツリーから読むので、各 setup-node は同じ job 内で先行する
-     `actions/checkout` の後ろに置く（現状の全 job で成立済み）。`review-attestation.yml` は default branch を checkout するため、
-     読む `.node-version` は信頼できる base 側であり、PR head の値を取り込まない。`code-health.yml` と `security.yml` は
+     `actions/checkout` の後ろに置く（現状の全 job で成立済み）。`code-health.yml` と `security.yml` は
      すでにこの形であり、変更しない。
    - **`github-ci-policy` の検査**: runtime 各脚と aggregate の期待 step（`commonSteps`、`harnessAggregateSteps`）の `with` は、
      `node-version` のリテラルではなく `node-version-file: .node-version` を完全一致で要求する。リテラルの `node-version` が残る、
      値が `.node-version` 以外のパスを指す、`node-version` と `node-version-file` が併存する、のいずれも違反とする
      （併存は、`node-version` が優先されて `.node-version` が無視されるため、集約が崩れる）。
-     `review-attestation.yml`（`attestation_runtime`）と Pack template も同じ形を要求する。
+     Pack template も同じ形を要求する。
    - **Pack template（`pack-harness-check.yml`）**: Pack は `.node-version` を同梱する（`CLEAN_REQUIRED_PATHS`、
      `CLEAN_ALLOW_FILES`）ので、`node-version-file: .node-version` へ移す。Pack policy fixture（`dev/tests/github-ci-policy.test.ts`）は
      template の正例として同じ形を表し、drift をテストで拒否する（項目 2 の趣旨は維持）。

@@ -2435,97 +2435,14 @@ digest/ref を入力へ戻してはならない。下表の Candidate/U 対応�
 | CANDIDATE-D3B-007 | U-D3B-007 | caller authority。caller supplied `judgmentDigest`、`providerEvidenceRef`、PR comment、Memory本文、D3a receipt digest の各入力をproducer入力schemaで独立に拒否し、生成値だけを採用 |
 | CANDIDATE-D3B-008 | U-D3B-008 | unavailable/retry。missing/superseded/provider failureをtyped unavailableへ落とし、artifact write 0 |
 | CANDIDATE-D3B-009 | U-D3B-009 | immutable replay/conflict。同一content replayは冪等、同一subjectの別content・別verdict・別attempt競合は2件目を書かない |
-| CANDIDATE-D3B-010 | — (後続 D3c) | D3c boundary。valid D3b + D3c mechanical envelopeでもfamily authority不在なら`unverified_family`、`custody_admitted` 0。D3c workflow境界のため、このbounded producer sliceでは昇格しない |
 
-実装対応は `dev/tests/provider-judgment.test.ts`（実装PRで候補IDを正規oracle IDへ昇格）と、後続の
-`review-custody` integration testに限定する。`src/cli.ts`、`src/setup/*`、#555の
+実装対応は `dev/tests/provider-judgment.test.ts`（実装PRで候補IDを正規oracle IDへ昇格）に限定する。`src/cli.ts`、`src/setup/*`、#555の
 consumer runtimeはこの pair-freeze では変更しない。候補表だけでは oracle-test-trace の
 確定集合に入れず、実装PRの Red test と同時に昇格する。
-
-## PLAN-L7-465 D3c trusted custody 契約 oracle（2026-08-05）
-
-### D2 component evidence / aggregate循環防止 candidate（Issue #231訂正）
-
-| candidate ID | Red入力 | target oracle |
-|---|---|---|
-| `CANDIDATE-RVD2-001` | 同一HEADのlinux/windows/`harness-ci-aggregate` success receipt、D1 PASS、D3d custody admitted | D1内部`merge_ready`候補をD2が受け、最終required `harness-check`だけをsuccessへ投影 |
-| `CANDIDATE-RVD2-002` | 最終required `harness-check` successだけをCI evidenceとして供給、またはCI receiptのHEAD/name/conclusionを各1件変異 | typed providerが拒否しD1候補/D2 required success 0 |
-| `CANDIDATE-RVD2-003` | D1候補またはD3d custodyの片面だけsuccess | D2 aggregateはfailure。required contextや第二判定器を増設しない |
-
-現行`analyzeReviewDispatch`のopaque `checksGreen`は上記Green証拠ではない。D2実装PRはprovider binding、
-D1 input変更、aggregate出力を同じcommitで実装し、candidateをtest citation付き確定`U-*`へ昇格する。
-
-本表は契約freeze用のRED oracleであり、このdoc-only sliceではtest codeを追加しない。D3d実装
-PLANが各IDを先にRed化し、Green後にPLAN-L7-465の`generates`へ実装成果物を登録する。
-4 segmentの`U-RVGHA-D3C-NNN`は現行`oracle-test-trace`の収集対象外である。D3d実装PRは
-entry commitで本18 IDだけを3 segmentの`U-RVGHAD3C-NNN`へ原子的renameし、同じcommitで全IDの
-Red test citationを追加する。generic regexを4 segmentへ広げず、他レーンの既存4 segment oracleを
-巻き込まない。renameだけを先行して未citation状態を作らず、本doc-only freezeをGreen証拠に数えない。
-
-**D3d 実装後の実測 (2026-08-07、PLAN-L7-465 D3d PR)**: 上記の rename 計画は PLAN-L7-480 契約 2
-(多 segment 対応) により不要になった。18 ID は rename せずそのまま citation され、
-`ORACLE_TEST_TRACE_WIDENED_BASELINE` から ratchet 除去済みである (`U-OIDGATE-005` の集合一致が
-機械強制)。citation 先は `dev/tests/review-custody.test.ts` (001〜009 / 011〜018) と
-`dev/tests/github-ci-policy.test.ts` (010)。実装は `src/feedback/review-custody.ts` /
-`review-custody-canonical.ts` / `review-custody-runner.ts` / `ports/` / `adapters/`。
-
-`U-RVGHA-D3C-009` / `-016` は D3d の所有範囲で「custody 判定が CI 状態から独立であること」を
-固定する形で実装した (D1 `analyzeReviewDispatch` を直接 citation し、CI 非 green で
-`merge_ready` が出ないこと + 同一 subject の custody 判定が変わらないこと + `AdmittedCustody` が
-CI / merge 由来 field を 1 つも持たないことを検査)。D2 の CI aggregate receipt provider 配線
-そのものは D2 component evidence の candidate 表 (CANDIDATE-RVD2 系) のまま D2 実装 PR に残す
-(backtick 無し表記 — candidate 台帳への再掲ではなく参照であり、U-VMSRC-009 の一意性検査の
-対象外とする)。
-
-`U-RVGHA-D3C-011` は adapter 面へ拡張した。fixture は **実測した `gh attestation verify
---format=json` 出力** (gh 2.87.3、cli/cli の attested release 資産で実走) を写しており、
-推測形へ戻ると赤になる。合わせて (a) subject が positional path で渡ること (`--digest` は
-存在しない)、(b) 検証済み statement が対象 digest を被覆しない場合を成功へ丸めないこと、
-(c) usage error / spawn 不能 / parse 不能を `missing` と `audit_unavailable` に区別することを固定した。
-
-`U-RVGHA-D3C-017` の `VerifiedProviderIdentity` は **承認済み authority を模した port double** で
-あり、実在の authority ではない。PO 承認済みの provider-family authority が実装されるまで、
-実 GitHub 実行では機械 custody が全 green でも終端は `unverified_family` になる (freeze どおり)。
-
-| U-ID | mutation / fixture | expected |
-|---|---|---|
-| `U-RVGHA-D3C-001` | valid D3b payload + GitHub attestation + PR/API/Check Runの同一subject、family authorityなし | mechanical custodyはvalidでも`unverified_family`、`custody_admitted` 0 |
-| `U-RVGHA-D3C-002` | repository / PR / baseRef / headSha / planRevision / reviewRevisionを各1軸変異 | 全件replay拒否、receipt消費0 |
-| `U-RVGHA-D3C-003` | unknown field、必須field欠落、digest/type/schemaVersion差替え | strict decode失敗、`receipt_corrupt`、missing扱い0 |
-| `U-RVGHA-D3C-004` | payloadのreviewerFamily=claude、issuer/signerは同一author channel | family自己申告をtrustedへ昇格せず`unverified_family` |
-| `U-RVGHA-D3C-005` | Artifact Attestationだけ、またはD3b payloadだけ | judgment/provenance片面では`custody_admitted` 0 |
-| `U-RVGHA-D3C-006` | event payloadとAPI read 1のrepo/PR/base/headを各変異 | 発行0、`identity_mismatch`または`head_raced` |
-| `U-RVGHA-D3C-007` | API read 1後、read 2前にHEAD/state変更 | TOCTOU拒否、attestation発行0 |
-| `U-RVGHA-D3C-008` | fork/別repo/別PR、pre receiptへmerged fact、post receiptでmergeSha/mergedAt欠落またはmergedAt drift、runnerのOPEN/MERGED state導出 | kind/subject不整合を拒否し、MERGED の正常系だけ `post_merge_closure` として機械検証へ進める |
-| `U-RVGHA-D3C-009` | CI evidence Linux/Windows/`harness-ci-aggregate`のmissing/failure/cancelled/skipped/stale、または最終required `harness-check`の入力混入 | D1 `merge_ready` 0。正規receiptのcustody判定は変えず、将来D2のAND受理候補0 |
-| `U-RVGHA-D3C-010` | 固定workflowがPR HEAD checkout、PR code/artifact/cache、過剰permissionを使用 | `github-ci-policy` violation、workflow実行資格なし |
-| `U-RVGHA-D3C-011` | attestation absent / signature failure / issuer mismatch / retention・verify取得不能 | 順に`missing` / `signature_unverified` / `signer_mismatch` / `audit_unavailable`、`custody_admitted` 0 |
-| `U-RVGHA-D3C-012` | 同一subject+contentを反復、またはtupleだけを変えて旧receiptを投入 | 前者は同一digestで冪等、後者はreplay拒否 |
-| `U-RVGHA-D3C-013` | 正規署名receiptだがjudgment=FLAG | custody validとmerge eligibilityを分離し`verdict_flagged` |
-| `U-RVGHA-D3C-014` | token/raw transcript/raw stack/absolute path/PR実行命令を任意fieldへ追加 | strict schemaまたはsecret hygiene gateで拒否 |
-| `U-RVGHA-D3C-015` | provider障害をretry上限超過まで注入 | receipt 0、typed `provider_failed`、無限retry 0 |
-| `U-RVGHA-D3C-016` | Check RunだけPASS、D1 `analyzeReviewDispatch`は非`merge_ready` | Check Runを第二SSoTにせず、将来D2のAND受理候補0 |
-| `U-RVGHA-D3C-017` | 承認済み`VerifiedProviderIdentity` + D1 merge_ready + D3b/D3c全検証green | D3d `custody_admitted`、D2 AND入力だけがaccepting候補 |
-| `U-RVGHA-D3C-018` | RFC 8785 exact preimageのkey順・locale・digest自己field・既存16桁digestを各変異 | receiptは同一objectだけ64 lowerhex一致。外部artifact digestは完成bytesから一方向計算し、不一致は`identity_mismatch` |
-
-2026-08-07 の merge 後 live dispatch (`run 31157752744`) で、runner が常に
-`pre_merge_review` を発行していたため `pre_merge_requires_open_pull_request` が実測された。
-これは provider-family の `unverified_family` とは別の実バグであり、U-RVGHA-D3C-008 の既存負例に
-post-merge closure 正常系・`mergedAt` drift・runner の state 導出を同じ test file で追加した。
-`mergeMethod` は GitHub API の事後 facts に含まれないため、workflow dispatch の choice input を
-`merge|squash|rebase` に閉じる。MERGED 時の欠落・不正は issue 段階で fail-close し、admit 段階でも
-同じ input を必須取得して receipt の `mergeMethod` と不一致なら `identity_mismatch` にする。
-これは operator-supplied assertion の step 間一致であり、GitHub API による方式の真実性証明ではない。
 
 ## oracle-test-trace 検出範囲拡張 (issue #165 / PLAN-L7-480)
 
 PLAN-L7-480 の CANDIDATE-OIDGATE-001〜007 (昇格済みのため candidate 台帳には残さない) を、実装と同 commit で以下へ昇格する (dev/tests/oracle-test-trace.test.ts が citation)。
-
-注 (契約衝突の記録): 上の D3c freeze は「generic regex を 4 segment へ広げない」前提で
-`U-RVGHA-D3C-NNN` → `U-RVGHAD3C-NNN` の原子的 rename を計画していたが、後発の PLAN-L7-480
-契約 2 (多 segment 対応) が優先される。`U-RVGHA-D3C-001`〜`018` は widened baseline に収載
-され赤を出さない。D3d 実装 PR は rename 不要になり、citation 追加時に `U-OIDGATE-005` が
-baseline 縮小を機械強制する (詳細は issue #218 のコメント参照)。
 
 | test ID | precondition / fixture | command / query | postcondition / invariant / expected finding |
 |---|---|---|---|

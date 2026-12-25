@@ -29,10 +29,6 @@ import { loadCanonicalLiveReviewRequest } from "../../src/feedback/live-review-p
 import { scanPostMergeBackstop } from "../../src/feedback/post-merge-backstop.ts";
 import { issueReviewRequest } from "../../src/feedback/review-attestation.ts";
 import * as reviewCustody from "../../src/feedback/review-custody-canonical.ts";
-import {
-  issueCustodyReceipt,
-  type RunnerEnvironment,
-} from "../../src/feedback/review-custody-runner.ts";
 import { analyzeReviewDispatch } from "../../src/feedback/review-dispatch.ts";
 import { runPrMerge } from "../../src/feedback/review-merge-gate.ts";
 import { checkHandoverBypass, type HandoverDeps, readPointer } from "../../src/handover/index.ts";
@@ -821,74 +817,6 @@ describe("Issue #1062: review custody no longer depends on memory", () => {
       `${JSON.stringify({ ...request, memoryId: "legacy" })}\n`,
     );
     expect(loadCanonicalLiveReviewRequest({ repoRoot: root, envelope })).toBeNull();
-  });
-
-  it.fails("U-STCHAN-014: custody runner accepts a v2 request without memory identity env", async () => {
-    const values: Record<string, string> = {
-      GITHUB_REPOSITORY: "example/repo",
-      UT_TDD_CUSTODY_PR: "283",
-      UT_TDD_CUSTODY_PLAN_ID: "PLAN-L7-465",
-      UT_TDD_CUSTODY_PLAN_REVISION: "a".repeat(64),
-      UT_TDD_CUSTODY_JUDGMENT_DIGEST: "b".repeat(64),
-      UT_TDD_CUSTODY_PROVIDER_EVIDENCE_REF: `d3b:${"3".repeat(64)}`,
-      UT_TDD_CUSTODY_REVIEWER_FAMILY: "claude",
-      UT_TDD_CUSTODY_AUTHOR_FAMILY: "codex",
-      UT_TDD_CUSTODY_VERDICT: "PASS",
-      GITHUB_WORKFLOW_REF: "example/repo/.github/workflows/review.yml@refs/heads/main",
-      GITHUB_SHA: "c".repeat(40),
-      GITHUB_RUN_ID: "12345",
-      GITHUB_RUN_ATTEMPT: "1",
-      UT_TDD_CUSTODY_RECEIPT_PATH: "receipt.json",
-    };
-    expect(values).not.toHaveProperty("UT_TDD_CUSTODY_MEMORY_ID");
-    const pullRequest = {
-      number: 283,
-      state: "open",
-      merged: false,
-      merged_at: null,
-      merge_commit_sha: null,
-      base: { ref: "main" },
-      head: { sha: "d".repeat(40), repo: { full_name: "example/repo" } },
-    };
-    let written = "";
-    let writeCount = 0;
-    const env: RunnerEnvironment = {
-      get: (name) => values[name],
-      runGh: () => ({ status: 0, stdout: JSON.stringify(pullRequest) }),
-      readFile: () => {
-        throw new Error("issue must not read an existing receipt");
-      },
-      writeFile: (_path, content) => {
-        written = content;
-        writeCount += 1;
-      },
-      log: () => undefined,
-    };
-    values.UT_TDD_CUSTODY_MEMORY_ID = "project-review-pr-283-exact-head";
-    const withMemoryId = issueCustodyReceipt(env);
-    expect(withMemoryId.exitCode).toBe(0);
-    expect(writeCount).toBe(1);
-    expect(JSON.parse(written)).toMatchObject({
-      requestIdentity: { memoryId: "project-review-pr-283-exact-head" },
-    });
-
-    delete values.UT_TDD_CUSTODY_MEMORY_ID;
-    written = "";
-    writeCount = 0;
-    let outcome: ReturnType<typeof issueCustodyReceipt> | undefined;
-    let runnerError: string | undefined;
-    try {
-      outcome = issueCustodyReceipt(env);
-    } catch (error) {
-      runnerError = error instanceof Error ? error.message : String(error);
-    }
-    expect.soft(runnerError, "custody runner must not require memory identity env").toBeUndefined();
-    expect.soft(outcome).toMatchObject({ exitCode: 0 });
-    if (!outcome || outcome.exitCode !== 0) return;
-    expect(writeCount).toBe(1);
-    const receipt = JSON.parse(written) as Record<string, unknown>;
-    expect(receipt).not.toHaveProperty("memoryId");
-    expect(JSON.stringify(receipt)).not.toContain("memoryId");
   });
 });
 

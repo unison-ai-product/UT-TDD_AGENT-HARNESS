@@ -403,7 +403,7 @@ config・registry 不在→既定 fail-close / 未知キー→fail-close)。
 1. **`engines.node` = 範囲**: consumer が使ってよい Node の版の範囲を表す。consumer 側の判定は `package.json` の `engines.node` を
    npm semver として評価する既存の経路（`src/setup/distribution.ts` の `satisfiesRequiredNode`）が正本であり、ここで別の pin を持たない。
 2. **完全固定 = pin 面だけ**: 審査済みの 1 点（reviewed single binary）への完全固定は、`.node-version`、source workflow pin
-   （`.github/workflows/harness-check.yml` と `.github/workflows/review-attestation.yml` の `node-version`）、build（`dev/scripts/build-node.mjs`）、
+   （`.github/workflows/harness-check.yml` の `node-version`）、build（`dev/scripts/build-node.mjs`）、
    `NODE_TOOLCHAIN_POLICY.nodeVersion` に掛ける。review-attestation は required check でなくても trusted custody receipt を扱うため対象とする。
    Pack policy fixture（`dev/tests/github-ci-policy.test.ts`）は実行時 authority ではなく、Pack template の正例として同じ pin を表し、template との drift をテストで拒否する。executable receipt と provenance registry も同じ 1 点を検証し、範囲は検証しない。
 3. **`toolchain-pin` の変更**: `analyzeToolchainPin` の `node-version-mismatch` は、現在 `.node-version` / `engines.node` /
@@ -443,7 +443,7 @@ config・registry 不在→既定 fail-close / 未知キー→fail-close)。
    - `package_json_identity` の意味を「`engines` を含む `package.json` 全体」から変えるかは、registry を実効 authority にする判断
      （項目 6）と同時に決める。この PR の範囲では、値の再計算だけを必須とする。
    - registry の status を `pair_frozen_pending_review` から進めるのは、非著者 family の review 完了後に限る。この改訂では進めない。
-8. **範囲外**: `.github/workflows/harness-check.yml` / `dev/scripts/build-node.mjs` / `NODE_TOOLCHAIN_POLICY` の固定先を 24.22.1 へ上げる作業は #1254、`review-attestation.yml` の pin と Pack policy fixture の同期は #1411 で扱う。#1411 は pin の整合だけを定め、workflow の trigger・権限・job 構造・required-check 判定は変更しない。Pack への反映は `ut-tdd distribution sync-pack` の正規の手順で別に行う。
+8. **範囲外**: `.github/workflows/harness-check.yml` / `dev/scripts/build-node.mjs` / `NODE_TOOLCHAIN_POLICY` の固定先を 24.22.1 へ上げる作業は #1254、Pack policy fixture の同期は #1411 で扱う。#1411 は pin の整合だけを定め、workflow の trigger・権限・job 構造・required-check 判定は変更しない。Pack への反映は `ut-tdd distribution sync-pack` の正規の手順で別に行う。
 
 ## Node build generation内部処理（Issue #152 D0-N）
 
@@ -1284,9 +1284,11 @@ revision にわたって共存する — 実測 (main `ea7658ca` の tracked pro
 
 ### E.4 `reviewedImplementationAuthorityDigest`
 
+> 本節が供給元とする遠隔の審査証明 (`review-custody`、`provider-family-authority` port) は、一度も受理に至らないまま撤去した (#3088 A22)。以下は当時の契約の記録である。
+
 **ローカル artifact を authority にしてはならない。** `.ut-tdd/review/receipts/<digest>.json` の内容や
 ファイル名 digest を受理条件にする設計は成立しない。理由は既存契約そのものである:
-[provider-family-authority.ts](../../../../../src/feedback/ports/provider-family-authority.ts) は
+`provider-family-authority` port は
 「本 repo に受理側の実装は無い」「自己申告 `reviewerFamily`、PR comment marker、HARNESS memory 本文、
 commit trailer、local JSON/HMAC、同一 OS user が使える鍵は、この port の実装として受理してはならない」と
 定めている。加えて receipt のファイル名 digest は file bytes の sha256 ではなく request digest であり、

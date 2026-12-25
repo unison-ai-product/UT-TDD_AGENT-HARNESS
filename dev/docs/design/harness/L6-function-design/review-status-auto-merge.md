@@ -38,7 +38,6 @@ PO は 2026-12-07 20:58 にこの方向を承認した。承認は branch protec
 - `ut-tdd pr merge` (`runPrMerge`) の順: PR facts の取得 (二重観測) → `evaluateMergeGate` (exact head の review dispatch が `merge_ready`) → baseline conflict (`merge-gate-check-run-selection.md` §6) → merge intent receipt → `gh pr merge --merge --match-head-commit <head>` → merge result receipt。
 - 同族 reviewer の拒否は 2 か所にある。入口の受理 (`reviewerAdmissionDenial`、`src/feedback/review-admission-check.ts`) と、dispatch の解析 (`analyzeReviewDispatch` が同族の verdict receipt を `same_family_reviewer` として `merge_ready` にしない、`src/feedback/review-dispatch.ts`)。`PASS` と `PASS-WEAK` は `merge_ready` になる。
 - design-protection は `harness-check` の job の 1 step として走る (`.github/workflows/harness-check.yml`)。
-- `review-attestation.yml` は `workflow_dispatch` だけで動く custody receipt の発行器で、reviewer family は自己申告のため admit の終端が `unverified_family` になる。この workflow は merge を gate しないと契約している (PLAN-L7-465)。
 - pilot.sh は HOLD を script 内の変数で持ち、draft の PR を対象から外し、CI の失敗を 1 回だけ再実行し、`harness-check` が pass のときだけ `ut-tdd pr merge` を呼ぶ。
 - `post-merge-backstop.ts` は、merge 済みの PR に merge result receipt が無いと `bypass_merge` を出す。
 

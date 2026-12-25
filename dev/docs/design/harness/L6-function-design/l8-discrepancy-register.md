@@ -26,7 +26,6 @@ UTV4-FR-067 は、コードを正とした as-built 仕様書を L4〜L6 の設�
 | 既存 | 関係 |
 | --- | --- |
 | `src/lint/module-drift.ts` | architecture §3.1 の module 一覧と `src/` の集合の包含を見る別物。重ならない |
-| `provider-family-authority` port | family を強証明する外部権限設計 (PO 承認待ち)。本書は register に**記録された** family の値を突き合わせるだけで、family を証明しない。強証明は同 port が実装された後に、記録値を置き換える |
 | `checkLayerRegistry` | 層の並びと対を見る別の registry。本書は食い違いの register で、層表を複製しない |
 
 ## 3. register の正本
@@ -74,7 +73,7 @@ finding は `code:id` の文字列で辞書順に返す。メッセージは「�
 ## 6. 範囲外
 
 - as-built 仕様書の生成、設計との自動突き合わせ (食い違いの発見)。
-- family の強証明 (`provider-family-authority` が PO 承認後に担う。それまで記録値は自己申告で、非著者の確認は register の review で行う)。
+- family の強証明。記録値は自己申告で、非著者の確認は register の review で行う。
 - 振り分け先の作業 (実装修正・backfill・設計判断) の完了確認。
 
 ## 7. 関数契約 (DbC)

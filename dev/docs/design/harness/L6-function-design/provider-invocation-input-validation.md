@@ -141,8 +141,6 @@ gitの起動に対してはfail-closeとする: 拒否時は `listRemoteTags` �
 | `src/cli.ts:612` `observeClaudeInboxPullRequest` | `gh pr view` (SessionStart経路) | 無し | catchして`undefined` (entryは残す)。advisory |
 | `src/cli.ts:3972` / `:3978` `fetchRulesetsViaGh` | `gh api .../rulesets` | 無し | throwし、`policy inspect` 等の呼出し元catchでexit 3 |
 | `src/setup/index.ts:1176` `nodeGh` | `gh api` (setupの検出) | 無し | catchして`{ ok: false }` |
-| `src/feedback/review-custody-runner.ts:289` `processEnvironment().runGh` | `gh api .../pulls/<n>` (CI) | 無し | `error`を`status: null`へ写し、`status !== 0`でthrow → 非0終了 |
-| `src/feedback/adapters/gh-attestation-verifier.ts:35` `defaultRunner` | `gh attestation verify` (CI) | 無し | `error`を`status: null`へ写し、`audit_unavailable` |
 | `src/cli/review-live.ts:120` `validateLiveReviewSubject`の既定`run` (`gh`の呼出しは`:131`) | `git cat-file` と `gh pr view` | 無し | `status`が0以外 (timeout時は`null`) で`exact_head_not_found` / `pull_request_head_unavailable` |
 | `src/cli/review-live.ts:261` `publishLiveReviewReceipt` | `gh pr comment` (変更系) | 無し | throwし、`consumeLiveReview`のcatch (`live-review-projection.ts:226-230`) で`derived_verdict_publish_failed`、exit 1 |
 | `src/feedback/post-merge-backstop.ts:136` `defaultFetchMergedPrPage` | `gh api .../pulls` | `POST_MERGE_COMMAND_TIMEOUT_MS` (10_000) | throwし、呼出し元の既存処理 |

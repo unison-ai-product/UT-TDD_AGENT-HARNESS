@@ -1,7 +1,6 @@
 import type { SpawnSyncReturns } from "node:child_process";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { validateLiveReviewSubject } from "../../src/cli/review-live.ts";
-import { createGhAttestationVerifier } from "../../src/feedback/adapters/gh-attestation-verifier.ts";
 import { nodeGh } from "../../src/setup/index.ts";
 
 interface LaunchOptions {
@@ -23,36 +22,9 @@ vi.mock("node:child_process", async (importOriginal) => ({
 
 const repository = "example/repo";
 const head = "a".repeat(40);
-const artifactDigest = "b".repeat(64);
 const setupArgs = ["api", `repos/${repository}`];
 const setupJson = JSON.stringify({ full_name: repository });
 const reviewSubject = { repoRoot: "fixture", pr: 23, head };
-const attestationQuery = {
-  artifactPath: "review-receipt.json",
-  artifactDigest,
-  repository,
-  expectedWorkflowRef: `${repository}/.github/workflows/review-attestation.yml@refs/heads/main`,
-  expectedIssuer: "https://token.actions.githubusercontent.com",
-};
-const attestationJson = JSON.stringify([
-  {
-    verificationResult: {
-      signature: {
-        certificate: {
-          sourceRepositoryURI: `https://github.com/${repository}`,
-          buildSignerURI: `https://github.com/${attestationQuery.expectedWorkflowRef}`,
-          buildSignerDigest: head,
-          issuer: attestationQuery.expectedIssuer,
-          runInvocationURI: `https://github.com/${repository}/actions/runs/42/attempts/1`,
-        },
-      },
-      statement: {
-        subject: [{ name: attestationQuery.artifactPath, digest: { sha256: artifactDigest } }],
-      },
-    },
-  },
-]);
-
 const sentinelKey = "UT_TDD_TEST_GH_LAUNCH_SENTINEL";
 const sentinelValue = "keep";
 
@@ -81,25 +53,20 @@ function capturedOptions(call: LaunchArgs | undefined): LaunchOptions {
 
 describe("GitHub CLI default launch options", () => {
   let setup: LaunchOptions;
-  let attestation: LaunchOptions;
   let liveGh: LaunchOptions;
   let liveGit: LaunchOptions;
 
-  beforeAll(async () => {
+  beforeAll(() => {
     vi.stubEnv(sentinelKey, sentinelValue);
     vi.stubEnv("GH_PROMPT_DISABLED", "0");
     try {
       child.execFileSync.mockReturnValueOnce(setupJson);
       child.spawnSync
-        .mockReturnValueOnce(successfulSpawn(attestationJson))
         .mockReturnValueOnce(successfulSpawn(""))
         .mockReturnValueOnce(successfulSpawn(`${head}\n`));
 
       // Check that each fixture really reaches the default runner outside the expected failures.
       expect(nodeGh(setupArgs)).toEqual({ ok: true, stdout: setupJson });
-      expect(await createGhAttestationVerifier().verify(attestationQuery)).toMatchObject({
-        ok: true,
-      });
       expect(validateLiveReviewSubject(reviewSubject)).toEqual({ ok: true });
       expect(child.execFileSync.mock.calls.map(([command, args]) => [command, args])).toEqual([
         ["gh", setupArgs],
@@ -107,15 +74,13 @@ describe("GitHub CLI default launch options", () => {
       expect(
         child.spawnSync.mock.calls.map(([command, args]) => [command, ...args.slice(0, 2)]),
       ).toEqual([
-        ["gh", "attestation", "verify"],
         ["git", "cat-file", "-e"],
         ["gh", "pr", "view"],
       ]);
 
       setup = capturedOptions(child.execFileSync.mock.calls[0]);
-      attestation = capturedOptions(child.spawnSync.mock.calls[0]);
-      liveGit = capturedOptions(child.spawnSync.mock.calls[1]);
-      liveGh = capturedOptions(child.spawnSync.mock.calls[2]);
+      liveGit = capturedOptions(child.spawnSync.mock.calls[0]);
+      liveGh = capturedOptions(child.spawnSync.mock.calls[1]);
     } finally {
       vi.unstubAllEnvs();
       child.execFileSync.mockReset();
@@ -127,10 +92,6 @@ describe("GitHub CLI default launch options", () => {
     expect(setup.timeout).toBe(90_000);
   });
 
-  it("U-CMDINPUT-018: default attestation sets a 90-second timeout", () => {
-    expect(attestation.timeout).toBe(90_000);
-  });
-
   it("U-CMDINPUT-018: live review gh sets a 90-second timeout", () => {
     expect(liveGh.timeout).toBe(90_000);
   });
@@ -139,13 +100,6 @@ describe("GitHub CLI default launch options", () => {
     expect({
       promptDisabled: setup.env?.GH_PROMPT_DISABLED,
       sentinel: setup.env?.[sentinelKey],
-    }).toEqual({ promptDisabled: "1", sentinel: sentinelValue });
-  });
-
-  it("U-CMDINPUT-019: default attestation disables prompting and preserves environment", () => {
-    expect({
-      promptDisabled: attestation.env?.GH_PROMPT_DISABLED,
-      sentinel: attestation.env?.[sentinelKey],
     }).toEqual({ promptDisabled: "1", sentinel: sentinelValue });
   });
 
@@ -190,16 +144,6 @@ describe("GitHub CLI default timeout handling", () => {
   beforeEach(() => {
     child.execFileSync.mockReset();
     child.spawnSync.mockReset();
-  });
-
-  it("U-CMDINPUT-021: attestation rejects a timeout with valid JSON stdout", async () => {
-    child.spawnSync.mockReturnValueOnce(timedOutSpawn(attestationJson));
-
-    expect(await createGhAttestationVerifier().verify(attestationQuery)).toEqual({
-      ok: false,
-      reason: "audit_unavailable",
-    });
-    expect(child.spawnSync).toHaveBeenCalledTimes(1);
   });
 
   it("U-CMDINPUT-021: live review rejects a gh timeout with the expected HEAD", () => {
