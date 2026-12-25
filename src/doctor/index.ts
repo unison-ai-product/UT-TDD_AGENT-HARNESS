@@ -73,7 +73,6 @@ export {
   checkTraceGate,
 } from "./process-quality.ts";
 export {
-  checkRoadmap,
   checkVerificationGroups,
   checkVerificationGroupsResult,
 } from "./roadmap-verification.ts";

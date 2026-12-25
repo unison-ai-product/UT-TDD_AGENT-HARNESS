@@ -48,7 +48,6 @@ import {
   checkPropagation,
   checkReadability,
   checkRegressionExpansion,
-  checkRoadmap,
   checkRuleAutomationClosure,
   checkRuleDrift,
   checkRuntimePortability,
@@ -1820,7 +1819,6 @@ describe("runDoctor", () => {
     try {
       const governanceDir = join(root, "docs", "governance");
       mkdirSync(governanceDir, { recursive: true });
-      writeFileSync(join(governanceDir, "vmodel-upgrade-schedule.md"), "# Schedule\n", "utf8");
       writeFileSync(
         join(governanceDir, "vmodel-typed-spec-definitions.md"),
         "# Typed spec\n",
@@ -1837,7 +1835,7 @@ describe("runDoctor", () => {
           "    target_path: dev/docs/governance/vmodel-typed-spec-definitions.md",
           "    defines: [VMS-301]",
           "    read_first:",
-          "      - dev/docs/governance/vmodel-upgrade-schedule.md",
+          "      - dev/docs/governance/vmodel-typed-spec-definitions.md",
           "    done_when:",
           "      - doctor:no-such-gate",
           "```",
@@ -2031,7 +2029,6 @@ describe("runDoctor", () => {
       ["l6-completion", checkL6Completion(missingRoot)],
       ["l7-completion", checkL7Completion(missingRoot)],
       ["verification-groups", checkVerificationGroupsResult(missingRoot)],
-      ["roadmap", checkRoadmap(missingRoot)],
       ["impl-plan-trace", checkImplPlanTrace(missingRoot)],
       ["oracle-test-trace", checkOracleTestTrace(missingRoot)],
       ["tracked-canonical", checkTrackedCanonical(missingRoot)],
@@ -2148,7 +2145,6 @@ describe("runDoctor", () => {
       "l6-completion",
       "l7-completion",
       "verification-groups",
-      "roadmap",
       "impl-plan-trace",
       "oracle-test-trace",
       "tracked-canonical",

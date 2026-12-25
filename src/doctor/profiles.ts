@@ -118,7 +118,6 @@ export const FULL_DOCTOR_OUTPUT_IDS = [
   "verification-groups",
   "forward-freeze-contracts",
   "refactor-qa-release-contracts",
-  "roadmap",
   "acceptance-human-step",
   "impl-plan-trace",
   "oracle-test-trace",

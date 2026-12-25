@@ -120,7 +120,7 @@ tracked target slotへ展開するための一時的な設計参照である。d
 | `EDGE-100` | `ZIP-DOC-100` | `reference` | `artifact_path` | `dev/docs/governance/vmodel-document-scale-profiles.md` |
 | `EDGE-101` | `ZIP-DOC-101` | `merge` | `artifact_path` | `dev/docs/test-design/harness/L10-system/L10-system-test-design.md` |
 | `EDGE-102` | `ZIP-DOC-102` | `merge` | `artifact_path` | `dev/docs/test-design/harness/L10-system/L10-system-test-design.md` |
-| `EDGE-103` | `ZIP-DOC-103` | `merge` | `artifact_path` | `dev/docs/governance/vmodel-upgrade-schedule.md` |
+| `EDGE-103` | `ZIP-DOC-103` | `merge` | `artifact_path` | `dev/docs/governance/roadmap.json` |
 | `EDGE-104` | `ZIP-DOC-104` | `merge` | `artifact_path` | `dev/docs/design/harness/L5-detailed-design/physical-data.md` |
 | `EDGE-105` | `ZIP-DOC-105` | `merge` | `artifact_path` | `dev/docs/design/harness/L5-detailed-design/physical-data.md` |
 | `EDGE-106` | `ZIP-DOC-106` | `reference` | `artifact_path` | `dev/docs/governance/coding-rules.md` |

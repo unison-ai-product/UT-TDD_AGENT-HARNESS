@@ -363,12 +363,7 @@ function inferSubDocFromPath(path: string): string {
 const withoutDevPrefix = (path: string): string => path.replace(/^dev\/(?=docs\/)/, "");
 
 function sourceKind(path: string): SpecIrSourceKind | null {
-  if (
-    path === "docs/governance/vmodel-upgrade-schedule.md" ||
-    path === "docs/governance/vmodel-activation-profiles.md"
-  ) {
-    return null;
-  }
+  if (path === "docs/governance/vmodel-activation-profiles.md") return null;
   if (path === "docs/governance/vmodel-document-catalog.md") return "document_catalog";
   if (path === "docs/governance/vmodel-document-scale-profiles.md") {
     return "document_scale_profile";

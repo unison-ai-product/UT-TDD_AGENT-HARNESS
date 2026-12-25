@@ -1210,8 +1210,6 @@ spec:
 
 | test_id | 対象 | oracle |
 |---|---|---|
-| U-VUP-FRONTIER-001 | `parseUpgradeFrontier` / `upgradeFrontierMessage` | yellow/draftを`IN-PROGRESS`、全green/non-draftだけを`CLEAR`にする。 |
-| U-VUP-FRONTIER-002 | `parseUpgradeFrontier` / `checkRoadmap` | schedule表・必須列・行の欠落、重複ID、red rowをfail-closeする。 |
 | U-VTRIG-REVISION-001 | `analyzeVerificationGroups` | confirmed base + valid additive draftをbase freeze完了 / active revision `IN-PROGRESS`として別集計する。 |
 | U-VTRIG-REVISION-002 | `analyzeVerificationGroups` / `analyzePairFreeze` | base欠落/未confirmed/layer不一致は免除せず、delta exact pairの双方向参照を検証する。 |
 

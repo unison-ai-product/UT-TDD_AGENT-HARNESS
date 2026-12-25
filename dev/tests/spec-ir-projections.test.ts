@@ -910,10 +910,9 @@ describe("spec IR projections", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-spec-ir-relation-scope-"));
     try {
       const referencePath = "docs/governance/reference-fixture.md";
-      const schedulePath = "dev/docs/governance/vmodel-upgrade-schedule.md";
       const activationPath = "dev/docs/governance/vmodel-activation-profiles.md";
       const planPath = "docs/plans/PLAN-L7-66-reference-fixture.md";
-      for (const path of [referencePath, schedulePath, activationPath, planPath]) {
+      for (const path of [referencePath, activationPath, planPath]) {
         writeMarkdown(root, path, "# Reference fixture");
       }
       writeMarkdown(
@@ -927,9 +926,7 @@ describe("spec IR projections", () => {
           "    - id: FUNC-REFERENCE",
           "      kind: function",
           "      traces_from:",
-          ...[referencePath, schedulePath, activationPath, planPath].map(
-            (path) => "        - " + path,
-          ),
+          ...[referencePath, activationPath, planPath].map((path) => "        - " + path),
           "```",
         ].join("\n"),
       );
@@ -947,8 +944,8 @@ describe("spec IR projections", () => {
       ]);
       expect(
         projection.findings.filter((finding) => finding.kind === "spec-ir-orphan-relation"),
-      ).toHaveLength(3);
-      for (const path of [schedulePath, activationPath, planPath]) {
+      ).toHaveLength(2);
+      for (const path of [activationPath, planPath]) {
         expect(projection.spec_defs.some((def) => def.owner_path === path)).toBe(false);
       }
     } finally {

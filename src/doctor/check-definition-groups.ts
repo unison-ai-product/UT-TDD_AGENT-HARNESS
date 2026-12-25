@@ -63,7 +63,6 @@ import {
 import {
   checkForwardFreezeContractsResult,
   checkRefactorQaReleaseContractsResult,
-  checkRoadmap,
   checkVerificationGroupsResult,
 } from "./roadmap-verification.ts";
 import {
@@ -279,7 +278,6 @@ export function buildDoctorCheckDefinitionGroups(
         full("doc-split", () => checkDocSplit(deps.repoRoot)),
         full("code-size", () => checkCodeSize(deps.repoRoot)),
         full("l7-completion", () => checkL7Completion(deps.repoRoot)),
-        full("roadmap", () => checkRoadmap(deps.repoRoot)),
         full("acceptance-human-step", () => acceptanceHumanStepLintResult(deps.repoRoot)),
       ],
     },

@@ -16,10 +16,9 @@ Claude Code、Codex、人間レビュアーは通常作業で以下を読む:
 V-model 機構の正本 (中核 5 点への追加読み。repository-structure.md §1 の中核定義
 には含まれないが、V-model 作業時は正本として読む):
 
-6. `vmodel-upgrade-schedule.md`
-7. `vmodel-activation-profiles.md`
-8. `vmodel-document-catalog.md`
-9. `vmodel-typed-spec-definitions.md`
+6. `vmodel-activation-profiles.md`
+7. `vmodel-document-catalog.md`
+8. `vmodel-typed-spec-definitions.md`
 
 > 本リストと root `CLAUDE.md` の Read Order は集合として同期する (裁定 =
 > `repository-structure.md` §1、PLAN-L7-459 H1)。CLAUDE.md 側は起動時の最小読み順、

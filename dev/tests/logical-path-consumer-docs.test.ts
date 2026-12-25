@@ -2,7 +2,6 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { checkRoadmap } from "../../src/doctor/roadmap-verification.ts";
 import { matchesZone } from "../../src/document-disposition/domain/repository-docs-snapshot.ts";
 import { classifyTrackedSurface } from "../../src/lint/bun-final-retirement.ts";
 import { loadNodeBanDocuments } from "../../src/lint/bun-permanent-ban.ts";
@@ -47,7 +46,6 @@ const process_ = (...segments: string[]): string => doc("process", ...segments);
 
 const P = {
   structure: governance("repository-structure.md"),
-  schedule: governance("vmodel-upgrade-schedule.md"),
   architecture: design("L4-basic-design", "architecture.md"),
   map: governance("document-system-map.md"),
   requirements: governance("ut-tdd-agent-harness-requirements_v1.2.md"),
@@ -161,13 +159,6 @@ describe("文書を読む検査", () => {
     for (const layout of LAYOUTS) {
       const messages = checkRaciTableRepo(tree(fixture(layout))).messages.join("\n");
       expect(messages, layout).not.toContain("could not be read");
-    }
-  });
-
-  it("roadmap は 3 つの配置で upgrade schedule を読む", () => {
-    for (const layout of LAYOUTS) {
-      const messages = checkRoadmap(tree(fixture(layout))).messages.join("\n");
-      expect(messages, layout).not.toContain("authoring source is missing");
     }
   });
 

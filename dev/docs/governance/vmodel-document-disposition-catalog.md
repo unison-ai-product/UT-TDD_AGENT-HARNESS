@@ -123,7 +123,7 @@ source document、semantic item、HARNESS target slotは別集約である。本
 | ZIP-DOC-100 | 環境定義書 | reference | `vmodel-document-scale-profiles.md` | governed repoのenvironment profileで採用 |
 | ZIP-DOC-101 | 性能試験計画書 | merge | `dev/docs/test-design/harness/L10-system/L10-system-test-design.md` | G9 performance evidenceへ統合 |
 | ZIP-DOC-102 | セキュリティテスト計画・脆弱性診断書 | merge | `dev/docs/test-design/harness/L10-system/L10-system-test-design.md` | security verificationへ統合。実体はL9 §1.4 ST-EXT-06 (PLAN-L4-29) |
-| ZIP-DOC-103 | プロジェクト計画書 | merge | `dev/docs/governance/vmodel-upgrade-schedule.md` | program/schedule/FSM projectionへ統合 |
+| ZIP-DOC-103 | プロジェクト計画書 | merge | `dev/docs/governance/roadmap.json` | program/schedule/FSM projectionへ統合 |
 | ZIP-DOC-104 | JSON型・スキーマ設計書 | merge | `dev/docs/design/harness/L5-detailed-design/physical-data.md` | schema boundaryへ統合 |
 | ZIP-DOC-105 | 永続化マッピング設計書 | merge | `dev/docs/design/harness/L5-detailed-design/physical-data.md` | projection/rebuild mappingへ統合 |
 | ZIP-DOC-106 | TS・Pythonコード生成付録 | reference | `dev/docs/governance/coding-rules.md` | HARNESS runtimeはTS/Bunのみ、他言語はgoverned repo向け参照 |

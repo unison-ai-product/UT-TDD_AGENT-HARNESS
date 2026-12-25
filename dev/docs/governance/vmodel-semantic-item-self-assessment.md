@@ -106,11 +106,11 @@ typed_spec_phase_owner: L4
 | `sectest` | `ZIP-DOC-102` | `core_review` | `artifact_path:dev/docs/test-design/harness/L10-system/L10-system-test-design.md` | `pending_review` |  |  |
 | `mgmt` | `ZIP-DOC-014` | `core_review` | `artifact_family:docs/adr/` | `pending_review` |  |  |
 | `change` | `ZIP-DOC-014` | `core_review` | `artifact_family:docs/adr/` | `pending_review` |  |  |
-| `wbs` | `ZIP-DOC-103` | `core_review` | `artifact_path:dev/docs/governance/vmodel-upgrade-schedule.md` | `pending_review` |  |  |
+| `wbs` | `ZIP-DOC-103` | `core_review` | `artifact_path:dev/docs/governance/roadmap.json` | `pending_review` |  |  |
 | `trace` | `ZIP-DOC-033` | `core_review` | `artifact_path:dev/docs/process/plan-asset-v2.md` | `pending_review` |  |  |
 | `index_map` | `ZIP-DOC-044` | `core_review` | `artifact_path:dev/docs/governance/document-system-map.md` | `pending_review` |  |  |
 | `tailoring` | `ZIP-DOC-052` | `core_review` | `artifact_path:dev/docs/governance/vmodel-document-scale-profiles.md` | `pending_review` |  |  |
-| `proj_plan` | `ZIP-DOC-103` | `core_review` | `artifact_path:dev/docs/governance/vmodel-upgrade-schedule.md` | `pending_review` |  |  |
+| `proj_plan` | `ZIP-DOC-103` | `core_review` | `artifact_path:dev/docs/governance/roadmap.json` | `pending_review` |  |  |
 | `d_sysconf` | `ZIP-DOC-044` | `core_review` | `artifact_path:dev/docs/governance/document-system-map.md` | `pending_review` |  |  |
 | `d_screen` | `ZIP-DOC-044` | `core_review` | `artifact_path:dev/docs/governance/document-system-map.md` | `pending_review` |  |  |
 | `d_state` | `ZIP-DOC-044` | `core_review` | `artifact_path:dev/docs/governance/document-system-map.md` | `pending_review` |  |  |

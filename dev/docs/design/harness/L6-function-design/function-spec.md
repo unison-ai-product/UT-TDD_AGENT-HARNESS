@@ -962,20 +962,6 @@ owner は完了後に最大 1 回だけ再実行する (1 回目と合わせて�
 
 ## Vモデルengine-swap進捗投影契約
 
-### ActiveUpgradeFrontier
-
-`dev/docs/governance/vmodel-upgrade-schedule.md`を唯一のauthoring sourceとし、`plan_id`、`current_location`、`rag`、
-`status`、`blocked_reason`を正規化する。separatorは各列3個以上の`-`だけを許可し、RAGは`green/yellow/red`、
-statusはschema `VALID_STATUSES`から導出する。表欠落、必須列欠落、空表、重複`plan_id`、空ID、未知enumは入力不正としてfail-closeし、
-`CLEAR`へ変換してはならない。`green`かつ非draftだけを完了行とし、`yellow`またはdraftは`IN-PROGRESS`、
-`red`はdoctor hard violationとする。DB/roadmapの既存greenはactive upgradeのyellow/redを隠してはならない。
-
-公開関数契約:
-
-- `parseUpgradeFrontier(markdown): UpgradeFrontierEntry[]` — 必須表を検証し、未完行を工程表順で返す。構造不正は例外。
-- `upgradeFrontierMessage(entries): string` — 0件のみ`CLEAR`、1件以上は`IN-PROGRESS`を返す。
-- `checkRoadmap(repoRoot)` — source欠落/破損/redをhard failure、yellow/draftを可視な進行中として扱う。
-
 ### EngineSwapRightArmCoverage 退役記録
 
 `EngineSwapRightArmCoverage` と `loadRightArmGatePlanningInput` / `analyzeRightArmGatePlanning` / `rightArmGatePlanningMessages` のPLAN-only doctor check契約は、後続の #1382 PR2 で退役させる目標である。この docs-only PRの時点では実装はまだ存在する。PR2適用後は、linked verify PLANに基づくL8〜L14の不足層、design status、program exit statusの旧判定を含めて退役し、旧関数名と判定範囲は履歴記録として扱う。唯一の production consumer は `src/doctor/workflow-quality.ts` を通る doctor 配線である。
