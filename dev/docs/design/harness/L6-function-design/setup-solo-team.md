@@ -216,8 +216,8 @@ GitHub の合成 merge commit 1 件だけになり、guard が `Merge` で始ま
    必須の file が消えていれば 2 の差分検査が fail する (検査は緩めない)。版上げと同版再実行は
    `consumer-runtime-update.md` §3.3 に従う。
    **`.gitignore` の管理範囲** (`# UT-TDD:skill-assets:start` から `end` まで) は `.ut-tdd/*`、`!.ut-tdd/overrides/`、
-   `!.ut-tdd/memory/` の 3 行とする。runtime と状態は差分に出さず、導入先が書いて共有する 2 つは除外しない。差し替えは
-   `.ut-tdd/overrides/` の file で行う (`consumer-overrides.md` §2)。共有 memory は「共有済み」が origin への到達で
+   `!.ut-tdd/memory/` の 3 行とする。runtime と状態は差分に出さず、導入先が書いて共有する 2 つは除外しない。
+   共有 memory は「共有済み」が origin への到達で
    (`memory.md` §3)、ignore した file は `memory-sync` の母集団に入らない (`workspace-visibility.md`)。`.ut-tdd/` と
    親ごと除外すると否定の行で戻せないので `.ut-tdd/*` で書く。canary.14〜16 が書いた管理範囲 (`.ut-tdd/assets/`) は、
    範囲の中身を置き換える。範囲の外の利用者の行は変えない。

@@ -46,7 +46,7 @@ setup は、asset の SHA-256 が consumer anchor と一致することを最初
 
 setup が作るもの:
 
-- `.ut-tdd/` — runtime と、ハーネスの状態 (setup が `.gitignore` に `.ut-tdd/*` を足すので、git の差分には出ません。導入先が書く差し替え `.ut-tdd/overrides/` と共有 memory `.ut-tdd/memory/` は除外しないので、commit して共有します)
+- `.ut-tdd/` — runtime と、ハーネスの状態 (setup が `.gitignore` に `.ut-tdd/*` を足すので、git の差分には出ません。`.ut-tdd/overrides/` と共有 memory `.ut-tdd/memory/` は除外しないので、commit して共有します)
 - `.ut-tdd/bin/ut-tdd.mjs` — 以後の入口になる launcher
 - `.claude/settings.json` / `.codex/hooks.json` — Claude / Codex の hook の配線
 - `AGENTS.md` / `CLAUDE.md` — Codex / Claude 向けの規約 (managed block の中だけをハーネスが管理します)
