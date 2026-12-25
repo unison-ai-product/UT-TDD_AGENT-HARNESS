@@ -201,14 +201,6 @@ describe("session-log event lifecycle (U-SLOG)", () => {
           db,
           skipTokenTelemetry: true,
           relationGraph: { nodes: [], edges: [], verificationProfiles: [], findings: [] },
-          documentExports: {
-            document_export_runs: [],
-            document_export_datasets: [],
-            document_export_artifacts: [],
-            findings: [],
-            actionsTaken: [],
-            ok: true,
-          },
         });
         expect(expectPlanFreeSessionProjection(db, "ps-projection-session")).toEqual([null, null]);
       } finally {

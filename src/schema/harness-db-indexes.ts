@@ -140,31 +140,6 @@ export const HARNESS_DB_INDEXES: IndexDef[] = [
     columns: ["subject_id", "status", "severity"],
   },
   {
-    name: "idx_document_export_run_family",
-    table: "document_export_runs",
-    columns: ["source_doc_family", "plan_id"],
-  },
-  {
-    name: "idx_document_export_run_snapshot",
-    table: "document_export_runs",
-    columns: ["source_snapshot_hash"],
-  },
-  {
-    name: "idx_document_export_artifact_format",
-    table: "document_export_artifacts",
-    columns: ["format", "stale_status"],
-  },
-  {
-    name: "idx_document_export_profile_family",
-    table: "document_export_profiles",
-    columns: ["source_doc_family", "format", "enabled"],
-  },
-  {
-    name: "idx_document_export_triggers_signal",
-    table: "document_export_triggers",
-    columns: ["signal", "workflow", "gate"],
-  },
-  {
     name: "idx_descent_obligation_trace_status",
     table: "descent_obligations",
     columns: ["trace_key", "status", "required_layer"],

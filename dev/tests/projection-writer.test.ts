@@ -91,14 +91,6 @@ describe("IT-DB-01/02: harness.db projection writer", () => {
           db,
           skipTokenTelemetry: true,
           relationGraph: { nodes: [], edges: [], verificationProfiles: [], findings: [] },
-          documentExports: {
-            document_export_runs: [],
-            document_export_datasets: [],
-            document_export_artifacts: [],
-            findings: [],
-            actionsTaken: [],
-            ok: true,
-          },
         });
 
         expect(result.ok).toBe(true);
@@ -145,14 +137,6 @@ describe("IT-DB-01/02: harness.db projection writer", () => {
           repoRoot: root,
           db,
           relationGraph: { nodes: [], edges: [], verificationProfiles: [], findings: [] },
-          documentExports: {
-            document_export_runs: [],
-            document_export_datasets: [],
-            document_export_artifacts: [],
-            findings: [],
-            actionsTaken: [],
-            ok: true,
-          },
         });
         const row = db
           .prepare("SELECT path FROM automation_assets WHERE asset_id = ?")
@@ -474,14 +458,6 @@ export function evaluateAgentGuard(input: { stage: string; route: string; model:
           repoRoot,
           db,
           relationGraph: { nodes: [], edges: [], verificationProfiles: [], findings: [] },
-          documentExports: {
-            document_export_runs: [],
-            document_export_datasets: [],
-            document_export_artifacts: [],
-            findings: [],
-            actionsTaken: [],
-            ok: true,
-          },
           verificationEvidence: {
             verification_profiles: [],
             verification_recommendations: [],
@@ -576,14 +552,6 @@ export function evaluateAgentGuard(input: { stage: string; route: string; model:
           repoRoot,
           db,
           relationGraph: { nodes: [], edges: [], verificationProfiles: [], findings: [] },
-          documentExports: {
-            document_export_runs: [],
-            document_export_datasets: [],
-            document_export_artifacts: [],
-            findings: [],
-            actionsTaken: [],
-            ok: true,
-          },
           verificationEvidence: {
             verification_profiles: [],
             verification_recommendations: [],
@@ -638,14 +606,6 @@ export function evaluateAgentGuard(input: { stage: string; route: string; model:
           repoRoot,
           db,
           relationGraph: { nodes: [], edges: [], verificationProfiles: [], findings: [] },
-          documentExports: {
-            document_export_runs: [],
-            document_export_datasets: [],
-            document_export_artifacts: [],
-            findings: [],
-            actionsTaken: [],
-            ok: true,
-          },
           verificationEvidence: {
             verification_profiles: [],
             verification_recommendations: [],
@@ -1646,10 +1606,6 @@ export function evaluateAgentGuard(input: { stage: string; route: string; model:
       expect(rowCounts(db).verification_profiles).toBeGreaterThan(0);
       expect(rowCounts(db).mcp_server_profiles).toBeGreaterThan(0);
       expect(rowCounts(db).mcp_profile_triggers).toBeGreaterThan(0);
-      expect(rowCounts(db).document_export_profiles).toBeGreaterThan(0);
-      expect(rowCounts(db).document_export_triggers).toBeGreaterThan(0);
-      expect(rowCounts(db).document_export_runs).toBeGreaterThan(0);
-      expect(rowCounts(db).document_export_datasets).toBeGreaterThan(0);
       expect(rowCounts(db).test_cases).toBeGreaterThan(0);
       expect(rowCounts(db).test_artifact_edges).toBeGreaterThan(0);
       expect(rowCounts(db).artifact_progress).toBeGreaterThan(0);
@@ -1949,26 +1905,6 @@ export function evaluateAgentGuard(input: { stage: string; route: string; model:
           verificationProfiles: [],
           findings: [],
         },
-        documentExports: {
-          document_export_runs: [
-            {
-              document_export_run_id: "export-1",
-              source_snapshot_hash: "sha256:test",
-              evidence_path: ".ut-tdd/evidence/export.json",
-            },
-          ],
-          document_export_datasets: [
-            {
-              document_export_dataset_id: "dataset-1",
-              document_export_run_id: "export-1",
-              format: "markdown",
-            },
-          ],
-          document_export_artifacts: [],
-          findings: [],
-          actionsTaken: [],
-          ok: true,
-        },
         verificationEvidence: {
           verification_profiles: [],
           verification_recommendations: [],
@@ -1982,7 +1918,6 @@ export function evaluateAgentGuard(input: { stage: string; route: string; model:
         repoRoot: process.cwd(),
         db,
         relationGraph: result.inputs.relationGraph,
-        documentExports: result.inputs.documentExports,
         verificationEvidence: result.inputs.verificationEvidence,
       });
 
@@ -2007,7 +1942,6 @@ export function evaluateAgentGuard(input: { stage: string; route: string; model:
       } = second.rowCounts;
       expect(secondStableCounts).toEqual(firstStableCounts);
       expect(rowCounts(db).graph_nodes).toBe(1);
-      expect(rowCounts(db).document_export_runs).toBe(1);
       expect(rowCounts(db).descent_obligations).toBeGreaterThan(0);
       expect(rowCounts(db).hook_events).toBeGreaterThan(0);
       expect(rowCounts(db).automation_assets).toBeGreaterThan(0);

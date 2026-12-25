@@ -483,44 +483,6 @@ A-125 は relation graph を externally installed MCP servers、plugins、test f
 - `api_mock_gap`, `flaky_external_api` -> `msw` を推奨する。
 - `mcp_server_added`, `mcp_profile_changed` -> accept 前に MCP Inspector `tools/list` smoke を要求する。
 
-### §9.7 canonical document export projection の定義 (A-126 / IMP-126)
-
-A-126 は canonical UT-TDD document に対する generated spreadsheet / Excel / PPTX conversion を追加する。これらの output は authoring source ではない。concept/planning docs、requirements、detailed design、PLAN、ADR、test-design、trace rows、normalized evidence links から派生する。
-
-| table | 主キー | 必須 columns | 目的 |
-|---|---|---|---|
-| `document_export_profiles` | `document_export_profile_id` | `name`, `source_doc_family`, `format`, `renderer`, `package_ref`, `source_url`, `built_in`, `requires_package`, `requires_d2`, `enabled`, `risk_tier`, `trigger_signals` | canonical document family 向けの CSV、Markdown summary、XLSX、PPTX、D2-PPTX export profile を catalog 化する。 |
-| `document_export_runs` | `document_export_run_id` | `profile_id`, `session_id`, `plan_id`, `source_doc_family`, `source_paths_digest`, `source_snapshot_hash`, `redaction_profile`, `started_at`, `completed_at`, `exit_code`, `evidence_path`, `normalized_status` | document conversion attempt と、その build に使った source snapshot を 1 件として記録する。 |
-| `document_export_datasets` | `document_export_dataset_id` | `export_run_id`, `dataset_kind`, `row_count`, `column_digest`, `source_paths`, `source_section_digest`, `created_at`, `hash` | renderer output を reproduce / audit できるよう、render 前の document matrix/deck dataset summary を永続化する。 |
-| `document_export_artifacts` | `document_export_artifact_id` | `export_run_id`, `format`, `path`, `renderer`, `byte_size`, `hash`, `created_at`, `evidence_path`, `stale_status` | generated CSV/Markdown/XLSX/PPTX artifact metadata を traceable document conversion evidence として保存する。 |
-| `document_export_triggers` | `trigger_id` | `document_export_profile_id`, `signal`, `workflow`, `layer`, `gate`, `reason`, `enabled` | export trigger signal (requirements §6.8.11、`document_export_profile_changed` を含む) を export profile recommendation へ map する。これは `mcp_profile_triggers` と対称である (A-128 F-3 / IMP-129④)。 |
-
-必須 index:
-
-- `idx_document_export_profile_family(source_doc_family, format, enabled)`.
-- `idx_document_export_run_family(source_doc_family, plan_id)`.
-- `idx_document_export_run_snapshot(source_snapshot_hash)`.
-- `idx_document_export_artifact_format(format, stale_status)`.
-- `idx_document_export_triggers_signal(signal, workflow, gate)`.
-
-不変条件:
-
-- export artifact はすべて `document_export_run` を参照する。
-- export run は source document paths、source snapshot hash、redaction profile を持つ。
-- built-in CSV / Markdown table export は external package なしで利用可能とする。
-- XLSX / PPTX / D2-PPTX profile は renderer readiness が証明されるまで disabled とする。renderer availability 欠落は finding にする。
-- export dataset は、存在する source section ID、FR/AC/AT ID、PLAN ID、ADR ID、trace ID、status field、evidence link を保持する。
-- export dataset は rendering 前に redact する。raw provider transcript、credential、secret、PII、raw MCP payload、screenshot、browser trace は export row に保存しない。
-- generated file は evidence に限る。canonical Markdown/docs は source of truth のままとする。
-
-初期 export profile:
-
-- `doc-csv-matrix`: requirements、design、PLAN、ADR、trace、test-design の matrix rows。
-- `doc-markdown-summary`: source links 付きの GitHub-readable conversion summary。
-- `doc-xlsx-workbook`: ExcelJS または SheetJS optional renderer による multi-sheet workbook。
-- `doc-pptx-deck`: PptxGenJS optional renderer による concept/requirements/design/ADR/PLAN/test-design deck。
-- `doc-d2-pptx-diagram`: D2 optional renderer による graph/architecture/workflow diagram deck output。
-
 ### §9.8 screen entity と FR/BR→screen trace projection (IMP-140)
 
 IMP-140: 15 screens (PM/HM/GD) と FR/BR→screen trace は `screen-list.md` / `screen-requirements.md` doc source のみに存在し、harness.db には存在しなかった。この projection により、HM-04 (DB browse)、HM-01 (feature-list → screen-requirement)、PM-06 (design-doc viewer) は doc-only ではなく DB-driven になる。screens は not-implemented とする (NFR-08、src/web は Phase B)。

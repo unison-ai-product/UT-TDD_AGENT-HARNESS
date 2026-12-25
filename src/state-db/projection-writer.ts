@@ -4,11 +4,6 @@ import { homedir } from "node:os";
 import { join, relative } from "node:path";
 import { performance } from "node:perf_hooks";
 import { parse as parseYaml } from "yaml";
-import type { DocumentExportProjectionRows } from "../export/document-export.ts";
-import {
-  buildDocumentExportDataset,
-  parseCanonicalDocumentStructure,
-} from "../export/document-export.ts";
 import { loadRelationGraphSourceSet } from "../graph/loader.ts";
 import { loadChangedFiles } from "../lint/change-impact.ts";
 import {
@@ -59,7 +54,6 @@ import { normalizePath } from "../shared/source-text.ts";
 import { stableId } from "../stable-id.ts";
 import { analyzePairFreeze, loadPairDocs, type PairOrphanReason } from "../vmodel/lint.ts";
 import { deriveArtifactProgressDecision } from "./artifact-progress-decision.ts";
-import { canonicalDocInputs } from "./canonical-doc-inputs.ts";
 import { DESIGN_QUALITY_CHECK_IDS, type DesignQualityCheckId } from "./design-detection.ts";
 import {
   projectFeedbackEvents,
@@ -112,7 +106,6 @@ export interface RebuildHarnessDbInput {
   memoryRepoRoot?: string;
   db?: HarnessDb;
   relationGraph?: RelationGraphProjection;
-  documentExports?: DocumentExportProjectionRows;
   verificationEvidence?: VerificationEvidenceProjection;
   timing?: boolean;
   /** token telemetry は外部セッション走査を伴うため、軽量な in-memory 投影では省略できる。 */
@@ -131,7 +124,6 @@ export interface RebuildHarnessDbResult {
   findings: string[];
   inputs: {
     relationGraph?: RelationGraphProjection;
-    documentExports?: DocumentExportProjectionRows;
     verificationEvidence?: VerificationEvidenceProjection;
   };
   timings?: ProjectionTiming[];
@@ -736,62 +728,6 @@ function projectRelationGraph(db: HarnessDb, graph: RelationGraphProjection | un
   }
 }
 
-function projectDocumentExports(
-  db: HarnessDb,
-  exportsProjection: DocumentExportProjectionRows | undefined,
-): void {
-  if (!exportsProjection) return;
-  for (const run of exportsProjection.document_export_runs) {
-    recordProjectionEvent(db, {
-      table: "document_export_runs",
-      id: run.document_export_run_id,
-      row: {
-        document_export_run_id: run.document_export_run_id,
-        source_snapshot_hash: run.source_snapshot_hash,
-        evidence_path: run.evidence_path,
-        normalized_status: "projected",
-      },
-    });
-  }
-  for (const dataset of exportsProjection.document_export_datasets) {
-    recordProjectionEvent(db, {
-      table: "document_export_datasets",
-      id: dataset.document_export_dataset_id,
-      row: {
-        document_export_dataset_id: dataset.document_export_dataset_id,
-        export_run_id: dataset.document_export_run_id,
-        dataset_kind: dataset.format,
-        format: dataset.format,
-      },
-    });
-  }
-  for (const artifact of exportsProjection.document_export_artifacts) {
-    const id = stableId(
-      "document-export-artifact",
-      `${artifact.document_export_run_id}:${artifact.artifact_path}`,
-    );
-    recordProjectionEvent(db, {
-      table: "document_export_artifacts",
-      id,
-      row: {
-        document_export_artifact_id: id,
-        export_run_id: artifact.document_export_run_id,
-        format: artifact.format,
-        path: artifact.artifact_path,
-        stale_status: artifact.stale ? "stale" : "current",
-      },
-    });
-  }
-  for (const finding of exportsProjection.findings) {
-    recordFinding(db, {
-      kind: finding.code,
-      severity: finding.severity,
-      subjectId: finding.sourcePath ?? finding.code,
-      source: "document-export",
-    });
-  }
-}
-
 function projectVerificationEvidence(
   db: HarnessDb,
   evidence: VerificationEvidenceProjection | undefined,
@@ -1221,154 +1157,6 @@ function projectVerificationCatalogs(repoRoot: string, db: HarnessDb): void {
   }
 }
 
-const DOCUMENT_EXPORT_PROFILES = [
-  {
-    id: "doc-csv-matrix",
-    name: "Canonical CSV matrix",
-    family: "mixed",
-    format: "csv",
-    renderer: "builtin",
-    builtIn: 1,
-    requiresPackage: 0,
-    requiresD2: 0,
-    enabled: 1,
-    riskTier: "low",
-    signals: "doc_backprop,document_export_profile_changed",
-  },
-  {
-    id: "doc-markdown-summary",
-    name: "Canonical Markdown summary",
-    family: "mixed",
-    format: "markdown",
-    renderer: "builtin",
-    builtIn: 1,
-    requiresPackage: 0,
-    requiresD2: 0,
-    enabled: 1,
-    riskTier: "low",
-    signals: "doc_backprop,document_export_profile_changed",
-  },
-  {
-    id: "doc-xlsx-workbook",
-    name: "Canonical XLSX workbook",
-    family: "mixed",
-    format: "xlsx",
-    renderer: "exceljs-or-sheetjs",
-    builtIn: 0,
-    requiresPackage: 1,
-    requiresD2: 0,
-    enabled: 0,
-    riskTier: "medium",
-    signals: "document_export_profile_changed",
-  },
-  {
-    id: "doc-pptx-deck",
-    name: "Canonical PPTX deck",
-    family: "mixed",
-    format: "pptx",
-    renderer: "pptxgenjs",
-    builtIn: 0,
-    requiresPackage: 1,
-    requiresD2: 0,
-    enabled: 0,
-    riskTier: "medium",
-    signals: "document_export_profile_changed",
-  },
-  {
-    id: "doc-d2-pptx-diagram",
-    name: "Canonical D2 diagram deck",
-    family: "diagram",
-    format: "pptx",
-    renderer: "d2+pptxgenjs",
-    builtIn: 0,
-    requiresPackage: 1,
-    requiresD2: 1,
-    enabled: 0,
-    riskTier: "medium",
-    signals: "diagram_changed,document_export_profile_changed",
-  },
-] as const;
-
-function projectDocumentExportCatalogs(db: HarnessDb): void {
-  for (const profile of DOCUMENT_EXPORT_PROFILES) {
-    recordProjectionEvent(db, {
-      table: "document_export_profiles",
-      id: profile.id,
-      row: {
-        document_export_profile_id: profile.id,
-        name: profile.name,
-        source_doc_family: profile.family,
-        format: profile.format,
-        renderer: profile.renderer,
-        package_ref: "",
-        source_url: "",
-        built_in: profile.builtIn,
-        requires_package: profile.requiresPackage,
-        requires_d2: profile.requiresD2,
-        enabled: profile.enabled,
-        risk_tier: profile.riskTier,
-        trigger_signals: profile.signals,
-      },
-    });
-    for (const signal of profile.signals.split(",")) {
-      const id = stableId("document-export-trigger", `${profile.id}:${signal}`);
-      recordProjectionEvent(db, {
-        table: "document_export_triggers",
-        id,
-        row: {
-          trigger_id: id,
-          document_export_profile_id: profile.id,
-          signal,
-          workflow: "",
-          layer: "",
-          gate: "",
-          reason: `${signal} recommends ${profile.id}`,
-          enabled: 1,
-        },
-      });
-    }
-  }
-}
-
-function defaultDocumentExportProjection(repoRoot: string): DocumentExportProjectionRows {
-  const projections = canonicalDocInputs(repoRoot).map((doc) =>
-    parseCanonicalDocumentStructure({
-      family: doc.family,
-      sourcePath: doc.path,
-      content: doc.content,
-    }),
-  );
-  const dataset = buildDocumentExportDataset({
-    projections,
-    format: "markdown",
-    maxRowsPerChunk: 500,
-  });
-  const sourceSnapshotHash = stableHash(
-    JSON.stringify(projections.map((p) => [p.sourcePath, p.sourceHash])),
-  );
-  const runId = stableId("document-export-run", "doc-markdown-summary:rebuild");
-  return {
-    document_export_runs: [
-      {
-        document_export_run_id: runId,
-        source_snapshot_hash: sourceSnapshotHash,
-        evidence_path: "docs",
-      },
-    ],
-    document_export_datasets: [
-      {
-        document_export_dataset_id: dataset.datasetId,
-        document_export_run_id: runId,
-        format: dataset.format,
-      },
-    ],
-    document_export_artifacts: [],
-    findings: dataset.findings,
-    actionsTaken: [],
-    ok: dataset.ok,
-  };
-}
-
 interface ExtractedTestCase {
   name: string;
   oracleId: string;
@@ -1775,9 +1563,6 @@ export function rebuildHarnessDb(input: RebuildHarnessDbInput = {}): RebuildHarn
     const relationGraph =
       input.relationGraph ??
       time("load-relation-graph", () => defaultRelationGraphProjection(repoRoot, memoryRepoRoot));
-    const documentExports =
-      input.documentExports ??
-      time("load-document-exports", () => defaultDocumentExportProjection(repoRoot));
     // Atomic rebuild: migrations, truncate, and re-project run in one transaction,
     // so failures restore the prior schema/version and committed projection rather
     // than leaving the DB truncated or half-populated (DB rebuild atomicity).
@@ -1833,9 +1618,7 @@ export function rebuildHarnessDb(input: RebuildHarnessDbInput = {}): RebuildHarn
       });
       time("catalogs", () => {
         projectVerificationCatalogs(repoRoot, db);
-        projectDocumentExportCatalogs(db);
       });
-      time("document-exports", () => projectDocumentExports(db, documentExports));
       time("verification-evidence", () =>
         projectVerificationEvidence(db, input.verificationEvidence),
       );
@@ -1862,7 +1645,6 @@ export function rebuildHarnessDb(input: RebuildHarnessDbInput = {}): RebuildHarn
       findings: [],
       inputs: {
         relationGraph,
-        documentExports,
         verificationEvidence: input.verificationEvidence,
       },
     };

@@ -370,7 +370,16 @@ export function tableRows(db: HarnessDb, table: string): string[] {
  * so they are excluded wholesale from the non-target preservation check.
  */
 export function nonTargetState(state: ReturnType<typeof databaseState>) {
-  const migrationTargets = new Set([EDGE_TABLE, SOURCE_EDGE_TABLE, "review_evidence_registry"]);
+  const migrationTargets = new Set([
+    EDGE_TABLE,
+    SOURCE_EDGE_TABLE,
+    "review_evidence_registry",
+    "document_export_profiles",
+    "document_export_runs",
+    "document_export_datasets",
+    "document_export_artifacts",
+    "document_export_triggers",
+  ]);
   return {
     objects: state.objects.filter((object) => !migrationTargets.has(String(object.tbl_name))),
     rows: Object.fromEntries(

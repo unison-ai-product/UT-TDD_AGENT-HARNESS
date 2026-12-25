@@ -22,10 +22,6 @@ const populatedAutomaticProjectionCounts = {
   verification_profiles: 1,
   mcp_server_profiles: 1,
   mcp_profile_triggers: 1,
-  document_export_profiles: 1,
-  document_export_triggers: 1,
-  document_export_runs: 1,
-  document_export_datasets: 1,
   test_cases: 1,
   test_artifact_edges: 1,
   artifact_progress: 1,
@@ -50,7 +46,6 @@ describe("db projection ingestion detector", () => {
       expect(result.rowCounts.graph_nodes).toBeGreaterThan(0);
       expect(result.rowCounts.trace_edges).toBeGreaterThan(0);
       expect(result.rowCounts.mcp_server_profiles).toBeGreaterThan(0);
-      expect(result.rowCounts.document_export_profiles).toBeGreaterThan(0);
       expect(result.rowCounts.test_cases).toBeGreaterThan(0);
       expect(result.rowCounts.spec_defs).toBeGreaterThan(0);
       expect(result.rowCounts.spec_relations).toBeGreaterThan(0);

@@ -161,6 +161,18 @@ export function migrate(db: HarnessDb): MigrationResult {
       if (fromVersion < 31) db.exec("DROP TABLE IF EXISTS document_scale_profile_entries");
       // v33 は読み書きの無い review_evidence_registry 表を退役させる。
       if (fromVersion < 33) db.exec("DROP TABLE IF EXISTS review_evidence_registry");
+      // v34 は毎 rebuild で作って捨てる document export 投影 5 表を退役させる。
+      if (fromVersion < 34) {
+        for (const table of [
+          "document_export_artifacts",
+          "document_export_datasets",
+          "document_export_runs",
+          "document_export_triggers",
+          "document_export_profiles",
+        ]) {
+          db.exec(`DROP TABLE IF EXISTS ${table}`);
+        }
+      }
       const ddls = schemaDdl();
       for (const ddl of ddls.filter((s) => s.startsWith("CREATE TABLE"))) db.exec(ddl);
       const addedColumns = addMissingColumns(db);

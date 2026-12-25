@@ -160,14 +160,6 @@ describe("worktree retire refusal (AC-037 b)", () => {
 
 describe("projection writer input absence (AC-037 c)", () => {
   const empty = { nodes: [], edges: [], verificationProfiles: [], findings: [] };
-  const exportsEmpty = {
-    document_export_runs: [],
-    document_export_datasets: [],
-    document_export_artifacts: [],
-    findings: [],
-    actionsTaken: [],
-    ok: true,
-  };
   function rebuild(root: string) {
     const db = openHarnessDb(":memory:", { repoRoot: root });
     try {
@@ -175,7 +167,6 @@ describe("projection writer input absence (AC-037 c)", () => {
         repoRoot: root,
         db,
         relationGraph: empty,
-        documentExports: exportsEmpty,
         skipTokenTelemetry: true,
       });
     } finally {

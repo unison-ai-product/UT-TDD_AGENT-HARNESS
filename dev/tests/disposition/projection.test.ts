@@ -421,14 +421,6 @@ function rebuildFixture(root: string, db: ReturnType<typeof openHarnessDb>) {
     db,
     skipTokenTelemetry: true,
     relationGraph: { nodes: [], edges: [], verificationProfiles: [], findings: [] },
-    documentExports: {
-      document_export_runs: [],
-      document_export_datasets: [],
-      document_export_artifacts: [],
-      findings: [],
-      actionsTaken: [],
-      ok: true,
-    },
   });
 }
 

@@ -131,14 +131,6 @@ describe("#1128 AC-012 rejected receipt reprojection Red (CANDIDATE-U-REFACTOR-D
           repoRoot,
           db,
           relationGraph: { nodes: [], edges: [], verificationProfiles: [], findings: [] },
-          documentExports: {
-            document_export_runs: [],
-            document_export_datasets: [],
-            document_export_artifacts: [],
-            findings: [],
-            actionsTaken: [],
-            ok: true,
-          },
           verificationEvidence: {
             verification_profiles: [],
             verification_recommendations: [],
