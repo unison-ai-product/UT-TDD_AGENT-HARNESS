@@ -4,7 +4,10 @@
  * 条件 (識別の一致・別 family・依頼以後・現在以前) と、時刻の読み方。
  * 受領の中身 (kind、verdict、blockingFindings) の検証はここでは行わない。
  */
+import { isIndependentReviewer } from "../shared/review-family.ts";
 import type { ReviewReceipt, ReviewRequest } from "./review-dispatch.ts";
+
+export { pickReviewAuthorship } from "../shared/review-family.ts";
 
 const EXPLICIT_ZONE_TIMESTAMP_PATTERN =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|[+-]\d{2}:\d{2})$/;
@@ -60,7 +63,7 @@ export function isReceiptAcceptedForRequest(
   const receiptAt = parseZonedTimestamp(receipt.at);
   return (
     receiptMatchesRequestIdentity(request, receipt) &&
-    receipt.reviewerFamily !== request.authorFamily &&
+    isIndependentReviewer(request, receipt.reviewerFamily) &&
     requestedAt !== undefined &&
     receiptAt !== undefined &&
     receiptAt >= requestedAt &&
@@ -81,6 +84,7 @@ export function requestContentKey(request: ReviewRequest): string {
     request.exactHead,
     request.reviewRevision,
     request.authorFamily,
+    ...(request.coAuthorFamilies ? [request.coAuthorFamilies] : []),
   ]);
 }
 

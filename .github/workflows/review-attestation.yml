@@ -38,6 +38,7 @@ on:
         options:
           - codex
           - claude
+          - gemini
       author_family:
         description: author provider family
         required: true
@@ -45,6 +46,7 @@ on:
         options:
           - claude
           - codex
+          - gemini
       verdict:
         description: review verdict carried by the judgment
         required: true

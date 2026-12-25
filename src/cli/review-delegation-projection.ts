@@ -2,7 +2,7 @@ import { resolveRepositoryRoot } from "../feedback/repository-root.ts";
 import { projectReviewVerdict } from "../feedback/review-attestation.ts";
 import {
   resolveReviewContextNamespaces,
-  reviewMemoryNamespaceDenial,
+  strictReviewerDenial,
 } from "../feedback/review-context-namespace.ts";
 import {
   cleanupReviewAttempt,
@@ -10,6 +10,7 @@ import {
   reviewIdentityDigest,
 } from "../feedback/review-verdict-custody.ts";
 import type { AdapterPlan } from "../runtime/adapter.ts";
+import { isIndependentReviewer } from "../shared/review-family.ts";
 import type { AdapterExecutionInput, AdapterExecutionResult } from "./delegation.ts";
 import { adapterExecutionEnv } from "./delegation-support.ts";
 
@@ -26,7 +27,7 @@ export function namespaceRefusal(
 ): AdapterExecutionResult | undefined {
   const review = input.review;
   if (!review || !isStrictReviewRequest(review.request)) return undefined;
-  if (plan.provider === review.request.authorFamily) return undefined;
+  if (!isIndependentReviewer(review.request, plan.provider)) return undefined;
   const namespaces = resolveReviewContextNamespaces({
     authorFamily: review.request.authorFamily,
     reviewerFamily: plan.provider,
@@ -34,13 +35,7 @@ export function namespaceRefusal(
     authorEnv: process.env,
     reviewerEnv: adapterExecutionEnv(plan.provider, plan.env),
   });
-  const reason = reviewMemoryNamespaceDenial({
-    workMemoryId: review.request.memoryId,
-    authorContextNamespace: namespaces.authorContextNamespace,
-    reviewerContextNamespace: namespaces.reviewerContextNamespace,
-    authorResolved: namespaces.authorNamespaceResolved,
-    reviewerResolved: namespaces.reviewerNamespaceResolved,
-  });
+  const reason = strictReviewerDenial(review.request, { provider: plan.provider, ...namespaces });
   if (!reason) return undefined;
   process.stderr.write(`${reason}\n`);
   input.runtime?.finish({ status: 1 });

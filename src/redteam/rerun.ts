@@ -4,6 +4,7 @@
 // 実行 (git・Vitest・file の書き込み) は後続の rerun-runner.ts が担う。
 import { createHash } from "node:crypto";
 import { canonicalJson } from "../feedback/review-identity.ts";
+import { isReviewFamily } from "../shared/review-family.ts";
 import {
   type AttackFamily,
   type AttackRecord,
@@ -114,7 +115,7 @@ export function rerunAttackerFamily(input: {
   readonly provider?: unknown;
 }): AttackFamily | undefined {
   const p = input?.provider;
-  return p === "codex" || p === "claude" ? p : undefined;
+  return isReviewFamily(p) ? p : undefined;
 }
 
 export interface BuildInput {
