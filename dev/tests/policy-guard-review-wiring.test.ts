@@ -214,6 +214,7 @@ describe("merge gate の配線は fail-close (L6 §7)", () => {
           readHoldFacts: () => ({ prLabels: [], issues: [], unreadable: [], labelsReadable: true }),
           readPolicyFacts: readPolicyFacts as GhPrMergePorts["readPolicyFacts"],
           readPocAdmissionFacts: noPocFacts,
+          getPullRequestChanges: () => [],
           getPullRequest: () => ({
             pr: 7,
             headSha: MERGE_HEAD,
