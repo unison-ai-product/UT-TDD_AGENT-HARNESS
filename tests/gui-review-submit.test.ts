@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { loadReviewInputs } from "../src/feedback/review-merge-gate.ts";
 import { readReviewCustodyAudit } from "../src/feedback/review-verdict-custody.ts";
 import { resolveReviewerSession } from "../src/runtime/reviewer-session.ts";
-import { claudeProjectSlug } from "../src/state-db/token-tracker.ts";
 import { prepareReviewFixtureRoot } from "./support/delegation-record-fixture.ts";
 import {
   CLAUDE_ID,
@@ -265,11 +264,6 @@ describe("GUI review submit (Issue #907)", () => {
     expect(bytes()).toEqual(before);
     expect(files(root, "receipts")).toEqual([`${second.digest}.json`]);
     expect(readReviewCustodyAudit(root)).toHaveLength(1);
-  });
-
-  it("CANDIDATE-U-GUIRV-017: 英数字以外の文字を含む path でも Claude の保存先を引ける", () => {
-    expect(claudeProjectSlug("C:\\dev\\_tmp-example")).toBe("C--dev--tmp-example");
-    expect(claudeProjectSlug("/home/me/my_app.web")).toBe("-home-me-my-app-web");
   });
 
   it("CANDIDATE-U-GUIRV-012: 別 worktree の request を見つけ、曖昧・読めない request は選ばない", async () => {

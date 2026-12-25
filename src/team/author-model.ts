@@ -11,12 +11,9 @@ export function authorModelDenial(
   authorModel: unknown,
 ): string | undefined {
   if (typeof authorModel !== "string" || !authorModel.trim()) return "review_author_model_required";
-  // Gemini の model 名は一覧で縛らない。
-  if (authorFamily === "gemini") return undefined;
   const id = modelTierKey(authorModel);
-  if (providerModelIds(authorFamily).includes(id)) return undefined;
-  const other = authorFamily === "codex" ? "claude" : "codex";
-  return providerModelIds(other).includes(id)
-    ? "review_author_model_family_mismatch"
-    : "review_author_model_unknown";
+  const family = (["codex", "claude"] as const).find((f) => providerModelIds(f).includes(id));
+  if (family) return family === authorFamily ? undefined : "review_author_model_family_mismatch";
+  // Gemini の model 名は一覧で縛らない。
+  return authorFamily === "gemini" ? undefined : "review_author_model_unknown";
 }

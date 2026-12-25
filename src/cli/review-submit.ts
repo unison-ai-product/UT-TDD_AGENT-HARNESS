@@ -89,23 +89,24 @@ function submit(input: {
     now: () => new Date().toISOString(),
   });
   if (!result.ok) throw new Error(result.reason);
-  if (policy) {
+  const final =
+    policy &&
     finalizeReviewPolicy({
       context: policy,
       verdictFile: result.verdictFile,
       ports: createGhReviewPolicyPorts(),
     });
-  }
   try {
     input.deps.publishReceipt(input.repoRoot, result);
   } catch {
     // receipt は確定済み。写しの失敗で判定を取り消さない。
     process.stderr.write("review submit: warning derived_verdict_publish_failed\n");
   }
-  return result;
+  return { result, policyPosted: final?.posted !== false };
 }
 
-function runSubmit(opts: SubmitOptions, json: boolean, deps: SubmitDeps): void {
+/** 判定を記録し、終了コードを返す。harness-policy の status を投稿できなければ合流できないので 1。 */
+function runSubmit(opts: SubmitOptions, json: boolean, deps: SubmitDeps): 0 | 1 {
   const repoRoot = resolveRepositoryRoot(deps.repoRoot());
   const pr = Number(opts.pr);
   const head = opts.head.toLowerCase();
@@ -128,16 +129,17 @@ function runSubmit(opts: SubmitOptions, json: boolean, deps: SubmitDeps): void {
   const policy = reviewPolicyForCli(submission.root, submission.request, SUBMITTED_REVIEW_ROLE);
   if (opts.verdictFile === undefined) {
     process.stdout.write(`${submissionGuide(submission, policy)}\n`);
-    return;
+    return 0;
   }
   const verdictText = readFileSync(opts.verdictFile, "utf8");
-  const result = submit({ deps, repoRoot, submission, policy, verdictText });
+  const { result, policyPosted } = submit({ deps, repoRoot, submission, policy, verdictText });
   const { receipt } = result;
   process.stdout.write(
     json
       ? `${JSON.stringify(result, null, 2)}\n`
       : `review submit: recorded ${receipt.verdict} pr=${receipt.pr} head=${receipt.head} reviewer=${receipt.reviewerFamily} receipt=${result.digest}\n`,
   );
+  return policyPosted ? 0 : 1;
 }
 
 export function registerReviewSubmit(review: Command, deps: SubmitDeps): void {
@@ -154,8 +156,7 @@ export function registerReviewSubmit(review: Command, deps: SubmitDeps): void {
     .action((opts: SubmitOptions, command: Command) => {
       try {
         const json = Boolean(command.optsWithGlobals<{ json?: boolean }>().json);
-        runSubmit(opts, json, deps);
-        process.exitCode = 0;
+        process.exitCode = runSubmit(opts, json, deps);
       } catch (error) {
         process.stderr.write(
           `review submit: ${error instanceof Error ? error.message : String(error)}\n`,

@@ -4,12 +4,12 @@
  * この検査は、同様の手順違反と待ち時間の見落としを dispatch 状態として機械的に検出する。
  * 関連する実測 incident は #189 (verdict 前 merge) である。
  */
-
 import type { ReviewAuthorship, ReviewFamily } from "../shared/review-family.ts";
 import { authorFamiliesOf, isReviewAuthorship, isReviewFamily } from "../shared/review-family.ts";
 import {
   dispatchVerdictFields,
   parseZonedTimestamp,
+  pickReviewAuthorship,
   receiptContentKey,
   receiptMatchesRequestIdentity,
   requestContentKey,
@@ -65,12 +65,11 @@ export const DEFAULT_REVIEW_DISPATCH_SLA: ReviewDispatchSla = {
   verdictMinutes: 60,
 };
 
-export interface ReviewDispatchEntry {
+export interface ReviewDispatchEntry extends ReviewAuthorship {
   memoryId: string;
   pr: number;
   exactHead: string;
   reviewRevision: string;
-  authorFamily: ReviewerFamily;
   reviewerFamily?: ReviewerFamily;
   verdict?: ReviewVerdict;
   refactorJudgement?: RefactorJudgement;
@@ -465,7 +464,7 @@ function analyzeRequest(
       pr: request.pr,
       exactHead: request.exactHead,
       reviewRevision: request.reviewRevision,
-      authorFamily: request.authorFamily,
+      ...pickReviewAuthorship(request),
       reviewerFamily: verdictReceipt?.reviewerFamily ?? acceptedCandidates.at(-1)?.reviewerFamily,
       ...dispatchVerdictFields(verdictReceipt),
       state,

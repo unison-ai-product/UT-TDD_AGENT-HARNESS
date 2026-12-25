@@ -7,6 +7,7 @@ import {
   authorFamiliesOf,
   isIndependentReviewer,
   type ReviewFamily,
+  sameReviewAuthorship,
 } from "../shared/review-family.ts";
 import { FileProviderJudgmentEvidenceAdapter } from "./adapters/provider-judgment-evidence.ts";
 import type { ProviderJudgmentAttemptIdentity } from "./ports/provider-judgment-evidence.ts";
@@ -303,8 +304,10 @@ function verifyJudgmentArtifact(input: {
     payload.request_digest === identity.requestDigest &&
     payload.review_revision === identity.reviewRevision &&
     payload.attempt === identity.attempt &&
-    payload.author_family === identity.authorFamily &&
-    String(payload.co_author_families) === String(identity.coAuthorFamilies) &&
+    sameReviewAuthorship(
+      { authorFamily: payload.author_family, coAuthorFamilies: payload.co_author_families },
+      identity,
+    ) &&
     payload.reviewer_family === provider &&
     payload.invocation_nonce === identity.invocationNonce &&
     payload.provider === provider &&

@@ -28,6 +28,17 @@ export function authorFamiliesOf(value: AuthorshipLike): readonly unknown[] {
   ];
 }
 
+/** 著者の欄だけを写す。共著が無ければ欄ごと省く。 */
+export function pickReviewAuthorship(value: ReviewAuthorship): ReviewAuthorship {
+  const { authorFamily, coAuthorFamilies } = value;
+  return coAuthorFamilies ? { authorFamily, coAuthorFamilies } : { authorFamily };
+}
+
+/** 主の著者と共著の family がどちらも同じか。片方だけに共著があれば違う。 */
+export function sameReviewAuthorship(left: AuthorshipLike, right: AuthorshipLike): boolean {
+  return JSON.stringify(authorFamiliesOf(left)) === JSON.stringify(authorFamiliesOf(right));
+}
+
 /** 主の著者が既知で、共著の欄が無いか正規形 (空でない・重複なし・主を含まない・順が固定)。 */
 export function isReviewAuthorship(value: AuthorshipLike): boolean {
   if (!isReviewFamily(value.authorFamily)) return false;
