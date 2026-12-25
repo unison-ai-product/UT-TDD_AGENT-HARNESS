@@ -26,7 +26,10 @@ const G3_FIXTURE_DOCS = [
   ["l3Functional", "dev/docs/design/harness/L3-functional/functional-requirements.md"],
   ["l3BusinessDetail", "dev/docs/design/harness/L3-functional/business-detail.md"],
   ["l3NfrGrade", "dev/docs/design/harness/L3-functional/nfr-grade.md"],
-  ["l12AcceptanceTest", "dev/docs/test-design/harness/L12-acceptance/L12-acceptance-test-design.md"],
+  [
+    "l12AcceptanceTest",
+    "dev/docs/test-design/harness/L12-acceptance/L12-acceptance-test-design.md",
+  ],
 ] as const;
 const temporaryRoots: string[] = [];
 

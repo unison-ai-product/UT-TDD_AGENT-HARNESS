@@ -492,7 +492,11 @@ describe("consumer G1 screen namespace (issue #1273)", () => {
       "| **PM-01** | BR-01 / FR-L1-01 |",
       "### §5.6 Details",
     ].join("\n");
-    writeFixtureDoc(root, "dev/docs/design/harness/L1-requirements/screen-requirements.md", baseScreen);
+    writeFixtureDoc(
+      root,
+      "dev/docs/design/harness/L1-requirements/screen-requirements.md",
+      baseScreen,
+    );
 
     const loadedBase = loadG1TraceDocs(root);
     const baseResult = analyzeG1Trace(loadedBase);

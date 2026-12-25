@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { deriveEvidenceTier } from "../../src/feedback/merge-evidence-tier.ts";
 import { reviewerAdmissionDenial } from "../../src/feedback/review-admission-check.ts";
-import { canonicalReviewRevision, reviewIdentityObject } from "../../src/feedback/review-identity.ts";
+import {
+  canonicalReviewRevision,
+  reviewIdentityObject,
+} from "../../src/feedback/review-identity.ts";
 import { loadReviewInputs, runPrMerge } from "../../src/feedback/review-merge-gate.ts";
 import { readReviewCustodyAudit } from "../../src/feedback/review-verdict-custody.ts";
 import { resolveReviewerSession } from "../../src/runtime/reviewer-session.ts";

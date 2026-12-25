@@ -99,7 +99,10 @@ export function loadG10UxWorkflowInput(repoRoot = process.cwd()): G10UxWorkflowI
     l10Design: readFileSync(
       resolve(
         repoRoot,
-        logicalDocPath(repoRoot, "dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md"),
+        logicalDocPath(
+          repoRoot,
+          "dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md",
+        ),
       ),
       "utf8",
     ),
@@ -370,7 +373,9 @@ export function g10UxWorkflowMessages(result: G10UxWorkflowResult): string[] {
 
 export function canLoadG10UxWorkflowInput(repoRoot: string): boolean {
   return (
-    logicalDocFile(repoRoot, "dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md") !==
-      null && logicalDocFile(repoRoot, "dev/docs/process/gates.md") !== null
+    logicalDocFile(
+      repoRoot,
+      "dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md",
+    ) !== null && logicalDocFile(repoRoot, "dev/docs/process/gates.md") !== null
   );
 }
