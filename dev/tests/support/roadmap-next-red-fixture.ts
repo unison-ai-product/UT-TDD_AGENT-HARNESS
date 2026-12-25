@@ -35,7 +35,7 @@ export interface Stage {
   parent_issue: number;
   lane: Lane;
   depends_on: string[];
-  entry: Condition[];
+  entry: Extract<Condition, { kind: "command" }>[];
   exit: Condition[];
 }
 export interface Roadmap {
@@ -112,7 +112,6 @@ export interface RoadmapNextResult {
 }
 export interface EntryDeps {
   runCommand: (argv: string[], timeoutMs: number) => { exit: number } | "timeout" | "error";
-  oracleVerdict: (id: string) => "pass" | "fail" | "none" | "unknown";
   parentIssueState: (n: number) => "OPEN" | "CLOSED" | "unknown";
   stageById: (id: string) => Stage | undefined;
   nowMs: () => number;
@@ -124,7 +123,7 @@ export const DEFAULT_ENVELOPE: Envelope = {
   stalls: [],
 };
 
-function stage(id: string, parent: number, lane: Lane, entry: Condition[], exit: string): Stage {
+function stage(id: string, parent: number, lane: Lane, entry: Stage["entry"], exit: string): Stage {
   return {
     id,
     title: `stage ${id}`,

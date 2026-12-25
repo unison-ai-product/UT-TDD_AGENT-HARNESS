@@ -1,6 +1,6 @@
 /**
  * 工程間の 4 条件 (L6 roadmap-canonical §3.4、roadmap-next §4.1 の 1。#1078 の決定 1)。
- * CANDIDATE-U-RMAP-017〜019、CANDIDATE-U-RMNEXT-033。
+ * CANDIDATE-U-RMAP-017〜020、CANDIDATE-U-RMNEXT-033。
  * 期待値は literal で持ち、実装の定数から組み立てない。
  */
 import { describe, expect, it } from "vitest";
@@ -75,6 +75,17 @@ describe("roadmap の 4 条件 (#1078)", () => {
       ).toContain("RM-SHAPE");
   });
 
+  it("CANDIDATE-U-RMAP-020: 入口の条件に oracle を書くと形の違反になる", () => {
+    const entry = [{ kind: "oracle", id: "UTV4-AC-097" }];
+    expect(
+      loadCodes(
+        with_((r) => {
+          stages(r)[2].entry = entry;
+        }),
+      ),
+    ).toContain("RM-SHAPE");
+  });
+
   it("CANDIDATE-U-RMAP-018: 着手と公開の 2 つのグラフの循環を別々に調べる", () => {
     const startCycle = checked(
       with_((r) => {
@@ -147,9 +158,8 @@ describe("roadmap の 4 条件 (#1078)", () => {
       ...over,
     });
     const all = [s("S01", 1), s("S02", 2, { depends_on: ["S01"] })];
-    const deps = (verdict: "pass" | "fail" = "pass"): EntryDeps => ({
-      runCommand: () => ({ exit: 0 }),
-      oracleVerdict: () => verdict,
+    const deps = (exit = 0): EntryDeps => ({
+      runCommand: () => ({ exit }),
       parentIssueState: (n) => {
         asked.push(n);
         return parents[n] ?? "unknown";
@@ -165,8 +175,8 @@ describe("roadmap の 4 条件 (#1078)", () => {
     expect(evaluateStageEntry(s03({ start_after: [] }), deps())).toBe("met");
     expect(
       evaluateStageEntry(
-        s03({ start_after: ["S01"], entry: [{ kind: "oracle", id: "X" }] }),
-        deps("fail"),
+        s03({ start_after: ["S01"], entry: [{ kind: "command", argv: ["x"] }] }),
+        deps(1),
       ),
     ).toBe("unmet");
     parents[1] = "unknown";

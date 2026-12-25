@@ -102,13 +102,13 @@ open の Issue ごとに、次の順で最初に当てはまる除外の理由�
 
 ### 4.1 入口の評価 (`evaluateStageEntry`)
 
-`evaluateStageEntry(stage: Stage, deps: EntryDeps) => "met" | "unmet" | "unknown"` は、`next-inputs.ts` が工程ごとに 1 回呼び、結果を `entryStatus` に入れる (選定の純粋関数の外)。`EntryDeps` = `{ runCommand(argv: string[], timeoutMs: number) => { exit: number } | "timeout" | "error"; oracleVerdict(id: string) => "pass" | "fail" | "none" | "unknown"; parentIssueState(n: number) => "OPEN" | "CLOSED" | "unknown"; stageById(id: string) => Stage | undefined }`。
+`evaluateStageEntry(stage: Stage, deps: EntryDeps) => "met" | "unmet" | "unknown"` は、`next-inputs.ts` が工程ごとに 1 回呼び、結果を `entryStatus` に入れる (選定の純粋関数の外)。`EntryDeps` = `{ runCommand(argv: string[], timeoutMs: number) => { exit: number } | "timeout" | "error"; parentIssueState(n: number) => "OPEN" | "CLOSED" | "unknown"; stageById(id: string) => Stage | undefined }`。
 
 1. **依存**: 着手条件の先行工程 `stage.start_after ?? stage.depends_on` の各工程について (2026-12-16 改訂、FR-081 §3.4。`start_after` を書かない工程は改訂前と同じく `depends_on` を見る。`start_after: []` は先行工程なし)、その `parent_issue` が `CLOSED` なら満たす。`OPEN` なら `unmet`、`unknown` なら `unknown`。(工程の完了は、その `parent_issue` の close で表す。`github-issue-hierarchy.md` §4「親 Issue は必須子 Issue と親固有 AC が完了するまで close しない」。工程の `exit` の条件は評価しない。重い検査を入口のたびに走らせないため)
-2. **自分の入口**: `stage.entry` の各条件を評価する。`command` は **shell を通さず** `argv` のまま実行し、終了コード 0 なら満たす、非 0 なら `unmet`、`timeout` / `error` なら `unknown` (1 件 10 秒。入口の評価の全体で 30 秒を超えたら、残りは `unknown`)。`oracle` は `oracleVerdict(id)` が `pass` なら満たし、`fail` / `none` なら `unmet`、`unknown` なら `unknown`。
+2. **自分の入口**: `stage.entry` の各条件を評価する。`command` は **shell を通さず** `argv` のまま実行し、終了コード 0 なら満たす、非 0 なら `unmet`、`timeout` / `error` なら `unknown` (1 件 10 秒。入口の評価の全体で 30 秒を超えたら、残りは `unknown`)。
 3. **合成**: 依存と入口の全条件が満たされれば `met`。1 つでも `unmet` があれば (他に `unknown` があっても) `unmet`。`unmet` が無く `unknown` があれば `unknown`。条件が 1 つも無い (依存なし、入口なし) 工程は `met`。
 4. 入口の評価は直接の依存だけを見る (推移的にはたどらない)。入口の評価は着手条件だけを見て、合流条件・完了条件・公開条件 (FR-081 §3.4) は評価しない。`depends_on` と `start_after` の循環は `checkRoadmap` が `RM-CYCLE` で拒否するので、評価関数は循環を検出せず、到達もしない (§8)。`command` の `argv[0]` の制約 (`ut-tdd` / `node` / `npm run`) は FR-081 の検査が保証する。本書は追加で検査しない。実行は read-only の検査でなければならないという規範は、FR-081 の `command` の定義に従う (本書は副作用の有無を判定しない)。
-5. `oracleVerdict` の実体 (どこの証跡を読んで `pass` とするか) は FR-081 が定めておらず、本書も v1 では定めない。実装が束縛するまで、すべての `oracle` の入口の条件を `unknown` として返す (fail-close。§10 Q7)。
+5. 入口の条件に `oracle` は書けない (FR-081 §3 の schema が拒否する)。合否を読む証跡が決まっていないためである (§10 Q7)。
 
 ## 5. 出力
 
@@ -205,7 +205,7 @@ interface RoadmapSnapshot {
 
 1. **取得**: GraphQL で open の Issue 全件と open の PR 全件をページングする (Issue の `labels` は 50 件、PR の `labels` と `closingIssuesReferences` は 50 件で、残りのページがあれば取得の失敗)。そのあと、open の PR が参照する Issue (§6 の規則)、`blockedBy` の Issue、工程の `parent_issue` を番号指定 (alias の一括 query) で追加し、さらに取得集合の Issue の `parent` を、null か取得済みに届くまで追加する (10 回を超える反復は取得の失敗)。番号指定で存在しない番号 (PR の番号を含む。GraphQL の `NOT_FOUND`) は `issues` に載せない。`NOT_FOUND` 以外の GraphQL の error は取得の失敗。repo は `gh api graphql -F owner={owner} -F name={repo}` の placeholder で、`repoRoot` を cwd にして gh に解決させる (2026-12-04 に実 gh で、placeholder の解決と、`NOT_FOUND` のとき応答の JSON が残り gh が非 0 で終わることを確かめた)。
 2. **members** (§10 Q1 の決着): `deriveStageMembers(roadmap, source)` を 1 回呼び、`source` は取得集合から作る (`children(n)` = 取得集合で `parent = n` の Issue の番号の昇順、`state(n)` = 取得集合の状態)。sub-issue の REST の再帰は 10 秒に収まらないので使わない。戻り値 `{ ok, stages: [{ id, members }] }` を `StageMembers` (`Record<工程 id, number[]>`) に写す。`ok = false` または `members = null` は空にせず取得の失敗とする。open の Issue と PR の参照先は祖先の鎖が取得集合に入るので、所属は REST の再帰と同じになる。取得集合に無いのは「参照されない closed の子孫」だけで、`selectNext` は closed を読まず、予定外の PR の判定は参照先だけを見るので、選定は変わらない。snapshot の `members` は選定のための部分集合で、`roadmap status` の open / closed の件数とは一致しない。
-3. **entryStatus**: 工程ごとに `evaluateStageEntry` を 1 回呼ぶ。`parentIssueState` は取得集合の状態 (無ければ `unknown`)、`oracleVerdict` は §4.1 の 5 のとおり常に `unknown`。`runCommand` は shell を通さず `argv` のまま起動し、`argv[0] = ut-tdd` は実行中の CLI の入口 (`process.execPath` と `process.argv[1]`) で起動する。timeout は `timeout`、起動できない・signal で終わったものは `error`。入口の評価は 10 秒の取得の予算の外で、§4.1 の 30 秒の予算を使う。
+3. **entryStatus**: 工程ごとに `evaluateStageEntry` を 1 回呼ぶ。`parentIssueState` は取得集合の状態 (無ければ `unknown`)。`runCommand` は shell を通さず `argv` のまま起動し、`argv[0] = ut-tdd` は実行中の CLI の入口 (`process.execPath` と `process.argv[1]`) で起動する。timeout は `timeout`、起動できない・signal で終わったものは `error`。入口の評価は 10 秒の取得の予算の外で、§4.1 の 30 秒の予算を使う。
 4. **startStatus**: §8.3 の `deriveStartStatus` を、取得集合の open の Issue・open の PR・取得した assignee から 1 回呼ぶ。`startCheck` で差し替えるのは検査の fixture だけで、既定は実の導出である。FR-005 が未接続を表す固定の警告行は持たない (旧 `warning: start-status unbound (FR-005 未接続)` と、全件 `unknown` を返す既定の port は #2097 で廃止する)。
 5. **stalls**: FR-083 の `loadStalls` を、取得の予算の残りで打ち切って呼び (`fetchGithub` の timeout を `min(要求, 残り)` にする)、`formatStallLines(items)` を `stalls` にする。FR-083 が `unavailable`、または FR-083 自身のキャッシュの古い結果 (`stale`) を返したら null (古い滞留の行を新しい `fetchedAt` で保存しない)。残りの予算が無ければ null。取得に失敗したときは、live に取り直さず snapshot の `stalls` を再生する。
 6. `unplannedPrFailAfter` は §10 Q3 のとおり既定 null、`exemptLabels` は §6 の既定 (`dependencies`、`github_actions`)。
@@ -264,7 +264,7 @@ deriveStartStatus(facts: StartFacts): Record<number, "free" | "claimed" | "in-pr
 | Q2 | FR-005 の検査が `in-progress` (着手済みの PR) を返すか | **決着 (#2097)**: §8.3 の `deriveStartStatus` が返す。`in-progress` = open の PR (draft を含む) が §6 の規則 (`Refs` を含む) で Issue を参照している。`claimed` (assignee あり) が優先。assignee を取得できない Issue は `unknown` |
 | Q3 | `unplannedPrFailAfter` の日付 | 移行の期間の長さは control が決める。Green の実装は値を注入で受け、既定は `null` (警告だけ) |
 | Q6 | `stall-detection.md` (#2075) は起草中で、この文書の作成時点の origin/main にはまだ無い。本書は FR-083 の `formatStallLines` と、取得不能時の文言 `stalls: unavailable (GitHub を読めない)` (#2075 の §8) を参照する | #2075 の merge 後に文言を再確認し、違えば合わせる。違いがあっても本書の選定には影響しない |
-| Q7 | `oracle` の入口の条件の合否の証跡の読み方 (FR-081 は定めていない。`trace/AC_COVERAGE.md` の状態列は人が保守する表で、機械の証跡ではない) | v1 は `unknown` (fail-close) と定め、実装が証跡を束縛するまで `oracle` の入口の条件を持つ工程は選定されない。束縛の設計は別 Issue |
+| Q7 | `oracle` の入口の条件の合否の証跡の読み方 (FR-081 は定めていない。`trace/AC_COVERAGE.md` の状態列は人が保守する表で、機械の証跡ではない) | 決めるまでは、入口の条件に `oracle` を書けない (書いた時点で `roadmap check` が拒否する)。束縛の設計は別 Issue |
 | Q5 | FR-081 / FR-005 / FR-083 の実ポートの接続 | 実装の完了条件に入れる (L7 §6)。fake の合格だけで FR-082 の実装 Issue を close しない |
 | Q4 | この repo は assignee が 1 つの GitHub account を共有する (FR-005 の claim の運用) | FR-005 の運用の問題で、本書の範囲外。`startStatus` が正しく返れば本書は動く |
 

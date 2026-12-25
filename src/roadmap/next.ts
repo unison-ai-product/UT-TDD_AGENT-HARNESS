@@ -91,7 +91,6 @@ export interface RoadmapNextResult {
 }
 export interface EntryDeps {
   runCommand: (argv: string[], timeoutMs: number) => { exit: number } | "timeout" | "error";
-  oracleVerdict: (id: string) => "pass" | "fail" | "none" | "unknown";
   parentIssueState: (n: number) => "OPEN" | "CLOSED" | "unknown";
   stageById: (id: string) => Stage | undefined;
   /** 経過時間を測る時計 (ミリ秒)。入口の評価全体の 30 秒の残りを実際の経過から求める。純粋さのため注入する。 */
@@ -362,11 +361,6 @@ export function evaluateStageEntry(stage: Stage, deps: EntryDeps): EntryStatus {
   }
   const startedAt = deps.nowMs();
   for (const condition of stage.entry) {
-    if (condition.kind === "oracle") {
-      const verdict = deps.oracleVerdict(condition.id);
-      results.push(verdict === "pass" ? "met" : verdict === "unknown" ? "unknown" : "unmet");
-      continue;
-    }
     const remaining = ENTRY_TOTAL_BUDGET_MS - (deps.nowMs() - startedAt);
     const timeoutMs = Math.min(ENTRY_COMMAND_TIMEOUT_MS, remaining);
     if (timeoutMs <= 0) {

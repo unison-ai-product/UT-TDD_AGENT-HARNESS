@@ -200,7 +200,6 @@ describe("issue #2111 Red: roadmap next 契約 (静的・終了コード・入�
         calls.push({ argv, timeoutMs });
         return { exit: 0 };
       },
-      oracleVerdict: () => "pass",
       parentIssueState: () => "CLOSED",
       stageById: (id) => defaultRoadmap().stages.find((s) => s.id === id),
       nowMs: () => clock,
@@ -209,7 +208,6 @@ describe("issue #2111 Red: roadmap next 契約 (静的・終了コード・入�
     const stage = (over: Partial<Stage>): Stage =>
       ({ ...defaultRoadmap().stages[0], ...over }) as Stage;
     const cmd = (...argv: string[]) => ({ kind: "command" as const, argv });
-    const ora = (id: string) => ({ kind: "oracle" as const, id });
     expect(m.evaluateStageEntry(stage({ entry: [], depends_on: [] }), mk())).toBe("met");
     const dep = stage({ depends_on: ["S02"] });
     expect(m.evaluateStageEntry(dep, mk({ parentIssueState: () => "CLOSED" }))).toBe("met");
@@ -220,15 +218,6 @@ describe("issue #2111 Red: roadmap next 契約 (静的・終了コード・入�
     expect(m.evaluateStageEntry(withCmd, mk({ runCommand: () => ({ exit: 1 }) }))).toBe("unmet");
     expect(m.evaluateStageEntry(withCmd, mk({ runCommand: () => "timeout" }))).toBe("unknown");
     expect(m.evaluateStageEntry(withCmd, mk({ runCommand: () => "error" }))).toBe("unknown");
-    const withOracle = stage({ entry: [ora("UTV4-AC-097")] });
-    for (const [verdict, expected] of [
-      ["pass", "met"],
-      ["fail", "unmet"],
-      ["none", "unmet"],
-      ["unknown", "unknown"],
-    ] as const) {
-      expect(m.evaluateStageEntry(withOracle, mk({ oracleVerdict: () => verdict }))).toBe(expected);
-    }
     const results = ["error", { exit: 1 }, { exit: 0 }] as const;
     let i = 0;
     const mixed = stage({ entry: [cmd("a"), cmd("b"), cmd("c")] });
@@ -273,7 +262,6 @@ describe("issue #2111 Red: roadmap next 契約 (静的・終了コード・入�
     expect(calls.every((c) => c.timeoutMs <= 10_000)).toBe(true);
     expect(budget).toBeLessThanOrEqual(30_000);
     const seen: number[] = [];
-    const verdicts: string[] = [];
     const roadmap = defaultRoadmap();
     const chain = roadmap.stages.map((st) =>
       st.id === "S01"
@@ -292,15 +280,10 @@ describe("issue #2111 Red: roadmap next 契約 (静的・終了コード・入�
             seen.push(n);
             return n === 920 ? "OPEN" : "CLOSED";
           },
-          oracleVerdict: (id) => {
-            verdicts.push(id);
-            return "pass";
-          },
         }),
       ),
     ).toBe("met");
     expect(seen).toEqual([910]);
-    expect(verdicts).toEqual([]);
   });
 });
 

@@ -303,8 +303,6 @@ export async function fetchRoadmapNextInput(
   for (const stage of roadmap.stages) {
     entryStatus[stage.id] = evaluateStageEntry(stage, {
       runCommand: options.runCommand,
-      // L6 §4.1 の 5: 証跡の読み方が束縛されるまで、oracle の入口の条件は unknown (fail-close)。
-      oracleVerdict: () => "unknown",
       parentIssueState: (n) => byNumber.get(n)?.state ?? "unknown",
       stageById,
       // L6 §4.1: 入口の評価全体の 30 秒は、注入した時計で実際の経過から求める (#2228)。

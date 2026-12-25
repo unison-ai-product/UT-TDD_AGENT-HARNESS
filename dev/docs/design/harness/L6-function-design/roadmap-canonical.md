@@ -60,7 +60,7 @@ Stage = {
   "lane":        "control" | "claude" | "codex"
   "depends_on":  string[]             // 公開条件の先行工程 (§3.4)。他の工程の id。空でよい。循環しない
   "start_after"?: string[]            // 着手条件の先行工程 (§3.4)。任意。省略時は depends_on と同じ。[] は先行工程なし。循環しない
-  "entry":       Condition[]          // 着手条件の検査。空でよい
+  "entry":       Condition[]          // 着手条件の検査。空でよい。`command` だけ (`oracle` の合否を読む手段が無いため、書くと RM-SHAPE)
   "exit":        Condition[]          // 完了条件の検査。1 件以上
 }
 Condition = { "kind": "oracle",  "id": string }          // 例: "UTV4-AC-097"、"AT-DIST-003"。catalog.oracleIds に実在 (§3.3)

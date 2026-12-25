@@ -151,7 +151,6 @@ describe("issue #2125 Green: 取得の層の接続 (deriveStageMembers・FR-083�
       });
       const deps = {
         runCommand: run,
-        oracleVerdict: () => "unknown" as const,
         parentIssueState: () => "unknown" as const,
         stageById: () => undefined,
         nowMs: () => Date.now(),

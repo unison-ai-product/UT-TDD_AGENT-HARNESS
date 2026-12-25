@@ -13,7 +13,7 @@ issue: 2084
 
 ## 1. 位置付け
 
-対になる設計文書は `dev/docs/design/harness/L6-function-design/roadmap-canonical.md` である。oracle ID は `CANDIDATE-U-RMAP-001`〜`019` (`017`〜`019` は L6 §3.4 の 4 条件の改訂、2026-12-16、#1078) を、未実装の oracle の規約どおり `CANDIDATE-` 接頭辞で本書に一意に宣言する (Red の test が citation する昇格の時点で formal ID にする)。共有の `L7-unit-test-design.md` と `function-spec.md` には触れない。FR-082 (`roadmap next`、#2082) の oracle は別の文書が持ち、本書は入力の形 (L6 §3) だけを定める。
+対になる設計文書は `dev/docs/design/harness/L6-function-design/roadmap-canonical.md` である。oracle ID は `CANDIDATE-U-RMAP-001`〜`020` (`017`〜`019` は L6 §3.4 の 4 条件の改訂、2026-12-16、#1078) を、未実装の oracle の規約どおり `CANDIDATE-` 接頭辞で本書に一意に宣言する (Red の test が citation する昇格の時点で formal ID にする)。共有の `L7-unit-test-design.md` と `function-spec.md` には触れない。FR-082 (`roadmap next`、#2082) の oracle は別の文書が持ち、本書は入力の形 (L6 §3) だけを定める。
 
 ## 2. AC-097 との対応
 
@@ -62,6 +62,7 @@ AC-097 は、(a)〜(d) が全て fail し、正しい正本が pass するとき
 | `CANDIDATE-U-RMAP-017` | `start_after` の形と既定 (L6 §3.4) | 入力: (i) 基準の正本 (`start_after` なし)、(ii) `S03` に `start_after: ["S01"]`、(iii) `S03` に `start_after: []`、(iv) `S03` に `start_after: ["S99"]`、(v) `S03` に `start_after: "S01"` (配列でない)、(vi) `S03` に `start_after: [1]`。期待: (i)〜(iii) は `loadRoadmap` が `ok`、`checkRoadmap` が違反なし。(i) の `roadmap` の `S03` に `start_after` の key は無く (省略が保たれる)、(iii) の `S03` は `start_after: []` を持つ (省略と区別される)。(iv) は `RM-DEP-UNKNOWN` を 1 件 (`path` は `stages[2].start_after[0]`)、終了符号 1。(v)(vi) は `RM-SHAPE`、終了符号 1。反例: 省略を `[]` と同じに扱う、`start_after` の未定義の工程を見落とす、`start_after` を未知の key として拒否する |
 | `CANDIDATE-U-RMAP-018` | 着手と公開の 2 つのグラフの循環 (L6 §3.4) | 入力: (i) `S01` に `start_after: ["S03"]` (`S02`・`S03` は `start_after` を書かず `depends_on` を継承)。(ii) `S01` に `start_after: ["S02"]`、`S02` に `start_after: []` (着手のグラフは `S01 → S02`、公開のグラフは `S02 → S01`)。(iii) 全工程に `start_after: []` を置き、`S01` の `depends_on` を `["S03"]` にする。期待: (i) は着手のグラフの循環で `RM-CYCLE` を 1 件、`detail` は経路を `S01, S03, S02, S01` の形で 1 回だけ載せる。(ii) は違反なし (2 つのグラフを合わせると循環に見えるが、事象の順序 `S01` の完了 → `S02` の着手 → … は実行できる)。(iii) は公開のグラフの循環で `RM-CYCLE` (`start_after` で着手のグラフが空でも見落とさない)。反例: 2 つのグラフを合わせて (ii) を循環と判定する、着手のグラフで `depends_on` の継承を忘れて (i) を見落とす、`start_after` があると公開のグラフの検査を省く |
 | `CANDIDATE-U-RMAP-019` | 実 file の 4 条件の値 (L6 §3.4 の工程 ②〜⑦ の表) | 入力: repo の `dev/docs/governance/roadmap.json`。期待: `loadRoadmap` と `checkRoadmap` が違反なし。`S03` の `start_after` は `["S01"]`、`S04`〜`S07` の `start_after` は `[]`。`S02` と `S08`〜`S11` は `start_after` の key を持たない。`S02`〜`S11` の `depends_on` は改訂前と同じ直列 (`S04` の `depends_on` は `["S03"]` のまま)。反例: ④ の `depends_on` から `S03` を消して公開の順序を失う、④ の着手条件に `S03` が残る、⑧ 以降の直列を崩す。(実 file を変える実装の PR までは Red) |
+| `CANDIDATE-U-RMAP-020` | 入口の oracle の拒否 (L6 §3) | 入力: `S03` の `entry` に `{kind: "oracle", id: "UTV4-AC-097"}`。期待: `loadRoadmap` が `RM-SHAPE`。反例: 受け付けて、その工程を永久に選ばない実装 |
 
 ## 5. Red の順序
 

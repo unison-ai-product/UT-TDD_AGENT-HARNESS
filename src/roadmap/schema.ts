@@ -33,7 +33,8 @@ const stage = z
     depends_on: z.array(z.string()),
     /** 着手条件の先行工程 (L6 §3.4)。省略時は depends_on を継承する。[] は先行工程なし。 */
     start_after: z.array(z.string()).optional(),
-    entry: z.array(condition),
+    /** oracle の合否を読む手段が無いので、入口の条件は command だけ (L6 §3)。 */
+    entry: z.array(commandCondition),
     exit: z.array(condition),
   })
   .strict();
