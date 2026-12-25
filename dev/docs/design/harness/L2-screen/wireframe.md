@@ -2,7 +2,7 @@
 layer: L2
 owner: PM
 sub_doc: wireframe
-status: draft
+status: confirmed  # G2 freeze (PO サインオフ 2026-06-22、gate-design §2 G2=PASS)。Low-Fi 材料化 PLAN-L2-04。③ pair=L11-ux-validation-test-design.md (PLAN-RECOVERY-09、PLAN-L7-459 H4)。
 default_policy: low-fi-in-harness
 high_fi_policy: case-by-case (harness 内保持 OR 外部依頼のいずれか、ケース別判断)
 pair_artifact: dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md  # L2↔L10 pair。旧 self-pair (IMP-039/058) は PO 裁定なき作り込みとして撤去 (PLAN-RECOVERY-09)
