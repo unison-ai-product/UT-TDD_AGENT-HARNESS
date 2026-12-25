@@ -8,10 +8,6 @@ import { resolveClaudeProjectDir } from "../state-db/token-tracker.ts";
 // 業務用 memory (`request.memoryId`) は共有してよい入力であり、private な review context の識別子には
 // ならない。族が違っても保存先が同じなら blind の前提が崩れるため、family の検査と別に拒否する。
 
-export type PrivateMemoryStoreResult =
-  | { readonly ok: true; readonly store: string }
-  | { readonly ok: false };
-
 function isDirectory(path: string): boolean {
   try {
     return statSync(path).isDirectory();
@@ -27,7 +23,7 @@ function normalizeStore(path: string, platform: NodeJS.Platform): string {
 }
 
 /**
- * provider の private memory の保存先を実在のディレクトリから導く。推測しない (不在・未対応は解決不能)。
+ * provider の private memory の保存先を実在のディレクトリから導く。推測しない (不在・未対応は undefined)。
  * author と reviewer の両側を同じ関数で導くので、同じ実体なら同じ値になる。
  */
 export function resolvePrivateMemoryStore(input: {
@@ -35,11 +31,11 @@ export function resolvePrivateMemoryStore(input: {
   readonly homeDir: string;
   readonly repoRoot: string;
   readonly platform?: NodeJS.Platform;
-}): PrivateMemoryStoreResult {
+}): string | undefined {
   const platform = input.platform ?? process.platform;
   const home = input.homeDir.trim();
   const repoRoot = input.repoRoot.trim();
-  if (!home || !repoRoot) return { ok: false };
+  if (!home || !repoRoot) return undefined;
   let candidate: string | undefined;
   if (input.family === "claude") {
     const projectDir = resolveClaudeProjectDir(join(home, ".claude", "projects"), repoRoot);
@@ -47,40 +43,32 @@ export function resolvePrivateMemoryStore(input: {
   } else if (input.family === "codex") {
     candidate = join(home, ".codex", "memories");
   }
-  if (!candidate || !isDirectory(candidate)) return { ok: false };
+  if (!candidate || !isDirectory(candidate)) return undefined;
   try {
-    return { ok: true, store: normalizeStore(realpathSync(candidate), platform) };
+    return normalizeStore(realpathSync(candidate), platform);
   } catch {
-    return { ok: false };
+    return undefined;
   }
 }
 
 /**
  * author と reviewer の namespace (保存先) が共有かを判定する。reason に値は含めない。
- * 判定順: 解決不能・空、author との一致、業務用 memory の流用。
+ * 保存先が無い側は、読まれる記憶も無いので共有ではない (新しい worktree・新規導入先・CI)。
  */
 export function reviewMemoryNamespaceDenial(input: {
   readonly workMemoryId: string;
   readonly authorContextNamespace?: string;
   readonly reviewerContextNamespace?: string;
-  readonly authorResolved?: boolean;
-  readonly reviewerResolved?: boolean;
 }): string | undefined {
   const author = input.authorContextNamespace?.trim();
   const reviewer = input.reviewerContextNamespace?.trim();
-  if (!input.authorResolved || !input.reviewerResolved || !author || !reviewer) {
-    return "review_memory_namespace_unresolvable";
-  }
-  if (reviewer === author) return "review_memory_namespace_shared";
-  if (reviewer === input.workMemoryId.trim()) return "review_memory_namespace_shared";
-  return undefined;
+  const shared = reviewer && (reviewer === author || reviewer === input.workMemoryId.trim());
+  return shared ? "review_memory_namespace_shared" : undefined;
 }
 
 export interface ReviewContextNamespaces {
   authorContextNamespace?: string;
   reviewerContextNamespace?: string;
-  authorNamespaceResolved: boolean;
-  reviewerNamespaceResolved: boolean;
 }
 
 export function homeOf(env: Readonly<Record<string, string | undefined>>): string {
@@ -109,15 +97,13 @@ export function resolveReviewContextNamespaces(input: {
     repoRoot: input.repoRoot,
   });
   return {
-    ...(author.ok ? { authorContextNamespace: author.store } : {}),
-    ...(reviewer.ok ? { reviewerContextNamespace: reviewer.store } : {}),
-    authorNamespaceResolved: author.ok,
-    reviewerNamespaceResolved: reviewer.ok,
+    ...(author ? { authorContextNamespace: author } : {}),
+    ...(reviewer ? { reviewerContextNamespace: reviewer } : {}),
   };
 }
 
 /**
- * strict custody の reviewer の拒否。族の拒否が先で、保存先の共有・解決不能はその次 (L6 §4.3)。
+ * strict custody の reviewer の拒否。族の拒否が先で、保存先の共有はその次 (L6 §4.3)。
  * reason に値は含めない。
  */
 export function strictReviewerDenial(
@@ -130,7 +116,5 @@ export function strictReviewerDenial(
     workMemoryId: request.memoryId,
     authorContextNamespace: attestation.authorContextNamespace,
     reviewerContextNamespace: attestation.reviewerContextNamespace,
-    authorResolved: attestation.authorNamespaceResolved,
-    reviewerResolved: attestation.reviewerNamespaceResolved,
   });
 }

@@ -77,7 +77,6 @@ const REVIEW_VERDICT_REJECTION_REASONS = new Set([
   "verdict_identity_mismatch",
   "same_family_reviewer_denied",
   "review_memory_namespace_shared",
-  "review_memory_namespace_unresolvable",
   "verdict_path_identity_mismatch",
   "verdict_file_unreadable",
   "verdict_absent",

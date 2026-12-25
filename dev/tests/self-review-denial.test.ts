@@ -143,8 +143,8 @@ describe("(c) private memory の保存先の導出と共有の判定", () => {
       resolvePrivateMemoryStore({ family, homeDir, repoRoot });
     const claude = store("claude", full.home);
     const codex = store("codex", full.home);
-    expect(claude.ok && claude.store.endsWith("/memory")).toBe(true);
-    expect(codex.ok && codex.store.endsWith("/.codex/memories")).toBe(true);
+    expect(claude).toMatch(/\/memory$/);
+    expect(codex).toMatch(/\/\.codex\/memories$/);
     const bare = makeHome(repo, { claude: false, codex: false });
     for (const unresolved of [
       store("claude", bare.home),
@@ -153,7 +153,7 @@ describe("(c) private memory の保存先の導出と共有の判定", () => {
       store("claude", ""),
       store("claude", full.home, " "),
     ]) {
-      expect(unresolved).toEqual({ ok: false });
+      expect(unresolved).toBeUndefined();
     }
   });
 
@@ -163,8 +163,6 @@ describe("(c) private memory の保存先の導出と共有の判定", () => {
         workMemoryId: "memory-x",
         authorContextNamespace: "/home/x/store",
         reviewerContextNamespace: reviewer,
-        authorResolved: true,
-        reviewerResolved: true,
       });
       expect(denial).toBe("review_memory_namespace_shared");
       expect(denial).not.toContain("/home/x");
@@ -172,10 +170,8 @@ describe("(c) private memory の保存先の導出と共有の判定", () => {
   });
 
   it("CANDIDATE-U-SRDEN-007: 業務用 memory の流用は共有、別の保存先は通る", () => {
-    const base = { authorResolved: true, reviewerResolved: true };
     expect(
       reviewMemoryNamespaceDenial({
-        ...base,
         workMemoryId: "memory-x",
         authorContextNamespace: "/a",
         reviewerContextNamespace: "memory-x",
@@ -183,7 +179,6 @@ describe("(c) private memory の保存先の導出と共有の判定", () => {
     ).toBe("review_memory_namespace_shared");
     expect(
       reviewMemoryNamespaceDenial({
-        ...base,
         workMemoryId: "memory-x",
         authorContextNamespace: "/a",
         reviewerContextNamespace: "/b",
@@ -191,24 +186,20 @@ describe("(c) private memory の保存先の導出と共有の判定", () => {
     ).toBeUndefined();
   });
 
-  it("CANDIDATE-U-SRDEN-008: 解決不能と空の namespace は拒否 (fail closed)", () => {
-    const base = {
-      workMemoryId: "memory-x",
-      authorContextNamespace: "/a",
-      reviewerContextNamespace: "/b",
-      authorResolved: true,
-      reviewerResolved: true,
-    };
-    for (const override of [
-      { authorResolved: false },
-      { reviewerResolved: false },
-      { reviewerContextNamespace: "" },
-      { reviewerContextNamespace: "   " },
-      { authorContextNamespace: "", reviewerContextNamespace: "" },
+  it("CANDIDATE-U-SRDEN-008: 保存先の無い側があれば共有ではない", () => {
+    for (const [author, reviewer] of [
+      [undefined, "/b"],
+      ["/a", undefined],
+      [undefined, undefined],
+      ["", " "],
     ]) {
-      expect(reviewMemoryNamespaceDenial({ ...base, ...override })).toBe(
-        "review_memory_namespace_unresolvable",
-      );
+      expect(
+        reviewMemoryNamespaceDenial({
+          workMemoryId: "memory-x",
+          authorContextNamespace: author,
+          reviewerContextNamespace: reviewer,
+        }),
+      ).toBeUndefined();
     }
   });
 
@@ -216,16 +207,13 @@ describe("(c) private memory の保存先の導出と共有の判定", () => {
     const repo = tempDir("ut-tdd-srden-repo-");
     const { home } = makeHome(repo);
     const derive = (family: string, homeDir: string) => {
-      const out = resolvePrivateMemoryStore({ family, homeDir, repoRoot: repo });
-      return { ns: out.ok ? out.store : undefined, resolved: out.ok };
+      return resolvePrivateMemoryStore({ family, homeDir, repoRoot: repo });
     };
     const judge = (a: ReturnType<typeof derive>, r: ReturnType<typeof derive>) =>
       reviewMemoryNamespaceDenial({
         workMemoryId: "memory-x",
-        authorContextNamespace: a.ns,
-        reviewerContextNamespace: r.ns,
-        authorResolved: a.resolved,
-        reviewerResolved: r.resolved,
+        authorContextNamespace: a,
+        reviewerContextNamespace: r,
       });
     expect(judge(derive("claude", home), derive("codex", home))).toBeUndefined();
     expect(judge(derive("claude", home), derive("claude", home))).toBe(
@@ -323,11 +311,8 @@ describe("(c) attestation の拒否 (projectReviewVerdict)", () => {
     return { result, receipts: existsSync(dir) ? readdirSync(dir).length : 0 };
   }
 
-  const resolvedBoth = { authorNamespaceResolved: true, reviewerNamespaceResolved: true };
-
   it("CANDIDATE-U-SRDEN-009: 族が違っても保存先が author と同じなら成立せず receipt も書かない", () => {
     const shared = run({
-      ...resolvedBoth,
       authorContextNamespace: "/home/x/store",
       reviewerContextNamespace: "/home/x/store",
     });
@@ -337,7 +322,6 @@ describe("(c) attestation の拒否 (projectReviewVerdict)", () => {
 
   it("CANDIDATE-U-SRDEN-010: 対照として別の保存先なら成立する", () => {
     const separate = run({
-      ...resolvedBoth,
       authorContextNamespace: "/home/x/claude-store",
       reviewerContextNamespace: "/home/x/codex-store",
     });
@@ -345,12 +329,11 @@ describe("(c) attestation の拒否 (projectReviewVerdict)", () => {
     expect(separate.receipts).toBe(1);
   });
 
-  it("CANDIDATE-U-SRDEN-011: 族の拒否が先で、namespace の欄が無い strict は解決不能で拒否", () => {
+  it("CANDIDATE-U-SRDEN-011: 族の拒否が先で、保存先の無い strict は family が違えば成立する", () => {
     expect(
       run(
         {
           provider: "claude",
-          ...resolvedBoth,
           authorContextNamespace: "/s",
           reviewerContextNamespace: "/s",
         },
@@ -358,11 +341,8 @@ describe("(c) attestation の拒否 (projectReviewVerdict)", () => {
       ).result,
     ).toEqual({ ok: false, reason: "same_family_reviewer_denied" });
     const missing = run({});
-    expect(missing.result).toEqual({
-      ok: false,
-      reason: "review_memory_namespace_unresolvable",
-    });
-    expect(missing.receipts).toBe(0);
+    expect(missing.result.ok).toBe(true);
+    expect(missing.receipts).toBe(1);
   });
 });
 
@@ -486,21 +466,11 @@ describe("(c) 委譲の配線 (executeAdapterPlanForCli)", () => {
     expect(allowed.result.review?.ok, JSON.stringify(allowed.result.review)).toBe(true);
   });
 
-  it("CANDIDATE-U-SRDEN-015: reviewer 側の保存先が解決できなければ子 process を起動せず拒否する", () => {
-    const authorHome = tempDir("ut-tdd-srden-author-");
-    const bareReviewerHome = tempDir("ut-tdd-srden-bare-");
-    const unresolved = delegate((root) => {
-      mkdirSync(join(authorHome, ".claude", "projects", claudeProjectSlug(root), "memory"), {
-        recursive: true,
-      });
-      return { authorHome, reviewerHome: bareReviewerHome };
-    });
-    expect(unresolved.result.review).toEqual({
-      ok: false,
-      reason: "review_memory_namespace_unresolvable",
-    });
-    expect(unresolved.spawned).toBe(0);
-    expect(unresolved.result.executed).toBe(false);
+  it("CANDIDATE-U-SRDEN-015: どちらの保存先も無い場所 (新しい worktree・CI) でも審査が成立する", () => {
+    const bare = tempDir("ut-tdd-srden-bare-");
+    const outcome = delegate(() => ({ authorHome: bare, reviewerHome: bare }));
+    expect(outcome.spawned).toBe(1);
+    expect(outcome.result.review?.ok, JSON.stringify(outcome.result.review)).toBe(true);
   });
 });
 

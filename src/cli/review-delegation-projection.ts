@@ -18,7 +18,7 @@ import { adapterExecutionEnv } from "./delegation-support.ts";
 type DelegatedReview = NonNullable<AdapterExecutionInput["review"]>;
 
 /**
- * strict の review で、author と reviewer の private memory の保存先が共有か解決不能なら、
+ * strict の review で、author と reviewer の private memory の保存先が共有なら、
  * reviewer の子 process を起動しない (AC-063 c、L6 self-review-denial §4.3)。族の拒否が先なので、
  * 同 family の宛先はここでは扱わず projectReviewVerdict の `same_family_reviewer_denied` に任せる。
  */
@@ -40,8 +40,6 @@ export function namespaceRefusal(
     workMemoryId: review.request.memoryId,
     authorContextNamespace: namespaces.authorContextNamespace,
     reviewerContextNamespace: namespaces.reviewerContextNamespace,
-    authorResolved: namespaces.authorNamespaceResolved,
-    reviewerResolved: namespaces.reviewerNamespaceResolved,
   });
   if (!reason) return undefined;
   process.stderr.write(`${reason}\n`);

@@ -12,7 +12,7 @@ issue: 2480
 owner: PM
 ---
 
-> **L6 contract marker**: `buildBlindReviewPacketForReviewer(input) => Outcome<string>`、`reviewMemoryNamespaceDenial(input) => string | undefined`、`resolvePrivateMemoryStore(input) => { ok, store } | { ok: false }` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。本書は UTV4-AC-063 のうち (a) author が自分の review 用に組んだ packet の拒否と、(c) author と reviewer が private memory の保存先 (store) を共有する場合の attestation 拒否を凍結する。oracle は `dev/docs/test-design/harness/L7-unit/L7-self-review-denial-test-design.md` の `CANDIDATE-U-SRDEN-001`〜`025` が固定する。`blind-review-packet.md` (b)(d) の設計は変えない。
+> **L6 contract marker**: `buildBlindReviewPacketForReviewer(input) => Outcome<string>`、`reviewMemoryNamespaceDenial(input) => string | undefined`、`resolvePrivateMemoryStore(input) => string | undefined` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。本書は UTV4-AC-063 のうち (a) author が自分の review 用に組んだ packet の拒否と、(c) author と reviewer が private memory の保存先 (store) を共有する場合の attestation 拒否を凍結する。oracle は `dev/docs/test-design/harness/L7-unit/L7-self-review-denial-test-design.md` の `CANDIDATE-U-SRDEN-001`〜`025` が固定する。`blind-review-packet.md` (b)(d) の設計は変えない。
 
 # author 自身の review の拒否 (packet と review memory namespace) - 機能設計 (Issue #2480)
 
@@ -109,31 +109,30 @@ diff と oracle は呼び出し元から受け取らず CLI が組むので、�
 
 ### 4.2 (c) namespace の導出 (実際の保存先に束ねる)
 
-author と reviewer の namespace は、同じ関数 `resolvePrivateMemoryStore({ family, homeDir, repoRoot, platform? })` で導く。戻りは `{ ok: true, store }` か `{ ok: false }` (解決不能) である。
+author と reviewer の namespace は、同じ関数 `resolvePrivateMemoryStore({ family, homeDir, repoRoot, platform? })` で導く。戻りは保存先の文字列か、`undefined` (保存先が無い) である。
 
-- `family` が `claude`: `resolveClaudeProjectDir(<homeDir>/.claude/projects, repoRoot)` が実在のディレクトリを返したときだけ、`<その path>/memory` を store とする。null (不在) は解決不能。`resolveClaudeProjectDir` は他の用途では fail-open (null を許す) だが、本関数は null を `{ ok: false }` として扱い、通さない。
-- `family` が `codex`: `<homeDir>/.codex/memories` が実在のディレクトリなら store とする。不在は解決不能。
-- 上記以外の family、`homeDir` が空、`repoRoot` が空は解決不能。推測しない。
+- `family` が `claude`: `resolveClaudeProjectDir(<homeDir>/.claude/projects, repoRoot)` が実在のディレクトリを返したときだけ、`<その path>/memory` を store とする。`resolveClaudeProjectDir` は他の用途では fail-open (null を許す) だが、本関数は null を `undefined` として返す。
+- `family` が `codex`: `<homeDir>/.codex/memories` が実在のディレクトリなら store とする。不在は `undefined`。
+- 上記以外の family、`homeDir` が空、`repoRoot` が空は `undefined`。推測しない。
 - store は、実在する path を `realpath` で解決してから、`evaluateProviderMemoryWrite` と同じ規則で正規化する (区切りは `/`、末尾の区切りは除く、win32 は大文字小文字を畳む)。symlink や junction で同じ実体を指す別名は、同じ値になる。
 
 author 側の入力は author の実行環境の `homeDir` と `repoRoot`、reviewer 側の入力は、委譲が **reviewer の子 process へ実際に渡す** 環境 (`adapterExecutionEnv` の結果の `HOME` / `USERPROFILE`) と cwd である。呼び出し元が namespace の文字列を手で渡す経路は設けない (`review.reviewerContextNamespace` は廃止)。author と同じ private memory を使う子 process (同じ home、同じ repo) は、導出の結果が author の store と一致するので、family が違っても、別 process でも拒否される。
 
-`ReviewAttestation` に任意の欄 `authorContextNamespace` と `reviewerContextNamespace` を足し、値は上の store とする。どちらも `request` の identity digest には含めない (既存の receipt の digest を変えないため)。解決不能のときは欄を空にし、`authorResolved` / `reviewerResolved` を false にして §4.3 の第 1 の検査へ渡す。
+`ReviewAttestation` に任意の欄 `authorContextNamespace` と `reviewerContextNamespace` を足し、値は上の store とする。どちらも `request` の identity digest には含めない (既存の receipt の digest を変えないため)。保存先が無いときは欄を省く。
 
-### 4.2.1 解決できる識別子が無い場合 (fail closed)
+### 4.2.1 保存先が無い場合
 
-author か reviewer のどちらかの store が解決不能なら、共有でないことを証明できないので **拒否** する (unresolvable → deny)。「不明なら通す」にはしない。実測では claude と codex の 2 family は §4.2 のとおり解決できる。それ以外の family (将来の provider) は、保存先を測って関数に足すまで、常に解決不能として拒否される。
+保存先が実在しない側には、読まれる private memory も無いので、共有ではない。新しい worktree・新規導入先・CI では Claude の保存先がまだ作られていないため、不在を拒否すると審査を始められない。拒否するのは、両側の保存先が実在して一致すると分かったときだけである。
 
 ### 4.3 (c) attestation の拒否
 
-`reviewMemoryNamespaceDenial({ workMemoryId, authorContextNamespace, reviewerContextNamespace, authorResolved, reviewerResolved })` は次の順で判定する。
+`reviewMemoryNamespaceDenial({ workMemoryId, authorContextNamespace, reviewerContextNamespace })` は次の順で判定する。
 
-1. `authorResolved` か `reviewerResolved` が false、または namespace が空なら `review_memory_namespace_unresolvable`。
-2. reviewer の namespace が author の namespace と一致するなら `review_memory_namespace_shared`。
-3. reviewer の namespace が `workMemoryId` と一致するなら `review_memory_namespace_shared` (§3、業務用 memory の流用)。
-4. それ以外は `undefined`。
+1. reviewer の namespace が author の namespace と一致するなら `review_memory_namespace_shared`。
+2. reviewer の namespace が `workMemoryId` と一致するなら `review_memory_namespace_shared` (§3、業務用 memory の流用)。
+3. それ以外は `undefined`。
 
-`projectReviewVerdict` は strict custody (`rv1-` の revision) で、同 family の拒否 (`same_family_reviewer_denied`) の **直後**、verdict file を読む前に `reviewMemoryNamespaceDenial` を呼び、reason があれば `rejectedVerdict` で拒否する。receipt は書かれない。strict の custody では namespace の欄が無い attestation も第 1 の検査 (解決不能) で拒否される。`requireContextNamespace` の旗は設けない。既存の strict fixture (`dev/tests/review-attestation.test.ts`) は、解決できる namespace を持つ形へ更新する (別 PR の実装で行う)。
+`projectReviewVerdict` は strict custody (`rv1-` の revision) で、同 family の拒否 (`same_family_reviewer_denied`) の **直後**、verdict file を読む前に `reviewMemoryNamespaceDenial` を呼び、reason があれば `rejectedVerdict` で拒否する。receipt は書かれない。`requireContextNamespace` の旗は設けない。
 
 族の違いは第 1 の関門で、namespace は第 2 の関門である。両方を通ったときだけ receipt になる。
 
@@ -145,12 +144,11 @@ author か reviewer のどちらかの store が解決不能なら、共有で�
 
 - 検査できるのは、導出された保存先の一致である。reviewer が環境や設定を使わずに、author の保存先を直接 path で読むことは、識別子の比較では検出できない。それは read-only role の契約 (`isReadOnlyDelegationRole`) と tree の改変検査が受け持つ。
 - family が違えば、既定の保存先 (`.claude` と `.codex`) の path は異なる。族の違う reviewer が author と同じ保存先を共有するのは、reviewer の子 process に author の home を渡すなど、保存先の解決が重なる構成だけである。この構成は §4.2 の導出が一致として検出する。
-- 保存先の解決は実在するディレクトリに依存する。不在は fail closed で拒否なので、保存先がまだ作られていない新規環境の reviewer は、先に保存先を作るまで拒否される (安全側の割り切り)。
 
 ## 5. 不変条件
 
 1. blind の packet は、`reviewerAdmissionDenial` が拒否する宛先に対して生成されない。
-2. 族が違っても、author と reviewer の保存先 (導出した namespace) が一致するなら attestation は成立しない。どちらかが解決不能でも成立しない。
+2. 族が違っても、author と reviewer の実在する保存先 (導出した namespace) が一致するなら attestation は成立しない。
    namespace は両側とも実在の保存先から導出し、手入力の文字列では成立しない。
 3. 業務用 memory の識別子は reviewer の private な context の識別子にならない。
 4. namespace の欄は identity digest に入らず、既存の receipt の digest と reason を変えない。
@@ -162,10 +160,10 @@ author か reviewer のどちらかの store が解決不能なら、共有で�
 | 対象 | 事前条件 (pre) | 事後条件 (post) | 不変条件 (invariant) |
 |---|---|---|---|
 | `buildBlindReviewPacketForReviewer` | packet の入力、author の family、宛先の provider と model | 拒否のとき ok=false で packet 本文を持たない。許可のとき `buildBlindReviewPacket` と同じ結果 | 判定は `reviewerAdmissionDenial` の結果と一致する。拒否のとき `buildBlindReviewPacket` を呼ばない |
-| `resolvePrivateMemoryStore` | family、home、repoRoot | 実在する保存先の正規化 path か、解決不能 | 同じ実体は同じ値。不在・未対応 family は解決不能 |
+| `resolvePrivateMemoryStore` | family、home、repoRoot | 実在する保存先の正規化 path か `undefined` | 同じ実体は同じ値。不在・未対応 family は `undefined` |
 | blind lane の委譲入口 (§4.1.1) | lane が blind-review | 許可のとき task は CLI が組んだ packet。拒否のとき request・attempt・子 process が無い | 呼び出し元の文字列は子 process へ渡らない。値を reason に含めない |
-| `reviewMemoryNamespaceDenial` | 業務用 memory の識別子、2 つの namespace と解決の可否 | §4.3 の順で reason か undefined | 純粋関数。値を reason に含めない。解決不能は拒否 |
-| `projectReviewVerdict` (strict) | attestation に namespace | 共有・解決不能なら拒否、receipt なし | 同 family の拒否が先 |
+| `reviewMemoryNamespaceDenial` | 業務用 memory の識別子、2 つの namespace | §4.3 の順で reason か undefined | 純粋関数。値を reason に含めない |
+| `projectReviewVerdict` (strict) | attestation に namespace | 共有なら拒否、receipt なし | 同 family の拒否が先 |
 
 ### oracle (L7 pair で固定する)
 
