@@ -154,7 +154,7 @@ const GOLDEN = {
 };
 
 describe("Pack publication deterministic assets", () => {
-  it.fails("U-PACKASSET-001: pins a single-entry archive to literal golden identities", () => {
+  it("U-PACKASSET-001: pins a single-entry archive to literal golden identities", () => {
     const result = derivePackPublicationAssets(fixture());
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -287,7 +287,7 @@ describe("Pack publication deterministic assets", () => {
     });
   });
 
-  it.fails("U-PACKASSET-005: emits exact fixed gzip and ustar header fields", () => {
+  it("U-PACKASSET-005: emits exact fixed gzip and ustar header fields", () => {
     const result = derivePackPublicationAssets(fixture());
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -358,7 +358,7 @@ describe("Pack publication deterministic assets", () => {
     expectProjectionMutationDenied((entry) => ({ ...entry, size: entry.size + 1 }));
   });
 
-  it.fails("U-PACKASSET-007: pins a window-crossing archive to literal golden identities", () => {
+  it("U-PACKASSET-007: pins a window-crossing archive to literal golden identities", () => {
     const value = derived(goldenFixture());
     expect(value.tarBytes.length).toBeGreaterThan(65_536);
     expect({
@@ -375,13 +375,13 @@ describe("Pack publication deterministic assets", () => {
     ).toBe(true);
   });
 
-  it.fails("U-PACKASSET-009: emits the fixed ten byte gzip header regardless of the host OS", () => {
+  it("U-PACKASSET-009: emits the fixed ten byte gzip header regardless of the host OS", () => {
     expect([...derived(goldenFixture()).tarball.bytes.subarray(0, 10)]).toEqual([
       0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 2, 255,
     ]);
   });
 
-  it.fails("U-PACKASSET-010: compresses the tar and restores it byte for byte", () => {
+  it("U-PACKASSET-010: compresses the tar and restores it byte for byte", () => {
     const value = derived(goldenFixture());
     expect(gunzipSync(value.tarball.bytes).equals(value.tarBytes)).toBe(true);
     expect(value.tarball.size).toBeLessThan(value.tarBytes.length);
@@ -409,7 +409,7 @@ describe("Pack publication deterministic assets", () => {
     expect(approvedToolchain(process.version, "0.0.0")).toBe(false);
   });
 
-  it.fails("U-PACKASSET-015: passes all four parameters to the single gzip call", () => {
+  it("U-PACKASSET-015: passes all four parameters to the single gzip call", () => {
     vi.mocked(gzipSync).mockClear();
     derived(goldenFixture());
     expect(vi.mocked(gzipSync).mock.calls.map((call) => call[1])).toStrictEqual([
