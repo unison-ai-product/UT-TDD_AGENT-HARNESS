@@ -182,10 +182,3 @@ oracle は L7 pair で固定する。正式 ID への昇格は src を含まな�
 | CANDIDATE-U-RVREJ-009 | receipt と `attempt_completed` の後の再実行は `review_receipt_already_exists`。`requestedAt` も変わらない |
 | CANDIDATE-U-RVREJ-010 | 再試行を経ても、拒否された verdict の本文と `attempt_verdict_rejected` event が audit に残る |
 | CANDIDATE-U-RVREJ-011〜025 | 正本: L7 |
-
-## 7. 実装順序 (別 PR、1 PR = 1 論点)
-
-1. §3.3 末尾の未確認事項の確認 (旧 request の audit)。Issue へ記録。
-2. L7 oracle の Red (`it.fails`)。
-3. §4.2 (`recordStrictVerdictRejection` の戻り値) と §4.1 (表示)。既存の source_module 内の最小変更で、新しいファイルは作らない。
-4. §4.3 は既存機構であり、oracle 005〜010 が既存の振る舞いを固定できなければ、その差分だけを別 PR とする。

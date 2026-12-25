@@ -1288,12 +1288,10 @@ revision にわたって共存する — 実測 (main `ea7658ca` の tracked pro
 
 **ローカル artifact を authority にしてはならない。** `.ut-tdd/review/receipts/<digest>.json` の内容や
 ファイル名 digest を受理条件にする設計は成立しない。理由は既存契約そのものである:
-`provider-family-authority` port は
-「本 repo に受理側の実装は無い」「自己申告 `reviewerFamily`、PR comment marker、HARNESS memory 本文、
+`provider-family-authority` port は「本 repo に受理側の実装は無い」「自己申告 `reviewerFamily`、PR comment marker、HARNESS memory 本文、
 commit trailer、local JSON/HMAC、同一 OS user が使える鍵は、この port の実装として受理してはならない」と
 定めている。加えて receipt のファイル名 digest は file bytes の sha256 ではなく request digest であり、
-同じ規則で任意 JSON を hand-mint して PASS / 別 family / 任意 head を宣言できる
-(PR #543 r1 の blocking finding 2)。
+同じ規則で任意 JSON を hand-mint して PASS / 別 family / 任意 head を宣言できる (PR #543 r1 の blocking finding 2)。
 
 したがって本 digest は **live GitHub facts の観測を経た既存 custody 経路の結果**に束縛する。新 authority は作らない。
 
