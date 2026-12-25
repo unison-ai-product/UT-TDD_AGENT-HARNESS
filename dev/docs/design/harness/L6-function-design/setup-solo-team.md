@@ -222,15 +222,10 @@ GitHub の合成 merge commit 1 件だけになり、guard が `Merge` で始ま
    親ごと除外すると否定の行で戻せないので `.ut-tdd/*` で書く。canary.14〜16 が書いた管理範囲 (`.ut-tdd/assets/`) は、
    範囲の中身を置き換える。範囲の外の利用者の行は変えない。
 4. **checkout は `fetch-depth: 0`**。生成 workflow の `actions/checkout` に指定する。
-5. **branch-type guard の範囲導出** (guard 仕様の正本は本節。L4 `architecture.md` の github 行は責務の要約のみ)。
-   `github guard` は `--base-ref` から自分で `git log --format=%s <base>..HEAD` を実行して commit subject を得る。
-   caller が渡すファイルを範囲の根拠にしない。`<base>` は `origin/<base-ref>` を優先し、無ければ `<base-ref>` を使う。
-   範囲が解決できない (ref 不在) 場合は fail-close とする。
-   `Merge` で始まる subject の skip は commit subject にだけ適用し、PR title には適用しない。
-   生成 workflow は `--commit-file` を渡さず、`git log` の事前ファイル化もしない。`--commit-file` option は
-   後方互換のため残し、指定された場合に限りその内容を commit subject として使う (範囲導出より優先)。
-   本体の `.github/workflows/harness-check.yml` も同じ guard を `git log --format=%s -n 20` と `--commit-file` で呼び、その形を
-   `src/lint/github-ci-policy.ts` が固定している。本体の checkout は `fetch-depth: 0` だが、`-n 20` は PR の範囲ではなく直近 20 件を見るので、
-   PR の commit が 20 件を超えると漏れ、main 側の commit を混ぜる。実装 PR は本体の workflow と CI policy も同じ呼び方 (`--base-ref` から範囲を導出し、`--commit-file` を渡さない) に揃える。
+5. **branch-type guard の対象** (guard 仕様の正本は本節。L4 `architecture.md` の github 行は責務の要約のみ)。
+   `github guard` は branch の種別と PR 題だけを見る。GitHub の Revert ボタンと Dependabot が付ける題は通す。
+   commit の題は見ない。push した後は履歴を書き換えずに直せず、必須 CI が赤のまま残るため、手元の commit-msg hook が
+   受け持つ (#3088 A07)。生成 workflow は `--commit-file` を渡さない。旧い Release が生成した workflow のため、
+   option は受け付けて無視する。
 
 正式な L7 test oracle (`U-CICONS-001..019`) は `dev/docs/test-design/harness/L7-unit/L7-consumer-ci-workflow-test-design.md` に定義する。

@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  parseCommitFileSubjects,
-  parseGitLogSubjects,
-} from "../../src/github/guard-commit-range.ts";
-import {
   buildReleasePublicationPlan,
   evaluateGithubOpsGuard,
   normalizeBranchRef,
@@ -15,7 +11,6 @@ describe("github ops guard", () => {
     const result = evaluateGithubOpsGuard({
       headRef: "poc/try-runtime",
       baseRef: "main",
-      commitSubjects: ["feat: test runtime idea"],
     });
 
     expect(result.ok).toBe(false);
@@ -33,7 +28,6 @@ describe("github ops guard", () => {
     const poc = evaluateGithubOpsGuard({
       headRef: "remotes/origin/poc/try-runtime",
       baseRef: "refs/heads/main",
-      commitSubjects: ["feat: test runtime idea"],
     });
     expect(poc.branchType).toBe("poc");
     expect(poc.findings).toContainEqual(expect.objectContaining({ code: "poc-no-main-merge" }));
@@ -43,7 +37,6 @@ describe("github ops guard", () => {
       baseRef: "origin/main",
       prTitle: "fix: patch production regression",
       prBody: "## Summary\nPatch only.",
-      commitSubjects: ["fix: patch production regression"],
     });
     expect(hotfix.branchType).toBe("hotfix");
     expect(hotfix.findings).toContainEqual(
@@ -57,7 +50,6 @@ describe("github ops guard", () => {
       baseRef: "main",
       prTitle: "fix: patch production regression",
       prBody: "## Summary\nPatch only.",
-      commitSubjects: ["fix: patch production regression"],
     });
     expect(blocked.ok).toBe(false);
     expect(blocked.findings).toContainEqual(
@@ -69,57 +61,30 @@ describe("github ops guard", () => {
       baseRef: "main",
       prTitle: "fix: patch production regression",
       prBody: "## Postmortem\nRoot cause and recovery route are documented.",
-      commitSubjects: ["fix: patch production regression"],
     });
     expect(allowed.ok).toBe(true);
   });
 
-  it("enforces Conventional Commits subjects", () => {
-    const result = evaluateGithubOpsGuard({
-      headRef: "feature/github-ops",
-      baseRef: "main",
-      commitSubjects: ["feat: add github guard", "bad commit message"],
-    });
-
-    expect(result.ok).toBe(false);
-    expect(result.findings).toContainEqual(
-      expect.objectContaining({ code: "commitlint-invalid", evidence: "bad commit message" }),
-    );
+  it.each([
+    "fix(CI): repair the runner",
+    "fix(a,b): two scopes",
+    "fix(review/custody): keep the receipt",
+    'Revert "feat: add thing"',
+    "Bump vitest from 1 to 2",
+  ])("Issue #3088 A07: accepts the PR title %j", (prTitle) => {
+    expect(evaluateGithubOpsGuard({ headRef: "fix/x", baseRef: "main", prTitle }).ok).toBe(true);
   });
 
-  it("does not treat an explicit subject file's final newline as an empty subject", () => {
-    const subjects = parseCommitFileSubjects("feat: add github guard\n");
-
-    expect(subjects).toEqual(["feat: add github guard"]);
-    expect(
-      evaluateGithubOpsGuard({
-        headRef: "feature/github-ops",
-        baseRef: "main",
-        commitSubjects: subjects,
-      }).ok,
-    ).toBe(true);
-  });
-
-  it("rejects empty subjects in explicit files and git-log records", () => {
-    const fileSubjects = parseCommitFileSubjects("feat: add github guard\n\n");
-    const gitSubjects = parseGitLogSubjects("feat: add github guard\0\n\0\n");
-
-    expect(fileSubjects).toEqual(["feat: add github guard", "<empty commit subject>"]);
-    expect(gitSubjects).toEqual(["feat: add github guard", "<empty commit subject>"]);
-    for (const subjects of [fileSubjects, gitSubjects]) {
-      expect(
-        evaluateGithubOpsGuard({
-          headRef: "feature/github-ops",
-          baseRef: "main",
-          commitSubjects: subjects,
-        }).findings,
-      ).toContainEqual(
-        expect.objectContaining({
-          code: "commitlint-invalid",
-          evidence: "<empty commit subject>",
-        }),
-      );
-    }
+  it.each([
+    "bad title",
+    "Merge pull request from feature/x",
+    "fix:no space",
+    "Feat: upper type",
+  ])("U-CICONS-007: rejects the PR title %j", (prTitle) => {
+    const result = evaluateGithubOpsGuard({ headRef: "fix/x", baseRef: "main", prTitle });
+    expect(result.findings).toEqual([
+      expect.objectContaining({ code: "commitlint-invalid", evidence: prTitle }),
+    ]);
   });
 
   it("renders a non-destructive release publication plan", () => {

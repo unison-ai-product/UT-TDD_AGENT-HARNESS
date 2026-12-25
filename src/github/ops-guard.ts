@@ -3,9 +3,7 @@ import { releaseArtifactFileNames } from "./release-artifact-names.ts";
 export type GithubOpsGuardCode =
   | "poc-no-main-merge"
   | "hotfix-postmortem-missing"
-  | "commitlint-invalid"
-  | "commit-file-unavailable"
-  | "commit-range-unavailable";
+  | "commitlint-invalid";
 
 export interface GithubOpsGuardFinding {
   code: GithubOpsGuardCode;
@@ -19,7 +17,6 @@ export interface GithubOpsGuardInput {
   baseRef: string;
   prTitle?: string;
   prBody?: string;
-  commitSubjects?: string[];
 }
 
 export interface GithubOpsGuardResult {
@@ -40,8 +37,12 @@ export interface ReleasePublicationPlan {
   externalPublishRequiresApproval: true;
 }
 
-const CONVENTIONAL_COMMIT_RE =
-  /^(?:feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(?:\([a-z0-9._-]+\))?!?: .{1,200}$/;
+/**
+ * PR 題の形。GitHub の Revert ボタンと Dependabot が付ける題も通す。commit の題は見ない: push した後は履歴を
+ * 書き換えずに直せないので、手元の commit-msg hook が受け持つ (#3088 A07)。
+ */
+const PR_TITLE_RE =
+  /^(?:(?:feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(?:\([^)]+\))?!?: .{1,200}|Revert ".+|Bump .+)$/;
 
 export function normalizeBranchRef(ref: string): string {
   return ref
@@ -89,26 +90,13 @@ export function evaluateGithubOpsGuard(input: GithubOpsGuardInput): GithubOpsGua
   }
 
   const prTitle = input.prTitle?.trim();
-  if (prTitle && !CONVENTIONAL_COMMIT_RE.test(prTitle)) {
+  if (prTitle && !PR_TITLE_RE.test(prTitle)) {
     findings.push({
       code: "commitlint-invalid",
       severity: "error",
       evidence: prTitle,
       message: "PR title must follow Conventional Commits",
     });
-  }
-
-  for (const subject of input.commitSubjects ?? []) {
-    const trimmed = subject.trim();
-    if (!trimmed || trimmed.startsWith("Merge ")) continue;
-    if (!CONVENTIONAL_COMMIT_RE.test(trimmed)) {
-      findings.push({
-        code: "commitlint-invalid",
-        severity: "error",
-        evidence: trimmed,
-        message: "commit subject must follow Conventional Commits",
-      });
-    }
   }
 
   return {

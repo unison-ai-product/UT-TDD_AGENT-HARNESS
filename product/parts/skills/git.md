@@ -24,7 +24,7 @@ decision_points:
   - when: "Writing a multi-line commit message"
     choose: "use a Bash heredoc (`git commit -F - <<'EOF' ... EOF`)"
     over: "using a PowerShell here-string"
-    because: "there is no local `commit-msg` hook (CI `commitlint-invalid` is the enforcer); the Bash heredoc is advised only because PowerShell here-strings are error-prone for multi-line messages (quoting / line endings)"
+    because: "the Bash heredoc is advised only because PowerShell here-strings are error-prone for multi-line messages (quoting / line endings)"
   - when: "Verifying Vitest before pushing"
     choose: "run `npm run test`"
     over: "using an unspecified test command"
@@ -57,10 +57,9 @@ PR rules for UT-TDD (FR-L1-17 version control).
 
 ## Conventional Commits format
 
-Every commit message must follow Conventional Commits. CI rejects a subject that
-does not (`commitlint-invalid`; regex `CONVENTIONAL_COMMIT_RE` at
-`src/github/ops-guard.ts:41`, run by the `branch-type guard` step at
-`.github/workflows/harness-check.yml:78`; there is no local `commit-msg` hook):
+Every commit message must follow Conventional Commits. CI checks only the PR title
+(`commitlint-invalid`, the `branch-type guard` step); commit subjects are checked
+locally by the `commit-msg` hook where the repository has one:
 
 ```
 <type>(<scope>): <short description>
@@ -130,7 +129,7 @@ workflow-scoped tokens in config files or environment variables.
 - [ ] `npm run test` (Vitest) exits 0 with no skipped tests in the scoped tests.
 - [ ] `ut-tdd doctor` exits 0.
 - [ ] `git diff --stat HEAD` shows only files in the Issue scope.
-- [ ] Commit subject matches Conventional Commits (CI `commitlint-invalid`).
+- [ ] PR title and commit subjects match Conventional Commits (CI checks the title).
 - [ ] If `.github/workflows/` touched: workflow-scoped PAT is in use and will be
       removed after push.
 

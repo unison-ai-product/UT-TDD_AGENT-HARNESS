@@ -1164,7 +1164,7 @@ feat(auth): JWT 認証を追加
 fix(api): null pointer 例外を修正
 ```
 
-PR 内の全 commit が Conventional Commits 形式に従う (`harness-check` 内 `commitlint` subjob で検証)。
+PR 題が Conventional Commits 形式に従う (`harness-check` の branch-type guard で検証)。commit の題は手元の commit-msg hook が検証する。
 
 ## 6.7 受入条件 (補助 2)
 
@@ -1173,7 +1173,7 @@ PR 内の全 commit が Conventional Commits 形式に従う (`harness-check` �
 - [ ] 非適用 subjob は `skipped` ステータスで報告 (R-C8)
 - [ ] poc/* → main の PR が `poc-no-merge-guard` で exit 1
 - [ ] hotfix/* → main の PR が postmortem doc + recovery PLAN リンクなしで exit 1
-- [ ] 全 commit が Conventional Commits 形式 (commitlint subjob で検証)
+- [ ] PR 題が Conventional Commits 形式 (branch-type guard で検証)
 - [ ] Phase 0-A → 0-B 2-stage で CODEOWNERS bootstrap
 
 ## 6.8 PLAN git ライフサイクル (通常 Forward / Forward escape 二経路、PO rule 2026-07-15)
