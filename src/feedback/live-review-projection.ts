@@ -212,7 +212,7 @@ export function consumeLiveReview(input: {
   // 旧 request (authorModel なし) と family 不一致は provider を起動せず止める (再投入させる)。
   const modelDenial = authorModelDenial(request.authorFamily, request.authorModel);
   if (modelDenial) return { ok: false, reason: modelDenial };
-  const selected = availableReviewer(candidates.slice(0, 1), input.ports.providerAvailable);
+  const selected = availableReviewer(candidates, input.ports.providerAvailable);
   if (!selected.ok) return selected;
   const { reviewer } = selected;
   // author 以上で最小の reviewer model を選び、--model で渡す。利用上限で止まっても降格しない。

@@ -2,6 +2,7 @@ import {
   authorFamiliesOf,
   isIndependentReviewer,
   isReviewAuthorship,
+  sameReviewAuthorship,
 } from "../shared/review-family.ts";
 import type {
   ProviderEvidenceReadResult,
@@ -115,8 +116,11 @@ function sameIdentity(
   left: ProviderJudgmentAttemptIdentity,
   right: ProviderJudgmentAttemptIdentity,
 ): boolean {
-  return (Object.keys(left) as (keyof ProviderJudgmentAttemptIdentity)[]).every(
-    (key) => String(left[key]) === String(right[key]),
+  return (
+    sameReviewAuthorship(left, right) &&
+    (Object.keys(left) as (keyof ProviderJudgmentAttemptIdentity)[]).every(
+      (key) => key === "coAuthorFamilies" || left[key] === right[key],
+    )
   );
 }
 
@@ -153,6 +157,8 @@ export function providerJudgmentIdentityDigest(payload: ProviderJudgmentPayload)
     request_digest: payload.request_digest,
     review_revision: payload.review_revision,
     author_family: payload.author_family,
+    // 共著の無い judgment の digest は変えない。
+    ...(payload.co_author_families ? { co_author_families: payload.co_author_families } : {}),
     reviewer_family: payload.reviewer_family,
   });
   return identity.ok ? sha256Hex(identity.value) : null;

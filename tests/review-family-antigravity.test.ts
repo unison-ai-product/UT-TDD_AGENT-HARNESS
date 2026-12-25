@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { deriveEvidenceTier } from "../src/feedback/merge-evidence-tier.ts";
 import { reviewerAdmissionDenial } from "../src/feedback/review-admission-check.ts";
 import { canonicalReviewRevision, reviewIdentityObject } from "../src/feedback/review-identity.ts";
-import { loadReviewInputs } from "../src/feedback/review-merge-gate.ts";
+import { loadReviewInputs, runPrMerge } from "../src/feedback/review-merge-gate.ts";
 import { readReviewCustodyAudit } from "../src/feedback/review-verdict-custody.ts";
 import { resolveReviewerSession } from "../src/runtime/reviewer-session.ts";
 import {
@@ -11,22 +11,27 @@ import {
   parseReviewAuthorship,
   type ReviewFamily,
   reviewerCandidates,
+  sameReviewAuthorship,
 } from "../src/shared/review-family.ts";
+import { authorModelDenial } from "../src/team/author-model.ts";
 import {
   ANTIGRAVITY_ID,
   cleanupGuiReviewRoots,
   dispatch,
   expectUntouched,
   gate,
+  HEAD,
   home,
   issue,
   openSession,
   PASS,
+  PR,
   prepareGuiReviewRoot,
   submit,
   writeAntigravitySession,
 } from "./support/gui-review-fixture.ts";
 import { ensureTrackedProjectIdentity } from "./support/project-identity-fixture.ts";
+import { facts, ports as mergePorts } from "./support/review-merge-gate-fixture.ts";
 
 // Issue #2274
 
@@ -200,10 +205,23 @@ describe("review family と Antigravity の GUI lane (Issue #2274)", () => {
     expect(gate(root).ok).toBe(true);
   });
 
-  it("CANDIDATE-U-AGFAM-012: 共著の依頼は Antigravity の会話で打つ command を示す", async () => {
+  it("CANDIDATE-U-AGFAM-012: 共著の依頼を出し、Antigravity の会話の提出で pr merge まで通る", async () => {
     const root = fixture();
     const dispatched = await dispatch(root, "claude,codex");
     expect(dispatched.code, dispatched.stderr).toBe(0);
+    expect((await submit(root, PASS)).code).toBe(0);
+    const mergePullRequest = vi.fn();
+    const merged = runPrMerge({
+      repoRoot: root,
+      pr: PR,
+      now: () => new Date(Date.now() + 1_000).toISOString(),
+      ports: mergePorts({
+        getFacts: () => facts({ pr: PR, headSha: HEAD, evaluatedHeadSha: HEAD }),
+        merge: mergePullRequest,
+      }),
+    });
+    expect(merged).toMatchObject({ ok: true, decision: "merge", headSha: HEAD });
+    expect(mergePullRequest).toHaveBeenCalledTimes(1);
     expect(dispatched.stdout).toMatch(/run in the Antigravity session: ut-tdd review submit /);
     expect((await dispatch(root, "claude,bogus")).stderr).toContain("unknown_author_family");
   });
@@ -217,5 +235,14 @@ describe("review family と Antigravity の GUI lane (Issue #2274)", () => {
     expect(deriveEvidenceTier({ authorFamily: "claude", reviewerFamily: "gemini" })).toBe(
       "cross_agent",
     );
+    const mixed = { authorFamily: "claude", coAuthorFamilies: ["codex"] };
+    expect(deriveEvidenceTier({ ...mixed, reviewerFamily: "codex" })).toBe(
+      "intra_runtime_subagent",
+    );
+    expect(deriveEvidenceTier({ ...mixed, reviewerFamily: "gemini" })).toBe("cross_agent");
+    expect(sameReviewAuthorship({ authorFamily: "claude" }, mixed)).toBe(false);
+    expect(sameReviewAuthorship(mixed, { ...mixed })).toBe(true);
+    expect(authorModelDenial("gemini", "gemini-4-neon")).toBeUndefined();
+    expect(authorModelDenial("gemini", "opus")).toBe("review_author_model_family_mismatch");
   });
 });

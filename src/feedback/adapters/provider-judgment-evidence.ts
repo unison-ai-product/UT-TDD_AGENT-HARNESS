@@ -12,7 +12,11 @@ import {
   writeSync,
 } from "node:fs";
 import { join } from "node:path";
-import { isReviewFamily, type ReviewFamily } from "../../shared/review-family.ts";
+import {
+  isReviewFamily,
+  type ReviewFamily,
+  sameReviewAuthorship,
+} from "../../shared/review-family.ts";
 import type {
   PersistedProviderJudgment,
   ProviderEvidenceReadResult,
@@ -71,8 +75,7 @@ function sameAttemptIdentity(
     left.requestDigest === right.requestDigest &&
     left.reviewRevision === right.reviewRevision &&
     left.attempt === right.attempt &&
-    left.authorFamily === right.authorFamily &&
-    String(left.coAuthorFamilies) === String(right.coAuthorFamilies) &&
+    sameReviewAuthorship(left, right) &&
     left.invocationNonce === right.invocationNonce
   );
 }

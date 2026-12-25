@@ -3,12 +3,13 @@
  * 設計: docs/design/harness/L6-function-design/merge-receipt-evidence-tier.md
  */
 
-import { isReviewFamily } from "../shared/review-family.ts";
+import { authorFamiliesOf, isReviewFamily } from "../shared/review-family.ts";
 
 export type EvidenceTier = "cross_agent" | "intra_runtime_subagent";
 
 export interface EvidenceTierEntry {
   authorFamily?: string;
+  coAuthorFamilies?: readonly string[];
   reviewerFamily?: string;
 }
 
@@ -21,16 +22,16 @@ function normalizeFamily(value: unknown): string | null {
 
 /**
  * author と reviewer の族から tier を導く。族が既知の値でなければ null (fail-closed)。
- * 異族なら cross_agent、同族 (AI blind lane による代替) なら intra_runtime_subagent。
+ * 著者のどの族とも違えば cross_agent、同族 (AI blind lane による代替) なら intra_runtime_subagent。
  * human は機械の証跡から導けないため返さない。
  */
 export function deriveEvidenceTier(
   entry: EvidenceTierEntry | null | undefined,
 ): EvidenceTier | null {
-  const author = normalizeFamily(entry?.authorFamily);
+  const authors = authorFamiliesOf(entry ?? {}).map(normalizeFamily);
   const reviewer = normalizeFamily(entry?.reviewerFamily);
-  if (author === null || reviewer === null) return null;
-  return author === reviewer ? "intra_runtime_subagent" : "cross_agent";
+  if (authors.includes(null) || reviewer === null) return null;
+  return authors.includes(reviewer) ? "intra_runtime_subagent" : "cross_agent";
 }
 
 /**

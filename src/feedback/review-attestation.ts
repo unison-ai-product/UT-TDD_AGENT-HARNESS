@@ -573,8 +573,7 @@ function parseReviewVerdictEnvelope(
     return { ok: false, reason: "verdict_identity_mismatch" };
   }
   const provider = values.get("reviewer_provider");
-  if (provider !== "codex" && provider !== "claude")
-    return { ok: false, reason: "verdict_identity_mismatch" };
+  if (!isReviewFamily(provider)) return { ok: false, reason: "verdict_identity_mismatch" };
   return {
     ok: true,
     value: {
