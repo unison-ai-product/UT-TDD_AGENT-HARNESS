@@ -8,7 +8,7 @@ import {
   mergeValidatedHarnessHooks,
 } from "../../src/setup/consumer-hook-merge.ts";
 import { assertConsumerSettingsPreflight } from "../../src/setup/consumer-settings-preflight.ts";
-import { emitSetup, planSetup } from "../../src/setup/index.ts";
+import { emitSetup, planSetup, runSetup } from "../../src/setup/index.ts";
 import { nodeSetupDeps } from "../../src/setup/node-setup-deps.ts";
 import { BUILTIN_GITHUB_TEMPLATES } from "../../src/setup/templates.ts";
 import { mockDeps } from "./support/setup-test-helpers.ts";
@@ -134,7 +134,36 @@ describe("B09: existing hook settings", () => {
     }
   });
 
-  it("uses real nodeSetupDeps for append, BOM cleanup, and CP932 refusal", () => {
+  it("checks directory settings during setup dry-run without writing setup files", () => {
+    const root = mkdtempSync(join(tmpdir(), "ut-settings-dry-run-"));
+    try {
+      const deps = { ...nodeSetupDeps(root), templates: BUILTIN_GITHUB_TEMPLATES };
+      mkdirSync(join(root, claudePath), { recursive: true });
+      expect(() => runSetup({ dryRun: true, applyBranchProtection: false }, deps)).toThrow(
+        `${claudePath}: settings unreadable`,
+      );
+      expect(existsSync(join(root, claudePath))).toBe(true);
+      expect(existsSync(join(root, ".ut-tdd", "state", "setup.json"))).toBe(false);
+      expect(existsSync(join(root, ".claude", "CLAUDE.md"))).toBe(false);
+    } finally {
+      removeTestTree(root);
+    }
+  });
+
+  it("rejects a read-only settings target before writing other setup files", () => {
+    const deps = mockDeps({ templates: BUILTIN_GITHUB_TEMPLATES });
+    deps.files.set(join("/repo", claudePath), JSON.stringify({ permissions: { allow: [] } }));
+    deps.assertWritable = (path) => {
+      if (path.endsWith(claudePath)) throw new Error(`${claudePath}: settings not writable`);
+    };
+    const before = new Map(deps.files);
+    expect(() => emitSetup(planSetup("0-A", { dryRun: false }), deps.templates, deps)).toThrow(
+      "settings not writable",
+    );
+    expect(deps.files).toEqual(before);
+  });
+
+  it("uses real nodeSetupDeps to append hooks to existing consumer settings", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-real-settings-"));
     try {
       const deps = { ...nodeSetupDeps(root), templates: BUILTIN_GITHUB_TEMPLATES };
@@ -143,15 +172,42 @@ describe("B09: existing hook settings", () => {
       writeFileSync(settings, '{"permissions":{"allow":["npm test"]}}\n', "utf8");
       emitSetup(planSetup("0-A", { dryRun: false }), deps.templates, deps);
       expect(JSON.parse(readFileSync(settings, "utf8")).hooks).toBeDefined();
+      expect(JSON.parse(readFileSync(settings, "utf8")).permissions.allow).toEqual(["npm test"]);
+    } finally {
+      removeTestTree(root);
+    }
+  });
 
+  it("uses real nodeSetupDeps to remove a UTF-8 BOM while preserving consumer settings", () => {
+    const root = mkdtempSync(join(tmpdir(), "ut-real-settings-"));
+    try {
+      const deps = { ...nodeSetupDeps(root), templates: BUILTIN_GITHUB_TEMPLATES };
+      mkdirSync(join(root, ".claude"), { recursive: true });
+      const settings = join(root, claudePath);
       writeFileSync(settings, '\uFEFF{"env":{"NOTE":"keep"}}\n', "utf8");
       emitSetup(planSetup("0-A", { dryRun: false }), deps.templates, deps);
-      expect(readFileSync(settings).subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf]))).toBe(false);
+      expect(
+        readFileSync(settings)
+          .subarray(0, 3)
+          .equals(Buffer.from([0xef, 0xbb, 0xbf])),
+      ).toBe(false);
       expect(JSON.parse(readFileSync(settings, "utf8")).env.NOTE).toBe("keep");
+    } finally {
+      removeTestTree(root);
+    }
+  });
 
+  it("uses real nodeSetupDeps to refuse CP932 settings without changing bytes", () => {
+    const root = mkdtempSync(join(tmpdir(), "ut-real-settings-"));
+    try {
+      const deps = { ...nodeSetupDeps(root), templates: BUILTIN_GITHUB_TEMPLATES };
+      mkdirSync(join(root, ".claude"), { recursive: true });
+      const settings = join(root, claudePath);
       const cp932 = Buffer.from([0x7b, 0x22, 0x6e, 0x22, 0x3a, 0x22, 0x83, 0x65, 0x83, 0x58, 0x7d]);
       writeFileSync(settings, cp932);
-      expect(() => emitSetup(planSetup("0-A", { dryRun: false }), deps.templates, deps)).toThrow("settings.json: invalid UTF-8");
+      expect(() => emitSetup(planSetup("0-A", { dryRun: false }), deps.templates, deps)).toThrow(
+        "settings.json: invalid UTF-8",
+      );
       expect(readFileSync(settings)).toEqual(cp932);
     } finally {
       removeTestTree(root);

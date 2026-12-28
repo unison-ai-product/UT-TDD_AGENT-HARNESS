@@ -50,6 +50,9 @@ describe("consumer runtime update Red candidates", () => {
     installOptions: {
       readonly consumerRoot: string;
       readonly fault?: (barrier: string) => void;
+      readonly updateWorktree?: boolean;
+      readonly isLinkedWorktree?: boolean;
+      readonly setupDeps?: () => setupApi.SetupDeps;
     },
   ) =>
     setupApi.installConsumerRuntimeRelease({
@@ -63,6 +66,9 @@ describe("consumer runtime update Red candidates", () => {
       ),
       runtimeOnly: true,
       ...(installOptions.fault ? { fault: installOptions.fault } : {}),
+      ...(installOptions.updateWorktree ? { updateWorktree: true } : {}),
+      ...(installOptions.isLinkedWorktree ? { isLinkedWorktree: true } : {}),
+      ...(installOptions.setupDeps ? { setupDeps: installOptions.setupDeps } : {}),
     });
   const runOracle = createRuntimeUpdateOracleRunner(() => fixture, installRuntime);
   registerClaudeGuardMigrationOracles({ runOracle, installRuntime });
@@ -89,6 +95,25 @@ describe("consumer runtime update Red candidates", () => {
     });
     expect(replaySnapshots).toHaveLength(2);
     expect(replaySnapshots[1]).toEqual(replaySnapshots[0]);
+  });
+
+  it("U-RTUPD-021: linked worktree update skips consumer settings preflight", async () => {
+    const consumerRoot = join(fixture.root, "settings-preflight-worktree");
+    let setupDepsCalls = 0;
+    try {
+      await installRuntime(fixture, {
+        consumerRoot,
+        updateWorktree: true,
+        isLinkedWorktree: true,
+        setupDeps: () => {
+          setupDepsCalls += 1;
+          throw new Error("linked worktree must not inspect consumer settings");
+        },
+      });
+    } catch {
+      // The worktree runtime may refuse its identity or pin later in the transaction.
+    }
+    expect(setupDepsCalls).toBe(0);
   });
 
   it("U-RTUPD-003: actual active pointer EPERM is attempted once", async () => {
