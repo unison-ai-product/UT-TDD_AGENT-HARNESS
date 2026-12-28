@@ -268,7 +268,7 @@ export function createConsumerRuntimeOnlyInstaller<TSnapshot>(ports: {
     // Validate both consumer settings before runtime publication or hook migration.
     assertConsumerSettingsPreflight(repoRoot, (path) => {
       try {
-        return readFileSync(join(repoRoot, path), "utf8");
+        return readFileSync(path, "utf8");
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
         throw new Error(`${path}: settings unreadable`);

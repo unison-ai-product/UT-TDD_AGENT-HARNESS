@@ -25,7 +25,7 @@ export function assertConsumerSettingsPreflight(
     if (value.hooks === undefined) continue;
     if (!isRecord(value.hooks)) throw new Error(`${relativePath}: hooks must be an object`);
     for (const [event, entries] of Object.entries(value.hooks)) {
-      if (!Array.isArray(entries)) throw new Error(`${relativePath}: hooks.${event} must be an array`);
+      if (!Array.isArray(entries)) throw new Error(`${relativePath}: hooks event value must be an array`);
     }
   }
 }
