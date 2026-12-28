@@ -60,7 +60,9 @@ RGC after R4.
 
 ## Procedure
 
-1. For each gap, select its `forward_routing` from the existing five values:
+1. For each coverage gap or conflict and each feature unit whose intent source
+   is `unknown` or `historical-hypothesis`, select its `forward_routing` from
+   the existing five values:
    `L1`, `L3`, `L4`, `L5`, or `gap-only`. Keep the required cycle-level
    `forward_routing` as the existing single-valued field; do not use it to
    imply that all gaps have the same destination. Use the reverse.md §4 table:
@@ -68,6 +70,9 @@ RGC after R4.
    - Design judgment missing -> `L4`.
    - Contract/API/DB definition missing -> `L5`.
    - No Forward path available -> `gap-only` (debt/readiness-defer).
+   Keep an unresolved-intent item in R4 even if its coverage was `confirmed`;
+   route unclear purpose to L1 so the destination can establish intent from a
+   decision source.
 2. Set the existing `promotion_strategy` to one of the four requirements v1.2
    §3.4 values: `reuse-as-is`, `reuse-with-hardening`, `redesign`, or
    `discard`. It describes how a PoC / validation result is used. It does not
@@ -91,9 +96,9 @@ RGC after R4.
 
 ## Output artifacts
 
-Save `R4-gap-register.yaml` under the tracked
-`docs/reverse/<issue-number>/` directory. Use the Reverse Issue
-number for `<issue-number>` and link the artifact from that Issue.
+Save `R4-gap-register.yaml` under the tracked evidence directory specified by
+reverse.md. Use the Reverse Issue number for `<issue-number>` and link the
+artifact from that Issue.
 
 **R4-gap-register.yaml**:
 ```yaml
@@ -104,6 +109,7 @@ missing_pair_artifacts:
     absent_artifact: <test-design|design-doc>
     routing_gate: <G3|G4|G5>
 gaps:
+  # Include coverage gaps/conflicts and unresolved-intent items, even if coverage is confirmed.
   - hypothesis_id: <H-NN>
     forward_routing: <L1|L3|L4|L5|gap-only>
     target_issue_or_backlog: ""
@@ -122,10 +128,10 @@ Before closing R4 and merging to Forward, ALL of the following must hold:
 
 - [ ] `forward_routing` is set to a valid 5-value enum entry.
 - [ ] `promotion_strategy` uses one of the existing four requirements v1.2 §3.4 values.
-- [ ] Every gap from R3 has its own routing and destination; each related layer has an assessment and reason, and unknown impact remains explicit.
+- [ ] Every R3 coverage gap/conflict and every unresolved-intent item has its own routing and destination; each related layer has an assessment and reason, and unknown impact remains explicit.
 - [ ] `missing_pair_artifacts` is complete: every layer with impl but no
   test-design is listed. If none, the field is an empty list (not omitted).
-- [ ] Any `conflict` hypothesis has a named gate marked for re-evaluation.
+- [ ] Any `conflict` hypothesis has a named gate and reason for re-evaluation.
 - [ ] Open gaps with no Forward path are routed to debt/readiness-defer with a
   linked Issue or backlog entry.
 - [ ] `ut-tdd vmodel lint` exits 0 (no orphan artifacts from the reconstruction).

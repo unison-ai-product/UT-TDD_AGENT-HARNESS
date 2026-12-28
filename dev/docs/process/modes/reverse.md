@@ -57,6 +57,8 @@ Reverse は ① 設計だけでなく **③ テスト設計も対称に扱う** 
 
 > Reverse 自身は ③ test_design / ④ test_code を **generates しない** (Reverse 出力は設計復元文書のみ)。③ テスト設計は Forward 合流先 L3-L6 の Pair freeze で正式に凍結する。Reverse は「③ の as-is / 不在」を**観測・記録**するところまでを担う。
 
+`as-is-test-design` は現状の記録であり、決定の裏付けがない観測結果を受入条件やテストの期待値へ昇格させない。例えば計算結果の誤差や、実行されていない停止処理が現行テストに現れていても、それだけでは期待結果を正当化しない。決定済みの期待値は根拠のある設計として別に示し、未確認の観測は観測として明示する。
+
 ## 2.2 R3 の意図の出所と PO 検証
 
 R2 で対応付けた機能単位ごとに、R3 は利用者/業務主体 (誰) と期待する業務結果 (何のため) を仮説として書く。実装の現行動作・内部関数名・テストの期待値は観測根拠にはなるが、意図や要求の決定根拠にはならない。R3 の各項目に、次の出所を付けて根拠へリンクする:
@@ -67,7 +69,7 @@ R2 で対応付けた機能単位ごとに、R3 は利用者/業務主体 (誰) 
 
 要求として L1/L3 へ渡せるのは、根拠のある決定に結び付いた内容だけである。R3 で PO が未知項目へ明示的に回答し、それを AI が既存 Reverse Issue と R3 evidence に記録した場合、その回答を決定根拠として扱える。一般的な「確認した」だけでは、未回答の unknown を要求へ格上げしない。旧文書の記述も、決定の根拠へたどれなければ historical hypothesis のままにする。
 
-Requirements v1.2 §1.8 は `kind=reverse + workflow_phase=R3` に `po` を必須とする一方、個別質問の件数や質問方法は定めていない。R3 は出所区分と全機能単位の根拠を AI がまとめ、判断または行き先が変わる unknown と、判断が変わり得る historical hypothesis だけを束ねて PO に尋ねる。AI は提案と保留した場合の影響も同じ要約に示す。質問が無い場合も、PO は R3 全体の妥当性を確認する。過去の決定は今回の確認を代替せず、沈黙や未回答を承認として扱わない。この運用で R3 全体の PO 検証を維持でき、§1.8 の改訂は要らない。PO に記録を書かせず、AI が明示された回答と全体確認を既存 Issue に記録する。
+Requirements v1.2 §1.8 は `kind=reverse + workflow_phase=R3` に `po` を必須とする一方、個別質問の件数や質問方法は定めていない。R3 は出所区分と全機能単位の根拠を AI がまとめ、判断または行き先が変わる unknown と、判断が変わり得る historical hypothesis だけを束ねて PO に尋ねる。AI は提案と保留した場合の影響も同じ要約に示す。質問が無い場合も、PO は R3 全体の妥当性を確認する。過去の決定は今回の確認を代替せず、沈黙や未回答を承認として扱わない。この運用で R3 全体の PO 検証を維持でき、§1.8 の改訂は要らない。PO に記録を書かせず、AI が明示された回答と全体確認を既存 Issue に記録する。この PO 確認が済むまでは、同じ復元手順を Reverse scope 外へ広げない。
 
 ---
 
@@ -79,6 +81,7 @@ Requirements v1.2 §1.8 は `kind=reverse + workflow_phase=R3` に `po` を必�
 - **再入先 Pair freeze gate 通過義務を明示** (§4): routing 確定後、再入先 layer の gate を通すまで L7 着手禁止
 - open gap が残る場合は `debt` / `readiness-defer` / 新しい Forward Issue へ差し戻し
 - R4 で Forward の既存 gate 前提を崩す結果が出た場合は、gap-register に該当 gate と再評価理由を記し、Forward 側の既存 gate 手順へ渡す。自動 invalidation や未提供の CLI は前提にしない。
+- 上流の意図が `unknown` または未決定の `historical-hypothesis` の機能単位は、復元済み件数に含めない。R4/RGC を閉じる場合も復元済みとは扱わず、該当機能の一覧、未解決理由、行き先 Issue を既存 Reverse Issue に記録する。
 
 ---
 
@@ -88,14 +91,15 @@ R4 `forward_routing` で動的選択。**値は schema enum `VALID_FORWARD_ROUTI
 
 | Reverse の結論 | `forward_routing` 値 |
 |---------------|---------------------|
-| 要件そのものが曖昧 | `L1` (→ L1 要求 / L3 要件) または `L3` |
+| 機能の目的・意図が不明 | `L1` (目的を確認) |
+| 要件そのものが曖昧 | `L1` (目的) または `L3` (満たす条件) |
 | 設計判断が不足 | `L4` 基本設計 |
 | API / DB / contract が不明 | `L5` 詳細設計 |
 | Forward に渡す確定経路が無い (gap のみ) | `gap-only` (debt/readiness-defer へ) |
 
 > **forward_routing が 5 値 (L1/L3/L4/L5/gap-only) に限る理由 (PM アーキ判断で確定、2026-06-02。本項の層番号は v3.1 のもので、L8-L11 は現在の L9-L12 に当たる)**: source snapshot は「実装だけで閉じる→L7」「fullback→L8-L11」も routing 先に持つが、**UT-TDD は意図的に L7 / L8-L11 を除外**する。Reverse は **必ず設計層 (L1/L3/L4/L5) に再入して ①⇔③ pair-freeze (G1/G3/G4/G5) を通す** のが V-model 規律であり、L7 (実装) / L8-L11 (検証) へ直接跳ぶのは pair-freeze をバイパスする違反 (source snapshot の緩いモデル)。「実装だけで閉じる」案件は L5 (詳細設計) 経由 (→pair-freeze→L7)、fullback の文書整合は対象 ③ の設計層へ routing するか `gap-only` で新しい Forward Issue に渡す。よって **5 値は欠陥でなく V-model 設計の帰結** (§3.4 正本と一致)。enum 拡張は不要。
 
-各 gap の routing は個別に行い、その gap row に既存の `forward_routing` 5 値の一つと対象 Issue / backlog を記す。R4 に必須の単一 `forward_routing` は現行契約のまま保持し、値の種類を増やさない。`promotion_strategy` は `reuse-as-is` / `reuse-with-hardening` / `redesign` / `discard` の既存 4 値で、PoC / 検証成果の扱いを表す。新規 Issue 作成・既存 Issue 更新・defer の選択を `promotion_strategy` の別値として混ぜない。
+各 coverage gap と、出所が `unknown` または `historical-hypothesis` の機能単位は、coverage が `confirmed` でも個別に R4 へ渡し、その行き先と関連層の判断理由を記す。意図が未確認なら目的の確認先として `L1` を候補にする。R4 に必須の単一 `forward_routing` は現行契約のまま保持し、値の種類を増やさない。L1 は目的、L3 は満たす条件、L4 は実現の方式を記述し、同じ機能一覧の言い換えだけで各層を埋めない。`promotion_strategy` は `reuse-as-is` / `reuse-with-hardening` / `redesign` / `discard` の既存 4 値で、PoC / 検証成果の扱いを表す。新規 Issue 作成・既存 Issue 更新・defer の選択を `promotion_strategy` の別値として混ぜない。
 
 ### 再入先 Pair freeze gate 通過義務 (DISCOVERY-04 V9、gate-design §1.1)
 
@@ -133,7 +137,7 @@ Reverse は ① だけ Forward に渡して終わりではない。**routing 先
 | Retrofit | 前段 (Retrofit の影響評価) | Retrofit が依存更新の影響評価を要するとき `upgrade` type で前段起動される (retrofit.md §6 の reciprocal)。R4 routing で Retrofit の移行計画ステップへ戻す |
 | drift signal | 自動起動 | `drift` (schema/contract) を検出したら detection-routing 経由で自動起動 |
 
-Reverse の phase は Reverse Issue の `workflow_phase` と既存の各 phase skill で進める。専用 `ut-tdd reverse` CLI は案内しない。R0-R4 の evidence は通常の追跡対象 `docs/reverse/<issue-number>/` に保存し、対象 Issue からリンクする。正本 skill は source repo の `product/parts/skills/reverse-*.md` に置き、distribution は README の配布規則に従い Pack root `skills/` へ同期する。
+Reverse の phase は Reverse Issue の `workflow_phase` と既存の各 phase skill で進める。専用 `ut-tdd reverse` CLI は案内しない。導入先では R0-R4 evidence を通常の追跡対象 `docs/reverse/<issue-number>/` に保存し、対象 Issue からリンクする。ハーネス本体では `src/schema/file-placement-table.ts` の TPR-079 と placement guard の配置規則に従い、`dev/docs/process/modes/reverse/evidence/<issue-number>/` に保存する。正本 skill は source repo の `product/parts/skills/reverse-*.md` に置き、distribution は README の配布規則に従い Pack root `skills/` へ同期する。
 
 ---
 

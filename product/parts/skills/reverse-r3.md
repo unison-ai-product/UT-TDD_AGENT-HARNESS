@@ -72,17 +72,24 @@ All 5 reverse types pass through R3 (no skip).
    Current behavior, implementation details, and test expectations are
    observations, not intent decisions.
 2. Compare each feature unit with existing Forward FRs / ADRs and classify
-   coverage:
+   coverage. Keep coverage separate from intent provenance:
    - `confirmed`: an existing Forward artifact clearly covers the feature --
      wire the trace. This does not prove intent provenance on its own.
    - `gap`: no Forward artifact covers it -- needs a new or updated Forward
      document at the routing destination.
    - `conflict`: observed evidence contradicts an existing Forward artifact --
      record the contradiction and the gate that needs re-evaluation.
+   Even when coverage is `confirmed`, send any feature unit whose intent source
+   is `unknown` or `historical-hypothesis` to R4 for an explicit destination
+   and layer impact assessment. A trace to an existing artifact does not
+   resolve missing provenance.
 3. For each `conflict`, identify the Forward gate that needs re-evaluation
    (G1/G3/G4/G5) and state the evidence and reason for R4.
-4. Draft the `forward_routing` candidate for each gap (L1, L3, L4, L5, or
-   gap-only). Use reverse.md §4 routing table as the decision guide.
+4. Draft the `forward_routing` candidate for each coverage gap or conflict
+   and each unresolved-intent feature unit (L1, L3, L4, L5, or gap-only). For
+   unknown intent, use L1 to resolve the feature's purpose unless evidence
+   supports a different destination. Use reverse.md §4 routing table as the
+   decision guide.
 5. Compile the complete feature-unit intent hypotheses and coverage gaps for
    one PO review. Ask only about unknowns, including historical hypotheses
    without a decision source, whose answer could change intent, requirements,
@@ -105,9 +112,8 @@ write the record.
 
 ## Output artifact: intent-hypotheses
 
-Save `R3-intent-hypotheses.yaml` under the tracked
-`docs/reverse/<issue-number>/` directory and link it from the
-Reverse Issue:
+Save `R3-intent-hypotheses.yaml` under the tracked evidence directory
+specified by reverse.md and link it from the Reverse Issue:
 
 ```yaml
 hypotheses:
@@ -133,9 +139,9 @@ r3_notes: ""
 
 Before advancing `workflow_phase` to `R4`, verify:
 
-- [ ] Every feature unit mapped in R2 has an intent hypothesis and provenance; every structural gap has a coverage entry.
+- [ ] Every feature unit mapped in R2 has an intent hypothesis and provenance; every structural gap has a coverage entry. Every `unknown` or `historical-hypothesis` intent is routed to R4 even when coverage is `confirmed`.
 - [ ] `po_reviewed: true` and `po_review_evidence` is populated.
-- [ ] Conflict entries name the specific Forward gate to invalidate.
+- [ ] Conflict entries name the specific Forward gate that needs re-evaluation.
 - [ ] Each hypothesis has a `draft_routing` value from the valid enum
   (L1/L3/L4/L5/gap-only).
 - [ ] The Reverse Issue links the AI-recorded explicit PO review; unanswered decision-changing questions remain unresolved.

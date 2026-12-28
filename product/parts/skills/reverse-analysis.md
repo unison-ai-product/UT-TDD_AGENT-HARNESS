@@ -57,7 +57,7 @@ the R0-R4 phases connect to Forward.
 
 | type | when | R1 skip? | typical forward_routing |
 |---|---|---|---|
-| `code` | impl exists, no design/contracts | no | L3, L4, or L5 |
+| `code` | impl exists, no design/contracts | no | L1 if intent is unclear; otherwise L3, L4, or L5 |
 | `design` | design doc exists, impl unknown or out-of-sync | yes | L4 or L5 |
 | `upgrade` | dependency version bump, impact unknown | no | L5 (RGC not used) |
 | `normalization` | naming/structure drift, no contract gap | yes | L3 or L4 |
@@ -85,8 +85,9 @@ structural check, not evidence that feature intent was recovered.
 Record the Reverse type, scope, current phase, and evidence links in the Issue.
 Use the Reverse process and phase conditions in
 `dev/docs/process/modes/reverse.md`; there is no dedicated `ut-tdd reverse`
-command. Keep R0-R4 artifacts under the tracked
-`docs/reverse/<issue-number>/` path and link them from the Issue.
+command. Put R0-R4 artifacts in the tracked evidence directory specified by
+reverse.md and link them from the Issue. In the harness repository itself, that directory is
+`dev/docs/process/modes/reverse/evidence/<issue-number>/`.
 
 ## Test-design symmetry rule (reverse.md §2.1)
 
