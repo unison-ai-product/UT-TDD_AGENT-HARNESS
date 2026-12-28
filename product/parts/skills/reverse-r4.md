@@ -65,18 +65,24 @@ RGC after R4.
    the existing five values:
    `L1`, `L3`, `L4`, `L5`, or `gap-only`. Keep the required cycle-level
    `forward_routing` as the existing single-valued field; do not use it to
-   imply that all gaps have the same destination. Use the reverse.md §4 table:
-   - Requirement itself is ambiguous -> `L1` or `L3`.
+   imply that all gaps have the same destination:
+   - Purpose or intent is unclear -> `L1`.
+   - Requirement conditions are ambiguous -> `L1` or `L3`.
    - Design judgment missing -> `L4`.
    - Contract/API/DB definition missing -> `L5`.
    - No Forward path available -> `gap-only` (debt/readiness-defer).
+   Do not route directly to implementation (`L7`) or verification (`L9`-`L12`);
+   Reverse re-enters through a design layer and pair-freeze gate.
    Keep an unresolved-intent item in R4 even if its coverage was `confirmed`;
    route unclear purpose to L1 so the destination can establish intent from a
    decision source.
-2. Set the existing `promotion_strategy` to one of the four requirements v1.2
-   §3.4 values: `reuse-as-is`, `reuse-with-hardening`, `redesign`, or
-   `discard`. It describes how a PoC / validation result is used. It does not
-   describe whether a Forward Issue is new, existing, or deferred.
+2. Set the existing `promotion_strategy` to one of the four values:
+   - `reuse-as-is`: keep the validated behavior/code without structural change.
+   - `reuse-with-hardening`: keep it after adding tests, guards, or contract fixes.
+   - `redesign`: replace the design/structure before promoting to Forward.
+   - `discard`: do not carry the artifact forward.
+   It describes how a PoC / validation result is used. It does not describe
+   whether a Forward Issue is new, existing, or deferred.
 3. For each gap, name its destination Issue or backlog entry and consider each
    related design layer. For each layer record one of: `updated`, `not
    impacted`, or `unknown for now`, with the reason and evidence reference.
@@ -98,8 +104,10 @@ RGC after R4.
 
 ## Output artifacts
 
-Save `R4-gap-register.yaml` under the tracked
-`docs/reverse/<issue-number>/` directory. Use the Reverse Issue number for
+Save `R4-gap-register.yaml` under the tracked evidence directory:
+`docs/reverse/<issue-number>/` in a consumer repository, or
+`dev/docs/process/modes/reverse/evidence/<issue-number>/` in the harness
+repository itself (per TPR-079). Use the Reverse Issue number for
 `<issue-number>` and link the artifact from that Issue.
 
 **R4-gap-register.yaml**:
@@ -129,7 +137,7 @@ r4_notes: ""
 Before closing R4 and merging to Forward, ALL of the following must hold:
 
 - [ ] `forward_routing` is set to a valid 5-value enum entry.
-- [ ] `promotion_strategy` uses one of the existing four requirements v1.2 §3.4 values.
+- [ ] `promotion_strategy` uses one of the four values (`reuse-as-is`, `reuse-with-hardening`, `redesign`, `discard`).
 - [ ] Every R3 coverage gap/conflict and every unresolved-intent item has its own routing and destination; each related layer has an assessment and reason, and unknown impact remains explicit.
 - [ ] `missing_pair_artifacts` is complete: every layer with impl but no
   test-design is listed. If none, the field is an empty list (not omitted).

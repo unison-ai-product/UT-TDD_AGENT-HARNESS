@@ -55,8 +55,10 @@ The `upgrade` reverse type does not use RGC. All other types (`code`, `design`,
 `normalization`, `fullback`) must pass RGC before the Reverse Issue can be
 closed.
 
-In a consumer repository, R0-R4 evidence is stored under the tracked
-`docs/reverse/<issue-number>/` directory and linked from the Reverse Issue.
+Store R0-R4 evidence under the tracked directory `docs/reverse/<issue-number>/`
+in a consumer repository, or
+`dev/docs/process/modes/reverse/evidence/<issue-number>/` in the harness
+repository itself (per TPR-079), and link it from the Reverse Issue.
 
 ## When to load this skill
 

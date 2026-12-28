@@ -82,8 +82,10 @@ All 5 reverse types pass through R2 (no skip).
 ## Output artifacts
 
 Save `R2-as-is-design.md` and, when `has_existing_tests=true`,
-`R2-as-is-test-design.md` in the tracked evidence directory
-`docs/reverse/<issue-number>/`. Use the Reverse Issue number for
+`R2-as-is-test-design.md` in the tracked evidence directory:
+`docs/reverse/<issue-number>/` in a consumer repository, or
+`dev/docs/process/modes/reverse/evidence/<issue-number>/` in the harness
+repository itself (per TPR-079). Use the Reverse Issue number for
 `<issue-number>` and link each applicable artifact from that Issue.
 
 **R2-as-is-design.md** -- human-readable design reconstruction:

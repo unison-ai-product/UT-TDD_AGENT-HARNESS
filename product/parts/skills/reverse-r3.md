@@ -86,10 +86,16 @@ All 5 reverse types pass through R3 (no skip).
 3. For each `conflict`, identify the Forward gate that needs re-evaluation
    (G1/G3/G4/G5) and state the evidence and reason for R4.
 4. Draft the `forward_routing` candidate for each coverage gap or conflict
-   and each unresolved-intent feature unit (L1, L3, L4, L5, or gap-only). For
-   unknown intent, use L1 to resolve the feature's purpose unless evidence
-   supports a different destination. Use reverse.md §4 routing table as the
-   decision guide.
+   and each unresolved-intent feature unit (`L1`, `L3`, `L4`, `L5`, or
+   `gap-only`). For unknown intent, use `L1` to resolve the feature's purpose
+   unless evidence supports a different destination:
+   - Purpose or intent is unclear -> `L1`.
+   - Requirement conditions are ambiguous -> `L1` or `L3`.
+   - Design judgment is missing -> `L4`.
+   - API / DB / contract definition is missing -> `L5`.
+   - No Forward path available -> `gap-only` (debt/readiness-defer).
+   Do not route directly to implementation (`L7`) or verification (`L9`-`L12`);
+   Reverse re-enters through a design layer and pair-freeze gate.
 5. Compile the complete feature-unit intent hypotheses and coverage gaps for
    one PO review. Ask only about unknowns, including historical hypotheses
    without a decision source, whose answer could change intent, requirements,
@@ -112,8 +118,10 @@ write the record.
 
 ## Output artifact: intent-hypotheses
 
-Save `R3-intent-hypotheses.yaml` under the tracked
-`docs/reverse/<issue-number>/` directory and link it from the Reverse Issue:
+Save `R3-intent-hypotheses.yaml` under the tracked evidence directory:
+`docs/reverse/<issue-number>/` in a consumer repository, or
+`dev/docs/process/modes/reverse/evidence/<issue-number>/` in the harness
+repository itself (per TPR-079). Link it from the Reverse Issue:
 
 ```yaml
 hypotheses:
