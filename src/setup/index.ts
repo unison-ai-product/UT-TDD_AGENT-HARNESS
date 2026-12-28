@@ -35,7 +35,7 @@ import {
   installConsumerNodeRuntimeOnFilesystem,
   renderConsumerNodeWrapper,
 } from "./consumer-node-runtime.ts";
-import { omitRemovedFiles } from "./consumer-removed-files.ts";
+import { omitRemovedFiles, omitSourceConsumerFiles } from "./consumer-removed-files.ts";
 import type {
   ConsumerRuntimeReleaseInstallInput,
   ConsumerRuntimeReleaseInstallResult,
@@ -58,7 +58,7 @@ import {
 import { replayInstalledConsumerRuntime } from "./consumer-runtime-replay.ts";
 import { assertSetupRuntimeRoot } from "./consumer-runtime-root.ts";
 import { createConsumerRuntimeOnlyInstaller } from "./consumer-runtime-transaction.ts";
-import { emitRenderedSetup } from "./consumer-settings-emission.ts";
+import { emitRenderedSetup, writeSkillAssets } from "./consumer-settings-emission.ts";
 import {
   assertConsumerSettingsPreflight,
   consumerSettingsWritePaths,
@@ -242,11 +242,6 @@ export {
 } from "./release-promotion-rollback-gate.ts";
 
 import type { EnsureHooksPathResult } from "../git/hooks-path.ts";
-import {
-  embeddedSkillAssets,
-  ensureRuntimeStateIgnored,
-  materializeSkillAssets,
-} from "../shared/embedded-skills.ts";
 import { readRegularFileSync } from "../shared/fs.ts";
 import { isConsumerRuntimeUntouched } from "./consumer-runtime-failure.ts";
 import { readActiveConsumerRuntime } from "./consumer-runtime-recovery.ts";
@@ -746,23 +741,14 @@ export function emitSetup(plan: SetupPlan, templates: TemplateSet, deps: SetupDe
 }
 
 /** skill assets を書き、`.gitignore` の管理範囲を更新する。`.gitignore` を書いたら true。 */
-function writeSkillAssets(deps: SetupDeps): boolean {
-  materializeSkillAssets(deps.repoRoot, embeddedSkillAssets());
-  const path = join(deps.repoRoot, GITIGNORE_PATH);
-  const existing = deps.readText(path);
-  const next = ensureRuntimeStateIgnored(existing);
-  if (next === existing) return false;
-  deps.writeText(path, next);
-  return true;
-}
-
 /**
  * 版上げ後に、同じ版の CI が新しい checkout で行う setup と同じ生成物を main root にも書く。
  * 利用者のファイルは非対話の setup と同じ規則で残す (管理ブロックの中と、無いファイルだけを書く)。
  */
 function refreshGeneratedFiles(deps: SetupDeps, ciPins: ConsumerCiPins): string[] {
   const newWorkflow = deps.readText(join(deps.repoRoot, CONSUMER_CI_WORKFLOW_PATH)) === null;
-  const written = emitSetup(planSetup("0-A", { dryRun: false }), deps.templates, {
+  const plan = omitSourceConsumerFiles(planSetup("0-A", { dryRun: false }), deps.repoRoot);
+  const written = emitSetup(plan, deps.templates, {
     ...deps,
     isInteractive: false,
   });
@@ -829,7 +815,10 @@ export function runSetup(args: SetupArgs, deps: SetupDeps): SetupResult {
     decidedBy = "fallback";
   }
 
-  const planned = planSetup(phase, { teams: args.teams, dryRun: args.dryRun });
+  const planned = omitSourceConsumerFiles(
+    planSetup(phase, { teams: args.teams, dryRun: args.dryRun }),
+    deps.repoRoot,
+  );
   const rendered = renderArtifacts(planned, deps.templates);
   const settingsInput = {
     repoRoot: deps.repoRoot,

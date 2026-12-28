@@ -204,7 +204,7 @@ describe("source checkout self-install (#3205)", () => {
     }
   }
 
-  it.fails("U-SHOOK-007a: initial source install preserves a user file and exposes records", async () => {
+  it("U-SHOOK-007a: initial source install preserves a user file and exposes records", async () => {
     const testCase = copyRuntimeUpdateInstallerCase(fixture);
     try {
       seedSourceCheckout(testCase.consumerRoot);
@@ -223,7 +223,7 @@ describe("source checkout self-install (#3205)", () => {
     }
   });
 
-  it.fails("U-SHOOK-007b: source same-version replay preserves a user file and does not recreate absent files", async () => {
+  it("U-SHOOK-007b: source same-version replay preserves a user file and does not recreate absent files", async () => {
     const testCase = copyRuntimeUpdateInstallerCase(fixture);
     try {
       seedSourceCheckout(testCase.consumerRoot);
@@ -251,7 +251,7 @@ describe("source checkout self-install (#3205)", () => {
     }
   });
 
-  it.fails("U-SHOOK-008a: source update keeps the four record roots visible and optional files absent", async () => {
+  it("U-SHOOK-008a: source update keeps the four record roots visible and optional files absent", async () => {
     await runOracle({
       beforeUpdate: ({ consumerRoot }) => seedSourceCheckout(consumerRoot),
       installUpdate: (nextFixture, { consumerRoot }) =>
@@ -267,7 +267,7 @@ describe("source checkout self-install (#3205)", () => {
     });
   });
 
-  it.fails("U-SHOOK-008b: source rollback preserves user bytes and leaves other optional files absent", async () => {
+  it("U-SHOOK-008b: source rollback preserves user bytes and leaves other optional files absent", async () => {
     await runOracle({
       beforeUpdate: ({ consumerRoot }) => seedSourceCheckout(consumerRoot),
       installUpdate: (nextFixture, { consumerRoot }) =>

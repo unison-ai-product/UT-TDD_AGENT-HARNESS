@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
 import type { SetupDeps, SetupPlan } from "./index.ts";
 import type { ProjectIdentityBootstrapResult } from "./project-identity-bootstrap.ts";
 
@@ -15,6 +16,20 @@ export const SETUP_SMOKE_REQUIRED_FILES = [
 
 const WORKFLOW_PATH = ".github/workflows/harness-check.yml";
 const REQUIRED_PATHS: ReadonlySet<string> = new Set([...SETUP_SMOKE_REQUIRED_FILES, WORKFLOW_PATH]);
+const SOURCE_IGNORED_CONSUMER_FILES = new Set([
+  "commitlint.config.cjs",
+  join(".github", "workflows", "escalation-stale.yml"),
+  join(".github", "ISSUE_TEMPLATE", "add-feature.md"),
+  join(".github", "ISSUE_TEMPLATE", "recovery.md"),
+]);
+
+export function omitSourceConsumerFiles(plan: SetupPlan, repoRoot: string): SetupPlan {
+  if (!isHarnessSourceCheckout(repoRoot)) return plan;
+  return {
+    ...plan,
+    files: plan.files.filter((file) => !SOURCE_IGNORED_CONSUMER_FILES.has(file.path)),
+  };
+}
 
 /**
  * 導入結果を commit 済みの repo では、無い任意の生成物を利用者が消したものとみなし、計画から外す。
