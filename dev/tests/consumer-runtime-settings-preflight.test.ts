@@ -222,10 +222,7 @@ describe("consumer runtime settings preflight", () => {
       const treeBefore = snapshotRuntimeUpdateTree(testCase.consumerRoot);
       let error: unknown;
       try {
-        await installRuntime(fixture, {
-          consumerRoot: testCase.consumerRoot,
-          setupDeps: () => setupApi.nodeSetupDeps(realpathSync.native(testCase.consumerRoot)),
-        });
+        await installRuntime(fixture, { consumerRoot: testCase.consumerRoot });
       } catch (caught) {
         error = caught;
       }
