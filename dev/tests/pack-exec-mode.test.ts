@@ -81,7 +81,7 @@ describe("Pack exec mode (#821)", () => {
       expect(chmod).toBeLessThan(at("commit"));
       git(pack, "add", "-A");
       const paths = (commands[chmod] ?? "").split(" -- ")[1]?.split(" ") ?? [];
-      git(pack, "update-index", "--chmod=+x", "--", ...paths.map((p) => p.replace(/^'|'$/g, "")));
+      git(pack, "update-index", "--chmod=+x", "--", ...paths.map((p) => p.replace(/^"|"$/g, "")));
       git(pack, "commit", "-q", "-m", "C1");
       expect(executables(pack).sort()).toEqual(expected);
     },
