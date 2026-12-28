@@ -181,10 +181,6 @@ describe("review live CLI composition", () => {
       process.stdout.write = originalWrite;
       process.exitCode = originalExitCode;
     }
-    expect(registerClaudeWakeGenerationForSessionStart({ repoRoot: root, sessionId: "claude-after-clear", source: "clear" })).toEqual({ ok: true });
-    const delivered = await waitForClaudeMemory({ repoRoot: root, sessionId: "claude-after-clear", pollIntervalMs: 10, maxWaitMs: 200 });
-    expect(delivered.kind).toBe("delivered");
-    await expect(waitForClaudeMemory({ repoRoot: root, sessionId: "claude-after-clear", pollIntervalMs: 10, maxWaitMs: 20 })).resolves.toEqual({ kind: "timeout" });
     const inbox = wakeInboxRoot(root);
     const files = readdirSync(inbox).filter((name) => name.endsWith(".json"));
     expect(files).toHaveLength(1);
@@ -209,6 +205,10 @@ describe("review live CLI composition", () => {
       dev: requestIdentity.dev,
       ino: requestIdentity.ino,
     });
+    expect(registerClaudeWakeGenerationForSessionStart({ repoRoot: root, sessionId: "claude-after-clear", source: "clear" })).toEqual({ ok: true });
+    const delivered = await waitForClaudeMemory({ repoRoot: root, sessionId: "claude-after-clear", pollIntervalMs: 10, maxWaitMs: 200 });
+    expect(delivered.kind).toBe("delivered");
+    await expect(waitForClaudeMemory({ repoRoot: root, sessionId: "claude-after-clear", pollIntervalMs: 10, maxWaitMs: 20 })).resolves.toEqual({ kind: "timeout" });
   });
 
   it("U-MEMWAKE-007: keeps the canonical request as backlog when no live target exists", async () => {

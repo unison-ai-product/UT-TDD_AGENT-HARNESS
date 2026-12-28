@@ -7,6 +7,7 @@ import {
   resolveLiveClaudeTarget,
   waitForClaudeMemory,
 } from "../../src/runtime/claude-memory-wake.ts";
+import { resolveProjectMemoryRoot } from "../../src/runtime/project-memory-root.ts";
 import { writeFakeClaude } from "./support/claude-probe-fixture.ts";
 import { ensureTrackedProjectIdentity } from "./support/project-identity-fixture.ts";
 

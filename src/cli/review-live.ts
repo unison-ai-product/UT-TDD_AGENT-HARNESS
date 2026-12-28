@@ -26,7 +26,6 @@ import {
   buildClaudeProviderReviewInboxEntry,
   decodeClaudeInboxEntry,
   publishClaudeInboxEntry,
-  resolveLiveClaudeTarget,
 } from "../runtime/claude-memory-wake.ts";
 import { detectMode } from "../runtime/detect.ts";
 import { detectAntigravity } from "../runtime/optional-adapters.ts";
@@ -57,7 +56,7 @@ export interface LiveReviewCommandDeps {
     repoRoot: string,
     provider: "codex" | "claude",
   ) =>
-    | { readonly ok: true; readonly workspaceId: string; readonly sessionId: string }
+    | { readonly ok: true; readonly workspaceId: string; readonly sessionId?: string }
     | { readonly ok: false; readonly reason: LiveReviewWakeRoutingFailure };
   /** Optional provider-native wake surface. Absent Codex surfaces fail closed. */
   readonly publishCodexReviewWake?: (repoRoot: string, wake: CanonicalReviewWake) => void;
@@ -358,7 +357,7 @@ export function registerLiveReviewCommands(
     publishReceipt: publishLiveReviewReceipt,
     resolveWakeTarget: (repoRoot) => {
       const project = requireProjectMemoryRoot(repoRoot);
-      return { ok: true, workspaceId: project.projectNamespace, sessionId: "" };
+      return { ok: true, workspaceId: project.projectNamespace };
     },
     ...overrides,
   };
