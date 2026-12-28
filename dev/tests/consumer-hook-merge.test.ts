@@ -150,6 +150,16 @@ describe("B09: existing hook settings", () => {
     }
   });
 
+  it("rejects invalid settings during setup dry-run without writing setup files", () => {
+    const deps = mockDeps({ templates: BUILTIN_GITHUB_TEMPLATES });
+    deps.files.set(join("/repo", claudePath), '{"hooks":{"Custom":"bad"}}');
+    const before = new Map(deps.files);
+    expect(() => runSetup({ dryRun: true, applyBranchProtection: false }, deps)).toThrow(
+      `${claudePath}: hooks event value must be an array`,
+    );
+    expect(deps.files).toEqual(before);
+  });
+
   it("rejects a read-only settings target before writing other setup files", () => {
     const deps = mockDeps({ templates: BUILTIN_GITHUB_TEMPLATES });
     deps.files.set(join("/repo", claudePath), JSON.stringify({ permissions: { allow: [] } }));
