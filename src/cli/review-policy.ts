@@ -10,6 +10,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { readPolicyCustody } from "../feedback/policy-gate-facts.ts";
+import { isHarnessSourceCheckout } from "../git/harness-source-checkout.ts";
 import {
   RESTRUCTURE_MOVE_PIN,
   readDesignProtectionChanges,
@@ -326,13 +327,13 @@ export function finalizeReviewPolicy(input: {
   };
 }
 
-/** review request の PR だけ節を用意する。足せないときは stderr に出す (verdict に POLICY 行が無ければ merge gate が拒否する)。 */
+/** 開発元の review request の PR だけ節を用意する (導入先は対象外、L6 §4)。足せないときは stderr に出す (verdict に POLICY 行が無ければ merge gate が拒否する)。 */
 export function reviewPolicyForCli(
   repoRoot: string,
   request: { pr: number; exactHead: string } | undefined,
   reviewLane: unknown,
 ): ReviewPolicyContext | undefined {
-  if (!request || !reviewLane) return undefined;
+  if (!request || !reviewLane || !isHarnessSourceCheckout(repoRoot)) return undefined;
   const prepared = prepareReviewPolicy({
     git: new SystemGitCommandPort(repoRoot),
     pr: request.pr,
