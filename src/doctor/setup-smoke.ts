@@ -1,11 +1,13 @@
 import { join } from "node:path";
+import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
+import { CODEX_REQUIRED } from "../lint/codex-hook-adapter-policy.ts";
 import {
   type HookInvocation,
   invocationEquals,
   parseCodexCommandString,
   parseHookInvocation,
 } from "../lint/hook-invocation.ts";
-import { guardBootstrapHookArgs } from "../lint/project-hook.ts";
+import { guardBootstrapHookArgs, REQUIRED } from "../lint/project-hook.ts";
 import { SETUP_SMOKE_REQUIRED_FILES } from "../setup/consumer-removed-files.ts";
 
 export interface SetupSmokeDeps {
@@ -18,30 +20,6 @@ interface SetupSmokeCheck {
   ok: boolean;
   message: string;
 }
-
-const nativeInvocation = (...suffix: string[]) => ({
-  executable: "node",
-  args: [".ut-tdd/bin/ut-tdd.mjs", ...suffix],
-});
-const SETUP_SMOKE_SHARED_INVOCATIONS = [
-  nativeInvocation("hook", "agent-guard"),
-  nativeInvocation("hook", "work-guard"),
-  nativeInvocation("session", "start"),
-  nativeInvocation("hook", "post-tool-use"),
-  nativeInvocation("session", "summary"),
-] as const;
-const SETUP_SMOKE_CLAUDE_INVOCATIONS = [
-  {
-    executable: "node",
-    args: guardBootstrapHookArgs("agent-guard"),
-  },
-  {
-    executable: "node",
-    args: guardBootstrapHookArgs("work-guard"),
-  },
-  ...SETUP_SMOKE_SHARED_INVOCATIONS.slice(2),
-  nativeInvocation("hook", "subagent-stop"),
-] as const;
 
 function collectHookInvocations(raw: string | null): HookInvocation[] | null {
   if (raw === null) return null;
@@ -90,6 +68,7 @@ function collectCodexHookInvocations(raw: string | null): HookInvocation[] | nul
 }
 
 export function checkSetupSmoke(deps: SetupSmokeDeps): { ok: boolean; messages: string[] } {
+  const sourceCheckout = isHarnessSourceCheckout(deps.repoRoot);
   const checks: SetupSmokeCheck[] = [];
   for (const file of SETUP_SMOKE_REQUIRED_FILES) {
     checks.push({
@@ -130,22 +109,38 @@ export function checkSetupSmoke(deps: SetupSmokeDeps): { ok: boolean; messages: 
     message: "Codex adapter hook JSON parses",
   });
 
-  for (const expected of SETUP_SMOKE_CLAUDE_INVOCATIONS) {
-    const display = [expected.executable, ...expected.args].join(" ");
+  for (const required of REQUIRED) {
+    const source = { executable: "node", args: required.sourceArgs };
+    const wrapper = {
+      executable: "node",
+      args:
+        required.id === "agent-guard" || required.id === "work-guard"
+          ? guardBootstrapHookArgs(required.id)
+          : required.wrapperArgs,
+    };
+    const display = [wrapper.executable, ...wrapper.args].join(" ");
     checks.push({
       name: `claude-hook:${display}`,
       ok: (claudeInvocations ?? []).some(
-        (actual) => actual.serialization === "exec_args" && invocationEquals(actual, expected),
+        (actual) =>
+          actual.serialization === "exec_args" &&
+          (invocationEquals(actual, wrapper) ||
+            (sourceCheckout && invocationEquals(actual, source))),
       ),
       message: display,
     });
   }
-  for (const expected of SETUP_SMOKE_SHARED_INVOCATIONS) {
-    const display = [expected.executable, ...expected.args].join(" ");
+  for (const required of CODEX_REQUIRED) {
+    const source = { executable: "node", args: required.sourceArgs };
+    const wrapper = { executable: "node", args: required.wrapperArgs };
+    const display = [wrapper.executable, ...wrapper.args].join(" ");
     checks.push({
       name: `codex-hook:${display}`,
       ok: (codexInvocations ?? []).some(
-        (actual) => actual.serialization === "exec_args" && invocationEquals(actual, expected),
+        (actual) =>
+          actual.serialization === "exec_args" &&
+          (invocationEquals(actual, wrapper) ||
+            (sourceCheckout && invocationEquals(actual, source))),
       ),
       message: display,
     });
@@ -158,7 +153,7 @@ export function checkSetupSmoke(deps: SetupSmokeDeps): { ok: boolean; messages: 
   checks.push({
     name: "portable-hook-paths",
     ok:
-      harnessCommands.length > 0 &&
+      (sourceCheckout || harnessCommands.length > 0) &&
       harnessCommands.every(
         (command) =>
           command.includes(".ut-tdd/bin/ut-tdd.mjs") &&

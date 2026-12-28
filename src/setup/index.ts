@@ -13,6 +13,7 @@
  */
 import { realpathSync } from "node:fs";
 import { basename, join } from "node:path";
+import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
 import {
   applyBranchProtection as applyBranchProtectionImpl,
   type Confirm,
@@ -28,7 +29,7 @@ import {
   canary7HookMigrationWritePaths,
   replayCanary7ClaudeGuardMigration,
 } from "./consumer-claude-guard-migration.ts";
-import { mergeHarnessHooks, mergeValidatedHarnessHooks } from "./consumer-hook-merge.ts";
+import { mergeRepoHarnessHooks } from "./consumer-hook-merge.ts";
 import { isConsumerLocalRuntimeAdmission } from "./consumer-local-runtime-admission.ts";
 import {
   buildConsumerNodeRuntimeBundle,
@@ -781,6 +782,30 @@ export function emitSetup(plan: SetupPlan, templates: TemplateSet, deps: SetupDe
   for (const r of rendered) {
     const abs = join(deps.repoRoot, r.path);
     const existing = deps.readText(abs);
+    if (
+      isHarnessSourceCheckout(deps.repoRoot) &&
+      existing !== null &&
+      (r.path === join(".claude", "settings.json") || r.path === join(".codex", "hooks.json"))
+    ) {
+      let sourceBytes: Uint8Array | null | undefined;
+      try {
+        sourceBytes = deps.readBytes?.(abs);
+      } catch {
+        throw new Error(`${r.path}: settings unreadable`);
+      }
+      const merged = mergeRepoHarnessHooks(
+        deps.repoRoot,
+        r.path,
+        existing,
+        r.content,
+        sourceBytes !== undefined && sourceBytes !== null,
+      );
+      if (merged !== null) {
+        deps.writeText(abs, merged);
+        written.push(r.path);
+      }
+      continue;
+    }
     if (existing !== null && MERGEABLE_ADAPTER_DOCS.has(r.path)) {
       const merged = mergeManagedBlock(existing, r.content);
       if (merged === null) continue;
@@ -795,19 +820,25 @@ export function emitSetup(plan: SetupPlan, templates: TemplateSet, deps: SetupDe
       // 無音の非対話環境 (CI runner / tool shell) で無限待ちになる)。非対話は既存保護 = skip が
       // 既定 (非破壊導入の invariant、PLAN-L7-361)。
       if (deps.isInteractive !== true || !deps.confirm(`${r.path} は既存です。上書きしますか？`)) {
+        const isSettings =
+          r.path === join(".claude", "settings.json") || r.path === join(".codex", "hooks.json");
         let sourceBytes: Uint8Array | null | undefined;
-        if (
-          r.path === join(".claude", "settings.json") ||
-          r.path === join(".codex", "hooks.json")
-        ) {
+        if (isSettings) {
           try {
             sourceBytes = deps.readBytes?.(abs);
           } catch {
             throw new Error(`${r.path}: settings unreadable`);
           }
         }
-        const merge = sourceBytes ? mergeValidatedHarnessHooks : mergeHarnessHooks;
-        const merged = merge(r.path, existing, r.content);
+        const merged = isSettings
+          ? mergeRepoHarnessHooks(
+              deps.repoRoot,
+              r.path,
+              existing,
+              r.content,
+              sourceBytes !== undefined && sourceBytes !== null,
+            )
+          : null;
         if (merged !== null) {
           deps.writeText(abs, merged);
           written.push(r.path);

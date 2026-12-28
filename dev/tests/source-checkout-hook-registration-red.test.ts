@@ -135,7 +135,7 @@ afterEach(() => {
 });
 
 describe("source checkout hook registration", () => {
-  it.fails("U-SHOOK-001: preserves complete source registrations without adding consumer wrappers", () => {
+  it("U-SHOOK-001: preserves complete source registrations without adding consumer wrappers", () => {
     const fixture = createFixture({
       source: true,
       existing: {
@@ -155,9 +155,21 @@ describe("source checkout hook registration", () => {
     expect(JSON.parse(fixture.text(codexPath)).hooks.UserPromptSubmit).toEqual([
       { hooks: [promptHook] },
     ]);
+
+    const bom = createFixture({
+      source: true,
+      existing: {
+        [claudePath]: `\uFEFF${JSON.stringify(claudeSourceConfig())}`,
+        [codexPath]: `\uFEFF${JSON.stringify(codexSourceConfig())}`,
+      },
+    });
+    bom.run();
+    expect(bom.text(claudePath).startsWith("\uFEFF")).toBe(false);
+    expect(bom.text(codexPath).startsWith("\uFEFF")).toBe(false);
+    expect(bom.smoke().ok).toBe(true);
   });
 
-  it.fails("U-SHOOK-002: adds only missing responsibilities and is byte-stable on replay", () => {
+  it("U-SHOOK-002: adds only missing responsibilities and is byte-stable on replay", () => {
     const claude = claudeSourceConfig(["agent-guard", "session-start", "session-summary"]);
     const codex = codexSourceConfig(["session-start", "session-summary"]);
     const claudePreToolUse = claude.hooks.PreToolUse ?? [];
@@ -223,7 +235,7 @@ describe("source checkout hook registration", () => {
     expect(partial.text(claudePath)).toBe(before);
   });
 
-  it.fails("U-SHOOK-005: preserves source and user hooks when interactive overwrite is accepted", () => {
+  it("U-SHOOK-005: preserves source and user hooks when interactive overwrite is accepted", () => {
     const claude = claudeSourceConfig() as { hooks: Record<string, unknown[]> };
     claude.hooks.UserDefined = [{ hooks: [{ type: "command", command: "npm run lint" }] }];
     const codex = codexSourceConfig() as { hooks: Record<string, unknown[]> };

@@ -1,7 +1,7 @@
 import { accessSync, constants, existsSync, lstatSync, readFileSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { TextDecoder } from "node:util";
-import { mergeHarnessHooks, mergeValidatedHarnessHooks } from "./consumer-hook-merge.ts";
+import { mergeRepoHarnessHooks } from "./consumer-hook-merge.ts";
 
 const paths = [join(".claude", "settings.json"), join(".codex", "hooks.json")];
 const targetPaths = new Set(paths);
@@ -84,8 +84,10 @@ export function consumerSettingsWritePaths(input: ConsumerSettingsWritePathsInpu
       );
       if (existing === null) return true;
       // A BOM-only cleanup counts as a write, including when hooks already exist.
-      const merge = bytesValidated ? mergeValidatedHarnessHooks : mergeHarnessHooks;
-      return merge(file.path, existing, file.content) !== null;
+      return (
+        mergeRepoHarnessHooks(input.repoRoot, file.path, existing, file.content, bytesValidated) !==
+        null
+      );
     })
     .map((file) => file.path);
 }
