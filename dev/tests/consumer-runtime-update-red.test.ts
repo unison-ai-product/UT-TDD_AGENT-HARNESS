@@ -451,6 +451,21 @@ describe("consumer runtime update Red candidates", () => {
     });
   });
 
+  it("U-RTUPD-017: update rejects invalid settings before publishing the new runtime", async () => {
+    let priorBytes = Buffer.alloc(0);
+    await runOracle({
+      beforeUpdate: ({ consumerRoot, priorPointer }) => {
+        const settings = join(consumerRoot, ".claude", "settings.json");
+        writeFileSync(settings, '{"hooks":{"Custom":"invalid"}}\n', "utf8");
+        priorBytes = readFileSync(priorPointer.path);
+      },
+      expectUpdateError: (error, { priorPointer }) => {
+        expect(String(error)).toContain("settings.json");
+        expect(readFileSync(priorPointer.path)).toEqual(priorBytes);
+      },
+    });
+  });
+
   registerLauncherCompatibilityRejectionTests({
     getFixture: () => fixture,
     copyInstallerCase: copyRuntimeUpdateInstallerCase,
