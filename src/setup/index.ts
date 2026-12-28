@@ -13,7 +13,6 @@
  */
 import { realpathSync } from "node:fs";
 import { basename, join } from "node:path";
-import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
 import {
   applyBranchProtection as applyBranchProtectionImpl,
   type Confirm,
@@ -22,14 +21,12 @@ import {
 import {
   CONSUMER_CI_WORKFLOW_PATH,
   type ConsumerCiPins,
-  preserveConsumerCiPins,
   updateConsumerCiPins,
 } from "./consumer-ci-pins.ts";
 import {
   canary7HookMigrationWritePaths,
   replayCanary7ClaudeGuardMigration,
 } from "./consumer-claude-guard-migration.ts";
-import { mergeRepoHarnessHooks } from "./consumer-hook-merge.ts";
 import { isConsumerLocalRuntimeAdmission } from "./consumer-local-runtime-admission.ts";
 import {
   buildConsumerNodeRuntimeBundle,
@@ -61,6 +58,7 @@ import {
 import { replayInstalledConsumerRuntime } from "./consumer-runtime-replay.ts";
 import { assertSetupRuntimeRoot } from "./consumer-runtime-root.ts";
 import { createConsumerRuntimeOnlyInstaller } from "./consumer-runtime-transaction.ts";
+import { emitRenderedSetup } from "./consumer-settings-emission.ts";
 import {
   assertConsumerSettingsPreflight,
   consumerSettingsWritePaths,
@@ -605,9 +603,6 @@ const CODEOWNERS_TARGET = join(".github", "CODEOWNERS");
 const STATE_PATH = join(".ut-tdd", "state", "setup.json");
 const GITIGNORE_PATH = ".gitignore";
 const BP_SCRIPT = join("scripts", "setup-branch-protection.sh");
-const MANAGED_START = "<!-- UT-TDD:managed:start -->";
-const MANAGED_END = "<!-- UT-TDD:managed:end -->";
-const MERGEABLE_ADAPTER_DOCS = new Set(["AGENTS.md", "CLAUDE.md", join(".claude", "CLAUDE.md")]);
 
 /**
  * U-SETUP-001: gh で owner 種別 / collaborator 数 / 既存 protection を読む。**never throws**。
@@ -745,111 +740,9 @@ function templateNameFor(targetPath: string): string {
   if (targetPath === join(".claude", "settings.json")) return "adapter/.claude/settings.json";
   return `common/${basename(targetPath)}`;
 }
-function mergeManagedBlock(existing: string | null, rendered: string): string | null {
-  if (existing === null) return rendered;
-  const start = rendered.indexOf(MANAGED_START);
-  const end = rendered.indexOf(MANAGED_END);
-  if (start === -1 || end === -1 || end < start) return null;
-  const managed = rendered.slice(start, end + MANAGED_END.length);
-  const existingStart = existing.indexOf(MANAGED_START);
-  const existingEnd = existing.indexOf(MANAGED_END);
-  if (existingStart !== -1 && existingEnd !== -1 && existingEnd >= existingStart) {
-    const next =
-      existing.slice(0, existingStart) + managed + existing.slice(existingEnd + MANAGED_END.length);
-    return next.endsWith("\n") ? next : `${next}\n`;
-  }
-  const prefix = existing.endsWith("\n") ? existing : `${existing}\n`;
-  return `${prefix}\n${managed}\n`;
-}
 /** U-SETUP-004: render setup artifacts and write unless dry-run. */
 export function emitSetup(plan: SetupPlan, templates: TemplateSet, deps: SetupDeps): string[] {
-  const rendered = renderArtifacts(plan, templates);
-  const settingsInput = {
-    repoRoot: deps.repoRoot,
-    readText: deps.readText,
-    readBytes: deps.readBytes,
-  };
-  const settingsWritePaths = consumerSettingsWritePaths({ ...settingsInput, rendered });
-  assertConsumerSettingsPreflight({
-    ...settingsInput,
-    writePaths: settingsWritePaths,
-    assertWritable: deps.assertWritable,
-  });
-  if (plan.dryRun) {
-    return rendered.map((r) => r.path);
-  }
-  const written: string[] = [];
-  for (const r of rendered) {
-    const abs = join(deps.repoRoot, r.path);
-    const existing = deps.readText(abs);
-    if (
-      isHarnessSourceCheckout(deps.repoRoot) &&
-      existing !== null &&
-      (r.path === join(".claude", "settings.json") || r.path === join(".codex", "hooks.json"))
-    ) {
-      let sourceBytes: Uint8Array | null | undefined;
-      try {
-        sourceBytes = deps.readBytes?.(abs);
-      } catch {
-        throw new Error(`${r.path}: settings unreadable`);
-      }
-      const merged = mergeRepoHarnessHooks(
-        deps.repoRoot,
-        r.path,
-        existing,
-        r.content,
-        sourceBytes !== undefined && sourceBytes !== null,
-      );
-      if (merged !== null) {
-        deps.writeText(abs, merged);
-        written.push(r.path);
-      }
-      continue;
-    }
-    if (existing !== null && MERGEABLE_ADAPTER_DOCS.has(r.path)) {
-      const merged = mergeManagedBlock(existing, r.content);
-      if (merged === null) continue;
-      if (merged !== existing) {
-        deps.writeText(abs, merged);
-        written.push(r.path);
-      }
-      continue;
-    }
-    if (existing !== null) {
-      // confirm は isInteractive 時のみ (nodeConfirm の blocking readSync が、stdin が開いたまま
-      // 無音の非対話環境 (CI runner / tool shell) で無限待ちになる)。非対話は既存保護 = skip が
-      // 既定 (非破壊導入の invariant、PLAN-L7-361)。
-      if (deps.isInteractive !== true || !deps.confirm(`${r.path} は既存です。上書きしますか？`)) {
-        const isSettings =
-          r.path === join(".claude", "settings.json") || r.path === join(".codex", "hooks.json");
-        let sourceBytes: Uint8Array | null | undefined;
-        if (isSettings) {
-          try {
-            sourceBytes = deps.readBytes?.(abs);
-          } catch {
-            throw new Error(`${r.path}: settings unreadable`);
-          }
-        }
-        const merged = isSettings
-          ? mergeRepoHarnessHooks(
-              deps.repoRoot,
-              r.path,
-              existing,
-              r.content,
-              sourceBytes !== undefined && sourceBytes !== null,
-            )
-          : null;
-        if (merged !== null) {
-          deps.writeText(abs, merged);
-          written.push(r.path);
-        }
-        continue;
-      }
-    }
-    deps.writeText(abs, preserveConsumerCiPins(r.path, existing, r.content));
-    written.push(r.path);
-  }
-  return written;
+  return emitRenderedSetup(renderArtifacts(plan, templates), plan.dryRun, deps);
 }
 
 /** skill assets を書き、`.gitignore` の管理範囲を更新する。`.gitignore` を書いたら true。 */

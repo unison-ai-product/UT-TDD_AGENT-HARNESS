@@ -131,10 +131,8 @@ export function mergeValidatedHarnessHooks(
   path: string,
   existing: string,
   rendered: string,
-  sourceCheckout = false,
 ): string | null {
   if (!HOOK_SETTINGS_PATHS.has(path)) return null;
-  if (sourceCheckout) return mergeSourceCheckoutHooks(path, existing, rendered);
   try {
     const current = record(JSON.parse(existing.replace(/^\uFEFF/, "")));
     const harness = record(record(JSON.parse(rendered))?.hooks);
@@ -160,25 +158,27 @@ export function mergeValidatedHarnessHooks(
 }
 
 /** Existing consumer behavior stays wrapper-only; source mode is selected by repo marker. */
-export function mergeHarnessHooks(
-  path: string,
-  existing: string,
-  rendered: string,
-  sourceCheckout = false,
-): string | null {
+export function mergeHarnessHooks(path: string, existing: string, rendered: string): string | null {
   if (!HOOK_SETTINGS_PATHS.has(path) || existing.includes("\uFFFD")) return null;
-  return mergeValidatedHarnessHooks(path, existing, rendered, sourceCheckout);
+  return mergeValidatedHarnessHooks(path, existing, rendered);
 }
 
-export function mergeRepoHarnessHooks(
-  repoRoot: string,
-  path: string,
-  existing: string,
-  rendered: string,
-  validated = false,
-): string | null {
-  const sourceCheckout = isHarnessSourceCheckout(repoRoot);
+export interface RepoHarnessHookMergeInput {
+  readonly repoRoot: string;
+  readonly path: string;
+  readonly existing: string;
+  readonly rendered: string;
+  readonly validated?: boolean;
+}
+
+export function mergeRepoHarnessHooks(input: RepoHarnessHookMergeInput): string | null {
+  const { repoRoot, path, existing, rendered, validated = false } = input;
+  if (!HOOK_SETTINGS_PATHS.has(path)) return null;
+  if (isHarnessSourceCheckout(repoRoot))
+    return existing.includes("\uFFFD") && !validated
+      ? null
+      : mergeSourceCheckoutHooks(path, existing, rendered);
   return validated
-    ? mergeValidatedHarnessHooks(path, existing, rendered, sourceCheckout)
-    : mergeHarnessHooks(path, existing, rendered, sourceCheckout);
+    ? mergeValidatedHarnessHooks(path, existing, rendered)
+    : mergeHarnessHooks(path, existing, rendered);
 }
