@@ -10,6 +10,7 @@ describe("U-TESTHYGIENE-001: vitest execution boundary", () => {
           include?: string[];
           exclude?: string[];
           testTimeout?: number;
+          hookTimeout?: number;
           globalSetup?: string[];
         };
       }
@@ -28,6 +29,7 @@ describe("U-TESTHYGIENE-001: vitest execution boundary", () => {
     expect(test?.testTimeout).toBe(
       resolveVitestTestTimeoutMs({ ci: process.env.CI, platform: process.platform }),
     );
+    expect(test?.hookTimeout).toBe(test?.testTimeout);
     expect(resolveVitestTestTimeoutMs({ ci: "true", platform: "win32" })).toBe(90_000);
     expect(resolveVitestTestTimeoutMs({ ci: "true", platform: "linux" })).toBe(30_000);
     expect(resolveVitestTestTimeoutMs({ platform: "win32" })).toBe(30_000);
