@@ -1,8 +1,7 @@
-import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
 import { mkdirSync, realpathSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { createRequire } from "node:module";
+import { dirname, resolve } from "node:path";
 
 const WAIT_LIMIT_MS = 2_000;
 const SQLITE_BUSY = 5;
@@ -34,9 +33,9 @@ function isBusy(error: unknown): boolean {
 export function withClaudeWakeActivationLock<T>(root: string, run: () => T, busy: T): T {
   const canonicalRoot = realpathSync(resolve(root));
   const rootKey = createHash("sha256").update(canonicalRoot).digest("hex");
-  const lockRoot = join(tmpdir(), "ut-tdd", "claude-wake-activation");
-  mkdirSync(lockRoot, { recursive: true, mode: 0o700 });
-  const database = openLockDatabase(join(lockRoot, `${rootKey}.db`));
+  const lockPath = `${canonicalRoot}-${rootKey}.activation.db`;
+  mkdirSync(dirname(lockPath), { recursive: true, mode: 0o700 });
+  const database = openLockDatabase(lockPath);
   try {
     try {
       database.exec("BEGIN IMMEDIATE");

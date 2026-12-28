@@ -1375,16 +1375,27 @@ export async function waitForClaudeMemory(input: {
   const generation = `${process.pid}:${Date.now()}`;
   const leaseToken = randomBytes(32).toString("hex");
   const sourceRevision = runtimeSourceRevision();
-  const activation = activateClaudeWakeGeneration({
-    root,
-    sessionId: input.sessionId,
-    source: CLAUDE_WAKE_INTERNAL_STOP_SOURCE,
-    initiator: "stop",
-    workspaceId,
-    generation,
-    runtimeSourceRevision: sourceRevision,
-    leaseToken,
-  });
+  let activation: ReturnType<typeof activateClaudeWakeGeneration>;
+  try {
+    activation = activateClaudeWakeGeneration({
+      root,
+      sessionId: input.sessionId,
+      source: CLAUDE_WAKE_INTERNAL_STOP_SOURCE,
+      initiator: "stop",
+      workspaceId,
+      generation,
+      runtimeSourceRevision: sourceRevision,
+      leaseToken,
+    });
+  } catch {
+    writeAuditLog(input.repoRoot, {
+      event: "activation",
+      status: "deny",
+      reason: "activation_exception",
+      sessionId: input.sessionId,
+    });
+    return { kind: "superseded" };
+  }
   if (!activation.ok) {
     writeAuditLog(input.repoRoot, {
       event: "activation",

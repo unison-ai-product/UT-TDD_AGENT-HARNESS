@@ -214,10 +214,36 @@ interface ActivationJournal {
   readonly previousAuthorityBytes: string | null;
 }
 
-function reconcileActivationJournals(root: string): Result<Record<never, never>> {
+function reconcileActivationJournals(
+  root: string,
+  workspaceId: string,
+): Result<Record<never, never>> {
   const journalRoot = join(root, "activation-journal");
   if (!existsSync(journalRoot)) return { ok: true };
-  for (const name of readdirSync(journalRoot).filter((entry) => entry.endsWith(".json"))) {
+  let currentEpoch: number | undefined;
+  try {
+    const path = authorityPath(root, workspaceId);
+    const authority = existsSync(path) ? parseAuthority(readFileSync(path, "utf8")) : undefined;
+    currentEpoch = authority?.authorityEpoch;
+  } catch {
+    currentEpoch = undefined;
+  }
+  const journals = readdirSync(journalRoot)
+    .filter((entry) => entry.endsWith(".json"))
+    .filter((entry) => {
+      if (currentEpoch === undefined) return true;
+      const match = /^(\d+)-/.exec(entry);
+      const epoch = match ? Number(match[1]) : Number.NaN;
+      return Number.isSafeInteger(epoch) && epoch >= currentEpoch;
+    })
+    .sort((left, right) => {
+      const leftEpoch = /^(\d+)-/.exec(left)?.[1] ?? "0";
+      const rightEpoch = /^(\d+)-/.exec(right)?.[1] ?? "0";
+      const leftValue = BigInt(leftEpoch);
+      const rightValue = BigInt(rightEpoch);
+      return leftValue < rightValue ? -1 : leftValue > rightValue ? 1 : 0;
+    });
+  for (const name of journals) {
     const path = join(journalRoot, name);
     const value = parseRecord(readFileSync(path, "utf8")) as Partial<ActivationJournal> | undefined;
     if (!value || value.state !== "planned") continue;
@@ -275,8 +301,6 @@ function reconcileActivationJournals(root: string): Result<Record<never, never>>
         );
         if (existsSync(savedProfile))
           renameSync(savedProfile, capabilityPath(root, previousSession));
-      } else if (!previousMarkerPath || !existsSync(previousMarkerPath)) {
-        return { ok: false, reason: "activation_recovery_failed" };
       }
     }
     atomicWrite(path, stableJson({ ...value, state: "rolled_back" }));
@@ -290,15 +314,11 @@ function nextEpoch(root: string, workspaceId: string): number {
   let highest = authority?.authorityEpoch ?? 0;
   const journalRoot = join(root, "activation-journal");
   if (existsSync(journalRoot)) {
-    for (const name of readdirSync(journalRoot).filter((entry) => entry.endsWith(".json"))) {
-      const value = parseRecord(readFileSync(join(journalRoot, name), "utf8"));
-      if (
-        value?.workspaceId === workspaceId &&
-        Number.isSafeInteger(value.authorityEpoch) &&
-        Number(value.authorityEpoch) > highest
-      ) {
-        highest = Number(value.authorityEpoch);
-      }
+    for (const name of readdirSync(journalRoot)) {
+      const match = /^(\d+)-.+\.json$/.exec(name);
+      if (!match) continue;
+      const epoch = Number(match[1]);
+      if (Number.isSafeInteger(epoch) && epoch > highest) highest = epoch;
     }
   }
   return highest + 1;
@@ -373,7 +393,7 @@ export function activateClaudeWakeGeneration(input: ActivationInput): Activation
 }
 
 function admitActivation(input: ActivationInput): Result<Record<never, never>> {
-  const recovery = reconcileActivationJournals(input.root);
+  const recovery = reconcileActivationJournals(input.root, input.workspaceId);
   if (!recovery.ok) return recovery;
   // A late Stop hook of the prior session must not supersede the newer receiver.
   if (

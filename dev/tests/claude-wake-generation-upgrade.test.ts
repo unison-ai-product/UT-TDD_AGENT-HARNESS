@@ -5,6 +5,8 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
+  rmSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -42,6 +44,13 @@ const runtimeSourceRevision = "1".repeat(40);
 
 function fixture(): string {
   return mkdtempSync(join(tmpdir(), "ut-tdd-claude-generation-upgrade-"));
+}
+
+function removeWakeFixture(root: string): void {
+  const canonicalRoot = realpathSync(root);
+  const rootKey = createHash("sha256").update(canonicalRoot).digest("hex");
+  rmSync(`${canonicalRoot}-${rootKey}.activation.db`, { force: true });
+  removeTestTree(root);
 }
 
 function gitFixture(): string {
@@ -127,7 +136,7 @@ describe("Claude wake generation rolling upgrade", () => {
         authorityEpoch: 1,
       });
     } finally {
-      removeTestTree(root);
+      removeWakeFixture(root);
     }
   });
 
@@ -154,7 +163,7 @@ describe("Claude wake generation rolling upgrade", () => {
       ).toEqual({ ok: false, reason: "multiple_active_generations" });
       expect(readdirSync(root).sort()).toEqual(before);
 
-      removeTestTree(root);
+      removeWakeFixture(root);
       mkdirSync(root, { recursive: true });
       writeFileSync(
         join(root, "foreign.generation"),
@@ -173,7 +182,7 @@ describe("Claude wake generation rolling upgrade", () => {
       ).toEqual({ ok: false, reason: "foreign_workspace_generation" });
       expect(readdirSync(root)).toEqual(["foreign.generation"]);
     } finally {
-      removeTestTree(root);
+      removeWakeFixture(root);
     }
   });
 
@@ -224,7 +233,7 @@ describe("Claude wake generation rolling upgrade", () => {
         reason: "capability_policy_mismatch",
       });
     } finally {
-      removeTestTree(root);
+      removeWakeFixture(root);
     }
   });
 
@@ -308,7 +317,7 @@ describe("Claude wake generation rolling upgrade", () => {
         "active",
       ]);
     } finally {
-      removeTestTree(root);
+      removeWakeFixture(root);
     }
   });
 
@@ -361,6 +370,104 @@ describe("Claude wake generation rolling upgrade", () => {
       expect(journals.some((entry) => entry.state === "rolled_back")).toBe(true);
     } finally {
       removeTestTree(repoRoot);
+    }
+  });
+
+  it("activation reconciliation skips unreadable journals older than current authority", () => {
+    const root = fixture();
+    try {
+      expect(
+        activateClaudeWakeGeneration({
+          root,
+          sessionId: "initial",
+          workspaceId,
+          generation: "generation-1",
+          runtimeSourceRevision,
+          leaseToken: "lease-initial",
+        }).ok,
+      ).toBe(true);
+      const journalRoot = join(root, "activation-journal");
+      mkdirSync(join(journalRoot, "0-unreadable.json"));
+      const oldJournalPath = join(journalRoot, "0-old-planned.json");
+      writeFileSync(
+        oldJournalPath,
+        JSON.stringify({
+          state: "planned",
+          workspaceId,
+          sessionId: "stale",
+          generation: "stale-generation",
+          authorityEpoch: 0,
+          previousMarkerName: "missing.generation",
+          previousAuthorityBytes: null,
+        }),
+      );
+      const activated = activateClaudeWakeGeneration({
+        root,
+        sessionId: "next",
+        workspaceId,
+        generation: "generation-2",
+        runtimeSourceRevision,
+        leaseToken: "lease-next",
+      });
+      expect(activated.ok).toBe(true);
+      expect(inspectClaudeWakeGeneration(root, workspaceId)).toMatchObject({
+        ok: true,
+        authorityEpoch: 2,
+      });
+      expect(JSON.parse(readFileSync(oldJournalPath, "utf8")).state).toBe("planned");
+    } finally {
+      removeWakeFixture(root);
+    }
+  });
+
+  it("missing original and saved markers roll back a planned activation and continue", () => {
+    const root = fixture();
+    try {
+      expect(
+        activateClaudeWakeGeneration({
+          root,
+          sessionId: "previous",
+          workspaceId,
+          generation: "generation-previous",
+          runtimeSourceRevision,
+          leaseToken: "lease-previous",
+        }).ok,
+      ).toBe(true);
+      expect(() =>
+        activateClaudeWakeGeneration({
+          root,
+          sessionId: "interrupted",
+          workspaceId,
+          generation: "generation-interrupted",
+          runtimeSourceRevision,
+          leaseToken: "lease-interrupted",
+          beforeStep: (step) => {
+            if (step === "journal_planned") throw new Error("injected_planned_crash");
+          },
+        }),
+      ).toThrow("injected_planned_crash");
+      rmSync(join(root, "previous.generation"), { force: true });
+      rmSync(join(root, "capabilities", "previous.capability.json"), { force: true });
+
+      const recovered = activateClaudeWakeGeneration({
+        root,
+        sessionId: "next",
+        workspaceId,
+        generation: "generation-next",
+        runtimeSourceRevision,
+        leaseToken: "lease-next",
+      });
+      expect(recovered.ok).toBe(true);
+      expect(inspectClaudeWakeGeneration(root, workspaceId)).toMatchObject({
+        ok: true,
+        authority: { sessionId: "next" },
+      });
+      const journal = JSON.parse(
+        readFileSync(join(root, "activation-journal", "2-interrupted.json"), "utf8"),
+      );
+      expect(journal.state).toBe("rolled_back");
+    } finally {
+      removeWakeFixture(root);
     }
   });
 
@@ -426,7 +533,7 @@ describe("Claude wake generation rolling upgrade", () => {
       expect(replayPath.endsWith(".claim")).toBe(true);
       expect(existsSync(inbox) ? readdirSync(inbox) : []).toEqual(before);
     } finally {
-      removeTestTree(root);
+      removeWakeFixture(root);
     }
   });
 
@@ -487,7 +594,7 @@ describe("Claude wake generation rolling upgrade", () => {
       expect(readdirSync(join(runtime, "inbox"))).toHaveLength(1);
     } finally {
       clock.mockRestore();
-      removeTestTree(root);
+      removeWakeFixture(root);
     }
   });
 

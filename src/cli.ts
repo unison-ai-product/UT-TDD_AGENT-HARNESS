@@ -6,15 +6,7 @@
  */
 import "./runtime/windows-hide.ts";
 import { execFileSync, spawnSync } from "node:child_process";
-import {
-  appendFileSync,
-  existsSync,
-  readdirSync,
-  readFileSync,
-  realpathSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { appendFileSync, existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -51,6 +43,7 @@ import { registerPrMergeCommands } from "./cli/pr-merge.ts";
 import { registerReapCommands } from "./cli/reap.ts";
 import { registerLiveReviewCommands } from "./cli/review-live.ts";
 import { sessionStartRoadmapNext } from "./cli/roadmap-next.ts";
+import { attemptEscalationBlock } from "./cli/session-start-escalation.ts";
 import { type SkillNewOptions, scaffoldFromOptions } from "./cli/skill-new.ts";
 import { contextSuggest } from "./context/doc-router.ts";
 import {
@@ -136,12 +129,6 @@ import {
   sweepStaleGuardSlots,
 } from "./runtime/agent-slots.ts";
 import {
-  attemptsFromSessionEvents,
-  evaluateAttemptEscalation,
-  renderEscalationSignals,
-  selectPrecedingSessionFile,
-} from "./runtime/attempt-escalation.ts";
-import {
   type ClaudeInboxPullRequestObservation,
   isClaudeMemoryWakeTarget,
   parseClaudeInboxPullRequestObservation,
@@ -180,13 +167,7 @@ import {
   classifyRuntimeImageProcess,
   NodeOnlyProcessObserver,
 } from "./runtime/runtime-image-observer.ts";
-import {
-  dispatch,
-  nodeDeps,
-  parseSessionEvents,
-  type SessionHookInput,
-  safeName,
-} from "./runtime/session-log.ts";
+import { dispatch, nodeDeps, type SessionHookInput } from "./runtime/session-log.ts";
 import {
   evaluateProviderMemoryTargets,
   evaluateWorkGuardTargets,
@@ -378,31 +359,6 @@ function runSessionStartSideEffects({
   const escalationBlock = attemptEscalationBlock(repoRoot, input.session_id);
   surfaceSessionStartDigestToStdout(repoRoot, project, { escalationBlock });
   process.stdout.write(statusSessionStartBlock({ repoRoot, sessionId: input.session_id, project }));
-}
-
-/**
- * 引き継ぎ (SessionStart) 時に **直前 session** の連続失敗ループ (Iron Law escalation) を surface
- * する (PLAN-RECOVERY-05 item 2、Q2=b)。harness.db には書かず、直前 session の jsonl ログを都度
- * 再導出する (core rebuild の入力境界を広げない)。現セッションを除いた最新 1 ファイルのみを読むため
- * 古い失敗は再浮上しない。独立した fail-open: ログ不在 / 破損で runtime を止めない。
- */
-function attemptEscalationBlock(repoRoot: string, currentSessionId?: string): string {
-  try {
-    const dir = join(repoRoot, ".ut-tdd", "logs", "session");
-    if (!existsSync(dir)) return "";
-    const files = readdirSync(dir)
-      .filter((name) => name.endsWith(".jsonl"))
-      .map((name) => ({ name, mtimeMs: statSync(join(dir, name)).mtimeMs }));
-    const currentName = currentSessionId ? `${safeName(currentSessionId)}.jsonl` : undefined;
-    const preceding = selectPrecedingSessionFile(files, currentName);
-    if (!preceding) return "";
-    const events = parseSessionEvents(readFileSync(join(dir, preceding), "utf8"));
-    const signals = evaluateAttemptEscalation(attemptsFromSessionEvents(events));
-    return renderEscalationSignals(signals);
-  } catch {
-    // fail-open: escalation surface は best-effort。
-    return "";
-  }
 }
 
 function recentHeadCommits(repoRoot: string, limit = 5): string[] {

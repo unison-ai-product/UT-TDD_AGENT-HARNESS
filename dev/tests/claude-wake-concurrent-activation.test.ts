@@ -47,7 +47,11 @@ async function holdActivation(input: {
   readonly step: string;
   readonly holdMs: number | "manual";
   readonly source?: string;
-}): Promise<{ readonly child: ChildProcess; readonly output: () => string; readonly release: () => void }> {
+}): Promise<{
+  readonly child: ChildProcess;
+  readonly output: () => string;
+  readonly release: () => void;
+}> {
   const child = spawn(
     process.execPath,
     [
@@ -105,7 +109,7 @@ describe("Claude HARNESS memory wake concurrent activation", () => {
       expect(second).toEqual({ ok: true });
       expect(held.output()).toContain('{"kind":"done","ok":true}');
       expect(markers(root)).toEqual(["window-b.generation"]);
-      expect(readdirSync(root)).not.toContain("activation-lock.db");
+      expect(readdirSync(root).filter((name) => name.endsWith(".db"))).toEqual([]);
 
       publishClaudeInboxEntry(
         repoRoot,
@@ -196,7 +200,7 @@ describe("Claude HARNESS memory wake concurrent activation", () => {
       try {
         expect(register()).toEqual({ ok: false, reason: "activation_busy" });
         expect(markers(root)).toEqual(["window-a.generation"]);
-        expect(readdirSync(root)).not.toContain("activation-lock.db");
+        expect(readdirSync(root).filter((name) => name.endsWith(".db"))).toEqual([]);
       } finally {
         held.release();
       }
