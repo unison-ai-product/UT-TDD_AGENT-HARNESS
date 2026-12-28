@@ -114,6 +114,18 @@ describe("B09: existing hook settings", () => {
     ).toThrow(`${claudePath}: settings not writable`);
   });
 
+  it("does not treat text fallback as byte-validated when readBytes returns null", () => {
+    const text = JSON.stringify({ env: { NOTE: "valid � text" } });
+    expect(
+      consumerSettingsWritePaths({
+        repoRoot: "/repo",
+        rendered: [{ path: claudePath, content: JSON.stringify({ hooks: { Stop: [ownHook] } }) }],
+        readText: () => text,
+        readBytes: () => null,
+      }),
+    ).toEqual([]);
+  });
+
   it("U-RTUPD-018: setup reports invalid JSON without exposing its contents", () => {
     const marker = "FAKE_SECRET_MARKER_3182";
     const deps = mockDeps({ templates: BUILTIN_GITHUB_TEMPLATES });
