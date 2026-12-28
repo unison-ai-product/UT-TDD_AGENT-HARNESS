@@ -27,15 +27,15 @@ runner が既存の子 process 境界で失敗を検出できるようにする�
 
 ## 2. 責務と契約
 
-### 2.1 `setup()` が返す teardown callback
+### 2.1 `setup(project?: TestProject) => Promise<() => void>` が返す teardown callback
 
-- 現行の順序を保ち、最初に `sharedFixtureRoot` を `rmSync()` で消し、その後
-  `fenceRoot` と `headRoot` の fingerprint を `assertGitWorkspaceUnchanged()` で確認する。
-- cleanup または fingerprint assertion が例外を投げた場合に限り、`process.exitCode` が
-  未設定または `0` なら `1` を設定し、同じ例外を再 throw する。既に非 0 の exit code が
-  ある場合は保持する。
-- 既存の失敗メッセージ、検知対象、cleanup の順序を変えない。failure を握りつぶさず、
-  例外を再 throw して Vitest の診断にも残す。
+- pre: `setup()` は workspace fingerprint を保存し、`sharedFixtureRoot` を作ってから
+  teardown callback を返す。
+- post: callback は `sharedFixtureRoot` を消してから `fenceRoot` と `headRoot` の fingerprint
+  を確認する。cleanup / assertion が例外を投げたら未設定または `0` の `process.exitCode` を
+  `1` にし、既存の非 `0` は保って同じ例外を再 throw する。
+- invariant: 既存の失敗メッセージ、検知対象、cleanup の順序を変えず、failure を握りつぶさない。
+- oracle: 対の L7 の `U-TESTHYGIENE-064` / `U-TESTHYGIENE-065`。
 
 ### 2.2 snapshot を実行する処理
 
