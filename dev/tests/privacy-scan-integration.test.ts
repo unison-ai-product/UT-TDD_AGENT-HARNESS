@@ -397,6 +397,16 @@ describe("privacy scan candidate oracles (adapters and live repository)", () => 
     });
   }, 120_000);
 
+  // Kept apart from the it.fails above: this already holds, and a failure must not be hidden there.
+  it("U-PRIVSCAN-021 (unreadable): a repo root where git cannot run is not an empty diff", () => {
+    const root = initRepo("unrunnable-git");
+    const base = commit(root, "base");
+    const head = commit(root, "head");
+    expect(loadDiffPrivacyUnits(root, { base, head }).kind).toBe("found");
+    const missing = join(scratchRoot, "no-such-root");
+    expect(loadDiffPrivacyUnits(missing, { base, head })).toEqual({ kind: "unreadable" });
+  }, 120_000);
+
   // #1454 r1 FINDING 2 (L6 §2): a rename without a content change has no `+++` header.
   it("U-PRIVSCAN-013 (regression): reads the path of a rename without a content change", () => {
     const root = initRepo("rename-only");

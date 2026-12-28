@@ -19,7 +19,7 @@ issue: 1391
 
 `CANDIDATE-U-PRIVSCAN-019`〜`020` は L6 §3 E5 (issue #1754) の候補で、実装 PR (src を含む) の Red / Green の前に昇格する。`U-PRIVSCAN-001`〜`018` は正式 oracle へ昇格済み (issue #1391、設計書保護 gate §10.3 の手順 2)。Red の `it.fails` はそのまま残っており、昇格は実装や Green の結果を意味しない。
 
-`U-PRIVSCAN-021` は issue #3037 の PR 範囲確定契約の oracle で、実装 PR で候補 ID から昇格した。
+`U-PRIVSCAN-021` は issue #3037 の PR 範囲確定契約の oracle で、src/ を含まない設計 + Red の PR で候補 ID から昇格した。実装前に成り立たない期待は `it.fails` で置き、実装 PR (Green) が `it` に戻す。git を実行できない repo root の期待は現行実装でも成り立つため、別の `it` に置く。
 
 ## 2. fixture
 
