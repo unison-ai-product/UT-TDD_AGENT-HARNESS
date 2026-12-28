@@ -269,6 +269,11 @@ describe("source checkout self-install (#3205)", () => {
       expect(replay.status).toBe("already-installed");
       expect(readFileSync(join(testCase.consumerRoot, optionalFiles[0]), "utf8")).toBe(userBytes);
       expect(existsSync(removed)).toBe(true);
+      const gitignore = readFileSync(join(testCase.consumerRoot, ".gitignore"), "utf8");
+      expect(gitignore).not.toContain("!.ut-tdd/audit/");
+      expect(gitignore).not.toContain("!.ut-tdd/evidence/");
+      expect(gitignore).not.toContain("!.ut-tdd/handover/");
+      expect(gitignore).not.toContain("!.ut-tdd/review/");
     } finally {
       removeRuntimeUpdateFixtureTree(testCase.root);
     }
