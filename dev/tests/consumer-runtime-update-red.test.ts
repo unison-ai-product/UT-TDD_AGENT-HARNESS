@@ -2,8 +2,10 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   existsSync,
+  mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   statSync,
   unlinkSync,
   writeFileSync,
@@ -490,17 +492,81 @@ describe("consumer runtime update Red candidates", () => {
   });
 
   it("U-RTUPD-017: update rejects invalid settings before publishing the new runtime", async () => {
-    let priorBytes = Buffer.alloc(0);
+    let secondPriorBytes = Buffer.alloc(0);
     await runOracle({
       beforeUpdate: ({ consumerRoot, priorPointer }) => {
         const settings = join(consumerRoot, ".claude", "settings.json");
         mkdirSync(dirname(settings), { recursive: true });
         writeFileSync(settings, '{"hooks":{"Custom":"invalid"}}\n', "utf8");
-        priorBytes = readFileSync(priorPointer.path);
+        secondPriorBytes = readFileSync(priorPointer.path);
       },
       expectUpdateError: (error, { priorPointer }) => {
         expect(String(error)).toContain("settings.json");
+        expect(readFileSync(priorPointer.path)).toEqual(secondPriorBytes);
+      },
+    });
+
+    let treeBefore = [] as string[];
+    let priorBytes = Buffer.alloc(0);
+    let claudeSettingsBytes = Buffer.alloc(0);
+    let codexSettingsBytes = Buffer.alloc(0);
+    await runOracle({
+      beforeUpdate: ({ consumerRoot, priorPointer }) => {
+        const claudeSettings = join(consumerRoot, ".claude", "settings.json");
+        const codexSettings = join(consumerRoot, ".codex", "hooks.json");
+        mkdirSync(dirname(claudeSettings), { recursive: true });
+        mkdirSync(dirname(codexSettings), { recursive: true });
+        claudeSettingsBytes = Buffer.from(canary7SettingsRaw, "utf8");
+        writeFileSync(claudeSettings, claudeSettingsBytes);
+        const legacyCodexSettings = JSON.parse(
+          setupApi.nodeSetupDeps(realpathSync.native(consumerRoot)).templates[
+            "adapter/.codex/hooks.json"
+          ] ?? "{}",
+        ) as {
+          hooks: { SessionStart: Array<{ hooks: Array<{ timeout?: number }> }> };
+        };
+        const sessionStartHook = legacyCodexSettings.hooks.SessionStart[0]?.hooks[0];
+        if (!sessionStartHook) throw new Error("codex-session-start-hook-missing");
+        sessionStartHook.timeout = 5;
+        codexSettingsBytes = Buffer.from(`${JSON.stringify(legacyCodexSettings, null, 2)}\n`);
+        writeFileSync(codexSettings, codexSettingsBytes);
+        priorBytes = readFileSync(priorPointer.path);
+        treeBefore = snapshotRuntimeUpdateTree(consumerRoot);
+      },
+      installUpdate: (nextFixture, { consumerRoot, fault }) =>
+        installRuntime(nextFixture, {
+          consumerRoot,
+          ...(fault ? { fault } : {}),
+          setupDeps: () => {
+            const deps = setupApi.nodeSetupDeps(realpathSync.native(consumerRoot));
+            const legacyCodexSettings = JSON.parse(codexSettingsBytes.toString("utf8")) as {
+              hooks: { SessionStart: Array<{ hooks: Array<{ timeout?: number }> }> };
+            };
+            return {
+              ...deps,
+              templates: {
+                ...deps.templates,
+                "adapter/.codex/hooks.json": `${JSON.stringify(legacyCodexSettings, null, 2)}\n`,
+              },
+              assertWritable: (path) => {
+                const relativePath = join(".codex", "hooks.json");
+                if (path.endsWith(relativePath)) {
+                  throw new Error(`${relativePath}: settings not writable`);
+                }
+                deps.assertWritable?.(path);
+              },
+            };
+          },
+        }),
+      expectUpdateError: (error, { consumerRoot, priorPointer }) => {
+        const claudeSettings = join(consumerRoot, ".claude", "settings.json");
+        const codexSettings = join(consumerRoot, ".codex", "hooks.json");
+        const relativePath = join(".codex", "hooks.json");
+        expect(String(error)).toContain(`${relativePath}: settings not writable`);
         expect(readFileSync(priorPointer.path)).toEqual(priorBytes);
+        expect(readFileSync(claudeSettings)).toEqual(claudeSettingsBytes);
+        expect(readFileSync(codexSettings)).toEqual(codexSettingsBytes);
+        expect(snapshotRuntimeUpdateTree(consumerRoot)).toEqual(treeBefore);
       },
     });
   });
@@ -516,7 +582,11 @@ describe("consumer runtime update Red candidates", () => {
             '{"hooks":{"Stop":[{"hooks":[{"command":"node .ut-tdd/bin/ut-tdd.mjs"}]}]}}\n',
           );
           writeFileSync(settings, installedSettings);
-          runtimePointerIo.settingsReadOnlyPath = settings;
+          runtimePointerIo.settingsReadOnlyPath = join(
+            realpathSync.native(consumerRoot),
+            ".claude",
+            "settings.json",
+          );
         },
         afterUpdate: ({ consumerRoot }) => {
           expect(readFileSync(join(consumerRoot, ".claude", "settings.json"))).toEqual(
@@ -537,7 +607,11 @@ describe("consumer runtime update Red candidates", () => {
           mkdirSync(dirname(claudeSettings), { recursive: true });
           legacySettings = Buffer.from(canary7SettingsRaw, "utf8");
           writeFileSync(claudeSettings, legacySettings);
-          runtimePointerIo.settingsReadOnlyPath = claudeSettings;
+          runtimePointerIo.settingsReadOnlyPath = join(
+            realpathSync.native(consumerRoot),
+            ".claude",
+            "settings.json",
+          );
           treeBefore = snapshotRuntimeUpdateTree(consumerRoot);
         },
         expectUpdateError: (error, { consumerRoot, priorPointer }) => {
