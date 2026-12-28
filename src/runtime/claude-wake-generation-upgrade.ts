@@ -2,11 +2,13 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync } from "no
 import { basename, join } from "node:path";
 import { withClaudeWakeActivationLock } from "./claude-wake-activation-lock.ts";
 import {
+  activationJournalNames,
   atomicWrite,
   authorityPath,
   capabilityPath,
   parseRecord,
   removeIfPresent,
+  restoreSupersededSession,
   safeName,
   sha256,
   stableJson,
@@ -228,21 +230,7 @@ function reconcileActivationJournals(
   } catch {
     currentEpoch = undefined;
   }
-  const journals = readdirSync(journalRoot)
-    .filter((entry) => entry.endsWith(".json"))
-    .filter((entry) => {
-      if (currentEpoch === undefined) return true;
-      const match = /^(\d+)-/.exec(entry);
-      const epoch = match ? Number(match[1]) : Number.NaN;
-      return Number.isSafeInteger(epoch) && epoch >= currentEpoch;
-    })
-    .sort((left, right) => {
-      const leftEpoch = /^(\d+)-/.exec(left)?.[1] ?? "0";
-      const rightEpoch = /^(\d+)-/.exec(right)?.[1] ?? "0";
-      const leftValue = BigInt(leftEpoch);
-      const rightValue = BigInt(rightEpoch);
-      return leftValue < rightValue ? -1 : leftValue > rightValue ? 1 : 0;
-    });
+  const journals = activationJournalNames(journalRoot, currentEpoch);
   for (const name of journals) {
     const path = join(journalRoot, name);
     const value = parseRecord(readFileSync(path, "utf8")) as Partial<ActivationJournal> | undefined;
@@ -290,18 +278,8 @@ function reconcileActivationJournals(
     } else {
       removeIfPresent(recordPath);
     }
-    if (typeof value.previousMarkerName === "string" && value.previousMarkerName) {
-      if (savedMarker && existsSync(savedMarker)) {
-        renameSync(savedMarker, previousMarkerPath as string);
-        const previousSession = basename(value.previousMarkerName, ".generation");
-        const savedProfile = join(
-          root,
-          "superseded",
-          `${value.authorityEpoch}-${previousSession}.capability.json`,
-        );
-        if (existsSync(savedProfile))
-          renameSync(savedProfile, capabilityPath(root, previousSession));
-      }
+    if (previousMarkerPath && savedMarker && existsSync(savedMarker)) {
+      restoreSupersededSession(root, value.authorityEpoch as number, previousMarkerPath);
     }
     atomicWrite(path, stableJson({ ...value, state: "rolled_back" }));
   }
