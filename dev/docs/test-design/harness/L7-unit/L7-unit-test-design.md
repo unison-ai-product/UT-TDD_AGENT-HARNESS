@@ -1616,7 +1616,7 @@ project/workspaceへの配達、旧 Stop waiter の新generationによるclaim�
 | `CANDIDATE-MEMWAKE-LIVENESS-010` | valid workspace markerを登録後、marker ageだけを15分超へ進めてwake routing。inbox backlog ageも同時に超過 | `resolveLiveClaudeWorkspace` / `resolveLiveClaudeTarget` はageだけでrejectしない。wake routingは継続し、backlog warningは既存表示のまま。marker滞留をactive-session countへ読み替えない |
 | `CANDIDATE-MEMWAKE-LIVENESS-011` | session SのStop waiterを開始し、同一workspaceで`source: clear`のsession TのSessionStart registrationを完了してからSを再開する。加えてTの登録完了後に遅れてSのStopを開始 | Tのgenerationがauthorityとなり、既存waiter/遅延StopのSはどちらも`superseded`。Sによるclaim/writeとT generationの置換は0 |
 | `CANDIDATE-MEMWAKE-LIVENESS-012` | action Aをinboxへ発行。Sが未claimのままTへ交代し、TのStop waiterを開始。比較でAを先にclaimまたはterminal化 | 未claim AはTが既存CASで一度だけ受領しinboxは既存規約どおりterminal/除去。claim済み・terminal AはTへ再配送されず二重claim 0 |
-| `CANDIDATE-MEMWAKE-LIVENESS-013` | active marker無しでreview dispatchと`memory add --notice-kind action`を各実行。local project/workspace identityの解決可否を独立に変異し、後続SessionStartでclaim | 解決可能なら両方とも同一workspace lane targetでinboxに一件保持し、新sessionが既存claim CASで一度受領。解決不能ならpublish 0。review canonical requestはwriter成功時に一件保持 |
+| `CANDIDATE-MEMWAKE-LIVENESS-013` | active marker無しで`memory add --notice-kind action`を実行。local project/workspace identityの解決可否を独立に変異し、後続SessionStartでclaim | 解決可能なら同一workspace lane targetでinboxに一件保持し、新sessionが既存claim CASで一度受領。解決不能ならpublish 0。review dispatch と canonical request は既存 `resolveWakeTarget` 経路を維持し、本Issueのfixture/変更対象に含めない (#907) |
 | `CANDIDATE-MEMWAKE-LIVENESS-014` | 15分超のlocal markerとforeign workspace markerを混在させ、implicit actionを実経路で発行。foreign project consumerとlocal consumerのclaimを試し、foreign marker retire後にlocalで再実行 | implicit action targetはlocal project root由来laneのみ。foreign consumerのclaim 0。local session登録がforeign marker conflictで失敗する間も同一workspace inbox entryを保持。foreign marker retire後、local sessionが同じentryを一度だけ受領 |
 | `CANDIDATE-MEMWAKE-LIVENESS-015` | explicit session target、project ID / workspace ID / generation / authority / inbox target をそれぞれ1軸変異し、同じinboxに他session宛entryの後で自session宛entryを提示。statusとactionは別fixture | explicit target mismatchとforeign identityはretarget/broadcast/claim 0。mismatchは監査logへ記録してそのentryを未変更のままskipし、後続の自宛entryは既存CASで一度だけclaim。callerへtyped mismatchは返さない。statusは既存session別seenとsession間再提示の #1062 契約のまま、actionをclaimしない |
 | `CANDIDATE-MEMWAKE-LIVENESS-016` | GUI session `gui` をhook input `session_id` 付きの `session start --session override` action で登録し、その後内部委譲 session `delegated` の start side effects を実行する。別fixtureではhook inputの `session_id` を欠落させ、CLI option `--session cli-only` だけを渡す | wake targetはhook input由来の `gui` のまま (override/委譲で置換しない)。`delegated` / `cli-only` のgenerationは作られない。session ID欠落時はfallback CLI IDも登録しない |
@@ -1631,7 +1631,7 @@ project/workspaceへの配達、旧 Stop waiter の新generationによるclaim�
 `dev/tests/claude-memory-wake-liveness.test.ts`、`015`は `dev/tests/claude-memory-wake.test.ts`、`017`、`019`は `dev/tests/claude-memory-wake-generation-liveness.test.ts` にも対応する。
 `011`、`016`、`017`、`018`は
 `dev/tests/claude-wake-session-start.test.ts`、`013`は `dev/tests/review-live-cli.test.ts` と
-`dev/tests/claude-status-notice.test.ts` に対応する。test-only portだけの代替、age定数の変更、global broadcast、
+`dev/tests/claude-status-notice.test.ts` に対応する。`013` は `claude-status-notice.test.ts` を中心に実証し、review-live-cliの変更は含めない (#907)。test-only portだけの代替、age定数の変更、global broadcast、
 別workspace推測は受け入れない。
 
 ## D3b review attestation / verdict transport oracle (2026-07-31)

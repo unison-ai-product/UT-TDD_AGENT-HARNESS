@@ -63,13 +63,12 @@ claim/generationは7日retentionでGCし、session数に比例した永久増加
 終了する。加えてUT-TDDが`claude --print`で起動する有限委譲processは
 `UT_TDD_DISABLE_CLAUDE_MEMORY_WAKE=1`を強制し、呼出側envで解除できない。これによりraw headless
 Claudeとclosing reviewが15分watcherに保持されることを防ぐ（U-MEMWAKE-006）。
-review entryはcanonical subject requestと通知先を分離する。producerは canonical request を先に永続化し、
-implicit review wake は project root から得た `projectId` / `targetWorkspaceId` に束縛した lane target として
-inboxへ発行する。fresh generation marker、現在のsession ID、other workspace markerはtargetに使わない。
+`memory add --notice-kind action` の implicit wake は project root から得た `projectId` / `targetWorkspaceId` に束縛した
+lane target として inbox へ発行する。fresh generation marker、現在のsession ID、other workspace markerはtargetに使わない。
 Stop hookは自身のproject/workspace identityと一致し、generation authorityを通過したentryだけをclaimする。
-同一request retryは同じrequest digest/path/HEAD/revisionを保ち、inbox entryの同一内容へ収束する。
-project root / workspace identityを解決できないときはinbox publishを止めるが、保存済みcanonical requestは残す。
+project root / workspace identityを解決できないときはinbox publishを止める。
 explicit session targetは既存のexact-session bindingを維持する。deferred queue、wildcard broadcast、絶対workspace pathは導入しない。
+review dispatch は既存の `resolveWakeTarget` と canonical request の契約を維持する。本Issueでその経路は変更しない (#907)。
 
 ### Issue #454 SessionStart 受信登録 (PLAN-L6-103)
 
@@ -119,11 +118,11 @@ provider/project/session bindingを検査し、claim時にactive generation auth
 workspace IDを検査しない。`resolveLiveClaudeWorkspace` はshared markerの一意なworkspace IDを返すだけで
 呼出元repoRootとの比較やauthority検証はしない。`resolveLiveClaudeTarget` はそのworkspaceのgeneration/capability/authorityを
 検査するhelperだが、現行production routingからは呼ばない。15分の `CLAUDE_INBOX_BACKLOG_WARN_AGE_MS` は inbox 滞留警告だけに使う。
-暗黙に宛先を選ぶ review dispatch と
-`memory add --notify-claude` action は、現在 session の登録が無い場合でも project root から確定できる
+`memory add --notice-kind action` は、現在 session の登録が無い場合でも project root から確定できる
 workspace lane へ inbox entry を保持する。foreign marker、別project、複数 marker は target identity に採用しない。
 project/workspace identity 自体を解決できない場合は publish しない。後続 SessionStart の登録後、同一 workspace
-のStop waiterが既存 claim CAS で未claim entry を一度だけ受領する。
+のStop waiterが既存 claim CAS で未claim entry を一度だけ受領する。review dispatch は既存 `resolveWakeTarget` と
+canonical request の経路を維持し、本Issueでは変更しない (#907)。
 
 SessionStart は registration を既存 output path の前に行い、その後既存の
 `recoverAndSummarizeClaudeInboxForSessionStart` と `statusSessionStartBlock` を続ける。`noticeKind=status` の
@@ -142,7 +141,7 @@ entry は再配送しない。新しい ledger、hook、利用者操作は追加
 | hook input に `session_id` がない / 内部委譲 session start | GUI wake registration 0。既存 GUI generation を変更しない |
 | `source: clear` の新しい SessionStart | 新しい generation が旧世代を supersede。旧 waiter と遅延旧 Stop は claim/再登録しない |
 | `source: startup` / `resume` / `compact`、または内部Stop印による置換 | 後続Stop完了を待たず、置き換えられたsessionの次のStopが自身のgenerationを再登録する。既存claim CASにより未claim lane entryを一度だけ受領できる |
-| active marker 未登録だがlocal project/workspace identityは解決可能 | implicit action/review wake は同一workspace laneへ保持。別workspaceへは送らない |
+| active marker 未登録だがlocal project/workspace identityは解決可能 | `memory add --notice-kind action` は同一workspace laneへ保持。別workspaceへは送らない。review dispatchは既存契約を維持し、本Issueの対象外 (#907) |
 | project/workspace identity を解決不能 | publish しない。canonical review request は writer 成功分を保持 |
 | 後続 SessionStart が登録済み、lane action は未claim | 新 Stop waiter が既存 claim CAS で一度だけ受領 |
 | 登録が同時に始まる (SessionStart どうし、SessionStart と Stop) | runtime root ごとに 1 つずつ行う。どちらも成功し、generation marker は 1 件だけ残り、後の登録が前の登録を置き換える。最長 2 秒待っても順番が来なければ、何も変えず `activation_busy` で失敗する。順番は OS の file lock で決め、lock file は generation root の外に root 固有で置く。持ち主の process が終われば、どの時点の強制終了でも OS が lock を外す。残った file や pid、host 名の記録では占有を判定しない。登録の途中で process が死んだときは、次の登録が引き継ぐ |
