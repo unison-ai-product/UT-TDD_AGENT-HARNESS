@@ -162,6 +162,37 @@ git ls-files src dev/tests | grep -E '\.(ts|tsx|mts|cts)$' | grep -v '\.d\.ts$' 
 
 Bun 負債の allowlist (`src/lint/runtime-portability.ts` の `BUN_*_DEBT_ALLOWLIST`) は同じ規則で縮める。ただし pin が TS の定数で、自動書き換えには JSON の登録簿への移行が先に要る。本節の範囲外とし、別の slice (#2284 の後続 AC) で扱う。
 
+### 9.2 初回 baseline の作成 (init) (#3208、status: draft)
+
+既存の超過が多い大きな repo に gate を入れるとき、初回だけ baseline を作る入口。`sync` (§9.1) は縮小しか書かないので、初回の超過を記録できない (`code-size-inputs.ts:240-246` で `previousBaseline: null` と `mergeBaseMeasures: null` を渡し、増加を `ok: false` で返す)。そのため手で JSON を書くか、別の仕組みを足す必要があった。本節はそのどちらも避け、既存の測り方で作業木を 1 回測って書く `init` を定める。
+
+- **入口**: `ut-tdd code-size init [--dry-run]` (未実装の目標。現行の `src/cli/code-size.ts` は `check` と `sync` だけを登録する)。実装時は `check` / `sync` と並べて登録する (`src/cli/lint-gates.ts` の既存の登録経路を使う)。
+- **目的**: 作業木の実測から、上限を超えたファイルの行だけを `dev/docs/governance/code-size-baseline.json` (導入先では `docs/governance/code-size-baseline.json`) に書く。書式は §5 の記録形、1 ファイル 1 行、path の昇順。
+- **入力**: repo root のみ。`loadCodeSizeSources` で `src` と `tests` の対象を読み、`measureCodeFile` で §3 の量を測り、`recordForm` で記録形にする。**git は呼ばない**。merge-base も比較元も使わないので、`loadCodeSizeMergeBaseMeasures` の git 呼び出し (`code-size-inputs.ts:133-149`) と、merge-base が解決できない環境での失敗を避ける。この呼び出しの費用は超過ファイル数ではなく、渡される baseline の key の数に比例する (`checkCodeSize` が `Object.keys(current.baseline)` を渡し、key ごとに `git show` を 1 回呼ぶ。本体の tests は旧・新の 2 か所を見るので、その key だけ 2 回になりうる)。
+- **書く行**: 記録形が `lines` か `functionExcess` を持つ path だけ。上限の内側のファイルは行を作らない (§5)。対象が 0 件なら何も書かない (下の失敗の 3)。
+- **書き先**: `codeSizeBaselinePath` の戻り値は使わない。両方の置き場に file が無いとき、`codeSizeBaselinePath` は dev/ の無い `docs/governance/code-size-baseline.json` (`CODE_SIZE_BASELINE_PATH`、`code-size-layout.ts:11-14`) を返すので、本体でそのまま書くと旧 root に書いてしまう。書き先は次のとおりとする。
+  - 本体 (`isHarnessSourceCheckout` が真): `dev/docs/governance/code-size-baseline.json` (`dev/` を付ける。`src/shared/dual-root-docs.ts:16` の新 root と同じ)。
+  - 導入先: `docs/governance/code-size-baseline.json` (`CODE_SIZE_BASELINE_PATH` のまま)。
+  - 既存の有無 (失敗の 1 と 4) は `codeSizeBaselinePath` で見る。これは旧・新のどちらかに file があれば、その path を返すからである。両方に無いときは file が無い扱いになり、書き先へ進む。
+- **出力**: 通常実行は baseline を書き、書いた件数と path を出す。`--dry-run` は何も書かず、書く予定の行 (path と記録形) だけを出す。
+- **失敗するときの動作** (fail-close。失敗では baseline を 1 バイトも書かない):
+  1. baseline が既にある (`codeSizeBaselinePath` の示す path に file がある) → 上書きせず拒否する。出す行は `<path>:code-size-baseline-exists:init-refused`。
+  2. 読めない対象がある (`loadCodeSizeSources` の `unreadable` が 1 件以上) → 拒否する。出す行は §6 の 5 と同じ `<path>:code-size-input-unreadable:read-failed`。入力が読めないのに一部だけ書かない。
+  3. 対象が 0 件 → 拒否する。出す行は `src,tests:code-size-input-unreadable:no-source` (§6 の 5 と同じ形、`analyzeCodeSize` の `no-source` と揃える)。
+  4. `codeSizeBaselinePath` が例外を投げる (本体で旧・新の baseline が両方ある、`code-size-layout.ts:10-14` の規則) → 例外を握りつぶさず、そのまま exit 1 で止める。
+  5. 書き込みに失敗する (権限、ディスク) → 例外を exit 1 で止める。正式な path に書きかけを残さないため、書き先と同じ directory の一時 file に全体を書いてから `renameSync` で書き先へ置く。一時 file は `writeFileIfAbsentSync` (`src/shared/fs.ts:139`、排他作成) で作り、書き込みか rename が失敗したら `rmSync(tmp, { force: true })` で消してから例外を再送出する (`src/shared/embedded-skills.ts:317-329` の `writeSkillAsset` と同じ片付けの形)。`mkdirSync` で作った directory は失敗時も消さない (空の directory は baseline ではなく、次の実行で使い回す)。
+- **終了コード**: `0` = 書いた、または `--dry-run` で一覧を出した (書く行が 0 件のときも `{}` を書いて 0 にする)。`1` = 上の 1 から 5 のどれか。`sync` (§9.1) と同じ規則。
+- **既存の関数の再利用**:
+  - `loadCodeSizeSources` (`src/lint/code-size-inputs.ts:49`)、`measureCodeFile` (`src/lint/code-size.ts:256`)、`recordForm` (`src/lint/code-size.ts:289`)、`codeSizeBaselinePath` (`src/lint/code-size-layout.ts:11`)、`CODE_SIZE_BASELINE_PATH` (`src/lint/code-size.ts:88`)。
+  - 書式の部分は `syncCodeSizeBaseline` の `rows` の組み立てと `writeFileSync` (`src/lint/code-size-inputs.ts:251-265`) を helper `writeCodeSizeBaseline(filePath, entries)` へ切り出して共有する。helper の中に `mkdirSync(dirname(filePath), { recursive: true })` を入れる。現行の `sync` は既にある file を書くので mkdir は要らないが、`init` は導入先に `docs/governance/` が無いことがあり、mkdir が無いと `ENOENT` で止まる (`code-size-inputs.ts:261-265` に mkdir が無いことを確認した)。`sync` も同じ helper を使うので、`sync` の書き込みも一時 file と rename の形になる (書式は変えない)。
+  - 一時 file と rename の形は既存の `atomicWrite` (`src/runtime/claude-wake-generation-files.ts:28`) と同じだが、そのまま使わない。失敗時の片付けが無く (一時 file が残る)、runtime の wake 用 module にあり、lint の adapter がそこへ依存するのは層の逆転になるためである。helper には失敗時の片付け (上の失敗の 5) を足して持つ。
+- **関数の形**: `initCodeSizeBaseline(repoRoot: string, dryRun = false) => { ok: boolean; messages: string[]; rows: CodeSizeBaseline }` (引数は 2 個。`src/lint/code-size-inputs.ts` に置く。純粋な判定は既存の `measureCodeFile` / `recordForm` に任せ、新しい判定関数は作らない)。
+- **運用の条件**: init は `origin/main` と同じ内容の worktree で 1 回だけ実行する。作業中の変更が混ざると、`initialBaselineFindings` (§5、`code-size.ts:446-461`) の `code-size-initial-baseline-new-entry` や `grown` が出て、次の `check` が落ちる。初回の baseline は、コード変更を混ぜない単独の PR で入れる。
+- **gate への配線**: init は doctor に入れない。doctor の `code-size` check (§9) は baseline が入った後に効く。
+- **対象外**: git を使う比較、初回判定 (`initialBaselineFindings`) の変更、既存 baseline の上書き・マージ、閾値の変更 (§4.2)、`check` の判定規則の変更、走査対象の追加 (`CODE_SIZE_SOURCE_ROOTS` は `src` と `tests` のまま。`packages/` や他言語は対象外)、導入先の実コードを使った性能測定 (実装 PR で確かめる。本書は未確認であることを前提にする)、自動 commit。
+- **決めたこと (1 案)**: 既存の測り方で作業木を 1 回測って書く `init` を、既存 `sync` の書式 helper を共有して足す。理由は次のとおり。(a) 既存 `sync` を広げて初回の超過を書かせると、「縮小しか書かない」という §5 の不変条件が崩れる。(b) 手で JSON を書くと、記録形 (§5) の再現を人がずらす危険があり、大きな repo では現実的でない。(c) 新しい検査や仕組みは要らない (測り方も判定も既存のものを使う)。
+- **PR の順序**: §9 と同じ。本節の契約 PR (本書と L7 の候補)、Red、昇格、実装の順。本節の候補は `CANDIDATE-U-CODESIZE-024`〜`028` (L7 §3) とする。
+
 ## 10. 既存の値との整合
 
 - `src/state-db/refactor-candidate-policy.ts` の値は、Refactor の候補を出す値として残す (超えても違反ではない)。gate と同じ単位 (空行を除く行数) なので、大小関係を「候補 ≤ 上限」と定める。確定値では `src` の上限 500 が現行の `splitModuleLines` 700 を下回り「候補 ≤ 上限」が崩れるので、**`splitModuleLines` を 400 に下げる** (実装 PR の Green で `refactor-candidate-policy.ts` を変える)。理由: 上限 500 に届く前の 100 行の幅で分割候補を出し、gate で止まる前に分割を計画できるようにするため。`splitModuleLines` は `src` だけを走査する (`REFACTOR_SCAN_ROOTS`) ので、`tests` には候補の段を置かない。`extractHelperLines` 120 = 関数の行数の上限 120 で、候補と上限が一致する (候補は 120 以上、上限は 120 を超えたら違反)。`splitModuleExports` 24 と `dedupeFunctionMinLines` 10 は gate にしない。候補は値**以上**で出し、gate は上限を**超えた**ら止める (module の行数は 400 行から候補、501 行から違反)。値と境界は L7 の `U-CODESIZE-018` が固定する。
