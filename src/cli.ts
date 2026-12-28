@@ -39,12 +39,14 @@ import { registerIssueCommands } from "./cli/issue.ts";
 import { registerLintGateCommands } from "./cli/lint-gates.ts";
 import { registerMemoryRetireCommand } from "./cli/memory-retire.ts";
 import { notifyClaudeFromMemory, parseNoticeKindOption } from "./cli/notify-claude.ts";
-import { surfacePoDirectives } from "./cli/po-directives.ts";
 import { registerPrMergeCommands } from "./cli/pr-merge.ts";
 import { registerReapCommands } from "./cli/reap.ts";
 import { registerLiveReviewCommands } from "./cli/review-live.ts";
 import { sessionStartRoadmapNext } from "./cli/roadmap-next.ts";
-import { attemptEscalationBlock } from "./cli/session-start-escalation.ts";
+import {
+  runSessionStartSideEffects as runSessionStartSideEffectsWithDigest,
+  type SessionStartSideEffectInput,
+} from "./cli/session-start-side-effects.ts";
 import { type SkillNewOptions, scaffoldFromOptions } from "./cli/skill-new.ts";
 import { contextSuggest } from "./context/doc-router.ts";
 import {
@@ -91,7 +93,6 @@ import { parseNodeGenerationCiEvidence } from "./lint/node-generation-ci-policy.
 import { emitGuardWithRedTeam } from "./redteam/guard-output.ts";
 import { writeVModelTemplates } from "./setup/vmodel-template-writer.ts";
 import { resolveLogicalRootDoc } from "./shared/dual-root-docs.ts";
-import { materializeSkillAssets } from "./shared/embedded-skills.ts";
 
 export { collectFinalRetirementFindings };
 
@@ -124,11 +125,7 @@ import {
   writeMemory,
 } from "./memory/service.ts";
 import type { AdapterProvider } from "./runtime/adapter.ts";
-import {
-  nodeAgentSlotsDeps,
-  releaseOldestGuardSlot,
-  sweepStaleGuardSlots,
-} from "./runtime/agent-slots.ts";
+import { nodeAgentSlotsDeps, releaseOldestGuardSlot } from "./runtime/agent-slots.ts";
 import {
   type ClaudeInboxPullRequestObservation,
   isClaudeMemoryWakeTarget,
@@ -137,12 +134,11 @@ import {
   resolveClaudeWakeDelay,
   waitForClaudeMemory,
 } from "./runtime/claude-memory-wake.ts";
-import { appendStatusPiggyback, statusSessionStartBlock } from "./runtime/claude-status-notice.ts";
+import { appendStatusPiggyback } from "./runtime/claude-status-notice.ts";
 import { emitClaudeVersionWarning } from "./runtime/claude-version-warning.ts";
 import { codexLaneNoticeForHook } from "./runtime/codex-model/lane-notice.ts";
 import { detectMode, nextActionForMode } from "./runtime/detect.ts";
 import { beginE4GuardReceipt } from "./runtime/e4-guard-receipt.ts";
-import { scanDanglingStops } from "./runtime/forced-stop.ts";
 import {
   createNodeInvocation,
   runNodeInvocationProbe,
@@ -332,37 +328,13 @@ function writeHandoverWarnings(): void {
   }
 }
 
-type SessionStartSideEffectInput = {
-  repoRoot: string;
-  input: SessionHookInput;
-  deps: ReturnType<typeof nodeDeps>;
-  json?: boolean;
-  resolvedProject?: ReturnType<typeof requireProjectMemoryRoot>;
-};
-
-function runSessionStartSideEffects({
-  repoRoot,
-  input,
-  deps,
-  json = false,
-  resolvedProject,
-}: SessionStartSideEffectInput): void {
-  materializeSkillAssets(repoRoot);
-  try {
-    scanDanglingStops(deps, input.session_id);
-    sweepStaleGuardSlots(nodeAgentSlotsDeps(repoRoot));
-  } catch {
-    // fail-open: lifecycle maintenance must not block the runtime.
-  }
-  // JSON は機械可読な実行結果だけを stdout に返す契約。人間向け digest は
-  // 並列 provider ごとに DB / memory を再読する必要がなく、lifecycle dispatch
-  // (SessionStart/Stop) は呼び出し側で継続するため、JSON 経路では省略する。
-  if (json) return;
-  const project = resolvedProject ?? requireProjectMemoryRoot(repoRoot);
-  surfacePoDirectives(project);
-  const escalationBlock = attemptEscalationBlock(repoRoot, input.session_id);
-  surfaceSessionStartDigestToStdout(repoRoot, project, { escalationBlock });
-  process.stdout.write(statusSessionStartBlock({ repoRoot, sessionId: input.session_id, project }));
+function runSessionStartSideEffects(
+  input: Omit<SessionStartSideEffectInput, "surfaceDigest">,
+): void {
+  runSessionStartSideEffectsWithDigest({
+    ...input,
+    surfaceDigest: surfaceSessionStartDigestToStdout,
+  });
 }
 
 function recentHeadCommits(repoRoot: string, limit = 5): string[] {
