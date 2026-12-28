@@ -1397,8 +1397,6 @@ debt routeを扱う後続5件は、後続sliceでIDを再採番してfreezeす�
 | `U-TESTHYGIENE-041` | `doctor-test-repository-isolation.test.ts` | symlink destination | HEAD配下への`symlinkSync`出力先は単独でも`forbidden-live-root-source` |
 | `U-TESTHYGIENE-042` | `vitest-snapshot-runner.test.ts` | sealed reference fingerprint | seal直後のfingerprintとVitest後・unseal前のreference差分は`snapshot reference fingerprint mismatch`でfail-close |
 | `U-TESTHYGIENE-043` | `global-setup-fence.test.ts` | teardown fence process | fixtureがOS別の物理sealを確認後に明示bypassでdetached HEAD snapshotを改変し、global teardownはsnapshot runner子processを非0で終了して`test workspace fence violation`を出す |
-| `U-TESTHYGIENE-064` | `global-setup-fence.test.ts` | isolated global-setup control | 専用一時root内の小さなGit fixtureをexecution・fence・head rootとして直接Vitest子processへ渡す。無変更のteardownはstatus 0、probe markerあり、global setupのshared fixture残留なし |
-| `U-TESTHYGIENE-065` | `global-setup-fence.test.ts` | isolated global-setup teardown fence violation | 専用一時root内の小さなGit fixtureのfence rootだけに生成probeが固定名ファイルを作る。global teardownの`test workspace fence violation`診断とprobe markerが出てもVitest子processがstatus 0を返す現象をRedにする。shared fixture残留なしも確認し、異なる失敗原因をRedの成功扱いにしない |
 | `U-TESTHYGIENE-045` | `vitest-snapshot-runner.test.ts` | batch-only runner | `--watch`／`-w`／`--watch=...`はstale snapshotを監視するためfail-close、通常引数は許可 |
 | `U-TESTHYGIENE-046` | `vitest-snapshot-runner.test.ts` | watch script contract | live sourceを観測できない`test:watch` scriptはmanifestに存在しない |
 | `U-TESTHYGIENE-047` | `vitest-snapshot-runner.test.ts` | Bun runtime resolution | Vitest workerのNode binaryを継承せず、Bun runtimeのabsolute executableをsnapshot install/rebuild/Vitestに使う |

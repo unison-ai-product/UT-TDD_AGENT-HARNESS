@@ -1,37 +1,52 @@
 ---
-title: "snapshot runner teardown fence failure contract"
 layer: L6
-artifact_type: function_design
+artifact_type: design_doc
 status: draft
+sub_doc: function-spec
+artifact_role: topic_snapshot_runner_teardown_fence
+pair_artifact: dev/docs/test-design/harness/L7-unit/L7-snapshot-runner-teardown-fence-test-design.md
+created: 2026-12-28
 updated: 2026-12-28
 issue: 3015
-pair_artifact: dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md
 ---
 
-# snapshot runner teardown fence failure contract (#3015)
+# snapshot runner の global setup teardown fence — 関数設計 (#3015)
 
-## 1. Scope
+## 1. 目的
 
-The snapshot runner must report a Vitest `globalSetup` teardown failure to its
-own caller. This contract covers a workspace-fence violation raised during
-teardown, which Vitest may log while leaving the child process status at zero.
-It does not prescribe how the runner captures or propagates the teardown error.
+`dev/tests/global-setup.ts` の `setup()` は、Vitest の global setup として
+workspace fingerprint を保存し、shared fixture を作り、同期 teardown callback を返す。
+teardown callback 内の `assertGitWorkspaceUnchanged()` が `test workspace fence
+violation` を投げても、Vitest は close 時に例外を記録するだけで child process の終了コードを
+0 のままにすることがある。snapshot runner の `dev/scripts/run-vitest-snapshot.ts` の
+`run()` は Vitest child の status を見るため、この状態では runner も成功を返す。
 
-## 2. Observable contract
+目的は teardown callback の失敗を Vitest child process の非 0 status に反映し、snapshot
+runner が既存の子 process 境界で失敗を検出できるようにすることである。
 
-- A Vitest child process using the repository's existing `global-setup.ts`, a
-  clean disposable fence root, and a successful probe exits with status `0`.
-- A child process whose teardown detects a changed `UT_TDD_TEST_FENCE_ROOT`
-  exits nonzero. Its output includes `test workspace fence violation` from the
-  fence assertion, so another setup or fixture failure cannot satisfy this
-  oracle. This is the child-process boundary consumed by the snapshot runner.
-- The global setup removes its shared fixture after either outcome. All three
-  Git roots and the only mutation target live under a test-owned `mkdtemp`
-  directory; no environment-provided arbitrary path is written.
+## 2. 責務と契約
 
-## 3. Repair boundary
+### 2.1 `setup()` が返す teardown callback
 
-The change belongs at the boundary that turns the Vitest child outcome into the
-snapshot runner outcome. Preserve existing cleanup and error aggregation. The
-implementation may choose its error/status propagation mechanism, provided the
-observable contract above holds when the caller observes the child process.
+- 現行の順序を保ち、最初に `sharedFixtureRoot` を `rmSync()` で消し、その後
+  `fenceRoot` と `headRoot` の fingerprint を `assertGitWorkspaceUnchanged()` で確認する。
+- cleanup または fingerprint assertion が例外を投げた場合に限り、`process.exitCode` が
+  未設定または `0` なら `1` を設定し、同じ例外を再 throw する。既に非 0 の exit code が
+  ある場合は保持する。
+- 既存の失敗メッセージ、検知対象、cleanup の順序を変えない。failure を握りつぶさず、
+  例外を再 throw して Vitest の診断にも残す。
+
+### 2.2 snapshot runner
+
+`dev/scripts/run-vitest-snapshot.ts` の `run()` は `spawnSync()` の `status` と `error` を
+検査する。Vitest child の teardown failure が status `1` に反映されれば、既存の `run()` が
+子 process failure として扱う。runner の cleanup と error aggregation の契約は変更しない。
+
+## 3. 判定契約
+
+- probe が成功し、`fenceRoot` と `headRoot` に差分がなければ Vitest child status は `0`。
+- teardown が `test workspace fence violation` を検出した場合、probe が成功していても
+  Vitest child status は `1`。child output に fence assertion の正確な診断が残る。
+- global setup が作った `sharedFixtureRoot` は成功・失敗のどちらでも teardown 時に除去する。
+- 実装方式は `setup()` の teardown callback 内で `process.exitCode` を設定して例外を再 throw
+  することに限定する。`run()` や global setup の他責務へ failure flag を新設しない。
