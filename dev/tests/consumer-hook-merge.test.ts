@@ -185,7 +185,7 @@ describe("B09: existing hook settings", () => {
     });
     expect(setup({ [claudePath]: partly }).text(claudePath)).toBe(partly);
     const cp932Bytes = Buffer.from([
-      0x7b, 0x22, 0x6e, 0x22, 0x3a, 0x22, 0x83, 0x65, 0x83, 0x58, 0x7d,
+      0x7b, 0x22, 0x6e, 0x22, 0x3a, 0x22, 0x83, 0x65, 0x83, 0x58, 0x22, 0x7d,
     ]);
     for (const text of ["{ // comment\n}", "[]", '{"hooks":[]}']) {
       const deps = mockDeps({ templates: BUILTIN_GITHUB_TEMPLATES });

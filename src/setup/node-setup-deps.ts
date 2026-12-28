@@ -1,15 +1,12 @@
 import { execFileSync } from "node:child_process";
 import {
-  accessSync,
-  constants,
   existsSync,
-  lstatSync,
   readdirSync,
   readFileSync,
   readSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { ensureTrackedHooksPath, isHarnessSourceCheckout } from "../git/hooks-path.ts";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "../github/gh-command.ts";
 import { placedRootDir } from "../shared/design-root.ts";
@@ -17,6 +14,7 @@ import { ensureDir } from "../shared/fs.ts";
 import { rebuildHarnessDb } from "../state-db/projection-writer.ts";
 import type { SetupDeps } from "./index.ts";
 import { bootstrapProjectIdentity } from "./project-identity-bootstrap.ts";
+import { assertConsumerSettingsTargetWritable } from "./consumer-settings-preflight.ts";
 import { BUILTIN_GITHUB_TEMPLATES, type TemplateSet } from "./templates.ts";
 
 /** gh CLI 実行。失敗 (不在/未認証/非0) は {ok:false}。token は扱わない (gh 認証に委譲)。 */
@@ -92,27 +90,7 @@ export function nodeSetupDeps(repoRoot: string): SetupDeps {
     gh: nodeGh,
     readText: (p) => (existsSync(p) ? readFileSync(p, "utf8") : null),
     readBytes: (p) => (existsSync(p) ? readFileSync(p) : null),
-    assertWritable: (path) => {
-      let current = dirname(path);
-      while (!existsSync(current)) {
-        const parent = dirname(current);
-        if (parent === current || !parent.startsWith(resolve(repoRoot))) break;
-        current = parent;
-      }
-      if (!lstatSync(current).isDirectory())
-        throw new Error(`${relative(repoRoot, path)}: settings parent is not a directory`);
-      if (existsSync(path)) {
-        const stat = lstatSync(path);
-        if (!stat.isFile() || stat.isSymbolicLink())
-          throw new Error(`${relative(repoRoot, path)}: settings target is not a regular file`);
-      }
-      try {
-        accessSync(current, constants.W_OK);
-        if (existsSync(path)) accessSync(path, constants.W_OK);
-      } catch {
-        throw new Error(`${relative(repoRoot, path)}: settings not writable`);
-      }
-    },
+    assertWritable: (path) => assertConsumerSettingsTargetWritable(repoRoot, path),
     writeText: (p, c) => {
       ensureDir(dirname(p), { recursive: true });
       writeFileSync(p, c);

@@ -10,7 +10,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { TextDecoder } from "node:util";
 import { migrateCanary7Hooks } from "./consumer-claude-guard-migration.ts";
 import {
@@ -272,8 +272,10 @@ export function createConsumerRuntimeOnlyInstaller<TSnapshot>(ports: {
         return new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(path));
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-        throw new Error(`${path}: settings unreadable`);
+        throw new Error(`${relative(repoRoot, path)}: settings unreadable`);
       }
+    }, undefined, {
+      writePaths: [join(".claude", "settings.json"), join(".codex", "hooks.json")],
     });
 
     const consumerRuntime = await ports.installConsumerRuntimeFromSetup({ ...input, fault });

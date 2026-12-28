@@ -318,6 +318,9 @@ export async function installConsumerRuntimeRelease(
 ): Promise<ConsumerRuntimeReleaseInstallResult> {
   const { document, receiptBytes, compiledEsmBytes } = verifySoloConsumerRuntimeRelease(input);
   const consumerRoot = realpathSync.native(input.consumerRoot);
+  if (input.updateWorktree || input.isLinkedWorktree) {
+    // Linked worktree runtime setup does not read or modify consumer settings.
+  } else {
   const setupDeps = input.setupDeps?.();
   const setupPlan = planSetup("0-A", { dryRun: false });
   const setupSettings = consumerSettingsWritePaths(
@@ -329,11 +332,9 @@ export async function installConsumerRuntimeRelease(
     consumerRoot,
     (path) => (existsSync(path) ? readFileSync(path, "utf8") : null),
     (path) => (existsSync(path) ? readFileSync(path) : null),
-    {
-      writePaths: input.updateWorktree || input.isLinkedWorktree ? [] : setupSettings,
-      assertWritable: setupDeps?.assertWritable,
-    },
+    { writePaths: setupSettings, assertWritable: setupDeps?.assertWritable },
   );
+  }
   const runtimeRoot = join(consumerRoot, ".ut-tdd", "runtime");
   const { release, generation } = document;
   const attestation = consumerReleaseAttestation(document);
@@ -851,16 +852,9 @@ export function applyBranchProtection(
 /**
  * U-SETUP-007: orchestration。phase = フラグ > confirm(recommend(detect)) > fallback(solo)。
  * 確定 → record → plan → emit → (apply は opt-in)。非対話+フラグ無し → 0-A。
- * invariant: --apply-branch-protection は対話のみ有効 (applyBranchProtection の precondition が保証)。
- * invariant: dryRun=true は副作用ゼロ (state 非書込・remote 非適用、branchProtection.reason="dry-run")。
+ * invariant: --apply-branch-protection は対話のみ。dryRun=true は副作用ゼロ。
  */
 export function runSetup(args: SetupArgs, deps: SetupDeps): SetupResult {
-  // Dry-run is side-effect free, including the identity bootstrap write.
-  // Identity is a project binding input, not the owner of the rest of setup.
-  // A typed denial must be reported to the caller while the non-identity setup
-  // artifacts still follow their normal, non-destructive orchestration. This
-  // keeps remote-less local repositories usable without weakening identity
-  // read/create fail-close behavior.
   const scale = detectProjectScale(deps);
   let phase: SetupPhase;
   let decidedBy: SetupState["decidedBy"];
@@ -891,8 +885,6 @@ export function runSetup(args: SetupArgs, deps: SetupDeps): SetupResult {
     });
   const projectIdentity = args.dryRun ? undefined : deps.bootstrapProjectIdentity?.();
 
-  // dry-run は副作用ゼロ契約 (CLI help「書き込まない」)。state 書込も remote 適用も行わない。
-  // emit は plan.dryRun で既に非書込だが、record/apply は dryRun を見ないため runSetup 側で封鎖する。
   if (!args.dryRun) {
     recordSetupState({ phase, decidedAt: deps.now(), decidedBy, signals: scale }, deps);
   }
@@ -966,9 +958,6 @@ export async function runSetupAsync(args: SetupArgs, deps: SetupDeps): Promise<S
     readRegularFileSync,
   );
   const runtimeSnapshot = captureRuntimeTree(args.consumerRuntime.identity.runtime_root);
-  // Admission and publication happen before setup emits any consumer files.
-  // A denied/failed runtime must not leave a seemingly-installed wrapper or
-  // setup state behind for the CLI to discover.
   try {
     const consumerRuntime = await installConsumerRuntimeFromSetup(args.consumerRuntime);
     if (!consumerRuntime.result.ok) throw consumerRuntimeInstallFailure(consumerRuntime.result);
