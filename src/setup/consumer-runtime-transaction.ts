@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { migrateCanary7Hooks } from "./consumer-claude-guard-migration.ts";
+import { assertConsumerSettingsPreflight } from "./consumer-settings-preflight.ts";
 import {
   type ConsumerNodeRuntimeIdentity,
   renderConsumerNodeWrapper,
@@ -263,6 +264,16 @@ export function createConsumerRuntimeOnlyInstaller<TSnapshot>(ports: {
     ports.assertSetupRuntimeRoot(input.identity, repoRoot);
     const launcher = captureRuntimeLauncher(repoRoot).launcher;
     if (!launcher) throw new Error("consumer_runtime_setup_snapshot:launcher");
+
+    // Validate both consumer settings before runtime publication or hook migration.
+    assertConsumerSettingsPreflight(repoRoot, (path) => {
+      try {
+        return readFileSync(join(repoRoot, path), "utf8");
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+        throw new Error(`${path}: settings unreadable`);
+      }
+    });
 
     const consumerRuntime = await ports.installConsumerRuntimeFromSetup({ ...input, fault });
     if (!consumerRuntime.result.ok) throw consumerRuntimeInstallFailure(consumerRuntime.result);
