@@ -82,4 +82,4 @@ source checkout への setup artifact refresh は、consumer 向けの任意フ�
 
 この除外は初回 setup、同版 replay、版上げ、戻しで共通にする。すでに source checkout に存在する file は削除・変更しない。通常 consumer では4件を現在の setup と refresh の規則どおり生成し、他の生成資産も従来の規則で refresh する。`.gitignore` block の更新も4経路で同じ source 判定を使い、管理 block 外の利用者行を保持する。
 
-試験の入力・期待値は対の L7 文書 §1 に置き、ここでは実行順だけを定める。U-SHOOK-007a と 007b は別 fixture。007b は同じ consumer root 上で初回 install を1回行った後、同版 replay を1回だけ行う。008a と 008b も別 fixture。008b 自体は同じ root で runtime update を1回、その後 rollback を1回行う。通常 consumer の hook 回帰は `U-SHOOK-003` / `004` と既存 `U-CICONS-019` を共有する。
+U-SHOOK-007a / 007b / 008a / 008b / 009 の実行順・入力・期待値は対の L7 文書 §1 を正本とする。通常 consumer の hook 回帰は `U-SHOOK-003` / `004` と既存 `U-CICONS-019` を共有する。
