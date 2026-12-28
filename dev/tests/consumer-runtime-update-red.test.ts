@@ -121,9 +121,10 @@ describe("consumer runtime update Red candidates", () => {
       expect(readFileSync(settings)).toEqual(before);
       expect(runtimeUpdateActivePointer(worktreeRoot).bytes).not.toEqual(Buffer.alloc(0));
     } finally {
-      execFileSync("git", ["worktree", "remove", "--force", worktreeRoot], {
-        cwd: testCase.consumerRoot,
-      });
+      if (existsSync(worktreeRoot))
+        execFileSync("git", ["worktree", "remove", "--force", worktreeRoot], {
+          cwd: testCase.consumerRoot,
+        });
       removeRuntimeUpdateFixtureTree(testCase.root);
     }
   });
