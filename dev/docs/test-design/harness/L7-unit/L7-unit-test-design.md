@@ -2846,3 +2846,24 @@ oracle の詳細 (入力・期待・殺す mutation) と既存 oracle の改訂�
 
 上表の ID は backtick 無し表記である。候補台帳への再掲ではなく専用文書への参照であり、U-VMSRC-009 の一意性検査の対象外とする。
 正規 `U-AGBOUND-*` へ全36件を昇格した。`design-protection-diff-gate.md` §10.3 の三段階 (登録 + Red、src/ を含まない昇格、実装 PR) に従い、Red PR #1066 の後に正式宣言とテスト引用を同期した。実装と `it.fails` の解除は後続の別 PR で行う。
+
+## 外部ツール結果の取込口 (Issue #3207 項目 1) — pair-freeze 候補
+
+> ペア = `dev/docs/design/harness/L6-function-design/function-spec.md` の「2026-12-28 外部ツール結果の取込口 追補」(status: draft)。`CANDIDATE-*` は未 freeze の候補であり、実テストの citation としては数えない。各 ID は実装 PR の開始時に、期待 finding と exit で実際に失敗する Red test を足してから正式 ID へ昇格する。
+
+fixture は temp の repo と、一時的な harness DB (`:memory:` または temp path) を使う。`.ut-tdd/harness.db` は読まない。
+
+| 候補 ID | 入力 | 期待 | 殺す mutation |
+| --- | --- | --- | --- |
+| `CANDIDATE-U-EXTFIND-001` | SARIF 2.1.0 の 1 run に 2 result (`error` と `warning`)。`path` は `src\a.ts` | `ok=true`、2 件。severity は `error` / `warn`、path は `src/a.ts` に正規化。id は `sourceKind:sourceRunId:連番` の形。書いたファイルを `collectVerificationEvidenceProjection` に渡すと `external_tool_findings` が 2 行 | path の区切りを正規化しない / id が実行ごとに変わる / severity を取り違える |
+| `CANDIDATE-U-EXTFIND-002` | SARIF の `level` 欠落、`note`、`none` の各 result | 欠落は `warn` (SARIF の既定値)、`note` と `none` は `info` | 欠落を `info` にする / `none` を `warn` にする |
+| `CANDIDATE-U-EXTFIND-003` | JSON で (a) 配列、(b) `{ "findings": [...] }`、(c) `runs` も `findings` も無い object | (a)(b) は `ok=true`。(c) は `no_results_container` で exit 2 | 配列形だけを受け付ける / 形の誤りを空の成功にする |
+| `CANDIDATE-U-EXTFIND-004` | path が `/etc/x`、`C:/x`、`file:///x`、`../x` のいずれか。1 行だけを混ぜ、他は正常 | `path_outside_repo` で `ok=false`、`records` は空、ファイルは書かない (exit 1) | 1 行だけ落として残りを書く / 絶対 path を repo 相対として通す |
+| `CANDIDATE-U-EXTFIND-005` | JSON の `severity` が `fatal`、または SARIF の `level` が `fatal` | `unknown_severity` で `ok=false`、ファイルは書かない (exit 1)。collect の既定の `warn` に黙って丸めない | 未知の severity を `warn` に丸める |
+| `CANDIDATE-U-EXTFIND-006` | (a) `--format` が `xml`、(b) JSON 構文が壊れている、(c) `--input` が存在しない | いずれも exit 2。ファイルは書かない | 入力の誤りを exit 0 や exit 1 にする / 途中まで書く |
+| `CANDIDATE-U-EXTFIND-007` | 同じ `source-kind` と `source-run-id` で取込を 2 回。2 回目は内容を変える | ファイルは 1 本のまま、2 回目の内容で上書き。`db rebuild` 後の `external_tool_findings` は 2 回目の件数 (増えない) | 追記して重複させる / 古い内容が残る |
+| `CANDIDATE-U-EXTFIND-008` | 取込後に `rebuildHarnessDb` を 2 回続けて呼ぶ | 2 回とも `external_tool_findings` が同じ行数と同じ内容で残る。DB へ直接書く実装ならこの試験で 2 回目に 0 件になる | DB 直書きの実装を通す (rebuild の全削除を見逃す) |
+| `CANDIDATE-U-EXTFIND-009` | SARIF の `message` に `token=...` のような機微らしい文字列を入れる。別に `path` が機微らしい行 | `message` の文字列はファイルにも DB 行にも現れない。機微らしい `path` の行は `assertNoSensitivePayload` で拒否 (exit 1)、ファイルは書かない | message を保存する / 取込時の検査を rebuild 時まで遅らせる |
+| `CANDIDATE-U-EXTFIND-010` | `.ut-tdd/external-findings/` に壊れた JSON (構文不正) と正常な JSON を 1 件ずつ置いて rebuild。加えて、正常な方の `findings[]` の 1 要素から `id` を消した file を別に置いた試験。ディレクトリ自体が無い repo でも rebuild | 観測は 3 つ。(a) rebuild は `ok=true` で完了し、`external_tool_findings` には正常な file の行だけがあり、壊れた file と欠けた要素の行は 0 件。(b) `collectVerificationEvidenceProjection` の戻り値の `findings` に `invalid-evidence` が出る (rebuild の結果の `findings` は見ない。`RebuildHarnessDbResult` の型は変えない)。(c) ディレクトリが無い場合は行 0 件で rebuild は従来どおり成功 | 壊れた 1 件で全体を失敗させる / 欠けた要素を黙って通す / 無いディレクトリで rebuild を落とす (既存の rebuild 試験の回帰) / rebuild の結果に `invalid-evidence` を載せるよう型を広げる |
+| `CANDIDATE-U-EXTFIND-011` | 1 件の取込を、`src/` と `tests/` を含む大きめの temp repo で実行 | 読むのは入力ファイルと出力先だけ。リポジトリ内のソースを走査しない (導入先の規模で費用が変わらない) | 全体走査を入れる / 入力以外のファイルを読む |
+| `CANDIDATE-U-EXTFIND-012` | (a) JSON 入力の `findings` の要素から `finding_type` を消す、(b) 同じく `id` を消す (JSON の `id` は省略可なので、この試験は書き出し後の file の検証に当てる)。書き出し後の file で、`findings[]` の要素から `source_kind` を消した file を `collectVerificationEvidenceProjection` に渡す | (a) は `missing_required_field` で `ok=false`、exit 1、ファイルは書かない。(b) 取込口は `id` を連番で補うので、書き出した file は 4 項目が揃う。欠けた file は、取込口を通さない手作りの場合に限り、collect が行を作らず `invalid-evidence` を返す | 欠けた要素を書き出す / JSON の `finding_type` 欠落を exit 0 にする / 4 項目のうち 1 つでも欠けた状態で `ok=true` にする |

@@ -2778,3 +2778,93 @@ spec:
 ```
 
 VMS-015 は工程 live state と固定4段 SessionStart digest の L6 設計契約である。
+
+## 2026-12-28 外部ツール結果の取込口 追補 (Issue #3207 項目 1、status: draft)
+
+この追補は、既製のツールの結果 (SARIF 2.1.0 または単純な JSON) を `external_tool_findings` へ載せる取込口の関数契約を定める。status は draft であり、実装はまだ無い。対になる L7 候補は `dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md` の「外部ツール結果の取込口 (Issue #3207 項目 1)」節 (`CANDIDATE-U-EXTFIND-001`〜`012`) である。
+
+### §1 目的と範囲
+
+- 導入先のコードに既製のツール (lint、SAST、未使用コード検出など) を当てた結果を、harness の DB で照会できるようにする。取込口は 1 つだけ作る。
+- ツールごとの起動、probe、正規化は作らない。PO 決定 (IMP-131) に従い、adapter は core の catalog にせず、取込結果の形だけを決める (IMP-131 の節は `dev/docs/design/harness/L6-function-design/module-drift.md` の「tool adapter のスコープ」を参照)。
+- 取込は 1 回 1 ファイルの処理であり、リポジトリ全体を走査しない。大きなリポジトリでも取込の費用はファイル 1 つ分で済む。
+- 文書の状態: review が終わるまで、この文書と対の L7 の front matter を `status: draft` にする。確定は、本文を変えずに status の行だけを戻す commit で行う (`dev/docs/governance/operating-rules-review-merge.md`)。
+
+### §2 入力と出力
+
+- 目標の CLI (未実装): `ut-tdd db ingest-findings --format sarif|json --input <path> --source-kind <kind> --source-run-id <id> [--json]`。登録は既存の `db` 配下 (`registerDbStatusCommand` と同じ形、`src/cli/db-status.ts:1-6`、`src/cli.ts:1352-1355`) とする。
+- 入力 SARIF: `runs[].results[]` を読む。各 result から `ruleId`、`level`、`message` (保存しない)、`locations[0].physicalLocation.artifactLocation.uri` の先頭 1 件だけを使う。他の項目 (`rules` のメタ、`fingerprints`、`codeFlows`) は読まない。
+- 入力 JSON: 配列、または `{ "findings": 配列 }` を受け付ける。要素は `finding_type` (必須)、`severity` (`error` / `warn` / `info`、省略可)、`path` (省略可)、`id` (省略可) を持つ。
+- 出力: `.ut-tdd/external-findings/<source-kind>-<source-run-id>.json` に 1 ファイルを書く。出力先を `.ut-tdd/evidence/` の外にする理由は §4 の末尾に書く。中身は `verification-evidence-v1` と同じ `schema_version`、`evidence_path`、`findings[]` の形である。同じ `source-kind` と `source-run-id` の再取込はファイルを上書きする (冪等)。
+- DB へは直接書かない。投影は `db rebuild` の中で行う (§5)。
+
+### §2a 取込 file の契約 (collect が読む形)
+
+`collectVerificationEvidenceProjection` (`src/lint/relation-graph-evidence.ts:217`) が読む項目を、取込 file の契約として次に定める。書き出し側はこの形を必ず満たし、取込時に全要素を検証する。
+
+- top-level: `schema_version` は文字列 `"verification-evidence-v1"` (完全一致)。`evidence_path` は file 自身の repo 相対 path (空でない文字列) で、`source-kind` と `source-run-id` から決まる `.ut-tdd/external-findings/<source-kind>-<source-run-id>.json` を、書き出す前に入れる。`findings` は配列。
+- `findings[]` の各要素: `id`、`source_run_id`、`source_kind`、`finding_type` の 4 つが必須で、どれも空でない文字列。`severity` は `error` / `warn` / `info` のいずれか (書き出し時は必ず明示する)。`path` は省略可。
+- 理由: `projectFinding` (`src/lint/relation-graph-evidence.ts:191-215`) は必須の 4 項目のどれかが欠けると行を作らず `invalid-evidence` を返す。その行は DB に入らず、rebuild の結果にも出ない (§7)。欠けた行が黙って消えることを防ぐため、1 要素でも欠ければ file を書かずに拒否する (exit 1、理由 `missing_required_field`)。
+
+### §3 失敗時の動作と終了コード
+
+| 終了コード | 場合 | 動作 |
+| --- | --- | --- |
+| 0 | 取込成功 | ファイルを書き、書いた path と件数を出す |
+| 1 | 行の検証で拒否 (`path_outside_repo`、`unknown_severity`、`missing_required_field` (§2a の 4 項目のどれかが無い)、`sensitive_value` (機微らしい値を含む)) | 1 行でも拒否があれば全体を拒否し、何も書かない。拒否理由を行ごとに出す |
+| 2 | 使い方や入力の誤り (未知の `--format`、`--input` が読めない、構文不正、`runs` や `findings` 配列が無い) | 何も書かない |
+
+- 終了コードは既存の規約に合わせる。使い方の誤りは 2 (`src/cli/db-status.ts:15`)、拒否は 1 (`src/cli.ts:1377` 付近の `db rebuild` の拒否)。
+- `path` は repo 相対で `/` 区切りに正規化する。絶対 path、`file:` で始まる uri、ドライブ文字、`..` を含む path は拒否する。
+- 拒否の基準は、取込時に既存の `assertNoSensitivePayload` (`src/state-db/sqlite-projection-store.ts:172`) を各行に通すことで決める。rebuild 時にだけ失敗させない。この関数は違反で throw するため、取込口では行ごとに catch して `sensitive_value` の拒否に変換する。理由には値そのものを含めず、列名だけを出す (`:193` の既存の文言と同じ)。
+
+### §4 既存の関数の再利用箇所
+
+| 用途 | 再利用する既存の箇所 | 新設するもの |
+| --- | --- | --- |
+| 行の形と severity の正規化 | `ExternalToolFindingProjectionRow` (`src/lint/relation-graph-evidence.ts:46-57`)、`projectFinding` (`:191`) の必須項目 `id` `source_run_id` `source_kind` `finding_type` | SARIF / JSON の正規化 (純関数 1 つ) |
+| 取込ファイルから行を作る | `collectVerificationEvidenceProjection` (`:217`)。src 内の本番 caller は 0 件のため、この取込口が初めての caller になる | — |
+| 投影 | `rebuildHarnessDb` の入力 `verificationEvidence` (`src/state-db/projection-writer.ts:116`、関数本体 `:1754`)。`projectVerificationEvidence` (`:795`) は export されていないので直接呼ばない | rebuild の既定 loader 1 つ。`defaultRelationGraphProjection` (`:855`) と同じ形で、`verificationEvidence` が無いとき `.ut-tdd/external-findings/` を読む |
+| 行の書き込み、列の除去、機微情報の拒否 | `recordProjectionEvent` (`:325`) → `normalizeRow` (`src/state-db/sqlite-projection-store.ts:163-169`) → `assertNoSensitivePayload` (`:172`) | — |
+| テーブル | `external_tool_findings` (`src/schema/harness-db-tables-graph.ts:224-237`)。変更しない | — |
+
+- 使わない: `saveVerificationEvidence` (`src/lint/verification-profile.ts:162`)。この関数は record を `payload` の中に包むが、`collectVerificationEvidenceProjection` は top-level の `findings` と `evidence_path` を読むため、形が合わない。
+- 新規に作るのは、正規化の純関数 1 つ、ファイルへの書き込み 1 つ、rebuild 用の読み込み 1 つ、CLI の登録 1 つである。どれも引数は 3 個以内とする。
+- 出力先を `.ut-tdd/external-findings/` にし、`.ut-tdd/evidence/` を使わない。理由は graph の loader にある。`src/graph/loader.ts:428` は `.ut-tdd/evidence/` を `walkJson` で走査し、見つかった `.json` をすべて `addDesignDocIfAbsent` (`:227-239`) で `designDocs` に積む。`designDocs` は relation graph の `kind: "design"` の node になる (`src/lint/relation-graph.ts:153`)。取込 file は設計文書ではなく、取込のたびに 1 件ずつ増えるため、これを design node として数えると graph が実行回数で膨らむ。`loader.ts` が `.ut-tdd/` を走査するのは `review` (`:409`)、`audit` (`:415`)、`memory` (`:422`)、`evidence` (`:428`) の 4 箇所だけで、新しい dir は含まれない。既存の verification evidence は従来どおり `evidence/` に残り、graph への影響は変わらない。
+
+関数の契約 (目標):
+
+| 関数 | signature | 前提 | 事後 | invariant | oracle |
+| --- | --- | --- | --- | --- | --- |
+| `normalizeExternalFindings` | normalizeExternalFindings(input: { format: "sarif" \| "json"; text: string; sourceKind: string; sourceRunId: string }) => { ok: boolean; records: ExternalFindingsRecord[]; refusals: { index: number; reason: string }[] } | `text` は読み込み済みの内容。 | `ok=true` なら全行が有効。`ok=false` なら `records` は空。 | 同じ入力からは同じ `id` を返す (id は `sourceKind:sourceRunId:連番` で決める)。`message` 本文を返さない。§2a の 4 項目が全要素に揃うまで `ok=true` にしない。 | CANDIDATE-U-EXTFIND-001〜006、012 |
+| `writeExternalFindingsEvidence` | writeExternalFindingsEvidence(repoRoot: string, record: ExternalFindingsRecord) => string | `record` は `normalizeExternalFindings` が `ok=true` で返した 1 件。 | 上書きで 1 ファイル書き、repo 相対の path を返す。 | `message` の内容を含まない。ファイル名の文字は安全な集合に限る。 | CANDIDATE-U-EXTFIND-007、009 |
+| `loadExternalFindingsEvidence` | loadExternalFindingsEvidence(repoRoot: string) => unknown[] | — | ディレクトリが無ければ `[]`。ファイル名順に読む。読めない JSON の要素は `schema_version` を持たない形で返し、`collectVerificationEvidenceProjection` の `invalid-evidence` で止める。 | 有効なファイルの行だけが投影される。読めないファイルは行を作らない。 | CANDIDATE-U-EXTFIND-008、010、011 |
+
+### §5 DB 直書きにしない理由
+
+- `external_tool_findings` は `REBUILD_PERSISTENT_TABLES` に入っていない (`src/state-db/sqlite-projection-rebuild.ts:4-10`)。`db rebuild` は非永続テーブルを全件削除する (`:13-17`、`rebuildHarnessDb` の `truncateProjectionTables` は `projection-writer.ts:1786`)。
+- そのため、CLI が DB に直接書いた行は次の `db rebuild` で消える。永続テーブルに加える案は schema と永続化の規則を変えるので、この追補では採らない。
+- 取込結果はファイルとして残し (`.ut-tdd/` の生成 state、既存の evidence と同じ置き場)、DB は rebuild のたびにファイルから再投影する。
+
+### §5a 手で編集された file と rebuild の失敗
+
+- 既存の動作 (コードの読みで確認): `rebuildHarnessDb` は migrate、truncate、再投影を 1 つの `runSqliteTransaction` で行う (`src/state-db/projection-writer.ts:1781-1783`)。投影の各行は `recordProjectionEvent` (`:325`) → `SqliteProjectionStore.record` (`src/state-db/sqlite-projection-store.ts:43`) → `normalizeRow` (`:163-169`) → `assertNoSensitivePayload` (`:172`) の順に通る。違反で throw すると `runSqliteTransaction` が `ROLLBACK` して再 throw する (`src/state-db/sqlite-transaction.ts:21-24`)。したがって rebuild 全体が失敗し、DB は直前に commit された状態のまま残る。`rebuildHarnessDb` は `ok: false` を返さずに例外を投げ、CLI の `db rebuild` も捕まえないため、利用者には例外の表示と 0 以外の終了コードとして見える。テーブルが空になることは無い。
+- 手で編集された file に機微らしい値が入っていた場合の扱い: この既存の fail-close を変えない。file を 1 本だけ飛ばして残りを投影すると、行が黙って消えるため採らない。エラーは `secret-like value is not allowed in harness.db ... : <列名>` の形で列名だけを示し、値は出さない。file の path は出ないため、運用者は取込をやり直すか該当 file を消してから `db rebuild` を実行する。
+- 壊れた JSON (構文不正、`schema_version` 欠落) は、既存の collect の挙動どおり行を作らない (CANDIDATE-U-EXTFIND-010)。機微値は fail-close、壊れた JSON は行が入らないだけ、と扱いを分けるのは意図どおりである。壊れた file はそもそも取込時の検証 (§2a、§3) で作られない前提に立つ。
+- 検証の状況: 本追補の作成時点では worktree に node_modules が無く、Vitest も使えないため、上の動作は file:line の読みで確かめた。実装 PR では CANDIDATE-U-EXTFIND-010 と、rebuild 失敗後に DB が直前の状態のままであることを試験で確かめる。
+
+### §6 最小案の決定
+
+- 採用: ファイルへの取込と、rebuild 時の読み込み。新規の要素は 4 つで、既存の関数を多く再利用する。
+- 不採用 1: CLI が DB に直接書く。最短だが §5 の理由で rebuild により消える。
+- 不採用 2: 永続テーブルを新設する。schema 変更になり、この取込口の範囲を超える。
+- 採用の理由: rebuild で消えない。新しい検査、doctor の項目、gate を増やさない。ファイル 1 つだけを読むので大きなリポジトリでも費用が変わらない。
+
+### §7 対象外
+
+- ツールの起動 (knip、semgrep、shellcheck、actionlint など) はしない。取込口だけを作る。
+- doctor への配線や fail-close の gate 化はしない。取込結果の判定は別の Issue で扱う。
+- SARIF の `rules` のメタ、`fingerprints`、`codeFlows` は読まない。`locations` は先頭 1 件だけを使う。
+- 既存の分の控え (Issue #3207 項目 2、`code-size`)、`audit quality` の走査範囲 (項目 3)、循環検出の `.tsx` と `paths` 対応 (項目 4) は、この追補の対象外であり、別の節で扱う。
+- 数十 MB を超える入力の stream 処理はしない。`JSON.parse` で一括に読む。サイズの上限は設けない。導入先で必要になったら後続で決める。
+- 決定 (前回の未確認を解消): loader が返す `invalid-evidence` finding は `RebuildHarnessDbResult.findings` に載せない。確認したところ、`rebuildHarnessDb` は `findings: []` を固定で返し (`src/state-db/projection-writer.ts:1862`)、型 `string[]` (`:131`) を広げない。壊れた file の理由は、取込口の拒否 (§3) と、`collectVerificationEvidenceProjection` の戻り値の `findings` (試験で直接観測する) に残る。rebuild の結果からは見えない点は既知の制約として残し、結果へ載せるかどうかは後続の Issue で決める。
