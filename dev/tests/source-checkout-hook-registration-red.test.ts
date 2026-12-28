@@ -1,0 +1,249 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { checkSetupSmoke } from "../../src/doctor/setup-smoke.ts";
+import { CODEX_REQUIRED } from "../../src/lint/codex-hook-adapter-policy.ts";
+import {
+  guardBootstrapHookArgs,
+  REQUIRED,
+  type RequiredProjectHookId,
+  wrapperHookArgs,
+} from "../../src/lint/project-hook.ts";
+import { emitSetup, planSetup } from "../../src/setup/index.ts";
+import { BUILTIN_GITHUB_TEMPLATES } from "../../src/setup/templates.ts";
+import { mockDeps } from "./support/setup-test-helpers.ts";
+
+const roots: string[] = [];
+type CodexRequiredHookId = (typeof CODEX_REQUIRED)[number]["id"];
+const claudePath = join(".claude", "settings.json");
+const codexPath = join(".codex", "hooks.json");
+const promptHook = {
+  type: "command",
+  command: 'node "$(git rev-parse --show-toplevel)/src/runtime/codex-model/prompt-hook.ts"',
+  timeout: 60,
+  statusMessage: "codex lane: latest model notice (fail-open)",
+};
+
+function createFixture(options: {
+  readonly source: boolean;
+  readonly existing?: Readonly<Record<string, string>>;
+  readonly interactive?: boolean;
+  readonly confirm?: () => boolean;
+}) {
+  const root = mkdtempSync(join(tmpdir(), "ut-tdd-source-hook-red-"));
+  roots.push(root);
+  if (options.source) {
+    writeFileSync(
+      join(root, "package.json"),
+      JSON.stringify({ name: "ut-tdd", utTdd: { artifactProfile: "source" } }),
+    );
+  }
+  const deps = mockDeps({
+    repoRoot: root,
+    templates: BUILTIN_GITHUB_TEMPLATES,
+    isInteractive: options.interactive ?? false,
+    confirm: options.confirm ?? (() => false),
+  });
+  for (const [path, content] of Object.entries(options.existing ?? {}))
+    deps.files.set(join(root, path), content);
+  const run = () => emitSetup(planSetup("0-A", { dryRun: false }), deps.templates, deps);
+  const text = (path: string) => deps.files.get(join(root, path)) ?? "";
+  return {
+    deps,
+    run,
+    text,
+    smoke: () => checkSetupSmoke(deps),
+  };
+}
+
+function claudeSourceConfig(exclude: readonly RequiredProjectHookId[] = []) {
+  const hooks: Record<string, unknown[]> = {};
+  for (const required of REQUIRED) {
+    if (exclude.includes(required.id)) continue;
+    const entry = {
+      ...(required.matcher ? { matcher: required.matcher } : {}),
+      hooks: [
+        {
+          type: "command",
+          command: "node",
+          args: [...required.sourceArgs],
+          timeout: required.timeoutSeconds,
+          ...(required.onFailure ? { onFailure: required.onFailure } : {}),
+          ...(required.asyncRewake ? { asyncRewake: true } : {}),
+        },
+      ],
+    };
+    const eventEntries = hooks[required.event] ?? [];
+    eventEntries.push(entry);
+    hooks[required.event] = eventEntries;
+  }
+  return { hooks };
+}
+
+function codexCommand(args: readonly string[]) {
+  const [entry, ...rest] = args;
+  return `node "$(git rev-parse --show-toplevel)/${entry}"${rest.length ? ` ${rest.join(" ")}` : ""}`;
+}
+
+function codexSourceConfig(exclude: readonly CodexRequiredHookId[] = []) {
+  const hooks: Record<string, unknown[]> = {};
+  for (const required of CODEX_REQUIRED) {
+    if (exclude.includes(required.id)) continue;
+    const entry = {
+      ...(required.matcher ? { matcher: required.matcher } : {}),
+      hooks: [{ type: "command", command: codexCommand(required.sourceArgs), timeout: 60 }],
+    };
+    const eventEntries = hooks[required.event] ?? [];
+    eventEntries.push(entry);
+    hooks[required.event] = eventEntries;
+  }
+  hooks.UserPromptSubmit = [{ hooks: [promptHook] }];
+  return { hooks };
+}
+
+function claudeWrapper(id: RequiredProjectHookId) {
+  const args =
+    id === "agent-guard" || id === "work-guard" ? guardBootstrapHookArgs(id) : wrapperHookArgs(id);
+  const required = REQUIRED.find((entry) => entry.id === id);
+  if (!required) throw new Error(`missing Claude hook fixture: ${id}`);
+  return {
+    ...(required.matcher ? { matcher: required.matcher } : {}),
+    hooks: [
+      { type: "command", command: "node", args: [...args], timeout: required.timeoutSeconds },
+    ],
+  };
+}
+
+function hookEntries(raw: string) {
+  const parsed = JSON.parse(raw) as {
+    hooks?: Record<string, { hooks?: { command?: string; args?: string[] }[] }[]>;
+  };
+  return Object.values(parsed.hooks ?? {}).flatMap((entries) =>
+    entries.flatMap((entry) => entry.hooks ?? []),
+  );
+}
+
+function wrapperEntryCount(raw: string) {
+  return hookEntries(raw).filter((hook) =>
+    `${hook.command ?? ""} ${(hook.args ?? []).join(" ")}`.includes(".ut-tdd/bin/ut-tdd.mjs"),
+  ).length;
+}
+
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+describe("source checkout hook registration", () => {
+  it.fails("U-SHOOK-001: preserves complete source registrations without adding consumer wrappers", () => {
+    const fixture = createFixture({
+      source: true,
+      existing: {
+        [claudePath]: JSON.stringify(claudeSourceConfig()),
+        [codexPath]: JSON.stringify(codexSourceConfig()),
+      },
+    });
+    const before = [fixture.text(claudePath), fixture.text(codexPath)];
+
+    fixture.run();
+
+    expect([fixture.text(claudePath), fixture.text(codexPath)]).toEqual(before);
+    expect(wrapperEntryCount(fixture.text(claudePath))).toBe(0);
+    expect(wrapperEntryCount(fixture.text(codexPath))).toBe(0);
+    expect(fixture.smoke().ok).toBe(true);
+    expect(JSON.parse(fixture.text(claudePath)).hooks.Stop).toHaveLength(2);
+    expect(JSON.parse(fixture.text(codexPath)).hooks.UserPromptSubmit).toEqual([
+      { hooks: [promptHook] },
+    ]);
+  });
+
+  it.fails("U-SHOOK-002: adds only missing responsibilities and is byte-stable on replay", () => {
+    const claude = claudeSourceConfig(["agent-guard", "session-start", "session-summary"]);
+    const codex = codexSourceConfig(["session-start", "session-summary"]);
+    const claudePreToolUse = claude.hooks.PreToolUse ?? [];
+    claudePreToolUse.unshift(claudeWrapper("agent-guard"));
+    claude.hooks.PreToolUse = claudePreToolUse;
+    const fixture = createFixture({
+      source: true,
+      existing: { [claudePath]: JSON.stringify(claude), [codexPath]: JSON.stringify(codex) },
+    });
+
+    fixture.run();
+    const afterFirst = [fixture.text(claudePath), fixture.text(codexPath)];
+    fixture.run();
+
+    expect(wrapperEntryCount(afterFirst[0] ?? "")).toBe(3);
+    expect(wrapperEntryCount(afterFirst[1] ?? "")).toBe(2);
+    expect([fixture.text(claudePath), fixture.text(codexPath)]).toEqual(afterFirst);
+    expect(fixture.smoke().ok).toBe(true);
+  });
+
+  it("U-SHOOK-003: fills absent source settings and stays stable after the second setup", () => {
+    const missing = createFixture({ source: true });
+    missing.run();
+    const afterFirst = [missing.text(claudePath), missing.text(codexPath)];
+    missing.run();
+    expect(wrapperEntryCount(afterFirst[0] ?? "")).toBeGreaterThan(0);
+    expect(wrapperEntryCount(afterFirst[1] ?? "")).toBeGreaterThan(0);
+    expect([missing.text(claudePath), missing.text(codexPath)]).toEqual(afterFirst);
+
+    const emptyHooks = createFixture({
+      source: true,
+      existing: {
+        [claudePath]: JSON.stringify({ hooks: {} }),
+        [codexPath]: JSON.stringify({ hooks: {} }),
+      },
+    });
+    emptyHooks.run();
+    expect(emptyHooks.smoke().ok).toBe(true);
+  });
+
+  it("U-SHOOK-004: keeps source-only hooks outside source checkouts unsupported", () => {
+    const ordinary = createFixture({
+      source: false,
+      existing: {
+        [claudePath]: JSON.stringify(claudeSourceConfig()),
+        [codexPath]: JSON.stringify(codexSourceConfig()),
+      },
+    });
+    expect(ordinary.smoke().ok).toBe(false);
+
+    const standard = createFixture({ source: false });
+    standard.run();
+    expect(standard.smoke().ok).toBe(true);
+
+    const partial = createFixture({
+      source: false,
+      existing: {
+        [claudePath]: JSON.stringify({ hooks: { Stop: [claudeWrapper("session-summary")] } }),
+      },
+    });
+    const before = partial.text(claudePath);
+    partial.run();
+    expect(partial.text(claudePath)).toBe(before);
+  });
+
+  it.fails("U-SHOOK-005: preserves source and user hooks when interactive overwrite is accepted", () => {
+    const claude = claudeSourceConfig() as { hooks: Record<string, unknown[]> };
+    claude.hooks.UserDefined = [{ hooks: [{ type: "command", command: "npm run lint" }] }];
+    const codex = codexSourceConfig() as { hooks: Record<string, unknown[]> };
+    codex.hooks.UserDefined = [{ hooks: [{ type: "command", command: "npm run lint" }] }];
+    const fixture = createFixture({
+      source: true,
+      existing: { [claudePath]: JSON.stringify(claude), [codexPath]: JSON.stringify(codex) },
+      interactive: true,
+      confirm: () => true,
+    });
+    const before = [fixture.text(claudePath), fixture.text(codexPath)];
+
+    fixture.run();
+
+    expect([fixture.text(claudePath), fixture.text(codexPath)]).toEqual(before);
+    expect(JSON.parse(fixture.text(claudePath)).hooks.UserDefined).toEqual(
+      claude.hooks.UserDefined,
+    );
+    expect(JSON.parse(fixture.text(codexPath)).hooks.UserPromptSubmit).toEqual([
+      { hooks: [promptHook] },
+    ]);
+  });
+});

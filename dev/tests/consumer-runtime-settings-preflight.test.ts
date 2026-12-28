@@ -7,7 +7,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { expect, it, vi } from "vitest";
 import * as setupApi from "../../src/setup/index.ts";
 import { canary7SettingsRaw } from "./support/canary7-claude-settings.ts";
@@ -47,6 +47,7 @@ describe("consumer runtime settings preflight", () => {
       readonly fault?: (barrier: string) => void;
       readonly updateWorktree?: boolean;
       readonly isLinkedWorktree?: boolean;
+      readonly runtimeOnly?: boolean;
       readonly setupDeps?: () => setupApi.SetupDeps;
     },
   ) =>
@@ -59,7 +60,7 @@ describe("consumer runtime settings preflight", () => {
         releaseFixture.releaseDir,
         setupApi.releaseArtifactFileNames(releaseFixture.tag).compiledEsm,
       ),
-      runtimeOnly: true,
+      runtimeOnly: installOptions.runtimeOnly ?? true,
       ...(installOptions.fault ? { fault: installOptions.fault } : {}),
       ...(installOptions.updateWorktree ? { updateWorktree: true } : {}),
       ...(installOptions.isLinkedWorktree ? { isLinkedWorktree: true } : {}),
@@ -332,6 +333,105 @@ describe("consumer runtime settings preflight", () => {
         expect(snapshotRuntimeUpdateTree(consumerRoot)).toEqual(treeBefore);
       },
     });
+  });
+
+  it("U-SHOOK-006: install, update, and replay preflight only the settings paths that will be written", async () => {
+    const claudePath = join(".claude", "settings.json");
+    const codexPath = join(".codex", "hooks.json");
+    const allSettingsPaths = [claudePath, codexPath];
+    const seedSettings = (
+      consumerRoot: string,
+      options: { readonly claude: "legacy" | "installed"; readonly codex: "empty" | "installed" },
+    ) => {
+      const claudeSettings = join(consumerRoot, claudePath);
+      const codexSettings = join(consumerRoot, codexPath);
+      const templates = setupApi.nodeSetupDeps(realpathSync.native(consumerRoot)).templates;
+      const installedClaude = templates["adapter/.claude/settings.json"];
+      const installedCodex = templates["adapter/.codex/hooks.json"];
+      if (installedClaude === undefined || installedCodex === undefined)
+        throw new Error("consumer-settings-template-missing");
+      mkdirSync(dirname(claudeSettings), { recursive: true });
+      mkdirSync(dirname(codexSettings), { recursive: true });
+      writeFileSync(
+        claudeSettings,
+        options.claude === "legacy" ? canary7SettingsRaw : installedClaude,
+        "utf8",
+      );
+      writeFileSync(
+        codexSettings,
+        options.codex === "empty" ? `${JSON.stringify({ hooks: {} }, null, 2)}\n` : installedCodex,
+        "utf8",
+      );
+    };
+    const recordingSetupDeps = (consumerRoot: string, checks: string[]) => {
+      const deps = setupApi.nodeSetupDeps(realpathSync.native(consumerRoot));
+      return {
+        ...deps,
+        assertWritable: (path: string) => {
+          checks.push(relative(consumerRoot, path));
+          deps.assertWritable?.(path);
+        },
+      };
+    };
+    const assertWriteIntent = (
+      checks: string[],
+      written: readonly string[],
+      expectedPaths: readonly string[],
+    ) => {
+      expect([...new Set(checks)].sort()).toEqual([...expectedPaths].sort());
+      expect(written.filter((path) => allSettingsPaths.includes(path)).sort()).toEqual(
+        [...expectedPaths].sort(),
+      );
+    };
+
+    const initialCase = copyRuntimeUpdateInstallerCase(fixture);
+    try {
+      seedSettings(initialCase.consumerRoot, { claude: "legacy", codex: "installed" });
+      const checks: string[] = [];
+      const result = await installRuntime(fixture, {
+        consumerRoot: initialCase.consumerRoot,
+        runtimeOnly: false,
+        setupDeps: () => recordingSetupDeps(initialCase.consumerRoot, checks),
+      });
+      expect(result.status).toBe("installed");
+      if (result.status === "installed")
+        assertWriteIntent(checks, result.setup.written, [claudePath]);
+    } finally {
+      removeRuntimeUpdateFixtureTree(initialCase.root);
+    }
+
+    let updateChecks: string[] = [];
+    let updateWritten: readonly string[] = [];
+    await runOracle({
+      beforeUpdate: ({ consumerRoot }) =>
+        seedSettings(consumerRoot, { claude: "legacy", codex: "empty" }),
+      installUpdate: async (nextFixture, { consumerRoot }) => {
+        updateChecks = [];
+        const result = await installRuntime(nextFixture, {
+          consumerRoot,
+          setupDeps: () => recordingSetupDeps(consumerRoot, updateChecks),
+        });
+        if (result.status === "installed") updateWritten = result.setup.written;
+        return result;
+      },
+      afterUpdate: () => assertWriteIntent(updateChecks, updateWritten, allSettingsPaths),
+    });
+
+    const replayCase = copyRuntimeUpdateInstallerCase(fixture);
+    try {
+      await installRuntime(fixture, { consumerRoot: replayCase.consumerRoot });
+      seedSettings(replayCase.consumerRoot, { claude: "installed", codex: "empty" });
+      const checks: string[] = [];
+      const result = await installRuntime(fixture, {
+        consumerRoot: replayCase.consumerRoot,
+        setupDeps: () => recordingSetupDeps(replayCase.consumerRoot, checks),
+      });
+      expect(result.status).toBe("already-installed");
+      if (result.status === "already-installed")
+        assertWriteIntent(checks, result.written ?? [], [codexPath]);
+    } finally {
+      removeRuntimeUpdateFixtureTree(replayCase.root);
+    }
   });
 
   it("runtime update permits read-only installed hooks and refuses read-only legacy hooks before publish", async () => {
