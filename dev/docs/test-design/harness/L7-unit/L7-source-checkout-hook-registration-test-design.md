@@ -6,6 +6,7 @@ artifact_type: test_design
 pair_artifact: dev/docs/design/harness/L6-function-design/source-checkout-hook-registration.md
 status: draft
 issue: 961
+owner: PM
 ---
 
 # source checkout の自己導入 hook 登録テスト設計 (Issue #961)

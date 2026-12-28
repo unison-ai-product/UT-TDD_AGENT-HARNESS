@@ -5,6 +5,7 @@ status: draft
 sub_doc: function-spec
 pair_artifact: dev/docs/test-design/harness/L7-unit/L7-source-checkout-hook-registration-test-design.md
 issue: 961
+owner: PM
 ---
 
 # source checkout の自己導入 hook 登録 (Issue #961)
@@ -17,7 +18,7 @@ UT-TDD 本体の source checkout では、既存の source adapter を各責務�
 
 対象は `.claude/settings.json` と `.codex/hooks.json` の UT-TDD hook registration だけ。hook の matcher、処理、timeout、順序、runtime installer と他の generated files は変更しない。
 
-### unit contract (U-SHOOK-001〜006)
+### 単体契約 (U-SHOOK-001〜006)
 
 `mergeHarnessHooks(path: string, existing: string, rendered: string) => string | null` は通常 consumer の既存追記契約を保つ。source / consumer の区別はこの3引数関数へ持ち込まない。source-aware の追加対象算出は `consumerSettingsWritePaths(input: ConsumerSettingsWritePathsInput) => string[]` が `input.repoRoot` から既存 `isHarnessSourceCheckout(repoRoot)` を使って選び、同じ追加結果を preflight と実際の書込みで再利用する。
 
