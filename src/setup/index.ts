@@ -788,7 +788,17 @@ export function emitSetup(plan: SetupPlan, templates: TemplateSet, deps: SetupDe
       // 無音の非対話環境 (CI runner / tool shell) で無限待ちになる)。非対話は既存保護 = skip が
       // 既定 (非破壊導入の invariant、PLAN-L7-361)。
       if (deps.isInteractive !== true || !deps.confirm(`${r.path} は既存です。上書きしますか？`)) {
-        const sourceBytes = deps.readBytes?.(abs);
+        let sourceBytes: Uint8Array | null | undefined;
+        if (
+          r.path === join(".claude", "settings.json") ||
+          r.path === join(".codex", "hooks.json")
+        ) {
+          try {
+            sourceBytes = deps.readBytes?.(abs);
+          } catch {
+            throw new Error(`${r.path}: settings unreadable`);
+          }
+        }
         const merge = sourceBytes ? mergeValidatedHarnessHooks : mergeHarnessHooks;
         const merged = merge(r.path, existing, r.content);
         if (merged !== null) {
