@@ -10,9 +10,9 @@ issue: 961
 
 # source checkout の自己導入 hook 登録テスト設計 (Issue #961)
 
-上位契約は `dev/docs/design/harness/L6-function-design/source-checkout-hook-registration.md`。#3182 の設定 preflight / 書込対象判定と既存 setup tests に接続する。二重状態 cleanup や旧版 rollback の新機能はこの slice の acceptance に含めない。Red file の5ケースには `U-SHOOK-001`〜`U-SHOOK-005` を正式IDとして割り当てる。書込対象和集合の `U-SHOOK-006` は3経路すべてを一つの結果で確認する設計候補で、case-specific Red が揃うまでは正式化しない。新しい baseline は追加しない。
+上位契約は `dev/docs/design/harness/L6-function-design/source-checkout-hook-registration.md`。#3182 の設定 preflight / 書込対象判定と既存 setup tests に接続する。二重状態 cleanup や旧版 rollback の新機能はこの slice の acceptance に含めない。Red file の5ケースと既存 #3182 integration fixture を使う和集合ケースに `U-SHOOK-001`〜`U-SHOOK-006` を正式IDとして割り当てる。新しい baseline は追加しない。
 
-## 1. oracle 候補
+## 1. oracle
 
 | ID | 刺激 | Oracle |
 | --- | --- | --- |
@@ -21,9 +21,9 @@ issue: 961
 | U-SHOOK-003 | source marker 有効で設定 file が無い場合、または既存 file の `hooks` が無い / 空の場合に setup を行う。 | 必要責務に wrapper を追加し、setup-smoke が成功する。source hook が無い状態で wrapper を出さずに成功扱いにしない。setup を連続 2 回実行しても entry 数と bytes は (BOM 除去が発生する場合を除き) 変わらない。 |
 | U-SHOOK-004 | 有効な通常 consumer に source 形式だけの hook 設定を与えて setup-smoke を実行する。別に wrapper 形式の標準 consumer fixture と、wrapper が一部だけある通常 consumer fixture を使う。 | source-only hook は通常 consumer の期待形式を満たさず従来どおり失敗する。標準 wrapper fixture は成功する。wrapper が一部だけある通常導入先には従来どおり何も足さず、既存 `consumer-hook-merge.test.ts` の契約を保つ。 |
 | U-SHOOK-005 | source marker 有効の既存設定に利用者 hook を加え、対話 overwrite 確認へ `y` と答えるケースと不足 responsibility を merge するケースを行う。 | source hook と利用者 hook を wholesale overwrite で消さない。不足分だけが追加され、既存の unrelated fields / entries は残る。全責務が source / wrapper で満たされ追加が無い場合は両 file の bytes が (BOM 除去が発生する場合を除き) 不変。 |
-| CANDIDATE-U-SHOOK-006 | 初回導入 `installThroughSetup`、`update`、同版 replay `replayInstalledConsumerRuntime` の settings preflight write path を記録する。source marker、完全な source hook 設定、部分的な既存 wrapper、不足 hook 設定をそれぞれ使う。別ケースで、旧 hook migration 対象があり、その settings file が書込不能な通常導入先を使う。 | `consumerSettingsWritePaths` の一つの算出結果が preflight と実書込みの両方に使われる。3 経路すべての path は旧 hook 移行が実際に書く file と `consumerSettingsWritePaths` の結果の和集合であり、二 settings 固定 list ではない。旧 hook migration 対象のある書込不能な通常導入先は各経路の公開前 preflight で停止する。source settings は wholesale overwrite 対象外で、既存 wrapper があっても別の不足責務が merge write 対象になる。 |
+| U-SHOOK-006 | 既存 `consumer-runtime-settings-preflight.test.ts` の fixture で、初回導入 `installThroughSetup`、`update`、同版 replay `replayInstalledConsumerRuntime` をそれぞれ通す。移行だけ要る状態、生成設定だけ要る状態、両方要る状態を使い、`assertWritable` の呼出しを記録する。 | 3 経路すべてで、公開前 preflight の書込意図は旧 hook 移行が実際に書く file と `consumerSettingsWritePaths` の結果の和集合である。必要な file は preflight と正常結果の `written` に現れ、不要な file はどちらにも現れない。固定 list へ戻さず、#3182 の既存 runtime fixtures を共用する。 |
 
-`dev/tests/source-checkout-hook-registration-red.test.ts` では現状の `mergeHarnessHooks` の source-aware 判定不足を直接狙う U-SHOOK-001/002/005 を `it.fails` とし、従来の consumer 挙動が正しい U-SHOOK-003/004 は通常の `it` とする。U-SHOOK-006 は #3182 の3経路の和集合をまとめて確認する設計候補のままとし、ここに未実装のRedを混ぜない。
+`dev/tests/source-checkout-hook-registration-red.test.ts` では現状の `mergeHarnessHooks` の source-aware 判定不足を直接狙う U-SHOOK-001/002/005 を `it.fails` とし、従来の consumer 挙動が正しい U-SHOOK-003/004 は通常の `it` とする。U-SHOOK-006 は `dev/tests/consumer-runtime-settings-preflight.test.ts` に置き、#3182 の既存 runtime fixture で3経路の和集合と実際の書込意図を確かめる。
 
 ## 2. 戻し方と受入範囲
 
