@@ -23,6 +23,7 @@ const ports = {
     mergeable: "MERGEABLE" as const,
   }),
   mergePullRequest: () => undefined,
+  getPullRequestChanges: () => [],
   checkBaselineConflict: () => null,
   readHoldFacts: noHoldFacts,
   readPolicyFacts: noPolicyFacts,

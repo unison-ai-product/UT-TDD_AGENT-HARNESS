@@ -682,6 +682,7 @@ export function runMerge(
     readHoldFacts: () => ({ prLabels: [], issues: [], unreadable: [], labelsReadable: true }),
     readPolicyFacts: () => ({ changedPaths: [], statuses: [] }),
     readPocAdmissionFacts: noPocFacts,
+    getPullRequestChanges: () => [],
     getPullRequest: () => ({
       pr: 1559,
       headSha: fixture.headSha,

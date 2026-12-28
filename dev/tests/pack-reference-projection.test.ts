@@ -111,6 +111,19 @@ describe("Pack artifact reference projection", () => {
     );
   });
 
+  it("CANDIDATE-U-PKBIN-028 (regression): 投影が働く Pack の lint は整形と並び順を見ない。投影しない入力では変えない", () => {
+    const pair = { sourcePath: "package.json", artifactPath: "package.json" };
+    const lintOf = (treePaths: string[], pairs: PackArtifactPair[], lint: string) => {
+      const text = JSON.stringify({ name: "fixture", scripts: { lint } });
+      const result = createPackArtifactRenderer({ treePaths, pairs }).render(pair, bytes(text));
+      return result.ok ? JSON.parse(textOf(result.bytes)).scripts.lint : result.reasons;
+    };
+    const moved = [...movedTree, "package.json"];
+    expect(lintOf(moved, movedPairs, `biome check src dev/${T}`)).toBe(`biome lint src ${T}`);
+    expect(lintOf(moved, movedPairs, "biome check src")).toBe("biome check src");
+    expect(lintOf(["package.json"], [pair], `biome check src ${T}`)).toBe(`biome check src ${T}`);
+  });
+
   it("CANDIDATE-U-PKBIN-029: 旧配置と C1 の再入力は構文解析せず bytes をそのまま返す", () => {
     const loadTypeScript = vi.fn(() => {
       throw new Error("the parser must not be loaded");

@@ -212,7 +212,7 @@ for c in 89f32c1b1 909b26c77; do printf '== %s %s\n' "$(git log -1 --format=%cs 
 - 2 を満たしやすい典型は、1 関数内の局所修正と、`src/` 配下の docs・config・テストデータだけの変更である。典型に当たっても 2 の確認は省かない。
 - 2 に触れたときは、同じ PR に Refactor commit を積んで直す。大きな構造変更が要るときは Refactor Issue (ラベル `refactor`) を起票し、PR 本文から指す。
 - PR をまたぐ重複 (複数の PR に分かれて積もった重複や、既存コードとの重複) は、この条件では扱わない。計測で発火する Refactor チケット (#1304 / #1310) が扱う。
-- 判定者: 条件を満たすかは、成果物を書いていない非著者 family の reviewer が判定する。著者の自己申告は根拠にしない。判定は verdict の `REFACTOR:` 欄に書き、`ut-tdd pr merge` は実装 PR で欄が無いか不合格の値なら merge を拒否する (契約は確定済み、実装は #1300 の実装チケットで入れる)。欄の形と gate の規則は `dev/docs/design/harness/L6-function-design/merge-gate-refactor-stage.md` が持つ (本節の条件は gate が機械で判定するものではなく、gate が見るのは判定の記録である)。
+- 判定者: 条件を満たすかは、成果物を書いていない非著者 family の reviewer が判定する。著者の自己申告は根拠にしない。判定は verdict の `REFACTOR:` 欄に書き、開発元の checkout の `ut-tdd pr merge` は実装 PR で欄が無いか不合格の値なら merge を拒否する。欄の形と gate の規則は `dev/docs/design/harness/L6-function-design/merge-gate-refactor-stage.md` が持つ (本節の条件は gate が機械で判定するものではなく、gate が見るのは判定の記録である)。
 - 区別: 実装 PR の中の Refactor commit (Green の後の `refactor:`。`CLAUDE.md` §PR スコープ規律 5 と `product/parts/skills/test-driven-development.md`) と、Refactor mode (独立した作業。`dev/docs/process/modes/refactor.md`) は別のものとして扱う。
 - 大きな構造変更は、Refactor Issue と設計文書に記録する。
 

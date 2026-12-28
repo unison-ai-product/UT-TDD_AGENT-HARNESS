@@ -105,6 +105,7 @@ function run(root: string, getFacts: () => MergeGateFacts = () => facts()) {
     readPolicyFacts: () => ({ changedPaths: [], statuses: [] }),
     readPocAdmissionFacts: noPocFacts,
     getPullRequest: getFacts,
+    getPullRequestChanges: () => [],
     mergePullRequest: () => {
       merged = true;
     },

@@ -80,6 +80,7 @@ describe("review merge custody root normalization", () => {
           readHoldFacts: () => ({ prLabels: [], issues: [], unreadable: [], labelsReadable: true }),
           readPolicyFacts: () => ({ changedPaths: [], statuses: [] }),
           readPocAdmissionFacts: noPocFacts,
+          getPullRequestChanges: () => [],
           getPullRequest: () => facts(),
           mergePullRequest: () => undefined,
           checkBaselineConflict: () => null,

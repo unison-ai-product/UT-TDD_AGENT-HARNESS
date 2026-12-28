@@ -74,6 +74,7 @@ function runMerge(readHoldFacts: GhPrMergePorts["readHoldFacts"] | undefined): {
         isDraft: false,
         mergeable: "MERGEABLE",
       }),
+      getPullRequestChanges: () => [],
       mergePullRequest: () => {
         merges += 1;
       },

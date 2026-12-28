@@ -1,10 +1,12 @@
 import { execFileSync } from "node:child_process";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "../github/gh-command.ts";
+import type { GitChange } from "../github/git-diff.ts";
 import { type PocAdmissionFacts, readPocAdmissionFacts } from "../github/poc-merge-admission.ts";
 import type { HoldFacts } from "./merge-hold.ts";
 import { readGhHoldFacts } from "./merge-hold-github.ts";
 import { type PolicyPrFacts, readGhPolicyFacts } from "./policy-gate-facts.ts";
 import { GIT_TIMEOUT_MS, rethrowGitTimeout } from "./pr-merge-progress.ts";
+import { readPullRequestChanges } from "./refactor-judgement-gate.ts";
 import type { PrObservation } from "./review-dispatch.ts";
 
 export interface MergeGateFacts extends PrObservation {
@@ -36,6 +38,7 @@ export function draftConflictDenyReasons(facts: MergeGateFacts): string[] {
 
 export interface GhPrMergePorts {
   getPullRequest: (pr: number) => MergeGateFacts;
+  getPullRequestChanges: (pr: number) => GitChange[];
   mergePullRequest: (pr: number, headSha: string) => void;
   reconcileMerge?: (pr: number, approvedHead: string) => MergeReconciliation;
   checkBaselineConflict?: (repoRoot: string, headSha: string) => string | null;
@@ -323,6 +326,7 @@ export function createGhPrMergePorts(
   const runGh = dependencies.execFileSync ?? execFileSync;
   return {
     getPullRequest: (pr) => readGhFacts(pr, runGh),
+    getPullRequestChanges: (pr) => readPullRequestChanges(pr, runGh),
     mergePullRequest: (pr, headSha) => {
       runGh("gh", ["pr", "merge", String(pr), "--merge", "--match-head-commit", headSha], {
         stdio: "inherit",
