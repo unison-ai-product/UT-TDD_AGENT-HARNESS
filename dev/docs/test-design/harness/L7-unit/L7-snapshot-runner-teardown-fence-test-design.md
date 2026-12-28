@@ -2,7 +2,7 @@
 layer: L7
 executed_at_layer: L7
 artifact_type: test_design
-status: confirmed
+status: draft
 created: 2026-12-28
 updated: 2026-12-28
 issue: 3015
