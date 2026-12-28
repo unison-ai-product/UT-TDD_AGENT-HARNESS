@@ -571,6 +571,55 @@ describe("consumer runtime update Red candidates", () => {
     });
   });
 
+  it("U-RTUPD-016/017: update rejects invalid UTF-8 and NUL before publish", async () => {
+    for (const [bytes, reason] of [
+      [Buffer.from([0x7b, 0x22, 0xff, 0x7d]), "invalid UTF-8"],
+      [Buffer.from('{"note":"a\0b"}', "utf8"), "NUL byte is not allowed"],
+    ] as const) {
+      let treeBefore = [] as string[];
+      await runOracle({
+        beforeUpdate: ({ consumerRoot }) => {
+          const settings = join(consumerRoot, ".claude", "settings.json");
+          mkdirSync(dirname(settings), { recursive: true });
+          writeFileSync(settings, bytes);
+          treeBefore = snapshotRuntimeUpdateTree(consumerRoot);
+        },
+        expectUpdateError: (error, { consumerRoot, priorPointer }) => {
+          const relativePath = join(".claude", "settings.json");
+          expect(String(error)).toContain(`${relativePath}: ${reason}`);
+          expect(readFileSync(priorPointer.path)).toEqual(priorPointer.bytes);
+          expect(snapshotRuntimeUpdateTree(consumerRoot)).toEqual(treeBefore);
+        },
+      });
+    }
+  });
+
+  it("U-RTUPD-017: same-version replay rejects invalid settings instead of returning already-installed", async () => {
+    const testCase = copyRuntimeUpdateInstallerCase(fixture);
+    try {
+      await installRuntime(fixture, { consumerRoot: testCase.consumerRoot });
+      const settings = join(testCase.consumerRoot, ".claude", "settings.json");
+      mkdirSync(dirname(settings), { recursive: true });
+      writeFileSync(settings, Buffer.from([0x7b, 0x22, 0xff, 0x7d]));
+      const pointerBefore = runtimeUpdateActivePointer(testCase.consumerRoot);
+      const treeBefore = snapshotRuntimeUpdateTree(testCase.consumerRoot);
+      let error: unknown;
+      try {
+        await installRuntime(fixture, {
+          consumerRoot: testCase.consumerRoot,
+          setupDeps: () => setupApi.nodeSetupDeps(realpathSync.native(testCase.consumerRoot)),
+        });
+      } catch (caught) {
+        error = caught;
+      }
+      expect(String(error)).toContain(`${join(".claude", "settings.json")}: invalid UTF-8`);
+      expect(runtimeUpdateActivePointer(testCase.consumerRoot).bytes).toEqual(pointerBefore.bytes);
+      expect(snapshotRuntimeUpdateTree(testCase.consumerRoot)).toEqual(treeBefore);
+    } finally {
+      removeRuntimeUpdateFixtureTree(testCase.root);
+    }
+  });
+
   it("update rejects an unwritable missing generated Codex settings file before publish", async () => {
     let treeBefore = [] as string[];
     await runOracle({

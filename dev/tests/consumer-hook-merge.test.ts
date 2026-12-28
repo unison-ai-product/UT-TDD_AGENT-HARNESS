@@ -27,6 +27,16 @@ import { removeTestTree } from "./support/temp-tree.ts";
 const claudePath = join(".claude", "settings.json");
 const codexPath = join(".codex", "hooks.json");
 const ownHook = { hooks: [{ type: "command", command: "npm run lint" }] };
+type SettingsPreflightInput = {
+  readonly repoRoot: string;
+  readonly readText: (path: string) => string | null;
+  readonly readBytes?: (path: string) => Uint8Array | null;
+  readonly writePaths?: readonly string[];
+  readonly assertWritable?: (path: string) => void;
+};
+const assertSettingsPreflight = assertConsumerSettingsPreflight as unknown as (
+  input: SettingsPreflightInput,
+) => void;
 
 function setup(existing: Record<string, string>) {
   const deps = mockDeps({ templates: BUILTIN_GITHUB_TEMPLATES });
@@ -98,6 +108,80 @@ describe("B09: existing hook settings", () => {
     const before = new Map(deps.files);
     expect(() => emitSetup(planSetup("0-A", { dryRun: false }), deps.templates, deps)).toThrow();
     expect(deps.files).toEqual(before);
+  });
+
+  it("U-RTUPD-016: reports distinct invalid UTF-8 and NUL byte reasons", () => {
+    expect(assertConsumerSettingsPreflight.length).toBe(1);
+    for (const [bytes, reason] of [
+      [Buffer.from([0x7b, 0x22, 0xff, 0x7d]), "invalid UTF-8"],
+      [Buffer.from('{"note":"a\0b"}', "utf8"), "NUL byte is not allowed"],
+    ] as const) {
+      expect(() =>
+        assertSettingsPreflight({
+          repoRoot: "/repo",
+          readText: () => "{}",
+          readBytes: (path) => (path.endsWith(claudePath) ? bytes : null),
+        }),
+      ).toThrow(`${claudePath}: ${reason}`);
+    }
+  });
+
+  it("U-RTUPD-020: rejects live and dangling symlinks before reading their targets", () => {
+    for (const dangling of [false, true]) {
+      const root = mkdtempSync(join(tmpdir(), "ut-settings-link-preflight-"));
+      try {
+        mkdirSync(join(root, ".claude"), { recursive: true });
+        const settings = join(root, claudePath);
+        const target = join(root, dangling ? "missing-target.json" : "settings-target.json");
+        if (!dangling) writeFileSync(target, JSON.stringify({ hooks: { Stop: [] } }));
+        symlinkSync(target, settings, process.platform === "win32" ? "file" : undefined);
+        const reads: string[] = [];
+        expect(() =>
+          assertSettingsPreflight({
+            repoRoot: root,
+            readText: (path) => {
+              reads.push(path);
+              if (path === settings) throw new Error("symlink-target-read");
+              return null;
+            },
+            readBytes: () => null,
+          }),
+        ).toThrow(`${claudePath}: settings target not writable`);
+        expect(reads).not.toContain(settings);
+      } finally {
+        removeTestTree(root);
+      }
+    }
+  });
+
+  it("U-RTUPD-019: rejects unreadable and malformed settings with path-only reasons", () => {
+    expect(() =>
+      assertSettingsPreflight({
+        repoRoot: "/repo",
+        readText: (path) => {
+          if (path.endsWith(claudePath)) throw new Error("FAKE_SECRET_MARKER_READ");
+          return null;
+        },
+      }),
+    ).toThrow(`${claudePath}: settings unreadable`);
+
+    for (const [settings, reason] of [
+      ["[]", "expected JSON object"],
+      ['{"hooks":[]} ', "hooks must be an object"],
+      ['{"hooks":{"Custom":"bad"}}', "hooks event value must be an array"],
+    ] as const) {
+      let message = "";
+      try {
+        assertSettingsPreflight({
+          repoRoot: "/repo",
+          readText: (path) => (path.endsWith(claudePath) ? settings : null),
+        });
+      } catch (error) {
+        message = String(error);
+      }
+      expect(message).toContain(`${claudePath}: ${reason}`);
+      expect(message).not.toContain("FAKE_SECRET_MARKER_READ");
+    }
   });
 
   it("U-RTUPD-016: accepts a valid literal replacement character", () => {
