@@ -1,7 +1,11 @@
 import { join } from "node:path";
 import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
 import { CODEX_REQUIRED } from "../lint/codex-hook-adapter-policy.ts";
-import { invocationEquals, parseCodexCommandString } from "../lint/hook-invocation.ts";
+import {
+  invocationEquals,
+  parseCodexCommandString,
+  parseHookInvocation,
+} from "../lint/hook-invocation.ts";
 import {
   isProjectHookSourceForm,
   isProjectHookWrapperForm,
@@ -28,9 +32,7 @@ function record(value: unknown): Record<string, unknown> | null {
 
 function entryMatches(entry: unknown, matcher: string | undefined): entry is HookEntry {
   const value = record(entry);
-  return (
-    !!value && (matcher === undefined || value.matcher === matcher) && Array.isArray(value.hooks)
-  );
+  return !!value && value.matcher === matcher && Array.isArray(value.hooks);
 }
 
 function commandMatches(
@@ -61,6 +63,8 @@ function responsibilityPresent(
         entry.hooks?.some((hook) => {
           if (path === join(".claude", "settings.json")) {
             const value = record(hook);
+            // Suppress a duplicate invocation even when serialized as shell text; smoke reports
+            // that noncanonical form separately, since appending the same command would run twice.
             return (
               value !== null &&
               value.type === "command" &&
@@ -104,6 +108,9 @@ function mergeSourceCheckoutHooks(path: string, existing: string, rendered: stri
               return (
                 value !== null &&
                 value.type === "command" &&
+                // Only adopt a canonical generated hook; shell text can be executable but is not
+                // the registration format that smoke accepts.
+                parseHookInvocation(value as ProjectHookCommand)?.serialization === "exec_args" &&
                 isProjectHookWrapperForm(value as ProjectHookCommand, duty as RequiredProjectHook)
               );
             if (value?.type !== "command") return false;

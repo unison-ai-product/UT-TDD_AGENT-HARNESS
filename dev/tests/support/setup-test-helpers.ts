@@ -17,6 +17,8 @@ export function mockDeps(
     },
     readText: (path) => files.get(path) ?? null,
     writeText: (path, content) => files.set(path, content),
+    // This fixture has an in-memory filesystem; real permission checks use nodeSetupDeps.
+    assertWritable: () => undefined,
     confirm: () => false,
     isInteractive: false,
     templates: {},
