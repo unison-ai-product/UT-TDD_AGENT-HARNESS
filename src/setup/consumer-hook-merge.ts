@@ -104,15 +104,22 @@ function mergeSourceCheckoutHooks(path: string, existing: string, rendered: stri
           entryMatches(entry, duty.matcher) &&
           entry.hooks?.some((hook) => {
             const value = record(hook);
-            if (path === join(".claude", "settings.json"))
+            if (path === join(".claude", "settings.json")) {
+              if (value?.type !== "command") return false;
+              const projectDuty = REQUIRED.find((required) => required.id === duty.id);
+              if (!projectDuty) return false;
+              const command: ProjectHookCommand = {
+                ...value,
+                type: "command",
+                asyncRewake: typeof value.asyncRewake === "boolean" ? value.asyncRewake : undefined,
+              };
               return (
-                value !== null &&
-                value.type === "command" &&
                 // Only adopt a canonical generated hook; shell text can be executable but is not
                 // the registration format that smoke accepts.
-                parseHookInvocation(value as ProjectHookCommand)?.serialization === "exec_args" &&
-                isProjectHookWrapperForm(value as ProjectHookCommand, duty as RequiredProjectHook)
+                parseHookInvocation(command)?.serialization === "exec_args" &&
+                isProjectHookWrapperForm(command, projectDuty)
               );
+            }
             if (value?.type !== "command") return false;
             const invocation = parseCodexCommandString(value?.command).invocation;
             return (
