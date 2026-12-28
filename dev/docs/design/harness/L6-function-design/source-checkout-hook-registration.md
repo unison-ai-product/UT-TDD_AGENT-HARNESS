@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 pair_artifact: dev/docs/test-design/harness/L7-unit/L7-source-checkout-hook-registration-test-design.md
 issue: 961
