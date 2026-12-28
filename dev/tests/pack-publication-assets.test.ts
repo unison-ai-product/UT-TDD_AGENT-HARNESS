@@ -140,7 +140,7 @@ const GOLDEN = {
 };
 
 describe("Pack publication deterministic assets", () => {
-  it.fails("U-PACKASSET-001: pins a single-entry archive to literal golden identities", () => {
+  it("U-PACKASSET-001: pins a single-entry archive to literal golden identities", () => {
     const result = derivePackPublicationAssets(fixture());
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -170,7 +170,7 @@ describe("Pack publication deterministic assets", () => {
     expect(attested.ok).toBe(true);
   });
 
-  it.fails("U-PACKASSET-002: keeps UTF-8 ustar paths and large content deterministic", () => {
+  it("U-PACKASSET-002: keeps UTF-8 ustar paths and large content deterministic", () => {
     const content = Buffer.alloc(65_536, 0xa5);
     const input = fixture(content, `${"p".repeat(120)}/日本語.bin`);
     const first = derivePackPublicationAssets(input);
@@ -277,7 +277,7 @@ describe("Pack publication deterministic assets", () => {
     });
   });
 
-  it.fails("U-PACKASSET-005: emits exact fixed gzip and ustar header fields", () => {
+  it("U-PACKASSET-005: emits exact fixed gzip and ustar header fields", () => {
     const result = derivePackPublicationAssets(fixture());
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -348,7 +348,7 @@ describe("Pack publication deterministic assets", () => {
     expectProjectionMutationDenied((entry) => ({ ...entry, size: entry.size + 1 }));
   });
 
-  it.fails("U-PACKASSET-007: pins a window-crossing archive to literal golden identities", () => {
+  it("U-PACKASSET-007: pins a window-crossing archive to literal golden identities", () => {
     const value = derived(goldenFixture());
     expect(value.tarBytes.length).toBeGreaterThan(65_536);
     expect({
@@ -365,19 +365,19 @@ describe("Pack publication deterministic assets", () => {
     ).toBe(true);
   });
 
-  it.fails("U-PACKASSET-009: emits the fixed ten byte gzip header regardless of the host OS", () => {
+  it("U-PACKASSET-009: emits the fixed ten byte gzip header regardless of the host OS", () => {
     expect([...derived(goldenFixture()).tarball.bytes.subarray(0, 10)]).toEqual([
       0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 2, 255,
     ]);
   });
 
-  it.fails("U-PACKASSET-010: compresses the tar and restores it byte for byte", () => {
+  it("U-PACKASSET-010: compresses the tar and restores it byte for byte", () => {
     const value = derived(goldenFixture());
     expect(gunzipSync(value.tarball.bytes).equals(value.tarBytes)).toBe(true);
     expect(value.tarball.size).toBeLessThan(value.tarBytes.length);
   });
 
-  it.fails("U-PACKASSET-011: changes the golden bytes when any one gzip parameter differs", async () => {
+  it("U-PACKASSET-011: changes the golden bytes when any one gzip parameter differs", async () => {
     const actual = await vi.importActual<typeof import("node:zlib")>("node:zlib");
     expect(derived(goldenFixture()).tarball.contentDigest).toBe(GOLDEN.tarball);
     for (const mutation of [
@@ -395,7 +395,7 @@ describe("Pack publication deterministic assets", () => {
     }
   });
 
-  it.fails("U-PACKASSET-012: refuses to derive assets on an unreviewed Node", () => {
+  it("U-PACKASSET-012: refuses to derive assets on an unreviewed Node", () => {
     expect(derivePackPublicationAssets(fixture()).ok).toBe(true);
     const version = Object.getOwnPropertyDescriptor(process, "version");
     if (!version) throw new Error("process.version descriptor is missing");
@@ -415,7 +415,7 @@ describe("Pack publication deterministic assets", () => {
     expect(process.versions.zlib).toBe("1.3.2.1-motley-285e94b");
   });
 
-  it.fails("U-PACKASSET-015: passes all four parameters to the single gzip call", () => {
+  it("U-PACKASSET-015: passes all four parameters to the single gzip call", () => {
     vi.mocked(gzipSync).mockClear();
     derived(goldenFixture());
     expect(vi.mocked(gzipSync).mock.calls.map((call) => call[1])).toStrictEqual([
