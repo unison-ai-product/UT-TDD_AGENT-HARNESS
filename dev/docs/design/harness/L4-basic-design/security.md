@@ -1,6 +1,6 @@
 ---
 layer: L4
-owner: PM
+owner: PM (claude)
 sub_doc: security
 status: draft
 pair_artifact: dev/docs/test-design/harness/L10-system/L10-system-test-design.md
