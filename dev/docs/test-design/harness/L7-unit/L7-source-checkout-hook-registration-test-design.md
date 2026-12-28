@@ -4,7 +4,7 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: dev/docs/design/harness/L6-function-design/source-checkout-hook-registration.md
-status: draft
+status: confirmed
 issue: 961
 owner: PM
 ---
