@@ -92,6 +92,7 @@ function hasRegisteredHook(
         entry.type === "command" &&
         entry.event === expected.event &&
         entry.matcher === expected.matcher &&
+        entry.invocation?.serialization === "exec_args" &&
         entry.invocation !== null &&
         invocationEquals(entry.invocation, expected.invocation),
     ) ?? false

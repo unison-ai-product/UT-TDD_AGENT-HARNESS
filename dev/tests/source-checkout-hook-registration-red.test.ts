@@ -207,6 +207,25 @@ describe("source checkout hook registration", () => {
       },
     });
     expect(promptInstead.smoke().ok).toBe(false);
+
+    const shellSerialized = claudeSourceConfig();
+    const summary = REQUIRED.find((entry) => entry.id === "session-summary");
+    if (!summary) throw new Error("expected source session summary fixture");
+    const summaryEntry = shellSerialized.hooks[summary.event]?.find(
+      (entry) => (entry as { matcher?: string }).matcher === summary.matcher,
+    ) as { hooks?: { command?: string; args?: string[] }[] } | undefined;
+    const summaryHook = summaryEntry?.hooks?.[0];
+    if (!summaryHook) throw new Error("expected source session summary command fixture");
+    summaryHook.command = `node ${summary.sourceArgs.join(" ")}`;
+    delete summaryHook.args;
+    const shellForm = createFixture({
+      source: true,
+      existing: {
+        [claudePath]: JSON.stringify(shellSerialized),
+        [codexPath]: JSON.stringify(codexSourceConfig()),
+      },
+    });
+    expect(shellForm.smoke().ok).toBe(false);
   });
 
   it("U-SHOOK-002: adds only missing responsibilities and is byte-stable on replay", () => {
@@ -261,6 +280,48 @@ describe("source checkout hook registration", () => {
     generatedGuard.matcher = "NotAgent";
     repaired.deps.files.set(join(repaired.deps.repoRoot, claudePath), JSON.stringify(wrongWrapper));
     expect(repaired.smoke().ok).toBe(false);
+
+    const wrongMatcherSource = claudeSourceConfig();
+    const summaryDuty = REQUIRED.find((entry) => entry.id === "session-summary");
+    if (!summaryDuty) throw new Error("expected source session summary fixture");
+    const summarySourceEntry = wrongMatcherSource.hooks[summaryDuty.event]?.find(
+      (entry) => (entry as { matcher?: string }).matcher === summaryDuty.matcher,
+    ) as { matcher?: string; hooks?: unknown[] } | undefined;
+    if (!summarySourceEntry) throw new Error("expected source summary matcher fixture");
+    summarySourceEntry.matcher = "Incorrect";
+    const matcherRepair = createFixture({
+      source: true,
+      existing: {
+        [claudePath]: JSON.stringify(wrongMatcherSource),
+        [codexPath]: JSON.stringify(codexSourceConfig()),
+      },
+    });
+    matcherRepair.run();
+    expect(wrapperEntryCount(matcherRepair.text(claudePath))).toBe(1);
+    expect(matcherRepair.smoke().ok).toBe(true);
+    const retained = JSON.parse(matcherRepair.text(claudePath)) as {
+      hooks: Record<string, { matcher?: string; hooks?: unknown[] }[]>;
+    };
+    expect(retained.hooks[summaryDuty.event]?.some((entry) => entry.matcher === "Incorrect")).toBe(
+      true,
+    );
+
+    const shellWrapperFixture = claudeSourceConfig(["session-summary"]);
+    const shellWrapperEntry = claudeWrapper("session-summary");
+    const shellWrapperHook = shellWrapperEntry.hooks[0];
+    shellWrapperHook.command = `node ${shellWrapperHook.args.join(" ")}`;
+    delete shellWrapperHook.args;
+    shellWrapperFixture.hooks[summaryDuty.event]?.push(shellWrapperEntry);
+    const shellWrapperRepair = createFixture({
+      source: true,
+      existing: {
+        [claudePath]: JSON.stringify(shellWrapperFixture),
+        [codexPath]: JSON.stringify(codexSourceConfig()),
+      },
+    });
+    shellWrapperRepair.run();
+    expect(wrapperEntryCount(shellWrapperRepair.text(claudePath))).toBe(1);
+    expect(shellWrapperRepair.smoke().ok).toBe(false);
   });
 
   it("U-SHOOK-003: fills absent source settings and stays stable after the second setup", () => {

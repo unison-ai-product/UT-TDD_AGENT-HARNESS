@@ -1,7 +1,11 @@
 import { join } from "node:path";
 import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
 import { CODEX_REQUIRED } from "../lint/codex-hook-adapter-policy.ts";
-import { invocationEquals, parseCodexCommandString } from "../lint/hook-invocation.ts";
+import {
+  invocationEquals,
+  parseCodexCommandString,
+  parseHookInvocation,
+} from "../lint/hook-invocation.ts";
 import {
   isProjectHookSourceForm,
   isProjectHookWrapperForm,
@@ -28,9 +32,7 @@ function record(value: unknown): Record<string, unknown> | null {
 
 function entryMatches(entry: unknown, matcher: string | undefined): entry is HookEntry {
   const value = record(entry);
-  return (
-    !!value && (matcher === undefined || value.matcher === matcher) && Array.isArray(value.hooks)
-  );
+  return !!value && value.matcher === matcher && Array.isArray(value.hooks);
 }
 
 function commandMatches(
@@ -104,6 +106,7 @@ function mergeSourceCheckoutHooks(path: string, existing: string, rendered: stri
               return (
                 value !== null &&
                 value.type === "command" &&
+                parseHookInvocation(value as ProjectHookCommand)?.serialization === "exec_args" &&
                 isProjectHookWrapperForm(value as ProjectHookCommand, duty as RequiredProjectHook)
               );
             if (value?.type !== "command") return false;
