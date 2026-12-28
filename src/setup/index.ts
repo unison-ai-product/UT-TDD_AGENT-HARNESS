@@ -321,19 +321,19 @@ export async function installConsumerRuntimeRelease(
   if (input.updateWorktree || input.isLinkedWorktree) {
     // Linked worktree runtime setup does not read or modify consumer settings.
   } else {
-  const setupDeps = input.setupDeps?.();
-  const setupPlan = planSetup("0-A", { dryRun: false });
-  const setupSettings = consumerSettingsWritePaths(
-    consumerRoot,
-    renderArtifacts(setupPlan, setupDeps?.templates ?? BUILTIN_GITHUB_TEMPLATES),
-    (path) => (existsSync(path) ? readFileSync(path, "utf8") : null),
-  );
-  assertConsumerSettingsPreflight(
-    consumerRoot,
-    (path) => (existsSync(path) ? readFileSync(path, "utf8") : null),
-    (path) => (existsSync(path) ? readFileSync(path) : null),
-    { writePaths: setupSettings, assertWritable: setupDeps?.assertWritable },
-  );
+    const setupDeps = input.setupDeps?.();
+    const setupPlan = planSetup("0-A", { dryRun: false });
+    const setupSettings = consumerSettingsWritePaths(
+      consumerRoot,
+      renderArtifacts(setupPlan, setupDeps?.templates ?? BUILTIN_GITHUB_TEMPLATES),
+      (path) => (existsSync(path) ? readFileSync(path, "utf8") : null),
+    );
+    assertConsumerSettingsPreflight(
+      consumerRoot,
+      (path) => (existsSync(path) ? readFileSync(path, "utf8") : null),
+      (path) => (existsSync(path) ? readFileSync(path) : null),
+      { writePaths: setupSettings, assertWritable: setupDeps?.assertWritable },
+    );
   }
   const runtimeRoot = join(consumerRoot, ".ut-tdd", "runtime");
   const { release, generation } = document;
@@ -752,12 +752,14 @@ function mergeManagedBlock(existing: string | null, rendered: string): string | 
 /** U-SETUP-004: render setup artifacts and write unless dry-run. */
 export function emitSetup(plan: SetupPlan, templates: TemplateSet, deps: SetupDeps): string[] {
   const rendered = renderArtifacts(plan, templates);
-  if (plan.dryRun) return rendered.map((r) => r.path);
   const settingsWritePaths = consumerSettingsWritePaths(deps.repoRoot, rendered, deps.readText);
   assertConsumerSettingsPreflight(deps.repoRoot, deps.readText, deps.readBytes, {
     writePaths: settingsWritePaths,
     assertWritable: deps.assertWritable,
   });
+  if (plan.dryRun) {
+    return rendered.map((r) => r.path);
+  }
   const written: string[] = [];
   for (const r of rendered) {
     const abs = join(deps.repoRoot, r.path);
@@ -878,11 +880,10 @@ export function runSetup(args: SetupArgs, deps: SetupDeps): SetupResult {
   const planned = planSetup(phase, { teams: args.teams, dryRun: args.dryRun });
   const rendered = renderArtifacts(planned, deps.templates);
   const settingsWritePaths = consumerSettingsWritePaths(deps.repoRoot, rendered, deps.readText);
-  if (!args.dryRun)
-    assertConsumerSettingsPreflight(deps.repoRoot, deps.readText, deps.readBytes, {
-      writePaths: settingsWritePaths,
-      assertWritable: deps.assertWritable,
-    });
+  assertConsumerSettingsPreflight(deps.repoRoot, deps.readText, deps.readBytes, {
+    writePaths: settingsWritePaths,
+    assertWritable: deps.assertWritable,
+  });
   const projectIdentity = args.dryRun ? undefined : deps.bootstrapProjectIdentity?.();
 
   if (!args.dryRun) {
