@@ -4,7 +4,7 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: dev/docs/design/harness/L6-function-design/code-size-gate.md
-status: draft
+status: confirmed
 updated: 2026-10-26
 issue: 1310
 ---
