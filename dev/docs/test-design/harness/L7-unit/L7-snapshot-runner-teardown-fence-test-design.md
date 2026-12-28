@@ -42,3 +42,11 @@ child は `resolveNodeBinary()` で起動し、現在の execution snapshot に�
 `U-TESTHYGIENE-043` は sealed reference fingerprint の違反を snapshot runner child process で
 検出する oracle として維持する。`064` / `065` は global setup の teardown callback が fence
 assertion failure を終了 status に反映する責務だけを追加する。
+
+### 成功側の既存実測
+
+Windows run `52243129510` の 2/3 は全試験成功・reference 照合成功で、
+`Timeout terminating forks worker` が単独 1 回出たが成功した。`error during close` と
+`test workspace fence violation` はなかった。この記録は警告の実例であり、`064` / `065` に
+新しいログ文字列判定を加えない。worker 異常・未完了試験・reference 照合未成功は成功例に
+含めず、failure を抑制しない。
