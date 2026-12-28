@@ -96,8 +96,8 @@ type DescentResult = {
 | L4 | L5 | descent | active | 基本設計→詳細設計 |
 | L5 | L6 | descent | active | 詳細設計→機能設計 (関数仕様) |
 | L6 | L7 | pair | active | **機能設計⇔単体テスト設計の V-pair (必然)**。pair-freeze と同義だが生成は上流駆動 |
-| L5 | L8 | pair | impl-present | 詳細設計⇔結合テスト設計 (impl 着地時に必須化) |
-| L4 | L9 | pair | impl-present | 基本設計⇔総合テスト設計 |
+| L5 | L8 | pair | impl-present | 詳細設計⇔結合テスト設計 (impl 着地時に必須化。右腕の番号は v3.1 で、現行の L9) |
+| L4 | L9 | pair | impl-present | 基本設計⇔総合テスト設計 (右腕の番号と名前は v3.1 で、現行の L10 システムテスト) |
 | L3 | L12 | pair | impl-present | 要件⇔受入テスト設計 |
 | `*` (src/test) | L4..L7 | impl-guard | impl-present | **impl-ahead**: src が在るなら L4/L5/L6 設計 + L7 テスト設計が全て discharge 済であるべき。`from:"*"` sentinel = 起点が特定 Layer でなく impl 着地そのもの (M-1)。検出は §3 経路② |
 

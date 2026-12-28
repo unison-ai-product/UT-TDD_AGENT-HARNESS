@@ -15,7 +15,7 @@ issue: 1128
 
 ## 1. 目的と範囲
 
-本書は、既存の確定済み L5 物理設計 §9.3.1 および §9.10 に対する AC-012 の改訂案を定義する草案である。対応する L8 結合テスト設計が draft の間は、既存 aggregate 文書の確定済み契約を置き換えず、実装済みや受入済みとも主張しない。
+本書は、既存の確定済み L5 物理設計 §9.3.1 および §9.10 に対する AC-012 の改訂案を定義する草案である。対応する L9 結合テスト設計が draft の間は、既存 aggregate 文書の確定済み契約を置き換えず、実装済みや受入済みとも主張しない。
 
 `refactor_candidates` は候補検出結果から再生成する projection とする。判断の正本は追跡下の個別 receipt (`docs/governance/refactor-candidate-decisions/<candidate-key-suffix>/<decision-digest-hex>.json`) であり、DB 行だけから判断を復元しない。`candidate-key-suffix` は `candidate_key` の `refactor-candidate:` prefix 後の 16 lowercase hex とする。
 

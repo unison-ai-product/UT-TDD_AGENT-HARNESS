@@ -12,7 +12,7 @@ parent_doc: dev/docs/design/harness/L5-detailed-design/resource-kernel-wire-cust
 ## 目的と状態
 
 本書は、[resource-kernel-wire-custody.md](../../../design/harness/L5-detailed-design/resource-kernel-wire-custody.md) D.5の
-Resource Kernel契約索引と、[L8-integration-test-design.md](../L9-integration/L9-integration-test-design.md)の
+Resource Kernel契約索引と、[L9-integration-test-design.md](../L9-integration/L9-integration-test-design.md)の
 `IT-RGK-PHYS-001..042` freeze表との双方向・全数対応、およびfixture manifestの42件の契約参照を、
 `docs/plans/`を入力にせず検査する正式oracleを定義する。4件のoracle IDは正式昇格済みだが、
 対応するPLAN非依存動作がGreenになったことは示さない。本書の追加やID昇格だけで既存lint/testが
