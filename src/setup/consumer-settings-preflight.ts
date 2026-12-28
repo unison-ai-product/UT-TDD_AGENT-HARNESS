@@ -48,7 +48,7 @@ function readSettingsSource(
   let text: string | null;
   if (bytes !== undefined && bytes !== null) {
     try {
-      text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
     } catch {
       throw new Error(`${relativePath}: invalid UTF-8`);
     }
@@ -131,7 +131,7 @@ export function assertConsumerSettingsPreflight(input: ConsumerSettingsPreflight
     if (write && input.assertWritable === undefined)
       assertConsumerSettingsTargetWritable(input.repoRoot, path);
     const { text: source } = readSettingsSource(relativePath, path, input);
-    if (exists !== (source !== null)) throw new Error(`${relativePath}: settings unreadable`);
+    if (exists && source === null) throw new Error(`${relativePath}: settings unreadable`);
     if (source === null) continue;
     let value: unknown;
     try {
