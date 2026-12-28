@@ -37,6 +37,7 @@ import {
 import { replayCanary7ClaudeGuardMigration } from "./consumer-claude-guard-migration.ts";
 import { mergeHarnessHooks } from "./consumer-hook-merge.ts";
 import { assertConsumerSettingsPreflight } from "./consumer-settings-preflight.ts";
+import { replayInstalledConsumerRuntime } from "./consumer-runtime-replay.ts";
 import { isConsumerLocalRuntimeAdmission } from "./consumer-local-runtime-admission.ts";
 import {
   buildConsumerNodeRuntimeBundle,
@@ -378,16 +379,22 @@ export async function installConsumerRuntimeRelease(
         previous.generation_id !== generation.generation_id
       )
         throw new Error("generation_receipt_mismatch");
-      const replay = { runtimeRoot, generationId: previous.generation_id, operationId };
-      ensureReplayForSetup(recordSchemaOptions(input), replay);
-      if (input.runtimeOnly) ensureConsumerRuntimeLauncher(consumerRoot);
-      let written: readonly string[] = [];
-      if (!input.expectedPin && !input.isLinkedWorktree) {
-        const migrated = replayCanary7ClaudeGuardMigration(consumerRoot);
-        written = [...new Set([...migrated, ...refreshFiles()])];
-      }
       const existingRuntime = cacheAlreadyInstalledRuntime(installed);
-      return written.length > 0 ? { ...existingRuntime, written } : existingRuntime;
+      return replayInstalledConsumerRuntime({
+        consumerRoot,
+        runtimeOnly: input.runtimeOnly === true,
+        expectedPin: input.expectedPin,
+        isLinkedWorktree: input.isLinkedWorktree,
+        ensureReplay: () =>
+          ensureReplayForSetup(recordSchemaOptions(input), {
+            runtimeRoot,
+            generationId: previous.generation_id,
+            operationId,
+          }),
+        ensureLauncher: () => ensureConsumerRuntimeLauncher(consumerRoot),
+        refreshFiles,
+        existingRuntime,
+      });
     }
     if ((input.expectedPin || input.isLinkedWorktree) && !input.updateWorktree)
       throw new Error("consumer_runtime_update_unsupported");
@@ -918,6 +925,7 @@ export function runSetup(args: SetupArgs, deps: SetupDeps): SetupResult {
 /** Async composition root used when setup is supplied a sealed runtime input. */
 export async function runSetupAsync(args: SetupArgs, deps: SetupDeps): Promise<SetupResult> {
   if (!args.consumerRuntime || args.dryRun) return runSetup(args, deps);
+  assertConsumerSettingsPreflight(deps.repoRoot, deps.readText);
   assertSetupRuntimeRoot(args.consumerRuntime.identity, deps.repoRoot);
   const setupSnapshot = captureSetupFiles(deps.repoRoot);
   const runtimeSnapshot = captureRuntimeTree(args.consumerRuntime.identity.runtime_root);
