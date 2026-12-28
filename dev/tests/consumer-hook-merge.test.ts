@@ -3,6 +3,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -290,6 +291,22 @@ describe("B09: existing hook settings", () => {
         assertConsumerSettingsTargetWritable(linked, join(linked, claudePath)),
       ).not.toThrow();
     } finally {
+      removeTestTree(root);
+    }
+  });
+
+  it("treats a root reached through an alias spelling as the same root", () => {
+    // Windows 8.3 short and long spellings of one directory reach the code as
+    // different strings; a directory alias reproduces that without Windows.
+    const root = mkdtempSync(join(tmpdir(), "ut-settings-alias-"));
+    const alias = join(tmpdir(), `ut-settings-alias-link-${process.pid}-${Date.now()}`);
+    try {
+      symlinkSync(root, alias, process.platform === "win32" ? "junction" : "dir");
+      expect(() =>
+        assertConsumerSettingsTargetWritable(alias, join(root, claudePath)),
+      ).not.toThrow();
+    } finally {
+      rmSync(alias, { force: true });
       removeTestTree(root);
     }
   });
