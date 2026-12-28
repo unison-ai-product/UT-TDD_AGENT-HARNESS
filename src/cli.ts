@@ -45,6 +45,7 @@ import { registerLiveReviewCommands } from "./cli/review-live.ts";
 import { sessionStartRoadmapNext } from "./cli/roadmap-next.ts";
 import { attemptEscalationBlock } from "./cli/session-start-escalation.ts";
 import { type SkillNewOptions, scaffoldFromOptions } from "./cli/skill-new.ts";
+import { registerVmodelLintCommand } from "./cli/vmodel-lint.ts";
 import { contextSuggest } from "./context/doc-router.ts";
 import {
   DOCTOR_RUN_PROFILE_IDS,
@@ -222,7 +223,6 @@ import { ADVISOR_DECISION_KINDS, type AdvisorDecisionKind } from "./team/advisor
 import { recommendTeamLaunch } from "./team/launch-policy.ts";
 import { analyzeTraceImpact } from "./trace/impact.ts";
 import { formatVmodelInjection, resolveVmodelInjection } from "./vmodel/injection.ts";
-import { lintVmodel } from "./vmodel/lint.ts";
 import {
   buildCommandCatalog,
   evaluateRouteCommand,
@@ -1960,14 +1960,7 @@ vmodel
       }
     },
   );
-vmodel
-  .command("lint").allowExcessArguments(false).showHelpAfterError()
-  .description("V-model 4 artifact trace lint")
-  .action(() => {
-    const r = lintVmodel();
-    for (const m of r.messages) process.stdout.write(`${m}\n`);
-    process.exitCode = r.ok ? 0 : 1;
-  });
+registerVmodelLintCommand(vmodel);
 vmodel
   .command("show <drive> <layer>")
   .description("show drive x layer V-model context")
