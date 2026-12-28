@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,6 +11,7 @@ import { readReviewCustodyAudit } from "../../src/feedback/review-verdict-custod
 import { buildAdapterPlan } from "../../src/runtime/adapter.ts";
 import { computeCodexCostUsd } from "../../src/state-db/token-tracker.ts";
 import { deriveAuthorModel, writeDelegationRecord } from "../../src/team/delegation-record.ts";
+import { BLIND_TASK, initBlindReviewRepo } from "./support/blind-review-repo.ts";
 import {
   createCodexSandbox,
   LIST_A,
@@ -73,7 +74,7 @@ const changingPorts = () =>
 const runReview = (ports: ReturnType<typeof memoryPorts>) => {
   const root = mkdtempSync(join(tmpdir(), "ut-cxser-review-"));
   onTestFinished(() => removeTestTree(root));
-  execFileSync("git", ["init", "-q"], { cwd: root, windowsHide: true });
+  const head = initBlindReviewRepo(root);
   withReviewHome(root);
   useFakeProviderBins();
   const calls: SpawnCall[] = [];
@@ -97,8 +98,8 @@ const runReview = (ports: ReturnType<typeof memoryPorts>) => {
   const previousExitCode = process.exitCode;
   try {
     program.parse([
-      ...["node", "ut-tdd", "codex", "--role", "blind-reviewer", "--task", "t", "--execute"],
-      ...["--review-pr", "465", "--review-head", "a".repeat(40), "--review-revision", "r1"],
+      ...["node", "ut-tdd", "codex", "--role", "blind-reviewer", "--task", BLIND_TASK, "--execute"],
+      ...["--review-pr", "465", "--review-head", head, "--review-revision", "r1"],
       ...["--review-author-family", "claude", "--review-author-model", "sonnet"],
     ]);
     const errors = stderr.mock.calls.map(([chunk]) => String(chunk)).join("");

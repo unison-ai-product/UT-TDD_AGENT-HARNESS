@@ -12,6 +12,7 @@ import {
   reviewOutputContractExample,
   type VerdictExtraction,
 } from "../../src/feedback/review-verdict-contract.ts";
+import { runInBlindRepo } from "./support/blind-review-repo.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 // 期待値ビルダのみを共通化し、`expect` は各 test body に残す。
@@ -119,16 +120,10 @@ async function dryRunTask(provider: "claude" | "codex", role: string): Promise<s
           "claude",
         ]
       : [];
-    await program.parseAsync([
-      "node",
-      "ut-tdd",
-      provider,
-      "--role",
-      role,
-      "--task",
-      "review task",
-      ...reviewIdentity,
-    ]);
+    const run = (args: string[]) => program.parseAsync(["node", "ut-tdd", ...args]);
+    const args = [provider, "--role", role, "--task", "review slice", ...reviewIdentity];
+    // blind は diff と oracle を読める repo を要する (L6 self-review-denial §4.1.1)。
+    await (reviewIdentity.length > 0 ? runInBlindRepo(run, args) : run(args));
   } finally {
     process.stdout.write = write;
   }
