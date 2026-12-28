@@ -167,6 +167,32 @@ describe("source checkout hook registration", () => {
     expect(bom.text(claudePath).startsWith("\uFEFF")).toBe(false);
     expect(bom.text(codexPath).startsWith("\uFEFF")).toBe(false);
     expect(bom.smoke().ok).toBe(true);
+
+    const moved = claudeSourceConfig();
+    const misplacedGuard = moved.hooks.PreToolUse?.shift();
+    if (!misplacedGuard) throw new Error("expected source agent guard fixture");
+    moved.hooks.Stop = [...(moved.hooks.Stop ?? []), misplacedGuard];
+    const wrongEvent = createFixture({
+      source: true,
+      existing: {
+        [claudePath]: JSON.stringify(moved),
+        [codexPath]: JSON.stringify(codexSourceConfig()),
+      },
+    });
+    expect(wrongEvent.smoke().ok).toBe(false);
+
+    const wrongMatcher = claudeSourceConfig();
+    const guardEntry = wrongMatcher.hooks.PreToolUse?.[0] as { matcher?: string } | undefined;
+    if (!guardEntry) throw new Error("expected source agent guard matcher fixture");
+    guardEntry.matcher = "NotAgent";
+    const mismatched = createFixture({
+      source: true,
+      existing: {
+        [claudePath]: JSON.stringify(wrongMatcher),
+        [codexPath]: JSON.stringify(codexSourceConfig()),
+      },
+    });
+    expect(mismatched.smoke().ok).toBe(false);
   });
 
   it("U-SHOOK-002: adds only missing responsibilities and is byte-stable on replay", () => {

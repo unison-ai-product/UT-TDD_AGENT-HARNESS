@@ -67,6 +67,33 @@ function collectCodexHookInvocations(raw: string | null): HookInvocation[] | nul
   }
 }
 
+function hasRegisteredHook(
+  raw: string | null,
+  event: string,
+  matcher: string | undefined,
+  expected: { executable: string; args: readonly string[] },
+  codex = false,
+): boolean {
+  if (raw === null) return false;
+  try {
+    const parsed = JSON.parse(raw) as {
+      hooks?: Record<string, { matcher?: unknown; hooks?: Record<string, unknown>[] }[]>;
+    };
+    return (parsed.hooks?.[event] ?? []).some(
+      (entry) =>
+        entry.matcher === matcher &&
+        (entry.hooks ?? []).some((hook) => {
+          const invocation = codex
+            ? parseCodexCommandString(hook.command).invocation
+            : parseHookInvocation(hook);
+          return invocation !== null && invocationEquals(invocation, expected);
+        }),
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function checkSetupSmoke(deps: SetupSmokeDeps): { ok: boolean; messages: string[] } {
   const sourceCheckout = isHarnessSourceCheckout(deps.repoRoot);
   const checks: SetupSmokeCheck[] = [];
@@ -109,39 +136,96 @@ export function checkSetupSmoke(deps: SetupSmokeDeps): { ok: boolean; messages: 
     message: "Codex adapter hook JSON parses",
   });
 
-  for (const required of REQUIRED) {
-    const source = { executable: "node", args: required.sourceArgs };
+  const claudeSmokeIds = [
+    "agent-guard",
+    "work-guard",
+    "session-start",
+    "post-tool-use",
+    "session-summary",
+    "subagent-stop",
+  ] as const;
+  for (const id of claudeSmokeIds) {
+    const required = REQUIRED.find((entry) => entry.id === id);
+    if (!required) continue;
     const wrapper = {
       executable: "node",
       args:
-        required.id === "agent-guard" || required.id === "work-guard"
-          ? guardBootstrapHookArgs(required.id)
+        id === "agent-guard" || id === "work-guard"
+          ? guardBootstrapHookArgs(id)
           : required.wrapperArgs,
     };
+    const source = { executable: "node", args: required.sourceArgs };
     const display = [wrapper.executable, ...wrapper.args].join(" ");
+    const sourcePresent =
+      sourceCheckout &&
+      hasRegisteredHook(
+        deps.readText(join(deps.repoRoot, ".claude/settings.json")),
+        required.event,
+        required.matcher,
+        source,
+      );
     checks.push({
       name: `claude-hook:${display}`,
-      ok: (claudeInvocations ?? []).some(
-        (actual) =>
-          actual.serialization === "exec_args" &&
-          (invocationEquals(actual, wrapper) ||
-            (sourceCheckout && invocationEquals(actual, source))),
-      ),
+      ok:
+        sourcePresent ||
+        (claudeInvocations ?? []).some(
+          (actual) => actual.serialization === "exec_args" && invocationEquals(actual, wrapper),
+        ),
       message: display,
     });
   }
-  for (const required of CODEX_REQUIRED) {
-    const source = { executable: "node", args: required.sourceArgs };
+  if (sourceCheckout) {
+    const required = REQUIRED.find((entry) => entry.id === "claude-memory-wake");
+    if (required) {
+      const source = { executable: "node", args: required.sourceArgs };
+      const wrapper = { executable: "node", args: required.wrapperArgs };
+      checks.push({
+        name: `claude-source-hook:${required.id}`,
+        ok:
+          hasRegisteredHook(
+            deps.readText(join(deps.repoRoot, ".claude/settings.json")),
+            required.event,
+            required.matcher,
+            source,
+          ) ||
+          hasRegisteredHook(
+            deps.readText(join(deps.repoRoot, ".claude/settings.json")),
+            required.event,
+            required.matcher,
+            wrapper,
+          ),
+        message: required.id,
+      });
+    }
+  }
+  for (const id of [
+    "agent-guard",
+    "work-guard",
+    "session-start",
+    "post-tool-use",
+    "session-summary",
+  ] as const) {
+    const required = CODEX_REQUIRED.find((entry) => entry.id === id);
+    if (!required) continue;
     const wrapper = { executable: "node", args: required.wrapperArgs };
+    const source = { executable: "node", args: required.sourceArgs };
     const display = [wrapper.executable, ...wrapper.args].join(" ");
+    const sourcePresent =
+      sourceCheckout &&
+      hasRegisteredHook(
+        deps.readText(join(deps.repoRoot, ".codex/hooks.json")),
+        required.event,
+        required.matcher,
+        source,
+        true,
+      );
     checks.push({
       name: `codex-hook:${display}`,
-      ok: (codexInvocations ?? []).some(
-        (actual) =>
-          actual.serialization === "exec_args" &&
-          (invocationEquals(actual, wrapper) ||
-            (sourceCheckout && invocationEquals(actual, source))),
-      ),
+      ok:
+        sourcePresent ||
+        (codexInvocations ?? []).some(
+          (actual) => actual.serialization === "exec_args" && invocationEquals(actual, wrapper),
+        ),
       message: display,
     });
   }

@@ -7,7 +7,7 @@ import {
   isSourceConsumerSettingsPath,
   mergeExistingConsumerSettings,
 } from "./consumer-settings-preflight.ts";
-import type { GeneratedFile, SetupDeps } from "./index.ts";
+import type { SetupDeps } from "./index.ts";
 
 const MANAGED_START = "<!-- UT-TDD:managed:start -->";
 const MANAGED_END = "<!-- UT-TDD:managed:end -->";
@@ -31,7 +31,7 @@ function mergeManagedBlock(existing: string | null, rendered: string): string | 
 }
 
 export function emitRenderedSetup(
-  rendered: readonly GeneratedFile[],
+  rendered: readonly { readonly path: string; readonly content: string }[],
   dryRun: boolean,
   deps: SetupDeps,
 ): string[] {
