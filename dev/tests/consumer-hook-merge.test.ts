@@ -33,12 +33,35 @@ describe("B09: existing hook settings", () => {
     expect(JSON.parse(merged ?? "{}").permissions.allow).toEqual(["テスト"]);
   });
 
-  it("U-RTUPD-018: does not expose JSON content in parse diagnostics", () => {
+  it("U-RTUPD-018: setup reports invalid JSON without exposing its contents", () => {
     const marker = "FAKE_SECRET_MARKER_3182";
-    // Invalid JSON must stay a non-merge without echoing the raw input.
-    const result = mergeHarnessHooks(claudePath, `{"secret":"${marker}",}`, JSON.stringify({ hooks: { Stop: [] } }));
-    expect(result).toBeNull();
-    expect(String(result)).not.toContain(marker);
+    const deps = mockDeps({ templates: BUILTIN_GITHUB_TEMPLATES });
+    deps.files.set(join("/repo", claudePath), `{"private":"${marker}",}`);
+    const result = () => emitSetup(planSetup("0-A", { dryRun: false }), deps.templates, deps);
+    expect(result).toThrow();
+    let message = "";
+    try { result(); } catch (error) { message = String(error); }
+    expect(message).toContain(claudePath);
+    expect(message).not.toContain(marker);
+  });
+
+  it("U-RTUPD-016: rejects invalid UTF-8 bytes before writing either settings file", () => {
+    const deps = mockDeps({ templates: BUILTIN_GITHUB_TEMPLATES });
+    const invalid = `{"env":{"NOTE":"${Buffer.from([0x83, 0x65]).toString("utf8")}"}}`;
+    deps.files.set(join("/repo", claudePath), invalid);
+    deps.files.set(join("/repo", codexPath), JSON.stringify({}));
+    const before = new Map(deps.files);
+    expect(() => emitSetup(planSetup("0-A", { dryRun: false }), deps.templates, deps)).toThrow();
+    expect(deps.files).toEqual(before);
+  });
+
+  it("U-RTUPD-020: preflights both settings before writing either file", () => {
+    const deps = mockDeps({ templates: BUILTIN_GITHUB_TEMPLATES });
+    deps.files.set(join("/repo", claudePath), JSON.stringify({}));
+    deps.files.set(join("/repo", codexPath), JSON.stringify({ hooks: { Custom: "invalid" } }));
+    const before = new Map(deps.files);
+    expect(() => emitSetup(planSetup("0-A", { dryRun: false }), deps.templates, deps)).toThrow();
+    expect(deps.files).toEqual(before);
   });
 
   it("U-RTUPD-019: rejects an invalid consumer-only event even when the template omits it", () => {
