@@ -11,7 +11,7 @@ import {
 import { dirname, join } from "node:path";
 import { expect, it, vi } from "vitest";
 import * as setupApi from "../../src/setup/index.ts";
-import { nodeSetupDeps } from "../../src/setup/node-setup-deps.ts";
+import { canary7SettingsRaw } from "./support/canary7-claude-settings.ts";
 import { registerClaudeGuardMigrationOracles } from "./support/consumer-runtime-claude-guard-migration-oracles.ts";
 import {
   copyRuntimeUpdateInstallerCase,
@@ -99,28 +99,32 @@ describe("consumer runtime update Red candidates", () => {
     expect(replaySnapshots[1]).toEqual(replaySnapshots[0]);
   });
 
-  it("linked worktree runtime install skips consumer settings preflight", async () => {
-    const consumerRoot = join(fixture.root, "settings-preflight-worktree");
-    let setupDepsCalls = 0;
+  it("linked worktree setup installs without inspecting invalid consumer settings", async () => {
+    const testCase = copyRuntimeUpdateInstallerCase(fixture);
+    const worktreeRoot = join(testCase.root, "settings-preflight-worktree");
     try {
-      execFileSync("git", ["worktree", "add", "--quiet", consumerRoot, "HEAD"], {
-        cwd: fixture.consumerRoot,
+      await installRuntime(fixture, { consumerRoot: testCase.consumerRoot });
+      execFileSync("git", ["worktree", "add", "--quiet", worktreeRoot, "HEAD"], {
+        cwd: testCase.consumerRoot,
       });
-      const result = await installRuntime(fixture, {
-        consumerRoot,
-        updateWorktree: true,
-        isLinkedWorktree: true,
-        setupDeps: () => {
-          setupDepsCalls += 1;
-          throw new Error("linked worktree must not inspect consumer settings");
-        },
+      const settings = join(worktreeRoot, ".claude", "settings.json");
+      mkdirSync(dirname(settings), { recursive: true });
+      writeFileSync(settings, '{"hooks":{"Broken":"invalid"}}\n', "utf8");
+      const before = readFileSync(settings);
+      const result = await setupApi.setupConsumerWorktreeRuntime({
+        currentRoot: testCase.consumerRoot,
+        worktreePath: worktreeRoot,
+        releaseDirectory: fixture.releaseDir,
+        expectedConsumerDigest: fixture.anchor,
       });
       expect(result.status).toBe("installed");
-      expect(setupDepsCalls).toBe(0);
+      expect(readFileSync(settings)).toEqual(before);
+      expect(runtimeUpdateActivePointer(worktreeRoot).bytes).not.toEqual(Buffer.alloc(0));
     } finally {
-      execFileSync("git", ["worktree", "remove", "--force", consumerRoot], {
-        cwd: fixture.consumerRoot,
+      execFileSync("git", ["worktree", "remove", "--force", worktreeRoot], {
+        cwd: testCase.consumerRoot,
       });
+      removeRuntimeUpdateFixtureTree(testCase.root);
     }
   });
 
@@ -489,6 +493,7 @@ describe("consumer runtime update Red candidates", () => {
     await runOracle({
       beforeUpdate: ({ consumerRoot, priorPointer }) => {
         const settings = join(consumerRoot, ".claude", "settings.json");
+        mkdirSync(dirname(settings), { recursive: true });
         writeFileSync(settings, '{"hooks":{"Custom":"invalid"}}\n', "utf8");
         priorBytes = readFileSync(priorPointer.path);
       },
@@ -497,42 +502,56 @@ describe("consumer runtime update Red candidates", () => {
         expect(readFileSync(priorPointer.path)).toEqual(priorBytes);
       },
     });
+  });
+
+  it("runtime update permits read-only installed hooks and refuses read-only legacy hooks before publish", async () => {
+    let installedSettings = Buffer.alloc(0);
+    try {
+      await runOracle({
+        beforeUpdate: ({ consumerRoot }) => {
+          const settings = join(consumerRoot, ".claude", "settings.json");
+          mkdirSync(dirname(settings), { recursive: true });
+          installedSettings = Buffer.from(
+            '{"hooks":{"Stop":[{"hooks":[{"command":"node .ut-tdd/bin/ut-tdd.mjs"}]}]}}\n',
+          );
+          writeFileSync(settings, installedSettings);
+          runtimePointerIo.settingsReadOnlyPath = settings;
+        },
+        afterUpdate: ({ consumerRoot }) => {
+          expect(readFileSync(join(consumerRoot, ".claude", "settings.json"))).toEqual(
+            installedSettings,
+          );
+        },
+      });
+    } finally {
+      runtimePointerIo.settingsReadOnlyPath = "";
+    }
 
     let treeBefore = [] as string[];
-    let claudeSettingsBefore = Buffer.alloc(0);
-    await runOracle({
-      beforeUpdate: ({ consumerRoot }) => {
-        const claudeSettings = join(consumerRoot, ".claude", "settings.json");
-        mkdirSync(dirname(claudeSettings), { recursive: true });
-        claudeSettingsBefore = Buffer.from('{"permissions":{"allow":["npm test"]}}\n');
-        writeFileSync(claudeSettings, claudeSettingsBefore);
-        treeBefore = snapshotRuntimeUpdateTree(consumerRoot);
-      },
-      installUpdate: (nextFixture, { consumerRoot, fault }) =>
-        installRuntime(nextFixture, {
-          consumerRoot,
-          ...(fault ? { fault } : {}),
-          setupDeps: () => {
-            const deps = nodeSetupDeps(consumerRoot);
-            return {
-              ...deps,
-              assertWritable: (path) => {
-                if (path.endsWith(join(".codex", "hooks.json")))
-                  throw new Error(".codex/hooks.json: settings not writable");
-                deps.assertWritable?.(path);
-              },
-            };
-          },
-        }),
-      expectUpdateError: (error, { consumerRoot, priorPointer }) => {
-        const claudeSettings = join(consumerRoot, ".claude", "settings.json");
-        expect(String(error)).toContain(".codex/hooks.json: settings not writable");
-        expect(readFileSync(priorPointer.path)).toEqual(priorPointer.bytes);
-        expect(readFileSync(claudeSettings)).toEqual(claudeSettingsBefore);
-        expect(existsSync(join(consumerRoot, ".codex", "hooks.json"))).toBe(false);
-        expect(snapshotRuntimeUpdateTree(consumerRoot)).toEqual(treeBefore);
-      },
-    });
+    let legacySettings = Buffer.alloc(0);
+    try {
+      await runOracle({
+        beforeUpdate: ({ consumerRoot }) => {
+          const claudeSettings = join(consumerRoot, ".claude", "settings.json");
+          mkdirSync(dirname(claudeSettings), { recursive: true });
+          legacySettings = Buffer.from(canary7SettingsRaw, "utf8");
+          writeFileSync(claudeSettings, legacySettings);
+          runtimePointerIo.settingsReadOnlyPath = claudeSettings;
+          treeBefore = snapshotRuntimeUpdateTree(consumerRoot);
+        },
+        expectUpdateError: (error, { consumerRoot, priorPointer }) => {
+          const claudeSettings = join(consumerRoot, ".claude", "settings.json");
+          const relativeSettingsPath = join(".claude", "settings.json");
+          expect(String(error)).toContain(`${relativeSettingsPath}: settings not writable`);
+          expect(readFileSync(priorPointer.path)).toEqual(priorPointer.bytes);
+          expect(readFileSync(claudeSettings)).toEqual(legacySettings);
+          expect(existsSync(join(consumerRoot, ".codex", "hooks.json"))).toBe(false);
+          expect(snapshotRuntimeUpdateTree(consumerRoot)).toEqual(treeBefore);
+        },
+      });
+    } finally {
+      runtimePointerIo.settingsReadOnlyPath = "";
+    }
   });
 
   registerLauncherCompatibilityRejectionTests({

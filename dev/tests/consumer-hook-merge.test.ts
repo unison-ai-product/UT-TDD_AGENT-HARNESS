@@ -1,4 +1,11 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -7,7 +14,10 @@ import {
   mergeHarnessHooks,
   mergeValidatedHarnessHooks,
 } from "../../src/setup/consumer-hook-merge.ts";
-import { assertConsumerSettingsPreflight } from "../../src/setup/consumer-settings-preflight.ts";
+import {
+  assertConsumerSettingsPreflight,
+  assertConsumerSettingsTargetWritable,
+} from "../../src/setup/consumer-settings-preflight.ts";
 import { emitSetup, planSetup, runSetup } from "../../src/setup/index.ts";
 import { nodeSetupDeps } from "../../src/setup/node-setup-deps.ts";
 import { BUILTIN_GITHUB_TEMPLATES } from "../../src/setup/templates.ts";
@@ -129,6 +139,43 @@ describe("B09: existing hook settings", () => {
       mkdirSync(join(root, claudePath), { recursive: true });
       expect(() => deps.assertWritable?.(join(root, claudePath))).toThrow();
       expect(existsSync(join(root, claudePath))).toBe(true);
+    } finally {
+      removeTestTree(root);
+    }
+  });
+
+  it("accepts a junction as the settings parent when its target is writable", () => {
+    const root = mkdtempSync(join(tmpdir(), "ut-settings-junction-"));
+    try {
+      const target = join(root, "target");
+      const linked = join(root, "linked");
+      mkdirSync(join(target, ".claude"), { recursive: true });
+      mkdirSync(linked);
+      symlinkSync(
+        join(target, ".claude"),
+        join(linked, ".claude"),
+        process.platform === "win32" ? "junction" : "dir",
+      );
+      expect(() =>
+        assertConsumerSettingsTargetWritable(linked, join(linked, claudePath)),
+      ).not.toThrow();
+    } finally {
+      removeTestTree(root);
+    }
+  });
+
+  it("rejects a dangling settings symlink instead of treating it as missing", () => {
+    const root = mkdtempSync(join(tmpdir(), "ut-settings-dangling-"));
+    try {
+      mkdirSync(join(root, ".claude"), { recursive: true });
+      symlinkSync(
+        join(root, "absent-target.json"),
+        join(root, claudePath),
+        process.platform === "win32" ? "file" : undefined,
+      );
+      expect(() => assertConsumerSettingsTargetWritable(root, join(root, claudePath))).toThrow(
+        "settings target not writable",
+      );
     } finally {
       removeTestTree(root);
     }
