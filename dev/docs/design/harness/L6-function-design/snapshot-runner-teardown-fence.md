@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 sub_doc: function-spec
 artifact_role: topic_snapshot_runner_teardown_fence
 pair_artifact: dev/docs/test-design/harness/L7-unit/L7-snapshot-runner-teardown-fence-test-design.md
