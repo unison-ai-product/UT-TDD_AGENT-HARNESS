@@ -23,6 +23,7 @@ import { parse as parseYaml } from "yaml";
 import { catalogAutomationAssets } from "./assets/catalog.ts";
 import { loadBranchAudit, renderBranchAudit } from "./audit/branches.ts";
 import { renderQualityAudit, runQualityAudit } from "./audit/quality.ts";
+import { registerClaudeWakeForSessionStart } from "./cli/claude-session-start-wake.ts";
 import { registerCodexLaneHooks } from "./cli/codex-lane-hooks.ts";
 import {
   advisorFallbackDecision,
@@ -97,7 +98,6 @@ import { emitGuardWithRedTeam } from "./redteam/guard-output.ts";
 import { writeVModelTemplates } from "./setup/vmodel-template-writer.ts";
 import { resolveLogicalRootDoc } from "./shared/dual-root-docs.ts";
 import { materializeSkillAssets } from "./shared/embedded-skills.ts";
-import { registerClaudeWakeForSessionStart } from "./cli/claude-session-start-wake.ts";
 
 export { collectFinalRetirementFindings };
 
