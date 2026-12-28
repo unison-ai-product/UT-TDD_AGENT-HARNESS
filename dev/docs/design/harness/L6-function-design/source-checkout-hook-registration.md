@@ -71,7 +71,7 @@ source checkout で setup が管理する `.gitignore` block は、`.ut-tdd/*` �
 !.ut-tdd/review/
 ```
 
-これにより、この4領域に新しく置く通常の記録は `git status` で見える。例外は親ディレクトリだけに適用し、既存の個別除外を消さない。`.ut-tdd/audit/*.jsonl`、`.ut-tdd/audit/escalation_state.json`、`.ut-tdd/handover/CURRENT.*`、`.ut-tdd/handover/*.bak`、`.ut-tdd/review/requests/`、`receipts/`、`verdicts/` は従来どおり ignore される。`bin/`、`runtime/`、`assets/`、`harness.db` とその journal / WAL 群など、実行に使う `.ut-tdd/` の path も ignore を維持する。一般化した `.ut-tdd/**` の再包含は行わない。
+これにより、この4領域に新しく置く通常の記録は `git status` で見える。管理 block は既存の `.ut-tdd/overrides/` と `.ut-tdd/memory/` の例外を保持し、再包含するのは上記4親だけとする。`.ut-tdd/audit/*.jsonl`、`.ut-tdd/audit/escalation_state.json`、`.ut-tdd/handover/CURRENT.*`、`.ut-tdd/handover/*.bak`、`.ut-tdd/review/requests/`、`receipts/`、`verdicts/` は従来どおり ignore される。`bin/`、`runtime/`、`assets/`、`harness.db`、既定 delete journal の `harness.db-journal`、WAL mode の `harness.db-wal` / `harness.db-shm` など、実行に使う `.ut-tdd/` の path も ignore を維持する。一般化した `.ut-tdd/**` の再包含は行わない。
 
 source checkout への setup artifact refresh は、consumer 向けの任意ファイルのうち本体に存在しない次の4件を新規作成しない。
 
@@ -82,4 +82,4 @@ source checkout への setup artifact refresh は、consumer 向けの任意フ�
 
 この除外は初回 setup、同版 replay、版上げ、戻しで共通にする。すでに source checkout に存在する file は削除・変更しない。通常 consumer では4件を現在の setup と refresh の規則どおり生成し、他の生成資産も従来の規則で refresh する。`.gitignore` block の更新も4経路で同じ source 判定を使い、管理 block 外の利用者行を保持する。
 
-U-SHOOK-007a / 007b は source marker 付き初回 install と同版 replay を別 fixture で確認する。U-SHOOK-008a / 008b は実際の runtime update と旧 runtime への戻しを同じ consumer root で続け、4記録領域への新規記録が見えること、run-use path が無視されること、開始時に存在しない4つの任意 file が再作成されないことを確認する。戻し前にそのうち1 pathへ利用者の内容を置き、戻し後も bytes が保たれることを確認する。U-SHOOK-009 は source 印のない通常 consumer の初回生成と同版 replay を確認する。通常 consumer の hook 回帰は `U-SHOOK-003` / `004` と既存 `U-CICONS-019` を共有する。
+試験の入力・期待値は対の L7 文書 §1 に置き、ここでは実行順だけを定める。U-SHOOK-007a と 007b は別 fixture。007b は同じ consumer root 上で初回 install を1回行った後、同版 replay を1回だけ行う。008a と 008b も別 fixture。008b 自体は同じ root で runtime update を1回、その後 rollback を1回行う。通常 consumer の hook 回帰は `U-SHOOK-003` / `004` と既存 `U-CICONS-019` を共有する。

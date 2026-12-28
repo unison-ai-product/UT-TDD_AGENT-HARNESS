@@ -35,7 +35,9 @@ const runUsePaths = [
   ".ut-tdd/runtime/entry.mjs",
   ".ut-tdd/assets/skill.md",
   ".ut-tdd/harness.db",
+  ".ut-tdd/harness.db-journal",
   ".ut-tdd/harness.db-wal",
+  ".ut-tdd/harness.db-shm",
   ".ut-tdd/audit/generated.jsonl",
   ".ut-tdd/audit/escalation_state.json",
   ".ut-tdd/handover/CURRENT.json",
@@ -49,6 +51,17 @@ const managedBlock = [
   ".ut-tdd/*",
   "!.ut-tdd/overrides/",
   "!.ut-tdd/memory/",
+  "# UT-TDD:skill-assets:end",
+].join("\n");
+const expectedManagedBlock = [
+  "# UT-TDD:skill-assets:start",
+  ".ut-tdd/*",
+  "!.ut-tdd/overrides/",
+  "!.ut-tdd/memory/",
+  "!.ut-tdd/audit/",
+  "!.ut-tdd/evidence/",
+  "!.ut-tdd/handover/",
+  "!.ut-tdd/review/",
   "# UT-TDD:skill-assets:end",
 ].join("\n");
 
@@ -101,9 +114,10 @@ describe("source checkout self-install (#3205)", () => {
       "utf8",
     );
     const outsideRule = "# fixture-owned ignore rule\nlocal-only/";
+    const afterRule = "# later consumer rule\nconsumer-only/";
     writeFileSync(
       join(consumerRoot, ".gitignore"),
-      `${readFileSync(join(process.cwd(), ".gitignore"), "utf8").trimEnd()}\n\n${outsideRule}\n\n${managedBlock}\n`,
+      `${readFileSync(new URL("../../.gitignore", import.meta.url), "utf8").trimEnd()}\n\n${outsideRule}\n\n${managedBlock}\n\n${afterRule}\n`,
       "utf8",
     );
   }
@@ -120,6 +134,7 @@ describe("source checkout self-install (#3205)", () => {
   }
 
   function assertSourceRecordsVisible(consumerRoot: string): void {
+    assertManagedIgnoreBlock(consumerRoot);
     for (const path of visibleRecords) {
       const absolute = join(consumerRoot, path);
       mkdirSync(dirname(absolute), { recursive: true });
@@ -127,6 +142,12 @@ describe("source checkout self-install (#3205)", () => {
       expect.soft(ignored(consumerRoot, path), path).toBe(false);
     }
     for (const path of runUsePaths) expect.soft(ignored(consumerRoot, path), path).toBe(true);
+    for (const path of [".ut-tdd/overrides/user.json", ".ut-tdd/memory/shared.md"]) {
+      const absolute = join(consumerRoot, path);
+      mkdirSync(dirname(absolute), { recursive: true });
+      writeFileSync(absolute, "consumer-owned setting\n", "utf8");
+      expect.soft(ignored(consumerRoot, path), path).toBe(false);
+    }
     const status = execFileSync(
       "git",
       ["status", "--porcelain", "--untracked-files=all", "--", ...visibleRecords],
@@ -138,6 +159,35 @@ describe("source checkout self-install (#3205)", () => {
     expect
       .soft(readFileSync(join(consumerRoot, ".gitignore"), "utf8"))
       .toContain("# fixture-owned ignore rule\nlocal-only/\n");
+    expect
+      .soft(readFileSync(join(consumerRoot, ".gitignore"), "utf8"))
+      .toContain("# later consumer rule\nconsumer-only/\n");
+  }
+
+  function assertManagedIgnoreBlock(consumerRoot: string): void {
+    const contents = readFileSync(join(consumerRoot, ".gitignore"), "utf8");
+    const startMarker = "# UT-TDD:skill-assets:start";
+    const endMarker = "# UT-TDD:skill-assets:end";
+    const start = contents.indexOf(startMarker);
+    const end = contents.indexOf(endMarker);
+    expect.soft(contents.split(startMarker).length - 1).toBe(1);
+    expect.soft(contents.split(endMarker).length - 1).toBe(1);
+    expect.soft(start).toBeGreaterThanOrEqual(0);
+    expect.soft(end).toBeGreaterThan(start);
+    if (start < 0 || end < start) return;
+    const endExclusive = end + endMarker.length;
+    expect.soft(contents.slice(start, endExclusive)).toBe(expectedManagedBlock);
+    expect.soft(contents).not.toContain("!.ut-tdd/**");
+    const outside = `${contents.slice(0, start)}${contents.slice(endExclusive)}`;
+    const sourceIgnore = readFileSync(
+      new URL("../../.gitignore", import.meta.url),
+      "utf8",
+    ).trimEnd();
+    expect
+      .soft(outside)
+      .toBe(
+        `${sourceIgnore}\n\n# fixture-owned ignore rule\nlocal-only/\n\n\n\n# later consumer rule\nconsumer-only/\n`,
+      );
   }
 
   function expectOptionalFiles(
@@ -268,6 +318,8 @@ describe("source checkout self-install (#3205)", () => {
       });
       expect(replay.status).toBe("already-installed");
       expect(readFileSync(join(testCase.consumerRoot, optionalFiles[0]), "utf8")).toBe(userBytes);
+      for (const path of optionalFiles)
+        expect(existsSync(join(testCase.consumerRoot, path))).toBe(true);
       expect(existsSync(removed)).toBe(true);
       const gitignore = readFileSync(join(testCase.consumerRoot, ".gitignore"), "utf8");
       expect(gitignore).not.toContain("!.ut-tdd/audit/");
