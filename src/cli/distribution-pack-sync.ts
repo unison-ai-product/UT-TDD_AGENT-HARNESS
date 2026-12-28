@@ -4,8 +4,10 @@
  * Artifacts are rendered (§5.3) before the first write; build inputs keep their source bytes.
  * `distribution.ts` only calls into this module.
  */
+import { spawnSync } from "node:child_process";
 import { copyFileSync, cpSync, lstatSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { gitAddPathspecCommands } from "../setup/distribution.ts";
 import { type PackAuthoringSmokeResult, runPackAuthoringSmoke } from "../setup/index.ts";
 import type { PackBuildInputMapping } from "../setup/pack-build-inputs.ts";
 import {
@@ -145,4 +147,45 @@ export function applyPackSync(input: {
   }
   if (copied) authoringSmoke = runPackAuthoringSmoke(input.repoDir);
   return result();
+}
+
+/** sync-pack が人に実行させる手順と、実行 bit を付ける path (pack-exec-mode.md §4.2)。 */
+export function packStageSteps(input: {
+  repoRoot: string;
+  repoDir: string;
+  copyPlan: readonly PackArtifactPair[];
+  addPaths: readonly string[];
+  removedPaths: readonly string[];
+  tag: string;
+  branch: string | undefined;
+}): { executablePaths: string[]; nextCommands: string[] } {
+  // Windows (core.filemode=false) の git add は新しい file を 100644 にするので、HEAD の mode を引き継ぐ。
+  // git でない source には引き継ぐ mode が無い (status が 0 でなく、一覧は空になる)。
+  const tree = spawnSync("git", ["-C", input.repoRoot, "ls-tree", "-r", "-z", "HEAD"], {
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+    windowsHide: true,
+  });
+  const sources = new Set(
+    (tree.status === 0 ? tree.stdout.split("\0") : [])
+      .filter((record) => record.startsWith("100755 "))
+      .map((record) => record.slice(record.indexOf("\t") + 1)),
+  );
+  const added = new Set(input.addPaths);
+  const executablePaths = input.copyPlan
+    .filter((pair) => sources.has(pair.sourcePath) && added.has(pair.artifactPath))
+    .map((pair) => pair.artifactPath);
+  const git = `git -C ${input.repoDir}`;
+  return {
+    executablePaths,
+    nextCommands: [
+      `${git} status --short`,
+      ...gitAddPathspecCommands(input.repoDir, input.addPaths, {
+        removedPaths: input.removedPaths,
+        executablePaths,
+      }),
+      `${git} commit -m "chore: sync clean pack ${input.tag}"`,
+      `${git} push origin ${input.branch ?? "main"}`,
+    ],
+  };
 }

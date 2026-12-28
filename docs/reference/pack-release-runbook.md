@@ -64,18 +64,13 @@ node src/cli.ts distribution sync-pack --repo-dir <Pack の checkout> --tag <v0.
 
 - 成功は exit 0 です。JSON の `privacyScan` / `secretScan` の該当が 0 件であることを確かめます (一致した文字列は出ません)。
 - **ビルド入力** (`node-toolchain-provenance.json`、`tsconfig.node.json`、`vmodel-document-catalog.md`、`docs/templates/vmodel/*.md`) も `sync-pack` が copy します。足りなければ、書き出しの前に理由コード付きで止まります。JSON の `pack.buildInputs` が `ok: true` で、件数が §4.1 の一覧と同じことを確かめます (0.3.0-canary.1 の予行では 52 件)。
-- 実行 bit は `pack-exec-mode.md` の契約どおり、`git add` の後に `git update-index --chmod=+x -- <path>` が必要です。
-  対象は、source の clone で `git ls-tree -r HEAD | grep '^100755'` と打つと出る file のうち、`dev/` で始まるものです。`scripts/git-hooks/` で始まるものは source の互換の入口なので、数えません。
-  Pack の checkout で打つので、path は Pack での名前 (先頭の `dev/` を外した名前) です。0.3.0-canary.1 では次の 3 件です。`nextCommands` にはまだ出ないので、手で打ちます。
-  ```bash
-  git update-index --chmod=+x -- scripts/ut-tdd scripts/git-hooks/pre-push scripts/git-hooks/commit-msg
-  ```
+- 実行 bit は `pack-exec-mode.md` の契約どおり、`git add` の後に付けます。`nextCommands` の `git ... update-index --chmod=+x` の行がそれです (対象の一覧は JSON の `pack.executablePaths`)。Windows の `git add` は新しい file を `100644` にするため、この行を飛ばすと Linux・Mac で実行できません。
 
 ## 4. Pack の PR (C1 / C2)
 
 [手動] `sync-pack` は `git add` / `commit` / `push` を実行しません。
 
-1. Pack で作業 branch を切り、`sync-pack` の JSON の `pack.nextCommands` から `git ... add` と `git ... rm` の行だけを実行して、**C1** を作ります。
+1. Pack で作業 branch を切り、`sync-pack` の JSON の `pack.nextCommands` から `git ... add`、`git ... update-index`、`git ... rm` の行だけを実行して、**C1** を作ります。
    末尾の `commit` (`Source-Commit` が付かない) と `push origin main` (PR を通らずに Pack の `main` を書き換える) は実行しません。
    commit message の末尾に、固定した source の SHA を `Source-Commit: <40 桁の SHA>` の trailer として書きます。
 2. **C2** は、C1 の上に `release/` だけを変える commit です (`release/manifest.yaml`、release の control manifest)。
@@ -132,6 +127,10 @@ while IFS=$'\t' read -r p src_path; do
   echo "$s $p $src_path $c1_oid $src_oid"
 done < "$WORK/build-inputs.txt" > "$WORK/build-input-oids.txt"
 if grep -q '^MISMATCH' "$WORK/build-input-oids.txt"; then echo "STOP"; grep '^MISMATCH' "$WORK/build-input-oids.txt"; else echo "OK"; fi
+
+# 5. 実行 bit (100755) の集合が source と C1 で一致することを確かめる (scripts/git-hooks/ の互換の入口は出荷しないので dev/ だけを比べる)
+diff <(git -C "$SRC_DIR" ls-tree -r "$SRC" | awk '$1=="100755" && $4 ~ /^dev\//{print substr($4,5)}' | sort) \
+     <(git -C "$PACK_DIR" ls-tree -r "$C1" | awk '$1=="100755"{print $4}' | sort) && echo "MODE OK" || echo "STOP: 実行 bit が違う"
 ```
 
 - 比べる OID は、**commit 済みの C1** の blob です (`git rev-parse "$C1:<path>"`)。`git hash-object <path>` は作業木の現在の bytes を読むため、commit の後に書き換えた file や、commit していない変更を見落とします。この手順の目的は C1 に入った bytes の確認なので、作業木ではなく commit を読みます。
@@ -144,6 +143,7 @@ if grep -q '^MISMATCH' "$WORK/build-input-oids.txt"; then echo "STOP"; grep '^MI
 - 一覧が作れない (`pack_build_input_*` の理由コードが出る)。
 - C1 または source に無い path が 1 件でもある (`MISSING`)。
 - OID が 1 件でも一致しない (`MISMATCH`)。
+- 実行 bit の比較が `STOP` を出す (`update-index` の行の抜けか、余分な `100755`)。
 
 止めたときは、C1 を作り直します (ビルド入力を直接書き換えず、`sync-pack` の出力をそのまま `git add` します)。原因が分からなければ #1897 に報告します。
 
