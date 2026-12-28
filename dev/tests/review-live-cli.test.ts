@@ -23,7 +23,11 @@ import {
   issueReviewRequest,
   type ReviewVerdictProjectionResult,
 } from "../../src/feedback/review-attestation.ts";
-import { claudeWorkspaceId, waitForClaudeMemory, type ClaudeReviewInboxEntry } from "../../src/runtime/claude-memory-wake.ts";
+import {
+  type ClaudeReviewInboxEntry,
+  claudeWorkspaceId,
+  waitForClaudeMemory,
+} from "../../src/runtime/claude-memory-wake.ts";
 import { registerClaudeWakeGenerationForSessionStart } from "../../src/runtime/claude-wake-session-start.ts";
 import { resolveProjectMemoryRoot } from "../../src/runtime/project-memory-root.ts";
 import { prepareReviewFixtureRoot, withReviewHome } from "./support/delegation-record-fixture.ts";
@@ -147,7 +151,13 @@ describe("review live CLI composition", () => {
     const { root, memoryPath } = fixture();
     execFileSync("git", ["init", "-q"], { cwd: root });
     const targetWorkspaceId = claudeWorkspaceId(root);
-    expect(registerClaudeWakeGenerationForSessionStart({ repoRoot: root, sessionId: "claude-before-clear", source: "startup" })).toEqual({ ok: true });
+    expect(
+      registerClaudeWakeGenerationForSessionStart({
+        repoRoot: root,
+        sessionId: "claude-before-clear",
+        source: "startup",
+      }),
+    ).toEqual({ ok: true });
     const program = new Command().exitOverride();
     registerLiveReviewCommands(program.command("review"), {
       repoRoot: () => root,
@@ -205,10 +215,28 @@ describe("review live CLI composition", () => {
       dev: requestIdentity.dev,
       ino: requestIdentity.ino,
     });
-    expect(registerClaudeWakeGenerationForSessionStart({ repoRoot: root, sessionId: "claude-after-clear", source: "clear" })).toEqual({ ok: true });
-    const delivered = await waitForClaudeMemory({ repoRoot: root, sessionId: "claude-after-clear", pollIntervalMs: 10, maxWaitMs: 200 });
+    expect(
+      registerClaudeWakeGenerationForSessionStart({
+        repoRoot: root,
+        sessionId: "claude-after-clear",
+        source: "clear",
+      }),
+    ).toEqual({ ok: true });
+    const delivered = await waitForClaudeMemory({
+      repoRoot: root,
+      sessionId: "claude-after-clear",
+      pollIntervalMs: 10,
+      maxWaitMs: 200,
+    });
     expect(delivered.kind).toBe("delivered");
-    await expect(waitForClaudeMemory({ repoRoot: root, sessionId: "claude-after-clear", pollIntervalMs: 10, maxWaitMs: 20 })).resolves.toEqual({ kind: "timeout" });
+    await expect(
+      waitForClaudeMemory({
+        repoRoot: root,
+        sessionId: "claude-after-clear",
+        pollIntervalMs: 10,
+        maxWaitMs: 20,
+      }),
+    ).resolves.toEqual({ kind: "timeout" });
   });
 
   it("U-MEMWAKE-007: keeps the canonical request as backlog when no live target exists", async () => {

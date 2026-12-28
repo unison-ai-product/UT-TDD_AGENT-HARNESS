@@ -48,7 +48,10 @@ describe("Claude SessionStart wake generation registration", () => {
         { CLAUDE_CODE_ENTRYPOINT: "claude-vscode", UT_TDD_DISABLE_CLAUDE_MEMORY_WAKE: "1" },
       );
       expect(disabled.status).toBe(0);
-      expect(resolveLiveClaudeTarget(cwd)).toMatchObject({ ok: false, reason: "no_live_claude_workspace" });
+      expect(resolveLiveClaudeTarget(cwd)).toMatchObject({
+        ok: false,
+        reason: "no_live_claude_workspace",
+      });
 
       const missingSessionId = runCli(
         cwd,
@@ -202,28 +205,45 @@ describe("Claude SessionStart wake generation registration", () => {
     const cwd = mkdtempSync(join(tmpdir(), "ut-tdd-session-start-wake-legacy-"));
     try {
       ensureTrackedProjectIdentity(cwd, "fixture/session-start-wake-legacy");
-      for (const [sessionId, source] of [["session-s", "startup"], ["session-t", "clear"]] as const) {
-        const started = runCli(cwd, ["session", "start"], { hook_event_name: "SessionStart", session_id: sessionId, source }, { CLAUDE_CODE_ENTRYPOINT: "claude-vscode", UT_TDD_DISABLE_CLAUDE_MEMORY_WAKE: "0" });
+      for (const [sessionId, source] of [
+        ["session-s", "startup"],
+        ["session-t", "clear"],
+      ] as const) {
+        const started = runCli(
+          cwd,
+          ["session", "start"],
+          { hook_event_name: "SessionStart", session_id: sessionId, source },
+          { CLAUDE_CODE_ENTRYPOINT: "claude-vscode", UT_TDD_DISABLE_CLAUDE_MEMORY_WAKE: "0" },
+        );
         expect(started.status).toBe(0);
       }
       const project = resolveProjectMemoryRoot(cwd);
       if (!project.ok) throw new Error(project.reason);
       const handoffs = join(project.runtimeBusRoot, "claude-memory-wake", "handoffs");
-      const files = readdirSync(handoffs).filter((name) => /^\d+-session-s\.restart\.json$/.test(name));
+      const files = readdirSync(handoffs).filter((name) =>
+        /^\d+-session-s\.restart\.json$/.test(name),
+      );
       expect(files).toHaveLength(1);
       const handoffPath = join(handoffs, files[0]);
       const handoff = JSON.parse(readFileSync(handoffPath, "utf8")) as Record<string, unknown>;
-      expect(handoff).toMatchObject({ previousSessionId: "session-s", replacementSessionId: "session-t" });
+      expect(handoff).toMatchObject({
+        previousSessionId: "session-s",
+        replacementSessionId: "session-t",
+      });
       delete handoff.initiator;
       delete handoff.source;
-      writeFileSync(handoffPath, JSON.stringify(handoff) + "\n", "utf8");
+      writeFileSync(handoffPath, `${JSON.stringify(handoff)}\n`, "utf8");
       await expect(
-        waitForClaudeMemory({ repoRoot: cwd, sessionId: "session-s", pollIntervalMs: 10, maxWaitMs: 20 }),
+        waitForClaudeMemory({
+          repoRoot: cwd,
+          sessionId: "session-s",
+          pollIntervalMs: 10,
+          maxWaitMs: 20,
+        }),
       ).resolves.toEqual({ kind: "timeout" });
       expect(resolveLiveClaudeTarget(cwd)).toMatchObject({ ok: true, sessionId: "session-s" });
     } finally {
       rmSync(cwd, { recursive: true, force: true });
     }
   });
-
 });
