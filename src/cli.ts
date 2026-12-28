@@ -1961,10 +1961,10 @@ vmodel
     },
   );
 vmodel
-  .command("lint [path]")
+  .command("lint").allowExcessArguments(false).showHelpAfterError()
   .description("V-model 4 artifact trace lint")
-  .action((path?: string) => {
-    const r = lintVmodel(path);
+  .action(() => {
+    const r = lintVmodel();
     for (const m of r.messages) process.stdout.write(`${m}\n`);
     process.exitCode = r.ok ? 0 : 1;
   });
