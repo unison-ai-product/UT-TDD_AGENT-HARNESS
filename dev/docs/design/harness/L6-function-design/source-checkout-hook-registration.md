@@ -82,4 +82,4 @@ source checkout への setup artifact refresh は、consumer 向けの任意フ�
 
 この除外は初回 setup、同版 replay、版上げ、戻しで共通にする。すでに source checkout に存在する file は削除・変更しない。通常 consumer では4件を現在の setup と refresh の規則どおり生成し、他の生成資産も従来の規則で refresh する。`.gitignore` block の更新も4経路で同じ source 判定を使い、管理 block 外の利用者行を保持する。
 
-U-SHOOK-007 は実際の runtime update と旧 runtime への戻しの両方を使い、source marker のある同一 consumer root で、4記録領域への新規記録が見えること、run-use path が無視されること、開始時に存在しない4つの任意 file が再作成されないことを確認する。update 後にそのうち1 pathへ利用者の内容を置き、戻し後も bytes が保たれることを確認する。通常 consumer の回帰は `U-SHOOK-003` / `004` と既存 `U-CICONS-019` を共有する。
+U-SHOOK-007a / 007b は source marker 付き初回 install と同版 replay を別 fixture で確認する。U-SHOOK-008a / 008b は実際の runtime update と旧 runtime への戻しを同じ consumer root で続け、4記録領域への新規記録が見えること、run-use path が無視されること、開始時に存在しない4つの任意 file が再作成されないことを確認する。戻し前にそのうち1 pathへ利用者の内容を置き、戻し後も bytes が保たれることを確認する。U-SHOOK-009 は source 印のない通常 consumer の初回生成と同版 replay を確認する。通常 consumer の hook 回帰は `U-SHOOK-003` / `004` と既存 `U-CICONS-019` を共有する。
