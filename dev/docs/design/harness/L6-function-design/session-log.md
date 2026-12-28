@@ -116,7 +116,7 @@ compressPlanDigest(events, planId, prev):
 
 ### Setup settings の事前検査 (#3182)
 
-`runSetup` は `bootstrapProjectIdentity` と `recordSetupState` より前に `.claude/settings.json` と `.codex/hooks.json` の両方を検査する。存在しない file と `hooks` を持たない正常な JSON object は許容する。UTF-8 BOM は入力時に除去し、設定の書き出しは常に BOM なし UTF-8 とする。UTF-8 不正、JSON 不正、event 値が配列でない設定、directory / symlink / 読み書き不能な対象は path と本文非依存の理由を表示して非 0 とする。検査に失敗した場合はどちらの設定も書かず、bootstrap / state 記録 / runtime publish も開始しない。dry-run は検査のみで副作用なし。
+`runSetup` は `bootstrapProjectIdentity` と `recordSetupState` より前に `.claude/settings.json` と `.codex/hooks.json` の両方を検査する。存在しない file と `hooks` を持たない正常な JSON object は許容する。存在する対象は通常 file でなければならず、directory / symlink / 読み取り不能、invalid UTF-8、NUL byte (`0x00`)、JSON 不正、root または `hooks` が object でない設定、event 値が配列でない設定は path と本文非依存の固定理由を表示して非 0 とする。書込可否は今回内容が変わる設定 file にだけ要求し、有効で変更不要の read-only file は許容する。存在しない file は生成予定なら親 directory の書込可否を検査する。UTF-8 BOM は入力時に除去し、設定の書き出しは常に BOM なし UTF-8 とする。検査に失敗した場合はどちらの設定も書かず、bootstrap / state 記録 / runtime publish も開始しない。dry-run は同じ検査のみで副作用なし。
 
 - 生: `.ut-tdd/logs/session/<session_id>.jsonl` (gitignored)
 - 圧縮: `.ut-tdd/logs/plan/<plan_id>.digest.json` (gitignored、durable)
