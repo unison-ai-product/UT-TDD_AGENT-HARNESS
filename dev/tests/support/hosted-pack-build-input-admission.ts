@@ -12,7 +12,7 @@ import { removeTestTree } from "./temp-tree.ts";
 
 // The hosted fixture uses the independent full consumer oracle plus one dynamic template.
 const DYNAMIC_TEMPLATE = "docs/templates/vmodel/fixture.md";
-const L11_C1_NAME = "docs/templates/vmodel/L11-trace-uat.md";
+const L11_C1_NAME = "docs/templates/vmodel/L11-trace-uat.md"; // v3.1 の番号の C1 名 (Pack の契約で固定)
 const L12_C1_NAME = "docs/templates/vmodel/L12-acceptance-test-design.md";
 const MOVED_L11_SOURCE = "product/parts/templates/test-design/L12-trace-uat.md";
 const MOVED_L12_SOURCE = "product/parts/templates/test-design/L12-acceptance-test-design.md";

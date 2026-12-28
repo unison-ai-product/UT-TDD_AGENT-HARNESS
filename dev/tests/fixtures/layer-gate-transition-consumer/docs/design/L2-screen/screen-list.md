@@ -2,7 +2,7 @@
 doc_type_id: DOC-L2-SCREEN
 layer: L2
 status: confirmed
-pair_artifact: docs/test-design/L10-ux-validation-test-design.md
+pair_artifact: docs/test-design/L10-ux-validation-test-design.md # v3.1 の番号の導入先の path
 plan: docs/plans/PLAN-CONSUMER-01.md
 ---
 # DOC-L2-SCREEN

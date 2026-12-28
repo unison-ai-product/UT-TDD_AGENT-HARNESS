@@ -154,7 +154,7 @@ describe("analyzeSubDocSchemaIntegrity — doc↔schema leg (U-SDSI-006..010)", 
 
   it("U-SDSI-010: layer が VALID_SUB_DOCS 対象外 (L10 等) の doc は無視される", () => {
     const r = analyzeSubDocSchemaIntegrity(
-      baseInput({ docs: [{ path: "docs/design/harness/L10-ux/visual-design.md", layer: "L10" }] }),
+      baseInput({ docs: [{ path: "docs/design/harness/L10-ux/visual-design.md", layer: "L10" }] }), // v3.1 の番号のまま残す経過措置の path (O-08)
     );
     expect(r.checked).toBe(0);
     expect(r.violations).toEqual([]);

@@ -643,7 +643,7 @@ export function evaluateAgentGuard(input: { stage: string; route: string; model:
   });
 
   it("routes verification defect findings into refactor candidate lifecycle rows", () => {
-    const l8Design = `${dualRootDirs("docs/test-design/harness")[0]}/L8-integration-test-design.md`;
+    const l8Design = `${dualRootDirs("docs/test-design/harness")[0]}/L8-integration-test-design.md`; // v3.1 の配置の path
     const repoRoot = mkdtempSync(join(tmpdir(), "ut-tdd-defect-routing-refactor-"));
     try {
       mkdirSync(join(repoRoot, "docs"), { recursive: true });

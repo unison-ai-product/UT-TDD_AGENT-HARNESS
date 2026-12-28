@@ -143,7 +143,7 @@ describe("post-move design protection (f): split membership and transition inven
     },
     {
       from: "docs/test-design/harness/L8-b.md",
-      to: "dev/docs/test-design/harness/L9-integration/L8-b.md",
+      to: "dev/docs/test-design/harness/L9-integration/L8-b.md", // v3.1 の番号を残した file 名
       kind: "file" as const,
     },
   ];
@@ -356,7 +356,7 @@ describe("post-move design protection (f): in-prefix and multi-target", () => {
       },
       {
         from: "docs/test-design/harness/L8-b.md",
-        to: "dev/docs/test-design/harness/L9-integration/L8-b.md",
+        to: "dev/docs/test-design/harness/L9-integration/L8-b.md", // v3.1 の番号を残した file 名
         kind: "file" as const,
       },
     ];

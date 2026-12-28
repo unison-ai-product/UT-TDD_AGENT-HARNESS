@@ -26,8 +26,8 @@ const compliant = `# A-TEST
 | brownfield-onboarding | Existing project is preserved. | \`src/setup/index.ts\`, \`tests/setup.test.ts\`, \`docs/templates/adapter/AGENTS.md\`, \`docs/templates/adapter/CLAUDE.md\`, \`docs/templates/adapter/.claude/settings.json\` | none | keep setup tests | \`closed\` |
 | cross-project-test-workflow | Tests work outside dogfood repo. | \`tests/distribution-acceptance.test.ts\`, \`tests/runtime-portability.test.ts\`, \`src/setup/index.ts\`, \`.github/workflows/harness-check.yml\` | true external repo not mutated | run after publication | \`partial\` |
 | l1-l2-mock-roundtrip | L2 mock feeds back into L1. | \`dev/docs/design/harness/L2-screen/wireframe.md\`, \`dev/docs/design/harness/L2-screen/screen-list.md\`, \`src/lint/screen-impl-pair-freeze.ts\`, \`src/lint/doc-consistency.ts\`, \`tests/screen-impl-pair-freeze.test.ts\`, \`tests/projection-writer.test.ts\` | prototype review not run | require L1 back-prop when high-fi exists | \`partial\` |
-| l10-ux-close | L10 UX close is explicit. | \`docs/design/harness/L10-ux/visual-design.md\`, \`.ut-tdd/evidence/g10-ux/20260629-ux-minimum.json\`, \`src/lint/g10-ux-workflow.ts\`, \`tests/g10-ux-workflow.test.ts\`, \`tests/screen-impl-pair-freeze.test.ts\` | none | keep G10 workflow gate | \`closed\` |
-| l11-uat-boundary | L11 UAT boundary is explicit. | \`tests/l14-close-audit.test.ts\` | PO UAT not run locally | require PO UAT evidence | \`human_required\` |
+| l10-ux-close | v3.1 L10 UX close is explicit. | \`docs/design/harness/L10-ux/visual-design.md\`, \`.ut-tdd/evidence/g10-ux/20260629-ux-minimum.json\`, \`src/lint/g10-ux-workflow.ts\`, \`tests/g10-ux-workflow.test.ts\`, \`tests/screen-impl-pair-freeze.test.ts\` | none | keep G10 workflow gate | \`closed\` |
+| l11-uat-boundary | v3.1 L11 UAT boundary is explicit. | \`tests/l14-close-audit.test.ts\` | PO UAT not run locally | require PO UAT evidence | \`human_required\` |
 | l12-release-acceptance-boundary | L12 acceptance boundary is explicit. | \`tests/l14-close-audit.test.ts\` | approved release target and human signoff are missing | require release acceptance evidence | \`human_required\` |
 | l13-post-deploy-boundary | L13 post-deploy boundary is explicit. | \`tests/l14-close-audit.test.ts\` | public consumer deployment is not available | after publication record post-deploy observation | \`external_required\` |
 | l14-ops-feedback-boundary | L14 operational feedback boundary is explicit. | \`tests/l14-close-audit.test.ts\` | real operations data from a released consumer project is not available | feed post-release operations into feedback_events | \`partial\` |
@@ -246,7 +246,7 @@ describe("l14-close-audit", () => {
     "new",
   ] as const)("CANDIDATE-U-LGTRANS-012: an old citation is never dropped in the %s placement", (placement) => {
     const missing = `${OLD_TESTS}not-there.test.ts`;
-    const cells = "| l11-uat-boundary | L11 UAT boundary is explicit. | ";
+    const cells = "| l11-uat-boundary | v3.1 L11 UAT boundary is explicit. | ";
     const content = compliant.replace(cells, `${cells}\`package.json\`, \`${missing}\`, `);
     const result = analyzeCited(placement, [], content);
     expect(result.violations).toEqual([
@@ -278,7 +278,7 @@ describe("l14-close-audit", () => {
 
   it("CANDIDATE-U-LGTRANS-012: a missing moved citation is not dropped", () => {
     const missing = "dev/tests/not-there.test.ts";
-    const cells = "| l11-uat-boundary | L11 UAT boundary is explicit. | ";
+    const cells = "| l11-uat-boundary | v3.1 L11 UAT boundary is explicit. | ";
     const content = compliant.replace(cells, `${cells}\`package.json\`, \`${missing}\`, `);
     const result = analyzeCited("new", [], content);
     expect(result.violations).toEqual([
@@ -288,7 +288,7 @@ describe("l14-close-audit", () => {
 
   /** l11 の行の正常な引用に、`cited` を混ぜた記録。 */
   const mixed = (cited: string) => {
-    const cells = "| l11-uat-boundary | L11 UAT boundary is explicit. | ";
+    const cells = "| l11-uat-boundary | v3.1 L11 UAT boundary is explicit. | ";
     return compliant.replace(cells, `${cells}\`package.json\`, \`${cited}\`, `);
   };
   const l11 = (reason: string) => [{ file: "A.md", item: "l11-uat-boundary", reason }];

@@ -25,6 +25,7 @@ import {
   checkG12Artifacts,
   checkG13Artifacts,
   checkG14Artifacts,
+  missingG9Headings,
   resolveRepoFile,
   retainedG11Obligation,
   validateG11Artifacts,
@@ -75,7 +76,7 @@ const REQUIRED_G8_CASE_COLUMNS = [
   "トレース元",
 ] as const;
 const REQUIRED_G9_HEADINGS = [
-  "# DOC-L9-SYSTEM-TEST-DESIGN: 総合テスト設計書 / セキュリティテスト計画・脆弱性診断書",
+  "# DOC-L9-SYSTEM-TEST-DESIGN: システムテスト設計書 / セキュリティテスト計画・脆弱性診断書",
   "#### 第1章 テスト方針",
   "##### 1-1 目的・範囲",
   "##### 1-2 トレース元",
@@ -242,9 +243,8 @@ function parseG8CaseRows(content: string, violations: string[]): CaseRow[] {
 }
 
 function parseG9CaseRows(content: string, violations: string[]): CaseRow[] {
-  for (const heading of REQUIRED_G9_HEADINGS) {
-    if (!content.includes(heading)) violations.push(`missing section ${heading}`);
-  }
+  // canary.16 までの雛形の題名も受ける
+  violations.push(...missingG9Headings(content, REQUIRED_G9_HEADINGS));
   const lines = content.split(/\r?\n/);
   const headerIndex = lines.findIndex((line) => {
     const cells = tableCells(line);

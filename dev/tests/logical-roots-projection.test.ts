@@ -112,9 +112,9 @@ const VMODEL_DOCS = [
 /** 移動で dir と層番号が変わるテスト設計の文書の移動先 (期待値は本番の対応関数から作らない)。 */
 const MOVED_TEST_DESIGN: Readonly<Record<string, string>> = {
   "L7-unit-test-design.md": "L7-unit/L7-unit-test-design.md",
-  "L8-integration-test-design.md": "L9-integration/L9-integration-test-design.md",
-  "L9-system-test-design.md": "L10-system/L10-system-test-design.md",
-  "L10-ux-validation-test-design.md": "L11-ux/L11-ux-validation-test-design.md",
+  "L8-integration-test-design.md": "L9-integration/L9-integration-test-design.md", // v3.1 の配置の file 名
+  "L9-system-test-design.md": "L10-system/L10-system-test-design.md", // v3.1 の配置の file 名
+  "L10-ux-validation-test-design.md": "L11-ux/L11-ux-validation-test-design.md", // v3.1 の配置の file 名
   "L12-acceptance-test-design.md": "L12-acceptance/L12-acceptance-test-design.md",
   "L14-operational-test-design.md": "L14-operational/L14-operational-test-design.md",
 };
@@ -292,8 +292,8 @@ describe("logical roots: DB と relation graph (Issue #2868)", () => {
     }
     for (const other of [
       `${TEST_DESIGN}/L7-unit-test-design.md`,
-      `dev/${TEST_DESIGN}/L9-integration/L9-system-test-design.md`,
-      `${TEST_DESIGN}/L8-integration-test-design-archive.md`,
+      `dev/${TEST_DESIGN}/L9-integration/L9-system-test-design.md`, // v3.1 の名前を拒否する入力
+      `${TEST_DESIGN}/L8-integration-test-design-archive.md`, // v3.1 の名前を拒否する入力
     ])
       expect(isRightLungTestDesignEvidence(other, true), other).toBe(false);
   });
@@ -351,7 +351,7 @@ describe("logical roots: DB と relation graph (Issue #2868)", () => {
   });
 
   it("CANDIDATE-U-LOGPATH-035: 導入先の移動先の path の finding から refactor 候補を作らない", () => {
-    const path = `${TEST_DESIGN}/L8-integration-test-design.md`;
+    const path = `${TEST_DESIGN}/L8-integration-test-design.md`; // v3.1 の配置の path
     const projectedRows = (kind: "harness" | "consumer", evidencePath: string) => {
       const root = repo(kind);
       const db = openHarnessDb(":memory:");

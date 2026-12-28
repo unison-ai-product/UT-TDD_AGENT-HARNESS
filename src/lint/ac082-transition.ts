@@ -1,6 +1,7 @@
 import { TextDecoder } from "node:util";
 import YAML from "yaml";
 import { listTreeFiles, readBlobs } from "../restructure/git-tree.ts";
+import { TRANSITIONAL_PLACEMENT_ROWS } from "../schema/file-placement-table.ts";
 import { checkLayerRegistry } from "../vmodel-contract/application/layer-registry.ts";
 import { type Ac082VocabularyResult, findOldLayerVocabulary } from "./ac082-vocabulary.ts";
 
@@ -103,7 +104,7 @@ export function analyzeAc082Commit(
         oldVocabulary = findOldLayerVocabulary({
           registry: registry as Parameters<typeof findOldLayerVocabulary>[0]["registry"],
           pathAliases: options.pathAliases,
-          transitional: options.transitional,
+          transitional: options.transitional ?? TRANSITIONAL_PLACEMENT_ROWS,
           files: trackedFiles.map(({ path, content }) => ({ path, text: content })),
         });
       }

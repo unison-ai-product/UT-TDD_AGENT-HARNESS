@@ -81,12 +81,12 @@ describe("test-design right-arm naming lint (U-TDNAME, PLAN-RECOVERY-09)", () =>
   it("U-TDNAME-001: 右腕層命名 + executed_at_layer 一致は準拠", () => {
     const r = analyzeTestDesignNaming(
       [
-        { name: "L8-integration-test-design.md", executedAtLayer: "L8" },
+        { name: "L9-integration-test-design.md", executedAtLayer: "L9" },
         { name: "L14-operational-test-design.md", executedAtLayer: "L14" },
         { name: "README.md", executedAtLayer: null },
         { name: "proposal-document-coverage-routing.md", executedAtLayer: "L7-L14" },
       ],
-      layersOf("L8", "L14"),
+      layersOf("L9", "L14"),
       {},
     );
     expect(r.ok).toBe(true);
@@ -110,11 +110,11 @@ describe("test-design right-arm naming lint (U-TDNAME, PLAN-RECOVERY-09)", () =>
   it("U-TDNAME-003: 標準外 filename / executed_at_layer 不一致は violation", () => {
     const r = analyzeTestDesignNaming(
       [
-        { name: "ux-notes.md", executedAtLayer: "L10" }, // 標準外命名
-        { name: "L10-ux-validation-test-design.md", executedAtLayer: "L2" }, // 層不一致
-        { name: "L9-system-test-design.md", executedAtLayer: null }, // 欠落
+        { name: "ux-notes.md", executedAtLayer: "L11" }, // 標準外命名
+        { name: "L11-ux-validation-test-design.md", executedAtLayer: "L2" }, // 層不一致
+        { name: "L10-system-test-design.md", executedAtLayer: null }, // 欠落
       ],
-      layersOf("L9", "L10"),
+      layersOf("L10", "L11"),
       {},
     );
     expect(r.ok).toBe(false);
@@ -135,7 +135,7 @@ describe("test-design right-arm naming lint (U-TDNAME, PLAN-RECOVERY-09)", () =>
     const dir = join(root, "docs", "test-design", "harness");
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "L1-old.MD"), "---\nexecuted_at_layer: L14\n---\n");
-    writeFileSync(join(dir, "L8-integration-test-design.md"), "---\nexecuted_at_layer: L8\n---\n");
+    writeFileSync(join(dir, "L9-integration-test-design.md"), "---\nexecuted_at_layer: L9\n---\n");
     const r = analyzeTestDesignNaming(loadTestDesignDocs(root), LAYERS);
     expect(r.ok).toBe(false);
     expect(r.violations.some((v) => v.includes("L1-old.MD"))).toBe(true);
@@ -147,10 +147,10 @@ describe("test-design right-arm naming lint (U-TDNAME, PLAN-RECOVERY-09)", () =>
     mkdirSync(dir, { recursive: true });
     // コメント付き値 + 本文に紛らわしい例示行があっても frontmatter を優先
     writeFileSync(
-      join(dir, "L8-integration-test-design.md"),
-      '---\nexecuted_at_layer: "L8"  # 実施層\n---\n\n例: executed_at_layer: L99 と書く\n',
+      join(dir, "L9-integration-test-design.md"),
+      '---\nexecuted_at_layer: "L9"  # 実施層\n---\n\n例: executed_at_layer: L99 と書く\n',
     );
-    const r = analyzeTestDesignNaming(loadTestDesignDocs(root), layersOf("L8"));
+    const r = analyzeTestDesignNaming(loadTestDesignDocs(root), layersOf("L9"));
     expect(r.ok).toBe(true);
     expect(r.violations).toEqual([]);
   });

@@ -72,6 +72,29 @@ export const OLD_VOCAB_ALLOWED_FILES: readonly OldVocabAllowedFile[] = [
     retirementCondition: "なし",
     requiresHeaderNote: false,
   },
+  {
+    path: "dev/tests/ac082-vocabulary-red.test.ts",
+    reason: "本検査器の試験。旧語の一覧と当たる例を刺激と期待値に持つ (r5)",
+    ownerIssue: 2419,
+    retirementCondition: "なし (検査器がある間は旧語を持たないと成り立たない)",
+    requiresHeaderNote: false,
+  },
+  {
+    path: "dev/tests/fixtures/layer-gate-transition-consumer/docs/test-design/L9-system-test-design.md",
+    reason: "v3.1 の番号の配置を持つ導入先の文書の写し。表題と本文に旧工程名を持つ (r5)",
+    ownerIssue: 2848,
+    retirementCondition:
+      "導入先の v3.1 の番号の配置を gate が受け付けなくなり、この fixture を消す時点で登録を消す",
+    requiresHeaderNote: false,
+  },
+  {
+    path: "dev/tests/fixtures/team-suggest-design-docs-pre-retirement.json",
+    reason:
+      "team suggest の出力の写し。src/ の定数が返す旧 path を値に持ち、JSON なので引用を書けない (r5)",
+    ownerIssue: 2420,
+    retirementCondition: "src/ の旧語の残りを 0 件にし、写しの path も改める時点で登録を消す",
+    requiresHeaderNote: false,
+  },
 ] as const;
 
 export function validateOldVocabAllowedFiles(rows: readonly OldVocabAllowedFile[]): string[] {

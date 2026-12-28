@@ -44,7 +44,7 @@ describe("vmodel layer registry doctor Red candidates", () => {
     expect(good.messages.some((m) => m.startsWith("layer-registry - ok:"))).toBe(true);
 
     const bad = lrgOk();
-    bad.registry.layers[3].name = "総合テスト";
+    bad.registry.layers[3].name = "総合テスト"; // v3.1 の名前を拒否する入力
     const violated = checkLayerRegistryDoctor(repoWith(YAML.stringify(bad.registry)));
     expect(violated.ok).toBe(false);
     expect(violated.messages.some((m) => m.startsWith("layer-registry - violation: lr."))).toBe(

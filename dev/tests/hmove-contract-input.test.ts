@@ -183,7 +183,7 @@ describe("verifyHMoveContractInput with production-r2 governance artifact moves"
     ["tree digest names another real tree", "h_move_tree_mismatch"],
     ["contractPath names another path", "contract_path_mismatch"],
   ] as const)("rejects %s", (label, expectedCode) => {
-    const moveFrom = "docs/test-design/harness/L8-integration-test-design.md";
+    const moveFrom = "docs/test-design/harness/L8-integration-test-design.md"; // v3.1 の配置の path
     let candidateBytes = expectedBytes;
     if (label === "duplicate governance move row deletes one reference") {
       const lines = expectedText.split(/(?<=\n)/);

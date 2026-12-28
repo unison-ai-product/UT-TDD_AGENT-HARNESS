@@ -113,7 +113,7 @@ layers:
     defect_routing: reverse_to_L5_or_L6
     approval_role: QA/TL
     verification_issue: https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1579
-    governance_artifact: docs/test-design/harness/L8-integration-test-design.md
+    governance_artifact: docs/test-design/harness/L8-integration-test-design.md # v3.1 の配置の path
     case_id_prefix: IT-
     evidence_manifest: .ut-tdd/evidence/g8-integration/engine-swap.json
   - layer: L9
@@ -126,7 +126,7 @@ layers:
     defect_routing: reverse_to_L4
     approval_role: QA/TL
     verification_issue: https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1580
-    governance_artifact: docs/test-design/harness/L9-system-test-design.md
+    governance_artifact: docs/test-design/harness/L9-system-test-design.md # v3.1 の配置の path
     case_id_prefix: ST-
     evidence_manifest: .ut-tdd/evidence/g9-system/engine-swap.json
   - layer: L10
@@ -139,7 +139,7 @@ layers:
     defect_routing: reverse_to_L2_or_L4
     approval_role: PO/QA
     verification_issue: https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1581
-    governance_artifact: docs/test-design/harness/L10-ux-validation-test-design.md
+    governance_artifact: docs/test-design/harness/L10-ux-validation-test-design.md # v3.1 の配置の path
     case_id_prefix: UXV-
     evidence_manifest: .ut-tdd/evidence/g10-ux/engine-swap.json
   - layer: L11

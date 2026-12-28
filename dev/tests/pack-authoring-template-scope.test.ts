@@ -14,6 +14,7 @@ import {
   validateAuthoringArtifactSet,
   validateAuthoringTemplateInventory,
 } from "../../src/setup/index.ts";
+import { VMODEL_TEMPLATE_C1_NAMES } from "../../src/setup/vmodel-template-assets.ts";
 import { placedRepoPath } from "./support/placed-repo-path.ts";
 
 // team 定義の projection は #1119 群4 で退役した。旧 path は inventory のどの面にも現れてはならない。
@@ -54,8 +55,14 @@ const planRetirementInputs = (() => {
     bytes: readFileSync(join(root, path), "utf8"),
   }));
   const vmodelIndex = templateBytes.find(({ path }) => path === vmodelReadme)?.bytes ?? "";
+  // slot の表の file 名は本 repo の実 file 名 (README §1)。配置の行の入力は配布名 (C1 名) なので、
+  // 実 file 名は渡さず、配布名を写した先のうち file 名が一致する 1 件を引く (vmodel-template-writer.ts と同じ対応)。
+  const distributed = VMODEL_TEMPLATE_C1_NAMES.map(placed);
   const slotPaths = [...vmodelIndex.matchAll(/^\|\s*`DOC-[^`]+`\s*\|\s*`([^`]+\.md)`/gm)].map(
-    ([, path]) => placed(`docs/templates/vmodel/${path}`),
+    ([, file]) => {
+      const found = distributed.filter((path) => path.endsWith(`/${file}`));
+      return found.length === 1 ? (found[0] as string) : `unresolved:${file}`;
+    },
   );
   const optionalPaths = [
     ...vmodelIndex.matchAll(/^\|\s*\d{3}\s*\|.*`optional\/([^`]+\.md)`\s*\|/gm),

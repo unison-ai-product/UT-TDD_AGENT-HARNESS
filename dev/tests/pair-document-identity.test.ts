@@ -19,7 +19,7 @@ const designA = `${designRoot}${at("L1-requirements", "a.md")}`;
 const designB = `${designRoot}${at("L2-screen", "b.md")}`;
 const designC = `${designRoot}${at("L3-functional", "c.md")}`;
 /** 移動で層番号と置き場が変わるテスト設計。 */
-const testOld = `${testRoot}L8-integration-test-design.md`;
+const testOld = `${testRoot}L8-integration-test-design.md`; // v3.1 の配置の path
 const testMoved = `${DEV}${testRoot}${at("L9-integration", "L9-integration-test-design.md")}`;
 const record = at("docs", "governance", "design-pair-retirements", "issue-1.json");
 
@@ -82,7 +82,7 @@ describe("対の照合の文書 ID", () => {
         expect(result.findings.join("\n")).toContain("pair_document_ambiguous");
       }
     }
-    const transitional = `${designRoot}${at("L10-ux", "x.md")}`;
+    const transitional = `${designRoot}${at("L10-ux", "x.md")}`; // v3.1 の番号のまま残す経過措置の path (O-08)
     expect(run(before, { ...moved, [transitional]: "# ux\n" })).toEqual({
       ok: true,
       findings: [],

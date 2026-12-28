@@ -18,10 +18,10 @@ const FIXTURE_VMODEL_C1_NAMES = [
   "L5-module-decomposition.md",
   "L6-function-spec.md",
   "L7-unit-test-design.md",
-  "L8-integration-test-design.md",
-  "L9-system-test-design.md",
-  "L10-ux-validation.md",
-  "L11-trace-uat.md",
+  "L8-integration-test-design.md", // v3.1 の番号の C1 名 (Pack の契約で固定)
+  "L9-system-test-design.md", // v3.1 の番号の C1 名 (Pack の契約で固定)
+  "L10-ux-validation.md", // v3.1 の番号の C1 名 (Pack の契約で固定)
+  "L11-trace-uat.md", // v3.1 の番号の C1 名 (Pack の契約で固定)
   "L12-acceptance-test-design.md",
   "L13-production-observation.md",
   "L14-operational-test-design.md",

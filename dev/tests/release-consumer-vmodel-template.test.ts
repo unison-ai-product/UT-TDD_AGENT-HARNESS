@@ -103,17 +103,17 @@ const REQUIRED_TEMPLATES: readonly RequiredTemplateExpectation[] = [
   {
     docTypeId: "DOC-L8-INTEGRATION-TEST-DESIGN",
     sourcePath: "product/parts/templates/test-design/L9-integration-test-design.md",
-    consumerPath: "docs/test-design/L8-integration-test-design.md",
+    consumerPath: "docs/test-design/L8-integration-test-design.md", // v3.1 の番号の導入先の path
   },
   {
     docTypeId: "DOC-L9-SYSTEM-TEST-DESIGN",
     sourcePath: "product/parts/templates/test-design/L10-system-test-design.md",
-    consumerPath: "docs/test-design/L9-system-test-design.md",
+    consumerPath: "docs/test-design/L9-system-test-design.md", // v3.1 の番号の導入先の path
   },
   {
     docTypeId: "DOC-L10-UX-VALIDATION",
     sourcePath: "product/parts/templates/test-design/L11-ux-validation.md",
-    consumerPath: "docs/test-design/L10-ux-validation-test-design.md",
+    consumerPath: "docs/test-design/L10-ux-validation-test-design.md", // v3.1 の番号の導入先の path
   },
   {
     docTypeId: "DOC-L11-TRACE-UAT",
