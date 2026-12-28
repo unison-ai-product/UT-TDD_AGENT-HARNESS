@@ -954,9 +954,8 @@ export async function runSetupAsync(args: SetupArgs, deps: SetupDeps): Promise<S
     renderArtifacts(preflightPlan, deps.templates),
     deps.readText,
   );
-  const migrationPaths = canary7HookMigrationWritePaths(deps.repoRoot);
   assertConsumerSettingsPreflight(deps.repoRoot, deps.readText, deps.readBytes, {
-    writePaths: [...new Set([...preflightPaths, ...migrationPaths])],
+    writePaths: preflightPaths,
     assertWritable: deps.assertWritable,
   });
   assertSetupRuntimeRoot(args.consumerRuntime.identity, deps.repoRoot);

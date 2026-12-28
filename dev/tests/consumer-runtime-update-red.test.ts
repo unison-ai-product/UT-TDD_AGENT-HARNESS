@@ -571,6 +571,41 @@ describe("consumer runtime update Red candidates", () => {
     });
   });
 
+  it("update rejects an unwritable missing generated Codex settings file before publish", async () => {
+    let treeBefore = [] as string[];
+    await runOracle({
+      beforeUpdate: ({ consumerRoot }) => {
+        expect(existsSync(join(consumerRoot, ".codex", "hooks.json"))).toBe(false);
+        treeBefore = snapshotRuntimeUpdateTree(consumerRoot);
+      },
+      installUpdate: (nextFixture, { consumerRoot, fault }) =>
+        installRuntime(nextFixture, {
+          consumerRoot,
+          ...(fault ? { fault } : {}),
+          setupDeps: () => {
+            const deps = setupApi.nodeSetupDeps(realpathSync.native(consumerRoot));
+            return {
+              ...deps,
+              assertWritable: (path) => {
+                const relativePath = join(".codex", "hooks.json");
+                if (path.endsWith(relativePath)) {
+                  throw new Error(`${relativePath}: settings parent not writable`);
+                }
+                deps.assertWritable?.(path);
+              },
+            };
+          },
+        }),
+      expectUpdateError: (error, { consumerRoot, priorPointer }) => {
+        const relativePath = join(".codex", "hooks.json");
+        expect(String(error)).toContain(`${relativePath}: settings parent not writable`);
+        expect(readFileSync(priorPointer.path)).toEqual(priorPointer.bytes);
+        expect(existsSync(join(consumerRoot, relativePath))).toBe(false);
+        expect(snapshotRuntimeUpdateTree(consumerRoot)).toEqual(treeBefore);
+      },
+    });
+  });
+
   it("runtime update permits read-only installed hooks and refuses read-only legacy hooks before publish", async () => {
     let installedSettings = Buffer.alloc(0);
     try {
