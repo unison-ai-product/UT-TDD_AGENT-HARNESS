@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 updated: 2026-10-19
 sub_doc: function-spec
 artifact_role: topic_memory
@@ -64,7 +64,7 @@ claim/generationは7日retentionでGCし、session数に比例した永久増加
 `UT_TDD_DISABLE_CLAUDE_MEMORY_WAKE=1`を強制し、呼出側envで解除できない。これによりraw headless
 Claudeとclosing reviewが15分watcherに保持されることを防ぐ（U-MEMWAKE-006）。
 review entryはcanonical subject requestと通知先を分離する。producerは canonical request を先に永続化し、
-implicit review wake は notice-kind 省略時を含め、project root から得た `projectId` / `targetWorkspaceId` に束縛した lane target として
+implicit review wake は、project root から得た `projectId` / `targetWorkspaceId` に束縛した lane target として
 inboxへ発行する。fresh generation marker、現在のsession ID、other workspace markerはtargetに使わない。
 Stop hookは自身のproject/workspace identityと一致し、generation authorityを通過したentryだけをclaimする。
 同一request retryは同じrequest digest/path/HEAD/revisionを保ち、inbox entryの同一内容へ収束する。
@@ -143,11 +143,11 @@ entry は再配送しない。新しい ledger、hook、利用者操作は追加
 | 有効な同一 workspace marker が15分を超過 | 受信 routing は時間だけを理由に reject しない。滞留警告は従来どおり |
 | hook input に `session_id` がない / 内部委譲 session start | GUI wake registration 0。既存 GUI generation を変更しない |
 | `source: clear` の新しい SessionStart | 新しい generation が旧世代を supersede。旧 waiter と遅延旧 Stop は claim/再登録しない |
-| `source: startup` / `resume` / `compact`、または内部Stop印による置換 | 後続Stop完了を待たず、置き換えられたsessionの次のStopが自身のgenerationを再登録する。既存claim CASにより未claim lane entryを一度だけ受領できる |
+| `source: startup` / `resume` / `compact`、または内部Stop印による置換 | 置き換えられた session の待機中の waiter は `superseded` で終わる。新しい session も自身の次の Stop までは待機していないため、どちらかの session が次に Stop するまで通知は届かない。その間も lane 宛ての entry は inbox に残る。後続Stop完了を待たず、置き換えられたsessionの次のStopが自身のgenerationを再登録する。既存claim CASにより未claim lane entryを一度だけ受領できる |
 | active marker 未登録だがlocal project/workspace identityは解決可能 | implicit action/review wake は同一workspace laneへ保持。別workspaceへは送らない |
 | project/workspace identity を解決不能 | publish しない。canonical review request は writer 成功分を保持 |
 | 後続 SessionStart が登録済み、lane action は未claim | 新 Stop waiter が既存 claim CAS で一度だけ受領 |
-| 登録が同時に始まる (SessionStart どうし、SessionStart と Stop) | runtime root ごとに 1 つずつ行う。どちらも成功し、generation marker は 1 件だけ残り、後の登録が前の登録を置き換える。最長 2 秒待っても順番が来なければ、何も変えず `activation_busy` で失敗する。順番は OS の file lock で決め、lock file は generation root の外に root 固有で置く。持ち主の process が終われば、どの時点の強制終了でも OS が lock を外す。残った file や pid、host 名の記録では占有を判定しない。登録の途中で process が死んだときは、次の登録が引き継ぐ |
+| 登録が同時に始まる (SessionStart どうし、SessionStart と Stop) | runtime root ごとに 1 つずつ行う。どちらも成功し、generation marker は 1 件だけ残り、後の登録が前の登録を置き換える。最長 2 秒待っても順番が来なければ、何も変えず `activation_busy` で失敗する。順番は OS の file lock で決め、lock file は runtime root の外、root と同じ親 directory のすぐ隣に root 固有の名前で置く。持ち主の process が終われば、どの時点の強制終了でも OS が lock を外す。残った file や pid、host 名の記録では占有を判定しない。登録の途中で process が死んだときは、次の登録が lock の内側で復旧してから引き継ぐ。復旧で読む journal は、epoch が現在の authority の epoch 以上のものだけとする。authority が無いか壊れているときは全件を読む。planned の journal が記録した旧 marker が退避先にも元の場所にも無いときは、その journal を `rolled_back` と記録して登録を続ける。次の epoch は、journal の file 名の epoch と有効な authority の epoch の最大値に 1 を足す |
 | 置き換えの登録中に、旧 session の Stop が始まる | Stop の再登録の可否は、順番が来てから、途中で止まった登録を戻した後の状態で判定する。`source: clear` の登録中に始まった旧 Stop も再登録しない |
 | action に既存 claim / terminal がある | 再配送しない |
 | 未claim action が明示session targetで旧sessionに束縛 | 別sessionへretargetしない。監査logへmismatchを書き、当該entryのbytes/claimを変えずに次のinbox entryへ進む。callerへtyped mismatchは返さず、1件の不一致で後続の自宛entryを止めない |
