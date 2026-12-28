@@ -47,7 +47,7 @@
   "dev/tests/agent-guard-delegation-boundary.test.ts": { "lines": 775, "functionExcess": null },
   "dev/tests/bun-permanent-ban.test.ts": { "lines": 704, "functionExcess": null },
   "dev/tests/claude-memory-wake.test.ts": { "lines": 942, "functionExcess": null },
-  "dev/tests/claude-wake-generation-upgrade.test.ts": { "lines": 503, "functionExcess": null },
+  "dev/tests/claude-wake-generation-upgrade.test.ts": { "lines": 502, "functionExcess": null },
   "dev/tests/cli-surface.test.ts": { "lines": 1491, "functionExcess": null },
   "dev/tests/codex-hook-adapter.test.ts": { "lines": 663, "functionExcess": null },
   "dev/tests/consumer-local-runtime-admission.test.ts": { "lines": 887, "functionExcess": null },
