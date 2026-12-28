@@ -12,17 +12,8 @@
  *   ③ 既定は emit-only (スクリプト + 手順生成、適用は人間)。
  *   ④ 検出不能は solo に安全フォールバック (緩い側に倒す)。
  */
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  realpathSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
-import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { existsSync, realpathSync } from "node:fs";
+import { basename, join } from "node:path";
 import {
   applyBranchProtection as applyBranchProtectionImpl,
   type Confirm,
@@ -35,13 +26,12 @@ import {
   updateConsumerCiPins,
 } from "./consumer-ci-pins.ts";
 import { replayCanary7ClaudeGuardMigration } from "./consumer-claude-guard-migration.ts";
-import { mergeHarnessHooks } from "./consumer-hook-merge.ts";
+import { mergeHarnessHooks, mergeValidatedHarnessHooks } from "./consumer-hook-merge.ts";
 import { isConsumerLocalRuntimeAdmission } from "./consumer-local-runtime-admission.ts";
 import {
   buildConsumerNodeRuntimeBundle,
   buildConsumerNodeRuntimePayloads,
   type ConsumerNodeRuntimeBundle,
-  type ConsumerNodeRuntimeIdentity,
   installConsumerNodeRuntimeOnFilesystem,
   renderConsumerNodeWrapper,
 } from "./consumer-node-runtime.ts";
@@ -66,8 +56,10 @@ import {
   sameCanonicalSetupPath,
 } from "./consumer-runtime-install.ts";
 import { replayInstalledConsumerRuntime } from "./consumer-runtime-replay.ts";
+import { assertSetupRuntimeRoot } from "./consumer-runtime-root.ts";
 import { createConsumerRuntimeOnlyInstaller } from "./consumer-runtime-transaction.ts";
 import { assertConsumerSettingsPreflight } from "./consumer-settings-preflight.ts";
+import { captureConsumerSetupFiles, restoreConsumerSetupFiles } from "./consumer-setup-snapshot.ts";
 import {
   assertConsumerRuntimePinMatches,
   createConsumerRuntimePin,
@@ -765,7 +757,8 @@ export function emitSetup(plan: SetupPlan, templates: TemplateSet, deps: SetupDe
       // 無音の非対話環境 (CI runner / tool shell) で無限待ちになる)。非対話は既存保護 = skip が
       // 既定 (非破壊導入の invariant、PLAN-L7-361)。
       if (deps.isInteractive !== true || !deps.confirm(`${r.path} は既存です。上書きしますか？`)) {
-        const merged = mergeHarnessHooks(r.path, existing, r.content);
+        const merge = deps.readBytes ? mergeValidatedHarnessHooks : mergeHarnessHooks;
+        const merged = merge(r.path, existing, r.content);
         if (merged !== null) {
           deps.writeText(abs, merged);
           written.push(r.path);
@@ -933,7 +926,11 @@ export async function runSetupAsync(args: SetupArgs, deps: SetupDeps): Promise<S
   if (!args.consumerRuntime || args.dryRun) return runSetup(args, deps);
   assertConsumerSettingsPreflight(deps.repoRoot, deps.readText, deps.readBytes);
   assertSetupRuntimeRoot(args.consumerRuntime.identity, deps.repoRoot);
-  const setupSnapshot = captureSetupFiles(deps.repoRoot);
+  const setupSnapshot = captureConsumerSetupFiles(
+    deps.repoRoot,
+    setupTargetPaths(),
+    readRegularFileSync,
+  );
   const runtimeSnapshot = captureRuntimeTree(args.consumerRuntime.identity.runtime_root);
   // Admission and publication happen before setup emits any consumer files.
   // A denied/failed runtime must not leave a seemingly-installed wrapper or
@@ -948,7 +945,7 @@ export async function runSetupAsync(args: SetupArgs, deps: SetupDeps): Promise<S
     let setupRestoreError: unknown;
     let runtimeRestoreError: unknown;
     try {
-      restoreSetupFiles(setupSnapshot);
+      restoreConsumerSetupFiles(setupSnapshot);
     } catch (restoreError) {
       setupRestoreError = restoreError;
     }
@@ -976,91 +973,11 @@ const ensureConsumerRuntimeLauncher = consumerRuntimeOnly.ensureLauncher;
 const installConsumerRuntimeOnly = consumerRuntimeOnly.install;
 const updateConsumerRuntimeOnly = consumerRuntimeOnly.update;
 
-function assertSetupRuntimeRoot(identity: ConsumerNodeRuntimeIdentity, repoRoot: string): void {
-  const expectedRoot = resolve(repoRoot);
-  const expectedRuntime = resolve(expectedRoot, ".ut-tdd", "runtime");
-  if (
-    resolve(identity.consumer_root) !== expectedRoot ||
-    resolve(identity.runtime_root) !== expectedRuntime
-  )
-    throw new Error("consumer_runtime_external_path");
-  try {
-    const rootReal = realpathSync.native(expectedRoot);
-    const identityRootReal = realpathSync.native(identity.consumer_root);
-    if (rootReal !== identityRootReal) throw new Error("consumer_runtime_external_path");
-    if (existsSync(identity.runtime_root)) {
-      const runtimeReal = realpathSync.native(identity.runtime_root);
-      if (!containedReal(rootReal, runtimeReal)) throw new Error("consumer_runtime_external_path");
-    }
-  } catch (error) {
-    if (error instanceof Error && error.message === "consumer_runtime_external_path") throw error;
-    throw new Error("consumer_runtime_external_path");
-  }
-}
-
-function containedReal(parent: string, child: string): boolean {
-  const rel = relative(parent, child);
-  return rel !== "" && rel !== ".." && !rel.startsWith(`..${sep}`);
-}
-
-type SetupFileSnapshot = { readonly bytes: Buffer; readonly mode: number } | null;
-type SetupDirectorySnapshot = { readonly exists: boolean; readonly mode?: number };
-type SetupSnapshot = {
-  readonly files: ReadonlyMap<string, SetupFileSnapshot>;
-  readonly directories: ReadonlyMap<string, SetupDirectorySnapshot>;
-};
 function setupTargetPaths(): readonly string[] {
   const paths = new Set<string>([PROJECT_IDENTITY_PATH, STATE_PATH, GITIGNORE_PATH]);
   for (const phase of ["0-A", "0-B"] as const)
     for (const file of planSetup(phase, { dryRun: false }).files) paths.add(file.path);
   return [...paths];
-}
-
-function captureSetupFiles(repoRoot: string): SetupSnapshot {
-  const files = new Map<string, SetupFileSnapshot>();
-  const directories = new Map<string, SetupDirectorySnapshot>();
-  for (const relativePath of setupTargetPaths()) {
-    const path = resolve(repoRoot, relativePath);
-    const file = readRegularFileSync(path);
-    if (file.kind === "not-regular") throw new Error("consumer_runtime_setup_snapshot");
-    files.set(path, file.kind === "absent" ? null : { bytes: file.bytes, mode: file.mode });
-    let parent = dirname(path);
-    while (parent !== resolve(repoRoot) && parent !== dirname(parent)) {
-      if (!directories.has(parent)) {
-        if (!existsSync(parent)) directories.set(parent, { exists: false });
-        else {
-          const stat = statSync(parent);
-          if (!stat.isDirectory()) throw new Error("consumer_runtime_setup_snapshot");
-          directories.set(parent, { exists: true, mode: stat.mode & 0o777 });
-        }
-      }
-      parent = dirname(parent);
-    }
-  }
-  return { files, directories };
-}
-
-function restoreSetupFiles(snapshot: SetupSnapshot): void {
-  for (const [path, value] of snapshot.files) {
-    if (value === null) {
-      rmSync(path, { recursive: true, force: true });
-      continue;
-    }
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, value.bytes, { mode: value.mode });
-    chmodSync(path, value.mode);
-  }
-  for (const [path, value] of [...snapshot.directories.entries()].sort(
-    ([left], [right]) => right.length - left.length,
-  )) {
-    if (!value.exists) {
-      if (existsSync(path) && statSync(path).isDirectory() && readdirSync(path).length === 0)
-        rmSync(path, { recursive: false, force: true });
-      continue;
-    }
-    mkdirSync(path, { recursive: true });
-    chmodSync(path, value.mode ?? 0o755);
-  }
 }
 
 // ── node 実 deps (real I/O / gh / confirm / templates) ──────────────────────
