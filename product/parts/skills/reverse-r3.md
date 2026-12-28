@@ -153,7 +153,7 @@ Before advancing `workflow_phase` to `R4`, verify:
 - [ ] Each hypothesis has a `draft_routing` value from the valid enum
   (L1/L3/L4/L5/gap-only).
 - [ ] The Reverse Issue links the AI-recorded explicit PO review; unanswered decision-changing questions remain unresolved.
-- [ ] `ut-tdd doctor --setup-smoke` (in a consumer repository) or `ut-tdd doctor` (in the harness repository) exits 0.
+- [ ] `ut-tdd doctor --setup-smoke` (in a consumer repository: verifies hook and wrapper installation state only, not design gates; verify design changes by human or non-author review) or `ut-tdd doctor` (in the harness repository) exits 0.
 
 Advancing R3 without PO verification is a blocking violation by operational rule.
 The reviewer verifies `po_reviewed` and `po_review_evidence` at R3.

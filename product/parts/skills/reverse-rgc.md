@@ -107,7 +107,7 @@ repository itself (per TPR-079), and link it from the Reverse Issue.
 
 - [ ] `ut-tdd vmodel lint` exits 0 (orphan count unchanged or reduced vs. R0
   baseline).
-- [ ] `ut-tdd doctor --setup-smoke` (in a consumer repository) or `ut-tdd doctor` (in the harness repository) exits 0.
+- [ ] `ut-tdd doctor --setup-smoke` (in a consumer repository: verifies hook and wrapper installation state only, not design gates; verify design changes by human or non-author review) or `ut-tdd doctor` (in the harness repository) exits 0.
 - [ ] `ut-tdd review --uncommitted` produces no blocking findings against the
   Reverse phase artifacts.
 
