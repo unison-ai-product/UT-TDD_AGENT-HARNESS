@@ -3,15 +3,13 @@
 name: escalation-stale
 on:
   schedule:
-    - cron: "0 0 * * *"
+    - cron: "0 0 * * 1"
   workflow_dispatch: {}
-permissions:
-  issues: write
+permissions: {}
 jobs:
   stale-spine:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
       - name: detect-and-escalate
         run: |
           echo "TODO(§6.8.4): 右腕 post-merge CI 失敗 / handover 滞留を検出し差し戻し Issue を自動起票する"

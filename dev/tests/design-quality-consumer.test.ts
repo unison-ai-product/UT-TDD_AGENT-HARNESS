@@ -40,9 +40,8 @@ function project(root: string) {
   }
 }
 
-/** Red の試験 (#889)。実装の PR で `it.fails` を `it` に戻す。 */
 describe("設計品質の投影と導入先 (#889)", () => {
-  it.fails("U-DESIGNDB-R5: harness 配置の設計 root が無い導入先では、行も load-error も出さない", () => {
+  it("U-DESIGNDB-R5: harness 配置の設計 root が無い導入先では、行も load-error も出さない", () => {
     const trees: Record<string, string>[] = [{}, { "docs/design/overview.md": "# 自分の設計\n" }];
     for (const files of trees) {
       expect(project(consumer(files))).toEqual({ coverage: [], loadErrors: [] });
@@ -54,7 +53,7 @@ describe("設計品質の投影と導入先 (#889)", () => {
     expect(project(root).loadErrors).not.toEqual([]);
   });
 
-  it.fails("U-DESIGNDB-R6: l6-fr-coverage の FR registry は、渡した repo から読む", () => {
+  it("U-DESIGNDB-R6: l6-fr-coverage の FR registry は、渡した repo から読む", () => {
     const l1 = [
       "## §1 機能一覧",
       "",
