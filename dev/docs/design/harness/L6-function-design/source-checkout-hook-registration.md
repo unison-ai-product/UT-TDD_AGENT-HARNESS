@@ -57,3 +57,29 @@ rollback 時は `docs/reference/setup-guide.md` §戻し方に従い、元の版
 - #3182 の `consumerSettingsWritePaths` による preflight / write target の同一判定を使う。設定の UTF-8 / JSON / event schema 検査や失敗時の両 file 非書込みは #3182 の契約を変えない。
 - `setup-solo-team.md` の consumer wrapper 契約と `consumer-runtime-update.md` の bundle / launcher / pointer 契約を変更しない。`consumer-runtime-update.md` / `setup-guide.md` の標準 rollback が旧版 setup を再実行する点だけ、本体の settings 復旧手順を明確にする。
 - 新しい marker、ownership ledger、baseline、自動 cleanup、利用者確認 gate は追加しない。
+
+## 6. 自己導入時の記録可視性と consumer 資産の再生成 (#3205)
+
+本体への初回導入、runtime refresh、同版 replay、版上げ、戻しの setup path は、既存の `isHarnessSourceCheckout(repoRoot)` を共通の判定として使う。source の識別方法を別途作らず、`package.json` の `utTdd.artifactProfile === "source"` という既存印を共有する。印が false の通常 consumer は、この節による出力変更を受けない。
+
+source checkout で setup が管理する `.gitignore` block は、`.ut-tdd/*` と既存の `overrides` / `memory` の例外を保ち、記録を追跡する次の親ディレクトリだけを再度見えるようにする。
+
+```gitignore
+!.ut-tdd/audit/
+!.ut-tdd/evidence/
+!.ut-tdd/handover/
+!.ut-tdd/review/
+```
+
+これにより、この4領域に新しく置く通常の記録は `git status` で見える。例外は親ディレクトリだけに適用し、既存の個別除外を消さない。`.ut-tdd/audit/*.jsonl`、`.ut-tdd/audit/escalation_state.json`、`.ut-tdd/handover/CURRENT.*`、`.ut-tdd/handover/*.bak`、`.ut-tdd/review/requests/`、`receipts/`、`verdicts/` は従来どおり ignore される。`bin/`、`runtime/`、`assets/`、`harness.db` とその journal / WAL 群など、実行に使う `.ut-tdd/` の path も ignore を維持する。一般化した `.ut-tdd/**` の再包含は行わない。
+
+source checkout への setup artifact refresh は、consumer 向けの任意ファイルのうち本体に存在しない次の4件を新規作成しない。
+
+- `commitlint.config.cjs`
+- `.github/workflows/escalation-stale.yml`
+- `.github/ISSUE_TEMPLATE/add-feature.md`
+- `.github/ISSUE_TEMPLATE/recovery.md`
+
+この除外は初回 setup、同版 replay、版上げ、戻しで共通にする。すでに source checkout に存在する file は削除・変更しない。通常 consumer では4件を現在の setup と refresh の規則どおり生成し、他の生成資産も従来の規則で refresh する。`.gitignore` block の更新も4経路で同じ source 判定を使い、管理 block 外の利用者行を保持する。
+
+U-SHOOK-007 は実際の runtime update と旧 runtime への戻しの両方を使い、source marker のある同一 consumer root で、4記録領域への新規記録が見えること、run-use path が無視されること、開始時に存在しない4つの任意 file が再作成されないことを確認する。update 後にそのうち1 pathへ利用者の内容を置き、戻し後も bytes が保たれることを確認する。通常 consumer の回帰は `U-SHOOK-003` / `004` と既存 `U-CICONS-019` を共有する。
