@@ -2,7 +2,7 @@
 layer: L6
 executed_at_layer: L7
 artifact_type: test_design
-status: confirmed
+status: draft
 pair_artifact: dev/docs/design/harness/L6-function-design/
 parent_doc: dev/docs/design/harness/L6-function-design/function-spec.md
 related_l0: dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md
@@ -2747,7 +2747,7 @@ mutation M1–M7は正本§5と同一: exactly-oneへの退行、集合一致へ
 
 ## 設計書保護 diff gate (Issue #898) — 索引
 
-L6 契約は `dev/docs/design/harness/L6-function-design/design-protection-diff-gate.md`。一括移動の期待 tree の生成と pin (Issue #2344) の L6 契約は `dev/docs/design/harness/L6-function-design/design-protection-restructure-move.md` で、oracle (U-DPROT-038、040、CANDIDATE-U-DPROT-041、054、056〜059、066) は専用文書 §6 に置く。再編移動 PR の分類の oracle は、分類の廃止で撤回した。
+L6 契約は `dev/docs/design/harness/L6-function-design/design-protection-diff-gate.md`。一括移動の期待 tree の生成と pin (Issue #2344) の L6 契約は `dev/docs/design/harness/L6-function-design/design-protection-restructure-move.md` で、oracle (U-DPROT-038、040、CANDIDATE-U-DPROT-041、054、056〜059、066) は専用文書 §6 に置く。再編移動 PR の分類の oracle は、分類の廃止で撤回した。diff 基点を merge-base にする改訂 (2026-12-08、草案) の候補 oracle (CANDIDATE-U-DPROT-051〜053: main 先行は PASS・CI 形 `H^1`/`H` と一致、枝自身の設計書変更は BLOCK のまま、merge-base が無ければ fail-close) は `L7-design-protection-diff-gate-test-design.md` §3 に置く。機能退役 PR の分類 (Issue #1084、草案) の L6 契約は `design-protection-retirement.md`、候補 oracle (CANDIDATE-U-DPROT-067〜076) は `L7-design-protection-retirement-test-design.md` に置く。oracle の詳細 (入力・期待・殺す mutation・fixture・required evidence) は各専用 L7 文書に置き、本節は索引だけを持つ。
 
 | 範囲 | 検証面 | 詳細 |
 | --- | --- | --- |
