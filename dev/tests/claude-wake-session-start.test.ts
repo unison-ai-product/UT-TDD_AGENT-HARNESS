@@ -208,15 +208,18 @@ describe("Claude SessionStart wake generation registration", () => {
       }
       const project = resolveProjectMemoryRoot(cwd);
       if (!project.ok) throw new Error(project.reason);
-      const superseded = join(project.runtimeBusRoot, "claude-memory-wake", "superseded");
-      for (const name of readdirSync(superseded).filter((item) => item.endsWith(".json"))) {
-        const path = join(superseded, name);
-        const record = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
-        delete record.initiator;
-        delete record.source;
-        writeFileSync(path, JSON.stringify(record) + "\n", "utf8");
-      }
-      await expect(waitForClaudeMemory({ repoRoot: cwd, sessionId: "session-s", pollIntervalMs: 10, maxWaitMs: 20 })).resolves.toEqual({ kind: "timeout" });
+      const handoffs = join(project.runtimeBusRoot, "claude-memory-wake", "handoffs");
+      const files = readdirSync(handoffs).filter((name) => /^\d+-session-s\.restart\.json$/.test(name));
+      expect(files).toHaveLength(1);
+      const handoffPath = join(handoffs, files[0]);
+      const handoff = JSON.parse(readFileSync(handoffPath, "utf8")) as Record<string, unknown>;
+      expect(handoff).toMatchObject({ previousSessionId: "session-s", replacementSessionId: "session-t" });
+      delete handoff.initiator;
+      delete handoff.source;
+      writeFileSync(handoffPath, JSON.stringify(handoff) + "\n", "utf8");
+      await expect(
+        waitForClaudeMemory({ repoRoot: cwd, sessionId: "session-s", pollIntervalMs: 10, maxWaitMs: 20 }),
+      ).resolves.toEqual({ kind: "timeout" });
       expect(resolveLiveClaudeTarget(cwd)).toMatchObject({ ok: true, sessionId: "session-s" });
     } finally {
       rmSync(cwd, { recursive: true, force: true });
