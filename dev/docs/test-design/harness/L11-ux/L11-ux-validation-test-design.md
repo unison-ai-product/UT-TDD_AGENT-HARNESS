@@ -21,7 +21,7 @@ updated: 2026-07-07
 > (business-flow / screen-detail / screen-flow / screen-list / ui-element / wireframe) ↔ 本書 1 doc
 > **出自 (PLAN-RECOVERY-09)**: 旧 self-pair 規約 (IMP-039/058「wireframe mock 自体が③ペア・L10 独立
 > doc 不要」) は PO 裁定なき作り込みであり撤去。UXV case 定義を
-> [L10 visual-design.md](../../../../../docs/design/harness/L10-ux/visual-design.md) から本書へ移設し、右腕層
+> [visual-design.md (v3.1 の L10 の配置に残る)](../../../../../docs/design/harness/L10-ux/visual-design.md) から本書へ移設し、右腕層
 > 3 点セット (テスト設計 + 検証戦略 + 検証設計) の正本とする。
 > **実行時期**: UXV の実行は src/web 実装 (L7、PLAN-L7-141) 成立後 (実レンダリング検証)。設計は
 > Forward で本書に凍結する (右肺設計義務)。

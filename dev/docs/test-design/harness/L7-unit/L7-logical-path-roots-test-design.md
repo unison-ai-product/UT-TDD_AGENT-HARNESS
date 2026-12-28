@@ -80,14 +80,14 @@ test は `dev/tests/logical-roots.test.ts` に置く。
 
 #### 対の退役 (設計 §5.7)
 
-旧の形と新の形の path を持つ tree を、一時の git repo の 2 commit として作る。テスト設計には、移動で層番号が変わる名前 (`L8-integration-test-design.md`) を含める。
+旧の形と新の形の path を持つ tree を、一時の git repo の 2 commit として作る。テスト設計には、移動で層番号が変わる v3.1 の名前 (`L8-integration-test-design.md`) を含める。
 
 | ID | 入力 | 期待 | 落とす mutation |
 |---|---|---|---|
 | `CANDIDATE-U-LOGPATH-047` | 対を持つ設計とテスト設計を、内容を保ったまま H旧 から H新 へ移す差分。層番号が変わるテスト設計の対を含む | `ok: true`。喪失も余分な宣言も出ない | 実際の path で照合する。`dev/` の付け外しだけを吸収し、改番を吸収しない |
 | `CANDIDATE-U-LOGPATH-048` | 負例: 047 の移動と同時に、(a) 対を持つ設計を 1 つ消す、(b) 別の 1 つから `pair_artifact` を外し、同じ数の新しい対を足す | (a)(b) とも、失われた対だけが宣言の無い喪失になる | 移動を含む差分では比較を省く。対の数だけを比べる |
-| `CANDIDATE-U-LOGPATH-049` | 負例: 同じ文書の旧・新の copy を、(a) merge-base、(b) head に置き、内容が同じ場合と違う場合を試す。正例として、移動した対に、経過措置で旧 root にだけ残る文書 (`L10-ux/`) を足す | (a)(b) は `pair_document_ambiguous`。正例は失敗しない | 選んだ root だけを読み、他方の copy を無視する。同じ内容なら許す |
-| `CANDIDATE-U-LOGPATH-050` | 負例: 別の内容の 2 文書を、旧の名前 (`L8-integration-test-design.md`) と改番後の名前の path に置き、文書 ID が同じになる tree | `pair_document_ambiguous` | 後から読んだ文書で上書きする |
+| `CANDIDATE-U-LOGPATH-049` | 負例: 同じ文書の旧・新の copy を、(a) merge-base、(b) head に置き、内容が同じ場合と違う場合を試す。正例として、移動した対に、経過措置で旧 root にだけ残る文書 (v3.1 の番号の dir `L10-ux/`) を足す | (a)(b) は `pair_document_ambiguous`。正例は失敗しない | 選んだ root だけを読み、他方の copy を無視する。同じ内容なら許す |
+| `CANDIDATE-U-LOGPATH-050` | 負例: 別の内容の 2 文書を、v3.1 の名前 (`L8-integration-test-design.md`) と改番後の名前の path に置き、文書 ID が同じになる tree | `pair_document_ambiguous` | 後から読んだ文書で上書きする |
 | `CANDIDATE-U-LOGPATH-051` | 移動と同時に対を退役させ、記録の path を (a) 旧、(b) 新で書く。(c) 同じ対を旧と新の表記で 2 回宣言する | (a)(b) は `ok: true`。(c) は重複の宣言で失敗する | 記録の path を文字列のまま照合する |
 | `CANDIDATE-U-LOGPATH-052` | 本体で、(a) 旧側が互換の入口 2 本だけで、`dev/scripts/git-hooks/` に同名の 2 本がある。負例: (b) (a) に旧側の 3 本目を足す、(c) 旧側が 1 本だけ、(d) 旧側は 2 本だが、転送先が 1 本欠ける、または `dev/scripts/other` だけ。(a) から (d) を runtime-portability の読み手にも渡し、doctor の `git-hooks-path` を旧い設定で見る。(a) で `core.hooksPath` が未設定、`scripts/git-hooks`、`dev/scripts/git-hooks`、別の値のときに setup を行う。未設定で、旧側または転送先の hook が未追跡のときにも行う | (a) `logicalRootDirs` は `dev/scripts` だけで、`singleLogicalRoot` は例外にならない。読み手は成功し、移動先の hook 2 本が走査対象に残り、旧側の 2 本は残らない。doctor は動くことと、この設定のまま使えることを示し、`core.hooksPath` を変える手順を出さない。setup は、未設定なら `scripts/git-hooks` を書き、2 つの既定値は `already`、別の値は `skipped` で、どれも書き換えない。未追跡の hook があれば `skipped` で、未設定のままにする。(b)(c)(d) は両 root を返し、`singleLogicalRoot` は `logical_root_ambiguous`。同名の hook が旧・新にある (b)(c) と、(d) の 1 本欠ける場合は、読み手が `logical_root_duplicate` で止まる。(d) の `dev/scripts/other` だけの場合は、旧側の 2 本が走査対象に残る。(d) の doctor は、動くと案内しない | `scripts/` があれば常に旧 root に数える。旧側の 2 path を無条件に外す。転送先の有無を見ない。doctor が設定の変更を勧める。未設定の setup が、移動前の worktree に無い path を書く。追跡の確認を転送先だけにする |
 | `CANDIDATE-U-LOGPATH-053` | 置き場の検査に、互換の入口 2 path と `scripts/git-hooks/other` をかける | 2 path は `misplaced` に出ず、`other` は `misplaced` | 入口を `misplaced` に数える。`scripts/git-hooks/` の下を prefix で許す |

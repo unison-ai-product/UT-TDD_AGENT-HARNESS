@@ -19,7 +19,7 @@ issue: 2876
 
 工程④の移動表 (`docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r2.json` と、それを `base_commit` で作り直した 327 行の表) は、`docs/design/harness` と `docs/test-design/harness` を dir としては持たない。中身を 1 件ずつ `dev/docs/design/harness/...` と `dev/docs/test-design/harness/...` へ移す。このため codemod は、器の dir を指す root の文字列 (`"docs/design/harness"` など) を書き換えない。
 
-移動後も旧 root は消えない。移動表で移らない file が残るためである (実測: `docs/design/harness` に `L10-ux/visual-design.md` の 1 件、`docs/test-design/harness` に 2 件)。現在の `resolveVModelRoots` は旧 root の実在だけで root を選ぶ。移動後は、ほぼ空の旧 root を選んで読む。検査は失敗せずに対象 0 件で通り、保護と分類が黙って無効になる。
+移動後も旧 root は消えない。移動表で移らない file が残るためである (実測: `docs/design/harness` に v3.1 の番号の dir の `L10-ux/visual-design.md` の 1 件、`docs/test-design/harness` に 2 件)。現在の `resolveVModelRoots` は旧 root の実在だけで root を選ぶ。移動後は、ほぼ空の旧 root を選んで読む。検査は失敗せずに対象 0 件で通り、保護と分類が黙って無効になる。
 
 移動の PR に手編集の commit を足すことはできない。#2238 の検証器は、最終 HEAD の tree 全体を機械生成の tree と比べるためである。そこで本書は、移動の前に root 解決を新旧両配置に対応させる。移動 PR では root 解決の code を書き換えない。
 
@@ -64,7 +64,7 @@ issue: 2876
 
 ### 4.1 catalog の path から harness の実 file へ (決定 5)
 
-catalog (`dev/docs/governance/vmodel-document-catalog.md`) の `authoring_source_path` は consumer に届く名前のまま残る (§1)。移動後の harness では、その path に file が無い。test-design は層 dir の下へ移り、層番号も変わる (例: `docs/test-design/harness/L8-integration-test-design.md` → `dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md`)。接頭辞の付け替えだけでは届かない。
+catalog (`dev/docs/governance/vmodel-document-catalog.md`) の `authoring_source_path` は consumer に届く名前のまま残る (§1)。移動後の harness では、その path に file が無い。test-design は層 dir の下へ移り、層番号も変わる (例: v3.1 の配置の `docs/test-design/harness/L8-integration-test-design.md` → `dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md`)。接頭辞の付け替えだけでは届かない。
 
 - `src/shared/design-root.ts` に純関数 `placedAuthoringSourcePath(path: string): string | null` を足す。既存の目標構造の行 (`src/schema/file-placement-table.ts` の `TARGET_PLACEMENT_ROWS`・`TRANSITIONAL_PLACEMENT_ROWS`・`PRODUCTION_ROW_IDS`) を、既存の `classifyTargetPlacement` (`src/restructure/target-placement.ts`) の `suggestedPaths` で引く。行がちょうど 1 つの移動先を示すときだけ、その path を返す。`#` 以降の anchor は外して引き、結果に付け直す。移動先がない path、または移動先が 2 つ以上の path には `null` を返す。移動先がない path の例は、経過措置にある `docs/adr/` 配下や、既に目標位置にある `dev/docs/process/` 配下である。
 - 本関数は既存行から結果を導くため、行の追加・退役に伴って結果も変わる。#2412 の TPR-079 (`docs/process/` → `dev/docs/process/`) 採用前は `docs/process/evidence/g11-uat-review-design.md` に移動先がなく `null` だった。採用後は `dev/docs/process/evidence/g11-uat-review-design.md` を返す。G13 の process evidence も同じ行で写す。catalog に記録された consumer 向け path 自体は変えない。
@@ -95,7 +95,7 @@ L7 の文書は、移動表の行 TPR-030 で `docs/test-design/harness/` の直
 - **列挙**: 同じ file に `listVModelDocPaths(repoRoot, root)` を足す。`isVModelDocPath` が真になる実在の `.md` を再帰で集め、repo 相対 path の昇順で返す。残置文書は旧 root の path のまま返し、新 root の path に書き換えない。`.yaml` の残置 (TRN-014) は、固定の path で読む別の検査が扱うので含めない。
 - **使う箇所**: root 全体を再帰で読む次の読み手は、個別の走査をやめて `listVModelDocPaths` を呼ぶ。`loadGateConfirmDocs`、`loadPairDocs`、`loadDocSplitSources`、`loadSpecIrSources`、`loadPlaceholderDepsDocs`、`loadSubDocSchemaIntegrityInput`、`loadSubDocSectionStructureInput`。
 - **種別**: doc-split の `classifyDoc` は、対象かどうかを `isVModelDocPath` で決める。残置文書は `layer-doc` になる。`l6-topic` の dir の条件は選ばれた root だけで判定する。`baseline-conflict.ts` の対象の判定は `classifyDoc` を使うので、同じ集合になる。
-- **層の到達判定**: `screen-impl-pair-freeze.ts` の `next_pair_freeze` は、root の直下の `L<n>-*` を見る。今の値は `L10` なので、移動後は `L10-ux/` を見つけられず、文書が `confirmed` になっても到達と判定しない。`listVModelDocPaths` の path を、属する root からの相対 path にして先頭の dir を照合する。
+- **層の到達判定**: `screen-impl-pair-freeze.ts` の `next_pair_freeze` は、root の直下の `L<n>-*` を見る。今の値は `L10` なので、移動後は v3.1 の番号の dir `L10-ux/` を見つけられず、文書が `confirmed` になっても到達と判定しない。`listVModelDocPaths` の path を、属する root からの相対 path にして先頭の dir を照合する。
 - **変えないもの**: `resolveVModelRoots` が root を 1 つずつ返す契約 (§2) と、特定の層だけを読む検査 (§4.2 を含む)。
 
 ## 5. 実 repo の非空保証 (決定 4)

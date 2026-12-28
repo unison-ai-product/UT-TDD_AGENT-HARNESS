@@ -12,6 +12,8 @@
   - WSL2: 任意の互換実行環境。必須条件にはしない
   - CI: `ubuntu-latest` を基準にしつつ、Windows smoke を追加する
 
+> **層名と層番号の注記**: 本書の層名と層番号は v3.1 のもの。v4 は層の registry (`vmodel-layer-registry.yaml`) を見る。
+
 ## 本書の位置付け
 
 本書は構想書 v3.1 に対する **要件定義 (HOW を満たす条件)** を確定する。**実装詳細 (TypeScript/Node core / YAML 全文 / hook wrapper 本体)** は将来の個別 PLAN-XXX 詳細設計で詰める。

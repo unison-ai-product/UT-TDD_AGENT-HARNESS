@@ -70,32 +70,33 @@ PO 提示の 7 フェーズ + 2 ゲートを、V-model (L0-L14) のバンドへ�
 
 ```
 左腕 (設計降下)              谷          右腕 (検証上昇)
-L0 企画   ┐                            ┌ L14 運用検証        ┐
-L1 要求   │ Phase 1 (L0-L3)            │ L13 デプロイ後検証   │ Phase 6
-L2 画面   │                            │ L12 デプロイ+受入   │ (L11-L14)
-L3 要件   ┘                            │ L11 総合レビュー+UAT ┘ ← Phase 5/6 共有層
-L4 基本   ┐                            │ L10 UX 検証         ┐
-L5 詳細   │ Phase 2 (L4-L6)            │ L9 総合テスト       │ Phase 5
-L6 機能   ┘                            └ L8 結合テスト       ┘ (L8-L11)
-              L7 実装  ← Phase 3 (workflow 自動化) / Cycle P4 (L7 DB 統合)
+L0 企画   ┐                            ┌ L14 運用検証            ┐
+L1 要求   │ Phase 1 (L0-L3)            │ L13 デプロイ後検証       │ Phase 6
+L2 画面   │                            │ L12 受入 (UAT を含む)    ┘ (L12-L14)
+L3 要件   ┘                            │ L11 UX 検証             ┐
+L4 基本   ┐                            │ L10 システムテスト       │ Phase 5
+L5 詳細   │ Phase 2 (L4-L6)            │ L9 結合テスト           │ (L8-L11)
+L6 機能   ┘                            └ L8 仕様書作成 (as-built) ┘
+              L7 単体テスト (実装を含む)  ← Phase 3 (workflow 自動化) / Cycle P4 (L7 DB 統合)
 ```
 
-> **用語規約 (2026-06-12)**: UT-TDD ロードマップの L7 DB 統合サイクルは **Cycle P4 / L7-DB** と呼ぶ。以後、旧DBフェーズ表現は禁止し、Run 層 (L9-L11) と L7 DB の完了判定を混同しない。移植元名は歴史資料・vendor 参照に限定し、現行工程名・完了判定・doctor message の主語にしない。
+> **用語規約 (2026-06-12)**: UT-TDD ロードマップの L7 DB 統合サイクルは **Cycle P4 / L7-DB** と呼ぶ。以後、旧DBフェーズ表現は禁止し、Run 層 (L10-L12) と L7 DB の完了判定を混同しない。移植元名は歴史資料・vendor 参照に限定し、現行工程名・完了判定・doctor message の主語にしない。
 >
-> **L11 は Phase 5 と Phase 6 の共有層** (overlap は意図的)。Phase 5 では L11 を「観点 A: 右腕テスト実施が機能するか」の総合レビューとして、Phase 6 では L11 を「観点 B: L3⇔L12 / L1⇔L14 の要件巻き取り trace の起点」として扱う (§3 Phase 5/6 参照)。
+> **層番号は v4** (`dev/docs/process/vmodel-layer-registry.yaml`)。v3.1 の L11 (総合レビュー + UAT) は無くなり、総合レビューは各層の review gate へ、UAT は L12 受入へ移った。そのため Phase 5 と Phase 6 に共有層は無い。
 
 | V-pair | 左腕 (設計) | ③ テスト設計 | 右腕 (実施) |
 |--------|------------|--------------|-------------|
 | L1 ⇔ L14 | 要求定義 | 運用テスト設計 | 運用検証 |
-| L2 ⇔ L10 | 画面設計 | L11-ux-validation-test-design.md が③ (旧 self-pair は PLAN-RECOVERY-09 で撤去) | UX 磨き |
-| L3 ⇔ L12 | 要件定義 | 受入テスト設計 | デプロイ+受入 |
-| L4 ⇔ L9 | 基本設計 | 総合テスト設計 | 総合テスト |
-| L5 ⇔ L8 | 詳細設計 | 結合テスト設計 | 結合テスト |
+| L2 ⇔ L11 | 画面設計 | L11-ux-validation-test-design.md が③ (旧 self-pair は PLAN-RECOVERY-09 で撤去) | UX 検証 |
+| L3 ⇔ L12 | 要件定義 | 受入テスト設計 | 受入 (デプロイを含む) |
+| L4 ⇔ L10 | 基本設計 | システムテスト設計 | システムテスト |
+| L5 ⇔ L9 | 詳細設計 | 結合テスト設計 | 結合テスト |
 | L6 ⇔ L7 | 機能設計 | 単体テスト設計 | 実装スプリント内 |
+| L4・L5・L6 ⇔ L8 | 基本〜機能設計 | — (設計そのものと突き合わせる) | 仕様書作成 (as-built)。1.0.0 では設計差分の突合だけ |
 
-出典: requirements §1.4 VALID_LAYERS / dev/docs/process/forward/overview.md。
+出典: `dev/docs/process/vmodel-contract.yaml` の `pair_layers` / dev/docs/process/forward/overview.md §4。
 
-> **テスト設計 frontmatter の layer 規約 (IMP-037/059 確定、PO「解消して」2026-06-04)**: ③/④ テスト設計 doc の `layer` は **作成層 (= 左腕設計層 = V-pair の pairing key、`next_pair_freeze` と一致)** を正本とし、実施層は `executed_at_layer` で別保持する (両保持 = 情報損失ゼロ)。例: 単体テスト設計 = `layer:L6` + `executed_at_layer:L7` / 受入テスト設計 = `layer:L3` + `executed_at_layer:L12`。vmodel-lint は `layer` を pairing key として左腕設計と突合する。**ファイル名 (L7-unit/L8-integration/L9-system は実施層、L1-operational/L3-acceptance は作成層) は歴史的経緯で混在するが、機械正本は frontmatter `layer`=作成層**。L7-unit が template。
+> **テスト設計 frontmatter の layer 規約 (IMP-037/059 確定、PO「解消して」2026-06-04)**: ③/④ テスト設計 doc の `layer` は **作成層 (= 左腕設計層 = V-pair の pairing key、`next_pair_freeze` と一致)** を正本とし、実施層は `executed_at_layer` で別保持する (両保持 = 情報損失ゼロ)。例: 単体テスト設計 = `layer:L6` + `executed_at_layer:L7` / 受入テスト設計 = `layer:L3` + `executed_at_layer:L12`。vmodel-lint は `layer` を pairing key として左腕設計と突合する。**dir 名と file 名 (L7-unit / L9-integration / L10-system / L11-ux / L12-acceptance / L14-operational) は実施層の番号で揃っている。機械正本は frontmatter `layer`=作成層**。L7-unit が template。
 
 ---
 
@@ -106,7 +107,7 @@ L6 機能   ┘                            └ L8 結合テスト       ┘ (L8-
 ### Phase 1 — L0〜L3 検証 / 改善サイクル
 
 - **対象**: L0 企画 / L1 要求 / L2 画面 / L3 要件 (左腕上段)。
-- **検証**: 観点 A (L0-L3 に関わる mode の workflow が動くか) + 観点 B (L1⇔L14 運用TD / L3⇔L12 受入TD / L2⇔L10 mock が同粒度か)。
+- **検証**: 観点 A (L0-L3 に関わる mode の workflow が動くか) + 観点 B (L1⇔L14 運用TD / L3⇔L12 受入TD / L2⇔L11 mock が同粒度か)。
 - **このフェーズの追加任務**: §1 の観点 A/B を全フェーズ共通テンプレートとして**確定・明文化**する (PO が Phase 1 を「検証対象 + 観点定義の場」と指定)。
 - **出力**: 課題/アイディア → improvement-backlog。
 - **現状接地**: L0=concept_v3.1 既済 / L1=draft (5 sub-doc) / **L2 sub-doc 実在** (一覧と数は `src/schema/index.ts` の `VALID_SUB_DOCS` が正本。screen-flow/screen-list/ui-element/wireframe + README、全件 `status:placeholder`。旧 self-pair (IMP-039/058) は PLAN-RECOVERY-09 で撤去済み。独立③正本は L11-ux-validation-test-design.md) / L3=draft (sub-doc は `VALID_SUB_DOCS` が正本 + roadmap)。
@@ -114,7 +115,7 @@ L6 機能   ┘                            └ L8 結合テスト       ┘ (L8-
 ### Phase 2 — L4〜L6 改善サイクル
 
 - **対象**: L4 基本設計 / L5 詳細設計 / L6 機能設計 (左腕下段)。
-- **検証**: 観点 B (L4⇔L9 システムテストTD / L5⇔L8 結合テストTD / L6⇔L7 単体TD の同粒度) + 観点 A。
+- **検証**: 観点 B (L4⇔L10 システムテストTD / L5⇔L9 結合テストTD / L6⇔L7 単体TD の同粒度) + 観点 A。
 - **現状接地**: L4-L6 設計 PLAN は多数 draft、L6 は一部 confirmed (session-log / forced-stop / setup / handover)。L4/L5 テスト設計 doc は欠落 (要起票)。
 
 ### 設計検証サイクルゲート (旧 GATE-A) — L0〜L6 総合検証サイクル
@@ -146,16 +147,14 @@ L6 機能   ┘                            └ L8 結合テスト       ┘ (L8-
 
 ### Phase 5 — L8〜L11 改善サイクル
 
-- **対象**: L8 結合テスト / L9 総合テスト / L10 UX 磨き / L11 総合レビュー+UAT (右腕下段)。
-- **検証**: 右腕が左腕ペアの ③ テスト設計を ④ テストコードとして実施できるか (L5⇔L8 / L4⇔L9 / L2⇔L10)。
-- **L11 の扱い (Phase 6 と共有)**: Phase 5 では L11 を **観点 A 寄り** = 「右腕のテスト実施 (L8-L10) が機能として総合的に成立するかのレビュー」として扱う。要件巻き取りの trace 完結は Phase 6 へ持ち越す。
-- **現状接地**: L8/L9 テスト設計 doc あり (コード未)。L10/L11 未着手。
+- **対象**: L8 仕様書作成 (as-built) / L9 結合テスト / L10 システムテスト / L11 UX 検証 (右腕下段)。
+- **検証**: 右腕が左腕ペアの ③ テスト設計を ④ テストコードとして実施できるか (L5⇔L9 / L4⇔L10 / L2⇔L11)。L8 は L4〜L6 の設計と実装の差分を突き合わせる。
+- **現状接地 (起票時の記録。番号は v4 に読み替え済み)**: L9/L10 テスト設計 doc あり (コード未)。L11 未着手。
 
-### Phase 6 — L11〜L14 改善サイクル
+### Phase 6 — L12〜L14 改善サイクル
 
-- **対象**: L11 総合レビュー+UAT / L12 デプロイ+受入 / L13 デプロイ後検証 / L14 運用検証+改善 (右腕上段)。
-- **L11 overlap は意図的**: 総合レビュー+UAT を Phase 5/6 両方で扱う。Phase 6 側の L11 は **観点 B 寄り** = 「L3⇔L12 / L1⇔L14 の要件巻き取り trace の起点」として扱い、Phase 5 の総合レビュー結果を要件突合へ接続する。
-- **検証**: L14 で次サイクル feedback が improvement-backlog へ還流するループが閉じるか。
+- **対象**: L12 受入 (UAT を含む) / L13 デプロイ後検証 / L14 運用検証+改善 (右腕上段)。
+- **検証**: L12 を観点 B の起点とし、L3⇔L12 / L1⇔L14 の要件巻き取りの trace が閉じるか。L14 で次サイクル feedback が improvement-backlog へ還流するループが閉じるか。
 
 ### Phase 7 — テスト用システム構築による改善サイクル
 
@@ -181,6 +180,8 @@ L6 機能   ┘                            └ L8 結合テスト       ┘ (L8-
 ---
 
 ## §5 現在地 (2026-06-09)
+
+> 本節の表とログは日付の時点の記録で、右腕の層番号は当時の v3.1 のもの。書き換えない。
 
 > **読み方 (本書は anchor であって driver でない)**: 下表「状態」欄は **§1 の検証/改善サイクルが各バンドにいつ適用されたか**を記録するものであり、Forward 工程の進行・freeze を**駆動・先行する正本ではない**。工程の確定 (freeze) 権限は gate プロセス (gate-design.md §2 台帳 / G_N) にあり、本書はそれを後追いで反映する companion (§6 配置)。
 

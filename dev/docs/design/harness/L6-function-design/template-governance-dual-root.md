@@ -22,7 +22,7 @@ updated: 2026-12-22
 
 | 旧配置 | 新配置 | 行 |
 | --- | --- | --- |
-| `docs/templates/vmodel/L<n>-*.md` | `product/parts/templates/design/` と `product/parts/templates/test-design/` (層番号の振り直しあり。例: `L8-integration-test-design.md` → `test-design/L9-integration-test-design.md`) | TPR-060〜074 (layer-files) |
+| `docs/templates/vmodel/L<n>-*.md` | `product/parts/templates/design/` と `product/parts/templates/test-design/` (層番号の振り直しあり。例: v3.1 の名前 `L8-integration-test-design.md` → `test-design/L9-integration-test-design.md`) | TPR-060〜074 (layer-files) |
 | `docs/templates/vmodel/README.md`・`optional/`・`review-examples/` | `product/parts/templates/README.md`・`optional/`・`review-examples/` | TPR-076〜078 |
 | `docs/templates/github/` | `product/parts/templates/github/` | TPR-003 |
 | `skills/` | `product/parts/skills/` | TPR-001 |

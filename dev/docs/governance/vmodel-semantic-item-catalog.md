@@ -129,7 +129,7 @@ source→target edgeからruntimeがitem targetを推論してはならない。
 | `test_plan` | テスト計画 | `test` | `done` | `ZIP-DOC-012` | `12_テスト計画書` |
 | `ut` | 単体テスト設計 | `test` | `done` | `ZIP-DOC-006` | `06_単体テスト設計書` |
 | `it` | 結合テスト設計 | `test` | `done` | `ZIP-DOC-007` | `07_結合テスト設計書` |
-| `st` | 総合テスト設計 | `test` | `done` | `ZIP-DOC-008` | `08_総合テスト設計書` |
+| `st` | システムテスト設計 | `test` | `done` | ZIP-DOC-008 | `08_総合テスト設計書` |
 | `at` | 受入テスト設計 | `test` | `done` | `ZIP-DOC-009` | `09_受入テスト設計書` |
 | `perf` | 性能試験計画(詳細) | `test` | `done` | `ZIP-DOC-101` | `101_性能試験計画書` |
 | `sectest` | セキュリティテスト計画/脆弱性診断 | `test` | `done` | `ZIP-DOC-102` | `102_セキュリティテスト計画・脆弱性診断書` |
