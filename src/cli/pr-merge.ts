@@ -4,11 +4,17 @@ import {
   type GhPrMergePorts,
   runPrMerge,
 } from "../feedback/review-merge-gate.ts";
+import { refreshAfterMerge, refreshPoDirectives } from "./po-directives.ts";
 import { registerPrHoldCommands } from "./pr-hold.ts";
 
 export function registerPrMergeCommands(
   program: Command,
-  dependencies: { ports?: GhPrMergePorts; now?: () => string; repoRoot?: string } = {},
+  dependencies: {
+    ports?: GhPrMergePorts;
+    now?: () => string;
+    repoRoot?: string;
+    refreshPoDirectives?: (repoRoot: string) => void;
+  } = {},
 ): void {
   const pr = program.command("pr").description("PR operations with the UT-TDD review gate");
   registerPrHoldCommands(pr);
@@ -17,8 +23,9 @@ export function registerPrMergeCommands(
     .requiredOption("--pr <number>", "PR number")
     .option("--json", "JSON output")
     .action((options: { pr: string; json?: boolean }) => {
+      const repoRoot = dependencies.repoRoot ?? process.cwd();
       const result = runPrMerge({
-        repoRoot: dependencies.repoRoot ?? process.cwd(),
+        repoRoot,
         pr: Number(options.pr),
         ports: dependencies.ports ?? createGhPrMergePorts(),
         now: dependencies.now,
@@ -35,6 +42,13 @@ export function registerPrMergeCommands(
           "baseline を持つ gate の対象を並行 PR が変更しています。git merge origin/main で main を取り込み、CI が緑になってから再実行してください (新しい head には新しい review が必要です)。\n",
         );
       }
-      if (!result.ok) process.exitCode = 1;
+      if (!options.json && result.reason.includes("po_directive_closing:")) {
+        process.stdout.write(
+          "PO 指示の Issue は、main で動かした証拠を書いてから閉じます。PR 本文の Closes を Refs に変えてから再実行してください。\n",
+        );
+      }
+      if (result.ok)
+        refreshAfterMerge(dependencies.refreshPoDirectives ?? refreshPoDirectives, repoRoot);
+      else process.exitCode = 1;
     });
 }

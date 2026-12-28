@@ -62,7 +62,7 @@ function recorder(input: {
 
 const issue7 = (state: "OPEN" | "CLOSED", labels: string[]): HoldFacts => ({
   ...clean,
-  issues: [{ number: 7, state, labels }],
+  issues: [{ number: 7, state, labels, closing: false }],
 });
 
 describe("merge-hold status (CANDIDATE-U-MRDY-011)", () => {
