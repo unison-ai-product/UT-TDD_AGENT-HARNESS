@@ -19,9 +19,17 @@ function record(value: unknown): Record<string, unknown> | null {
  */
 export function mergeHarnessHooks(path: string, existing: string, rendered: string): string | null {
   if (!HOOK_SETTINGS_PATHS.has(path)) return null;
-  // readFileSync(..., "utf8") replaces malformed byte sequences with U+FFFD.
-  // Refuse before serializing so the original settings are never damaged.
   if (existing.includes("\uFFFD")) return null;
+  return mergeValidatedHarnessHooks(path, existing, rendered);
+}
+
+/** Merge settings whose source bytes have already passed strict UTF-8 preflight. */
+export function mergeValidatedHarnessHooks(
+  path: string,
+  existing: string,
+  rendered: string,
+): string | null {
+  if (!HOOK_SETTINGS_PATHS.has(path)) return null;
   try {
     const current = record(JSON.parse(existing.replace(/^\uFEFF/, "")));
     const harness = record(record(JSON.parse(rendered))?.hooks);

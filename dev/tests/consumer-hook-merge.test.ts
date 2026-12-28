@@ -1,7 +1,10 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkSetupSmoke } from "../../src/doctor/setup-smoke.ts";
-import { mergeHarnessHooks } from "../../src/setup/consumer-hook-merge.ts";
+import {
+  mergeHarnessHooks,
+  mergeValidatedHarnessHooks,
+} from "../../src/setup/consumer-hook-merge.ts";
 import { assertConsumerSettingsPreflight } from "../../src/setup/consumer-settings-preflight.ts";
 import { emitSetup, planSetup } from "../../src/setup/index.ts";
 import { BUILTIN_GITHUB_TEMPLATES } from "../../src/setup/templates.ts";
@@ -74,7 +77,11 @@ describe("B09: existing hook settings", () => {
       ),
     ).not.toThrow();
     expect(
-      mergeHarnessHooks(claudePath, text, JSON.stringify({ hooks: { Stop: [{ hooks: [] }] } })),
+      mergeValidatedHarnessHooks(
+        claudePath,
+        text,
+        JSON.stringify({ hooks: { Stop: [{ hooks: [] }] } }),
+      ),
     ).not.toBeNull();
   });
 
