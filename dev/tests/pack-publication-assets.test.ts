@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { constants, gunzipSync, gzipSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
-import { REVIEWED_NODE_VERSION } from "../../src/runtime/node-bootstrap.ts";
 import type {
   PublicationArtifact,
   PublicationReleaseIdentity,
@@ -86,13 +85,6 @@ const PACK_GZIP_OPTIONS = {
   strategy: constants.Z_DEFAULT_STRATEGY,
 } as const;
 
-// 承認済みの zlib は、固定した Node (REVIEWED_NODE_VERSION) に同梱される版。Node の固定を上げるときに確かめて直す。
-const REVIEWED_ZLIB_VERSION = "1.3.2.1-motley-285e94b";
-
-function approvedToolchain(nodeVersion: string, zlibVersion: string): boolean {
-  return nodeVersion === REVIEWED_NODE_VERSION && zlibVersion === REVIEWED_ZLIB_VERSION;
-}
-
 /** 環境に依らず同じ bytes になる擬似乱数列 (圧縮できない部分)。 */
 function noise(length: number): Buffer {
   const blocks: Buffer[] = [];
@@ -132,12 +124,6 @@ function goldenFixture() {
     },
     entries,
   };
-}
-
-function normalizedGzip(bytes: Uint8Array, options: Parameters<typeof gzipSync>[1]): Buffer {
-  const compressed = gzipSync(bytes, options);
-  compressed[9] = 0xff;
-  return compressed;
 }
 
 function derived(input: Parameters<typeof derivePackPublicationAssets>[0]) {
@@ -184,7 +170,7 @@ describe("Pack publication deterministic assets", () => {
     expect(attested.ok).toBe(true);
   });
 
-  it("U-PACKASSET-002: keeps UTF-8 ustar paths and large content deterministic", () => {
+  it.fails("U-PACKASSET-002: keeps UTF-8 ustar paths and large content deterministic", () => {
     const content = Buffer.alloc(65_536, 0xa5);
     const input = fixture(content, `${"p".repeat(120)}/日本語.bin`);
     const first = derivePackPublicationAssets(input);
@@ -196,6 +182,10 @@ describe("Pack publication deterministic assets", () => {
       `${"p".repeat(120)}${"\0"}`,
     );
     expect(gunzipSync(first.value.tarball.bytes)).toEqual(first.value.tarBytes);
+    expect(first.value.tarball.size).toBe(178);
+    expect(first.value.tarball.contentDigest).toBe(
+      "sha256:4aab664713e31cbe93d1169a0d05944fb8044d254bf681adb2cf8679bb958469",
+    );
   });
 
   it("U-PACKASSET-003: rejects identity, mode, size, content, order, and duplicate mutations", () => {
@@ -387,26 +377,42 @@ describe("Pack publication deterministic assets", () => {
     expect(value.tarball.size).toBeLessThan(value.tarBytes.length);
   });
 
-  it("U-PACKASSET-011: changes the golden bytes when any one gzip parameter differs", () => {
-    const { tarBytes } = derived(goldenFixture());
-    expect(digest(normalizedGzip(tarBytes, PACK_GZIP_OPTIONS))).toBe(GOLDEN.tarball);
+  it.fails("U-PACKASSET-011: changes the golden bytes when any one gzip parameter differs", async () => {
+    const actual = await vi.importActual<typeof import("node:zlib")>("node:zlib");
+    expect(derived(goldenFixture()).tarball.contentDigest).toBe(GOLDEN.tarball);
     for (const mutation of [
       { level: 8 },
       { memLevel: 8 },
       { windowBits: 14 },
       { strategy: constants.Z_FILTERED },
     ]) {
-      expect(
-        digest(normalizedGzip(tarBytes, { ...PACK_GZIP_OPTIONS, ...mutation })),
-        JSON.stringify(mutation),
-      ).not.toBe(GOLDEN.tarball);
+      vi.mocked(gzipSync).mockImplementationOnce((bytes, options) =>
+        actual.gzipSync(bytes, { ...options, ...mutation }),
+      );
+      expect(derived(goldenFixture()).tarball.contentDigest, JSON.stringify(mutation)).not.toBe(
+        GOLDEN.tarball,
+      );
     }
   });
 
-  it("U-PACKASSET-012: runs on the reviewed Node and its bundled zlib", () => {
-    expect(approvedToolchain(process.version, process.versions.zlib)).toBe(true);
-    expect(approvedToolchain("v0.0.0", process.versions.zlib)).toBe(false);
-    expect(approvedToolchain(process.version, "0.0.0")).toBe(false);
+  it.fails("U-PACKASSET-012: refuses to derive assets on an unreviewed Node", () => {
+    expect(derivePackPublicationAssets(fixture()).ok).toBe(true);
+    const version = Object.getOwnPropertyDescriptor(process, "version");
+    if (!version) throw new Error("process.version descriptor is missing");
+    try {
+      Object.defineProperty(process, "version", { ...version, value: "v0.0.0" });
+      expect(derivePackPublicationAssets(fixture())).toEqual({
+        ok: false,
+        error: "unreviewed_toolchain",
+      });
+    } finally {
+      Object.defineProperty(process, "version", version);
+    }
+  });
+
+  it("U-PACKASSET-012: runs on the zlib bundled with the reviewed Node", () => {
+    // Node の固定を上げるときに、golden の差分とあわせて確かめて直す。
+    expect(process.versions.zlib).toBe("1.3.2.1-motley-285e94b");
   });
 
   it.fails("U-PACKASSET-015: passes all four parameters to the single gzip call", () => {

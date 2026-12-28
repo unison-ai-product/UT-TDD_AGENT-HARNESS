@@ -73,11 +73,11 @@ asset の名前、checksum ファイルの形式、inventory digest の導出は
 3. **検査を 2 つに分ける**。
    - 固定入力の literal golden digest: 固定の tar bytes を入力に、gzip と checksum と inventory の
      digest を literal で照合する (現行 `dev/tests/pack-publication-assets.test.ts` の形)。
-   - producer の toolchain identity の検査: `process.version` と `process.versions.zlib` を、期待する
-     値の集合と照合する独立した検査を、既存のテスト面に置く。
+   - producer の toolchain identity の検査: Node の版は本番の導出が照合し (8)、テストはその拒否を確かめる。
+     `process.versions.zlib` は、テストを実行した環境の値を期待する値と照合する。どちらも既存のテスト面に置く。
    golden digest だけでは zlib の版の変更を検知できない (出力が偶然同じなら通る)。逆に版の検査だけでは
    出力の変更を検知できない。2 つは別の失敗を捉えるため、片方で他方を代替しない。
-4. **主張しないこと**。上の toolchain identity の検査は、テストを実行した環境の版を示すだけであり、
+4. **主張しないこと**。上の zlib の検査は、テストを実行した環境の版を示すだけであり、
    公開 asset を圧縮した時点の producer の provenance を直接証明しない。契約はその保証を主張しない。
    新しい receipt の schema は作らない。
 5. **公開済み release の扱い**。公開済みの release (stored の gzip を含む) の anchor、checksum、
@@ -88,7 +88,10 @@ asset の名前、checksum ファイルの形式、inventory digest の導出は
    #930 の契約の pair が定める。本書はその受け入れを前提にするだけで、updater の挙動は定めない。
 7. **gunzip の互換**。出力は標準の gzip であり、標準の gunzip で展開した tar が、無圧縮の版と byte で一致すること。
 8. **保証の範囲**。byte の一致は「承認済みの toolchain (Node と zlib の版の集合)」の中だけで契約する。任意の版で
-   同じ byte になることは主張しない。承認済みの版かどうかは `U-PACKASSET-012` が CI で確かめ、本番の code に版の照合は持たない。版の違いで byte が変わり、manifest を作る環境と公開する環境が食い違う場合は、公開の preflight が inventory digest の不一致 (`asset_inventory_mismatch`) で止める。両方が同じ版なら asset と digest は一致し、展開結果も同じである。
+   同じ byte になることは主張しない。承認済みの版は固定した Node (`REVIEWED_NODE_VERSION`、`src/runtime/node-bootstrap.ts`) とし、`derivePackPublicationAssets` が最初に `process.version` と照合する。違えば `unreviewed_toolchain` を返し、asset も digest も作らない。
+   - **理由**: `distribution c2-manifest` は manifest の digest をこの関数の結果から作る。照合が無いと、承認外の Node で作った digest がそのまま manifest に載り、別の PC で再現できない。`distribution package` と公開の preflight も同じ関数を通るので、照合は 1 箇所で足りる (`distribution package` は、後段の `buildNodeGeneration` でも Node の版と実行ファイルの sha256 を照合している)。
+   - **zlib の版は本番では照合しない**。zlib は固定した Node に同梱され、gzip 用の別の版の一覧を持たないと決めている (§8 の決定)。同じ版番号で別の zlib を使うように作られた Node は、この照合では見分けられない。
+   - **影響の範囲**: この関数を呼ぶのは公開側の command だけである。Pack の導入・更新と、公開済み release の照合は通らない。
 9. **版を上げるとき**。golden を自動で更新しない。byte の差、展開結果、環境間の一致を review して承認してから更新する。
 
 ### 4.2 しないこと
@@ -105,7 +108,7 @@ asset の名前、checksum ファイルの形式、inventory digest の導出は
 1. Windows と Linux の CI で、固定入力の gzip bytes が literal golden と一致する。
 2. 同じ入力から同一環境で 2 回作った gzip が byte で一致する。
 3. 展開した tar が、元の tar と byte で一致する。
-4. zlib 版の検査が、期待する版の集合から外れたときに赤になる。
+4. 承認外の Node の版では導出が `unreviewed_toolchain` で止まる。zlib の版の検査が、期待する版から外れたときに赤になる。
 5. 圧縮後の大きさが、stored の版より小さい (実測値を PR 本文に書く)。
 
 ## 6. 相談の記録
