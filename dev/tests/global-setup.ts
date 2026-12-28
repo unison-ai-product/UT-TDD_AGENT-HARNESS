@@ -39,11 +39,16 @@ export default async function setup(project?: TestProject): Promise<() => void> 
     await prebuildSharedFixtures();
   }
   return () => {
-    rmSync(sharedFixtureRoot, { recursive: true, force: true, maxRetries: 5 });
-    assertGitWorkspaceUnchanged(
-      before,
-      captureGitWorkspaceFingerprint(fenceRoot, { volatileRuntimeIndex: true }),
-    );
-    assertGitWorkspaceUnchanged(headBefore, captureGitWorkspaceFingerprint(headRoot));
+    try {
+      rmSync(sharedFixtureRoot, { recursive: true, force: true, maxRetries: 5 });
+      assertGitWorkspaceUnchanged(
+        before,
+        captureGitWorkspaceFingerprint(fenceRoot, { volatileRuntimeIndex: true }),
+      );
+      assertGitWorkspaceUnchanged(headBefore, captureGitWorkspaceFingerprint(headRoot));
+    } catch (error) {
+      if (process.exitCode === undefined || process.exitCode === 0) process.exitCode = 1;
+      throw error;
+    }
   };
 }
