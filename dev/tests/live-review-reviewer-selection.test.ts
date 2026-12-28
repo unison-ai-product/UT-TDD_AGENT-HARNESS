@@ -50,7 +50,7 @@ function consumeWith(authorModel: string, runReview: ReturnType<typeof vi.fn>) {
   try {
     const memoryPath = join(root, ".ut-tdd", "memory", "feedback-blpkt.md");
     mkdirSync(join(root, ".ut-tdd", "memory"), { recursive: true });
-    writeFileSync(memoryPath, "task", "utf8");
+    writeFileSync(memoryPath, "blind-oracle: docs/design/x.md\n", "utf8");
     const req = request(authorModel);
     const issued = issueReviewRequest({ repoRoot: root, request: req });
     if (!issued.ok) throw new Error(issued.reason);

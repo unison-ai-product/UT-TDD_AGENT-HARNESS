@@ -1,5 +1,5 @@
-import { execFileSync } from "node:child_process";
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -23,7 +23,9 @@ import {
   readReviewCustodyAudit,
 } from "../../src/feedback/review-verdict-custody.ts";
 import { noGuardFacts, openPrFacts } from "./fixtures/merge-ports.ts";
+import { BLIND_TASK, commitFiles, initBlindReviewRepo } from "./support/blind-review-repo.ts";
 import { LIST_A, memoryPorts, refreshedOutput } from "./support/codex-model-fixture.ts";
+import { heavyAfterAll, heavyBeforeAll } from "./support/hook-bounds.ts";
 import { passingReviewer, type SpawnCall, type SpawnResult } from "./support/passing-reviewer.ts";
 import { useFakeProviderBins, withReviewHome } from "./support/review-home-fixture.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
@@ -50,8 +52,10 @@ vi.mock("../../src/runtime/detect.ts", async (importOriginal) => {
   };
 });
 
-const HEAD = "a".repeat(40);
-const OTHER_HEAD = "b".repeat(40);
+// blind の委譲は diff と oracle を git から読む (L6 self-review-denial §4.1.1) ので、実在する commit を使う。
+let template = "";
+let HEAD = "";
+let OTHER_HEAD = "";
 const PR = 465;
 const NOW = "2026-11-11T01:00:00.000Z";
 
@@ -71,10 +75,17 @@ const failLaunch = (): SpawnResult => ({
 
 let root = "";
 
+heavyBeforeAll("git", () => {
+  template = mkdtempSync(join(tmpdir(), "ut-tdd-rvadm-template-"));
+  HEAD = initBlindReviewRepo(template);
+  OTHER_HEAD = commitFiles(template, { "src/b.ts": "export const b = 1;\n" }, "other head");
+});
+heavyAfterAll("teardown", () => removeTestTree(template));
+
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "ut-tdd-rvadm-"));
   // custody の audit は git common dir を通して読むため、tmp repo は git repo にする。
-  execFileSync("git", ["init", "-q"], { cwd: root, windowsHide: true });
+  cpSync(template, root, { recursive: true });
   // strict review は private memory の保存先 (一時 home) と reviewer の解決先 (fake) を要する。実環境に依存させない。
   withReviewHome(root);
   useFakeProviderBins();
@@ -144,7 +155,7 @@ function base(execute: boolean, head = HEAD, authorModel = "gpt-6-luna"): string
     "--role",
     "blind-reviewer",
     "--task",
-    "probe admission",
+    BLIND_TASK,
     ...(execute ? ["--execute"] : []),
     "--review-pr",
     ...[String(PR), "--review-author-model", authorModel],

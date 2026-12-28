@@ -47,7 +47,7 @@ function writeReviewFixture(root: string) {
       "tags: []",
       "updated_at: 2026-08-14T00:00:00.000Z",
       "---",
-      "Review task",
+      "blind-oracle: docs/design/x.md",
     ].join("\n"),
   );
   const issued = issueReviewRequest({ repoRoot: root, request });

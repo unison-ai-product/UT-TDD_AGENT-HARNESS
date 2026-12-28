@@ -37,6 +37,7 @@ import {
   reviewIdentityDigest,
 } from "../../src/feedback/review-verdict-custody.ts";
 import { MODEL_IDS } from "../../src/team/model-policy.ts";
+import { BLIND_TASK, initBlindReviewRepo } from "./support/blind-review-repo.ts";
 import { okAttestation } from "./support/review-attestation-namespaces.ts";
 
 const root = process.cwd();
@@ -212,17 +213,18 @@ describe("W2 review request split guard (issue #421, UTV4-AC-010)", () => {
     const main = newGitRepo();
     const wt = `${main}-wt`;
     try {
+      const head = initBlindReviewRepo(main);
       execFileSync("git", ["-C", main, "worktree", "add", "--quiet", wt, "-b", "split-guard-wt"], {
         stdio: "ignore",
       });
       const canonical = issueReviewRequest({
         repoRoot: main,
-        request: requestInput(CANONICAL_MEMORY_ID),
+        request: requestInput(CANONICAL_MEMORY_ID, 410, head),
         strict: true,
       });
       if (!canonical.ok) throw new Error(canonical.reason);
 
-      const wrapperRevision = revisionFor(WRAPPER_MEMORY_ID);
+      const wrapperRevision = revisionFor(WRAPPER_MEMORY_ID, 410, head);
       const result = spawnSync(
         process.execPath,
         [
@@ -231,11 +233,11 @@ describe("W2 review request split guard (issue #421, UTV4-AC-010)", () => {
           "--role",
           "blind-reviewer",
           "--task",
-          "closing review",
+          BLIND_TASK,
           "--review-pr",
           "410",
           "--review-head",
-          HEAD,
+          head,
           "--review-revision",
           wrapperRevision,
           "--review-author-model",
@@ -395,6 +397,7 @@ describe("W2 review request split guard (issue #421, UTV4-AC-010)", () => {
       });
       expect(live.issueRequest).not.toHaveBeenCalled();
       expect(live.publishReviewWake).not.toHaveBeenCalled();
+      const head = initBlindReviewRepo(repo);
       const cli = spawnSync(
         process.execPath,
         [
@@ -403,13 +406,13 @@ describe("W2 review request split guard (issue #421, UTV4-AC-010)", () => {
           "--role",
           "blind-reviewer",
           "--task",
-          "closing review",
+          BLIND_TASK,
           "--review-pr",
           "410",
           "--review-head",
-          HEAD,
+          head,
           "--review-revision",
-          revisionFor(WRAPPER_MEMORY_ID),
+          revisionFor(WRAPPER_MEMORY_ID, 410, head),
           "--review-author-model",
           CODEX_AUTHOR_MODEL,
           "--review-author-family",
