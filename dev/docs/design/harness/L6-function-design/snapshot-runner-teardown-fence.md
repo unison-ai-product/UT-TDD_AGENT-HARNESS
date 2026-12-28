@@ -50,3 +50,13 @@ runner が既存の子 process 境界で失敗を検出できるようにする�
 - global setup が作った `sharedFixtureRoot` は成功・失敗のどちらでも teardown 時に除去する。
 - 実装方式は `setup()` の teardown callback 内で `process.exitCode` を設定して例外を再 throw
   することに限定する。`run()` や global setup の他責務へ failure flag を新設しない。
+
+## 4. 成功時の既存実測例
+
+Windows run `52243129510` の 2/3 では、全試験成功・reference 照合成功に加えて
+`Timeout terminating forks worker` が単独で 1 回出た。`error during close` と
+`test workspace fence violation` はなく、この実行は成功した。これは警告として記録する。
+teardown 例外、worker の異常、未完了の試験、reference 照合失敗を隠す根拠にはしない。
+
+この警告を含むログ文字列で成功・失敗を分岐しない。終了 status と既存の完了・reference
+照合結果で判定し、出力文字列を調べる判定器は追加しない。
