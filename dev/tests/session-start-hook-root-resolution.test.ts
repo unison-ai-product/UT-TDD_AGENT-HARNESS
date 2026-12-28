@@ -99,7 +99,7 @@ describe("SessionStart with the session id from hook stdin", () => {
     expect(runs["registration-failed"].start.stderr).toContain(failure);
   });
 
-  it.fails.each([
+  it.each([
     "registered",
     "registration-failed",
   ])("P-PMEMROOT-006: resolves the project root once from hook stdin (%s)", (name) => {

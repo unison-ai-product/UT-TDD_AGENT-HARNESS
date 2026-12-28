@@ -211,7 +211,7 @@ describe("SessionStart project identity reads", () => {
     );
 
     const resolutions = summarizeRootReads(commandLog);
-    expect(resolutions).toHaveLength(3);
+    expect(resolutions).toHaveLength(1);
     for (const git of resolutions) {
       expect(git.slice(0, 2 + IDENTITY_READ.length)).toEqual([...TOPOLOGY, ...IDENTITY_READ]);
     }
@@ -344,15 +344,11 @@ describe("SessionStart project identity reads", () => {
     }
   });
 
-  it("P-PMEMROOT-006: reads identity once in each of the three resolutions", () => {
+  it("P-PMEMROOT-006: resolves the project root once per SessionStart", () => {
     const resolutions = summarizeRootReads(commandLog);
     expect(resolutions.map((git) => git.filter((command) => command === "show").length)).toEqual([
-      1, 1, 1,
+      1,
     ]);
-  });
-
-  it.fails("P-PMEMROOT-006: resolves the project root once per SessionStart", () => {
-    expect(summarizeRootReads(commandLog)).toHaveLength(1);
   });
 });
 
