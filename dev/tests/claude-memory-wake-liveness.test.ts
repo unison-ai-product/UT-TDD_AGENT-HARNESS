@@ -6,6 +6,7 @@ import type { MemoryEntry } from "../../src/memory/index.ts";
 import {
   buildClaudeProviderInboxEntry,
   CLAUDE_INBOX_SCHEMA,
+  CLAUDE_INBOX_TERMINAL_SCHEMA,
   CLAUDE_WAKE_GENERATION_SCHEMA,
   claudeWorkspaceId,
   computeClaudeProviderEntryId,
@@ -46,6 +47,36 @@ function wakeRuntimeRoot(root: string): string {
 }
 
 describe("Claude HARNESS memory wake liveness", () => {
+  it("U-MEMWAKE-001補遺: どの author family の review でも受領済みの印を認める", () => {
+    const root = fixture();
+    try {
+      const requestDigest = "b".repeat(64);
+      const families = ["codex", "claude", "gemini"];
+      for (const authorFamily of families) {
+        writeFileSync(
+          join(root, `${authorFamily}.terminal.json`),
+          JSON.stringify({
+            schema: CLAUDE_INBOX_TERMINAL_SCHEMA,
+            entryId: `entry-${authorFamily}`,
+            reason: "claimed",
+            terminalAt: "2026-12-28T00:00:00.000Z",
+            purpose: "review",
+            requestDigest,
+            requestPath: `.ut-tdd/review/requests/${requestDigest}.json`,
+            memoryPath: memory.source_path,
+            pr: 218,
+            exactHead: "c".repeat(40),
+            reviewRevision: "r1",
+            authorFamily,
+          }),
+        );
+      }
+      expect([...terminalIds(root)].sort()).toEqual(families.map((name) => `entry-${name}`).sort());
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("CANDIDATE-MEMWAKE-LIVENESS-015: lane provider binding rejects another provider", () => {
     const root = fixture();
     try {

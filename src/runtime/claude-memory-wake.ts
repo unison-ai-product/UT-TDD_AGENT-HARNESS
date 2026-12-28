@@ -805,7 +805,6 @@ function readTerminalMarker(path: string): ClaudeInboxTerminalMarker | undefined
         typeof identity.pr !== "number" ||
         typeof identity.exactHead !== "string" ||
         typeof identity.reviewRevision !== "string" ||
-        (identity.authorFamily !== "codex" && identity.authorFamily !== "claude") ||
         !isValidReviewIdentity(identity as ClaudeInboxReviewReceiptIdentity)
       ) {
         return undefined;

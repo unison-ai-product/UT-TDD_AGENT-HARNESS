@@ -13,7 +13,6 @@ import { join, relative } from "node:path";
 import { Command } from "commander";
 import { describe, expect, it } from "vitest";
 import { registerLiveReviewCommands } from "../../src/cli/review-live.ts";
-import { issueReviewRequest } from "../../src/feedback/review-attestation.ts";
 import { claudeWorkspaceId, waitForClaudeMemory } from "../../src/runtime/claude-memory-wake.ts";
 import { registerClaudeWakeGenerationForSessionStart } from "../../src/runtime/claude-wake-session-start.ts";
 import { resolveProjectMemoryRoot } from "../../src/runtime/project-memory-root.ts";
@@ -40,19 +39,6 @@ function fixture(): { root: string; memoryPath: string } {
     ].join("\n"),
     "utf8",
   );
-  const issued = issueReviewRequest({
-    repoRoot: root,
-    request: {
-      memoryId: "memory:d3a",
-      pr: 319,
-      exactHead: head,
-      reviewRevision: "review-d3a-routing",
-      authorFamily: "codex",
-      authorModel: "gpt-6-luna",
-      requestedAt: "2026-08-14T00:00:00.000Z",
-    },
-  });
-  if (!issued.ok) throw new Error("fixture request failed");
   return { root, memoryPath };
 }
 
@@ -126,8 +112,13 @@ describe("review live Claude lane dispatch", () => {
         target: { scope: "lane", provider: "claude" },
         exactHead: head,
         pr: 319,
-        reviewRevision: "review-d3a-routing",
       });
+      const requests = readdirSync(join(root, ".ut-tdd", "review", "requests"));
+      expect(requests).toHaveLength(1);
+      const requestPath = join(root, ".ut-tdd", "review", "requests", requests[0]);
+      const request = JSON.parse(readFileSync(requestPath, "utf8")) as { reviewRevision: string };
+      expect(request.reviewRevision).toMatch(/^rv1-/);
+      expect(envelope.reviewRevision).toBe(request.reviewRevision);
 
       expect(
         registerClaudeWakeGenerationForSessionStart({
@@ -153,9 +144,6 @@ describe("review live Claude lane dispatch", () => {
         }),
       ).resolves.toEqual({ kind: "timeout" });
 
-      const requests = readdirSync(join(root, ".ut-tdd", "review", "requests"));
-      expect(requests).toHaveLength(1);
-      const requestPath = join(root, ".ut-tdd", "review", "requests", requests[0]);
       const requestIdentity = statSync(requestPath, { bigint: true });
       const envelopeIdentity = statSync(envelope.requestPath as string, { bigint: true });
       expect({ dev: envelopeIdentity.dev, ino: envelopeIdentity.ino }).toEqual({

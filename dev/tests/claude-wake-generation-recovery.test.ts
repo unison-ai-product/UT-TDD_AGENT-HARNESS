@@ -113,12 +113,12 @@ describe("Claude wake generation recovery", () => {
     }
   });
 
-  it("CANDIDATE-MEMWAKE-LIVENESS-021: registers with a workspace path longer than 100 characters", () => {
+  it("CANDIDATE-MEMWAKE-LIVENESS-021: registers with a workspace path longer than 200 characters", () => {
     const parent = createWakeGenerationFixture();
-    const root = join(parent, "a".repeat(60), "b".repeat(60));
+    const root = join(parent, "a".repeat(60), "b".repeat(60), "c".repeat(60));
     mkdirSync(root, { recursive: true });
     try {
-      expect(root.length).toBeGreaterThan(100);
+      expect(root.length).toBeGreaterThan(200);
       expect(
         activateClaudeWakeGeneration({
           root,
