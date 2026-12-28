@@ -11,6 +11,7 @@ import {
 import { dirname, join } from "node:path";
 import { expect, it, vi } from "vitest";
 import * as setupApi from "../../src/setup/index.ts";
+import { nodeSetupDeps } from "../../src/setup/node-setup-deps.ts";
 import { registerClaudeGuardMigrationOracles } from "./support/consumer-runtime-claude-guard-migration-oracles.ts";
 import {
   copyRuntimeUpdateInstallerCase,
@@ -494,6 +495,42 @@ describe("consumer runtime update Red candidates", () => {
       expectUpdateError: (error, { priorPointer }) => {
         expect(String(error)).toContain("settings.json");
         expect(readFileSync(priorPointer.path)).toEqual(priorBytes);
+      },
+    });
+
+    let treeBefore = [] as string[];
+    let claudeSettingsBefore = Buffer.alloc(0);
+    await runOracle({
+      beforeUpdate: ({ consumerRoot }) => {
+        const claudeSettings = join(consumerRoot, ".claude", "settings.json");
+        mkdirSync(dirname(claudeSettings), { recursive: true });
+        claudeSettingsBefore = Buffer.from('{"permissions":{"allow":["npm test"]}}\n');
+        writeFileSync(claudeSettings, claudeSettingsBefore);
+        treeBefore = snapshotRuntimeUpdateTree(consumerRoot);
+      },
+      installUpdate: (nextFixture, { consumerRoot, fault }) =>
+        installRuntime(nextFixture, {
+          consumerRoot,
+          ...(fault ? { fault } : {}),
+          setupDeps: () => {
+            const deps = nodeSetupDeps(consumerRoot);
+            return {
+              ...deps,
+              assertWritable: (path) => {
+                if (path.endsWith(join(".codex", "hooks.json")))
+                  throw new Error(".codex/hooks.json: settings not writable");
+                deps.assertWritable?.(path);
+              },
+            };
+          },
+        }),
+      expectUpdateError: (error, { consumerRoot, priorPointer }) => {
+        const claudeSettings = join(consumerRoot, ".claude", "settings.json");
+        expect(String(error)).toContain(".codex/hooks.json: settings not writable");
+        expect(readFileSync(priorPointer.path)).toEqual(priorPointer.bytes);
+        expect(readFileSync(claudeSettings)).toEqual(claudeSettingsBefore);
+        expect(existsSync(join(consumerRoot, ".codex", "hooks.json"))).toBe(false);
+        expect(snapshotRuntimeUpdateTree(consumerRoot)).toEqual(treeBefore);
       },
     });
   });
