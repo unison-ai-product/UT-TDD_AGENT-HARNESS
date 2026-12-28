@@ -41,7 +41,7 @@ issue: 2556
 | CANDIDATE-U-HPG-009 | `checkPolicyStageA` | 出どころ検査の port が使えない (未実装・例外) 状態で `policyPath` を変更 → `failure` (fail-close。不変の状態) |
 | CANDIDATE-U-HPG-010 | `checkPolicyStageA` | 設定を別 path・別接頭辞 (`PP`) にした fixture で、その path を変更 → 001 と同じ finding (id は `PP-` の接頭辞の政策に対する違反として報告)。既定の path は対象でなくなる。guard の本体に `harness-policy.md` の文字列が埋め込まれていない (静的検査) |
 
-再編の一括移動 PR の行 (L6 §12、#2868) の oracle。CANDIDATE-U-HPG-042〜052 (移動の改名を写す処理と、その request) は、処理の廃止 (#2344) で撤回した。行の名指しの範囲と使えない行の拒否は CANDIDATE-U-HPG-001〜004 と 028 が検証する。
+再編の一括移動 PR の行 (L6 §12、#2868) の oracle。CANDIDATE-U-HPG-042〜052 (移動の改名を写す処理とその request、一括移動の行の照合) は、処理の廃止 (#2344) で撤回した。行の名指しの範囲と使えない行の拒否は CANDIDATE-U-HPG-001〜004 と 028 が検証する。
 
 手編集の一覧に載せてよい導出台帳 1 つの例外 (L6 §12「digest が縛る範囲」) には、新しい unit oracle を足さない。次の反例を、既存の oracle と移動 PR の review で検出する。
 
