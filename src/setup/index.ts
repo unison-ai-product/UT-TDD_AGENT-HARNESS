@@ -610,6 +610,14 @@ const SOURCE_IGNORED_CONSUMER_FILES = new Set([
 ]);
 const BP_SCRIPT = join("scripts", "setup-branch-protection.sh");
 
+function sourceAwareSetupPlan(plan: SetupPlan, repoRoot: string): SetupPlan {
+  if (!isHarnessSourceCheckout(repoRoot)) return plan;
+  return {
+    ...plan,
+    files: plan.files.filter((file) => !SOURCE_IGNORED_CONSUMER_FILES.has(file.path)),
+  };
+}
+
 /**
  * U-SETUP-001: gh で owner 種別 / collaborator 数 / 既存 protection を読む。**never throws**。
  * gh 不在/未認証/権限不足 → unknown/null。token は読まない (gh 認証状態に委譲)。
@@ -768,14 +776,8 @@ function writeSkillAssets(deps: SetupDeps): boolean {
  */
 function refreshGeneratedFiles(deps: SetupDeps, ciPins: ConsumerCiPins): string[] {
   const newWorkflow = deps.readText(join(deps.repoRoot, CONSUMER_CI_WORKFLOW_PATH)) === null;
-  const planned = planSetup("0-A", { dryRun: false });
-  const sourcePlan = isHarnessSourceCheckout(deps.repoRoot)
-    ? {
-        ...planned,
-        files: planned.files.filter((file) => !SOURCE_IGNORED_CONSUMER_FILES.has(file.path)),
-      }
-    : planned;
-  const written = emitSetup(sourcePlan, deps.templates, {
+  const plan = sourceAwareSetupPlan(planSetup("0-A", { dryRun: false }), deps.repoRoot);
+  const written = emitSetup(plan, deps.templates, {
     ...deps,
     isInteractive: false,
   });
@@ -842,14 +844,11 @@ export function runSetup(args: SetupArgs, deps: SetupDeps): SetupResult {
     decidedBy = "fallback";
   }
 
-  const planned = planSetup(phase, { teams: args.teams, dryRun: args.dryRun });
-  const sourcePlan = isHarnessSourceCheckout(deps.repoRoot)
-    ? {
-        ...planned,
-        files: planned.files.filter((file) => !SOURCE_IGNORED_CONSUMER_FILES.has(file.path)),
-      }
-    : planned;
-  const rendered = renderArtifacts(sourcePlan, deps.templates);
+  const planned = sourceAwareSetupPlan(
+    planSetup(phase, { teams: args.teams, dryRun: args.dryRun }),
+    deps.repoRoot,
+  );
+  const rendered = renderArtifacts(planned, deps.templates);
   const settingsInput = {
     repoRoot: deps.repoRoot,
     readText: deps.readText,
@@ -867,7 +866,7 @@ export function runSetup(args: SetupArgs, deps: SetupDeps): SetupResult {
     recordSetupState({ phase, decidedAt: deps.now(), decidedBy, signals: scale }, deps);
   }
   const newWorkflow = deps.readText(join(deps.repoRoot, CONSUMER_CI_WORKFLOW_PATH)) === null;
-  const { plan, notices: removedNotices } = omitRemovedFiles(sourcePlan, deps, projectIdentity);
+  const { plan, notices: removedNotices } = omitRemovedFiles(planned, deps, projectIdentity);
   const emitted = emitSetup(plan, deps.templates, deps);
   if (!args.dryRun && args.consumerCiPins)
     for (const path of updateConsumerCiPins(deps, args.consumerCiPins, newWorkflow))
