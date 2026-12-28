@@ -1,5 +1,13 @@
-import { accessSync, constants, existsSync, lstatSync, readFileSync, statSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import {
+  accessSync,
+  constants,
+  existsSync,
+  lstatSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { TextDecoder } from "node:util";
 import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
 import { mergeRepoHarnessHooks } from "./consumer-hook-merge.ts";
@@ -125,12 +133,31 @@ export function consumerSettingsWritePaths(input: ConsumerSettingsWritePathsInpu
     .map((file) => file.path);
 }
 
+/**
+ * Canonical form of `path`: the longest existing prefix is resolved with realpath
+ * (expands Windows 8.3 short names and symlinks); the missing tail is kept as-is.
+ * Root and parent are compared in this form, so a short and a long spelling of
+ * the same directory are treated as one location.
+ */
+function canonicalExistingPath(path: string): string {
+  let existing = resolve(path);
+  const tail: string[] = [];
+  while (!existsSync(existing)) {
+    const next = dirname(existing);
+    if (next === existing) break;
+    tail.unshift(basename(existing));
+    existing = next;
+  }
+  return join(realpathSync.native(existing), ...tail);
+}
+
 export function assertConsumerSettingsTargetWritable(repoRoot: string, path: string): void {
   const relativePath = relative(repoRoot, path);
+  const canonicalRoot = canonicalExistingPath(repoRoot);
   let parent = dirname(path);
   while (!existsSync(parent)) {
     const next = dirname(parent);
-    const parentRelative = relative(resolve(repoRoot), resolve(parent));
+    const parentRelative = relative(canonicalRoot, canonicalExistingPath(parent));
     if (
       next === parent ||
       isAbsolute(parentRelative) ||
