@@ -1,34 +1,84 @@
 import { accessSync, constants, existsSync, lstatSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { TextDecoder } from "node:util";
-import { mergeHarnessHooks } from "./consumer-hook-merge.ts";
+import { mergeHarnessHooks, mergeValidatedHarnessHooks } from "./consumer-hook-merge.ts";
 
 const paths = [join(".claude", "settings.json"), join(".codex", "hooks.json")];
 const targetPaths = new Set(paths);
 
-export function consumerSettingsWritePaths(
-  repoRoot: string,
-  rendered: readonly { readonly path: string; readonly content: string }[],
-  readText: (path: string) => string | null,
-): string[] {
-  return rendered
-    .filter((file) => targetPaths.has(file.path))
-    .filter((file) => {
-      let existing: string | null;
-      try {
-        existing = readText(join(repoRoot, file.path));
-      } catch {
-        throw new Error(`${file.path}: settings unreadable`);
-      }
-      if (existing === null) return true;
-      // A BOM-only cleanup counts as a write, including when hooks already exist.
-      return mergeSettingsWouldWrite(file.path, existing, file.content);
-    })
-    .map((file) => file.path);
+interface ConsumerSettingsReadInput {
+  readonly repoRoot: string;
+  readonly readText: (path: string) => string | null;
+  readonly readBytes?: (path: string) => Uint8Array | null;
 }
 
-function mergeSettingsWouldWrite(path: string, existing: string, rendered: string): boolean {
-  return mergeHarnessHooks(path, existing, rendered) !== null;
+interface ConsumerSettingsPreflightInput extends ConsumerSettingsReadInput {
+  readonly writePaths?: readonly string[];
+  readonly assertWritable?: (path: string) => void;
+}
+
+interface ConsumerSettingsWritePathsInput extends ConsumerSettingsReadInput {
+  readonly rendered: readonly { readonly path: string; readonly content: string }[];
+}
+
+function settingsTargetExists(repoRoot: string, relativePath: string): boolean {
+  let target: ReturnType<typeof lstatSync>;
+  try {
+    target = lstatSync(join(repoRoot, relativePath));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw new Error(`${relativePath}: settings unreadable`);
+  }
+  if (target.isSymbolicLink() || !target.isFile())
+    throw new Error(`${relativePath}: settings target not writable`);
+  return true;
+}
+
+function readSettingsSource(
+  relativePath: string,
+  path: string,
+  input: ConsumerSettingsReadInput,
+): { readonly text: string | null; readonly bytesValidated: boolean } {
+  let bytes: Uint8Array | null | undefined;
+  try {
+    bytes = input.readBytes?.(path);
+  } catch {
+    throw new Error(`${relativePath}: settings unreadable`);
+  }
+  let text: string | null;
+  if (bytes !== undefined && bytes !== null) {
+    try {
+      text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+      throw new Error(`${relativePath}: invalid UTF-8`);
+    }
+  } else {
+    try {
+      text = input.readText(path);
+    } catch {
+      throw new Error(`${relativePath}: settings unreadable`);
+    }
+  }
+  if (text?.includes("\0")) throw new Error(`${relativePath}: NUL byte is not allowed`);
+  return { text, bytesValidated: bytes !== undefined && bytes !== null };
+}
+
+export function consumerSettingsWritePaths(input: ConsumerSettingsWritePathsInput): string[] {
+  return input.rendered
+    .filter((file) => targetPaths.has(file.path))
+    .filter((file) => {
+      settingsTargetExists(input.repoRoot, file.path);
+      const { text: existing, bytesValidated } = readSettingsSource(
+        file.path,
+        join(input.repoRoot, file.path),
+        input,
+      );
+      if (existing === null) return true;
+      // A BOM-only cleanup counts as a write, including when hooks already exist.
+      const merge = bytesValidated ? mergeValidatedHarnessHooks : mergeHarnessHooks;
+      return merge(file.path, existing, file.content) !== null;
+    })
+    .map((file) => file.path);
 }
 
 export function assertConsumerSettingsTargetWritable(repoRoot: string, path: string): void {
@@ -72,40 +122,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** Validate both existing consumer settings before setup mutates any files. */
-export function assertConsumerSettingsPreflight(
-  repoRoot: string,
-  readText: (path: string) => string | null,
-  readBytes?: (path: string) => Uint8Array | null,
-  options: {
-    readonly writePaths?: readonly string[];
-    readonly assertWritable?: (path: string) => void;
-  } = {},
-): void {
+export function assertConsumerSettingsPreflight(input: ConsumerSettingsPreflightInput): void {
   for (const relativePath of paths) {
-    const path = join(repoRoot, relativePath);
-    const write = options.writePaths?.includes(relativePath) === true;
-    if (write) options.assertWritable?.(path);
-    if (write && options.assertWritable === undefined)
-      assertConsumerSettingsTargetWritable(repoRoot, path);
-    let source: string | null;
-    try {
-      source = readText(path);
-    } catch {
-      throw new Error(`${relativePath}: settings unreadable`);
-    }
-    let bytes: Uint8Array | null | undefined;
-    try {
-      bytes = readBytes?.(path);
-    } catch {
-      throw new Error(`${relativePath}: settings unreadable`);
-    }
-    if (bytes !== null && bytes !== undefined) {
-      try {
-        source = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-      } catch {
-        throw new Error(`${relativePath}: invalid UTF-8`);
-      }
-    }
+    const path = join(input.repoRoot, relativePath);
+    const exists = settingsTargetExists(input.repoRoot, relativePath);
+    const write = input.writePaths?.includes(relativePath) === true;
+    if (write) input.assertWritable?.(path);
+    if (write && input.assertWritable === undefined)
+      assertConsumerSettingsTargetWritable(input.repoRoot, path);
+    const { text: source } = readSettingsSource(relativePath, path, input);
+    if (exists !== (source !== null)) throw new Error(`${relativePath}: settings unreadable`);
     if (source === null) continue;
     let value: unknown;
     try {

@@ -324,22 +324,20 @@ export async function installConsumerRuntimeRelease(
   if (!input.expectedPin && input.setupDeps) {
     const setupDeps = input.setupDeps();
     const setupPlan = planSetup("0-A", { dryRun: false });
-    const setupSettings = consumerSettingsWritePaths(
-      consumerRoot,
-      renderArtifacts(setupPlan, setupDeps?.templates ?? BUILTIN_GITHUB_TEMPLATES),
-      (path) => (existsSync(path) ? readFileSync(path, "utf8") : null),
-    );
-    assertConsumerSettingsPreflight(
-      consumerRoot,
-      (path) => (existsSync(path) ? readFileSync(path, "utf8") : null),
-      (path) => (existsSync(path) ? readFileSync(path) : null),
-      {
-        writePaths: [
-          ...new Set([...setupSettings, ...canary7HookMigrationWritePaths(consumerRoot)]),
-        ],
-        assertWritable: setupDeps.assertWritable,
-      },
-    );
+    const readSettings = {
+      repoRoot: consumerRoot,
+      readText: (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : null),
+      readBytes: (path: string) => (existsSync(path) ? readFileSync(path) : null),
+    };
+    const setupSettings = consumerSettingsWritePaths({
+      ...readSettings,
+      rendered: renderArtifacts(setupPlan, setupDeps.templates ?? BUILTIN_GITHUB_TEMPLATES),
+    });
+    assertConsumerSettingsPreflight({
+      ...readSettings,
+      writePaths: [...new Set([...setupSettings, ...canary7HookMigrationWritePaths(consumerRoot)])],
+      assertWritable: setupDeps.assertWritable,
+    });
   }
   const runtimeRoot = join(consumerRoot, ".ut-tdd", "runtime");
   const { release, generation } = document;
@@ -758,8 +756,14 @@ function mergeManagedBlock(existing: string | null, rendered: string): string | 
 /** U-SETUP-004: render setup artifacts and write unless dry-run. */
 export function emitSetup(plan: SetupPlan, templates: TemplateSet, deps: SetupDeps): string[] {
   const rendered = renderArtifacts(plan, templates);
-  const settingsWritePaths = consumerSettingsWritePaths(deps.repoRoot, rendered, deps.readText);
-  assertConsumerSettingsPreflight(deps.repoRoot, deps.readText, deps.readBytes, {
+  const settingsInput = {
+    repoRoot: deps.repoRoot,
+    readText: deps.readText,
+    readBytes: deps.readBytes,
+  };
+  const settingsWritePaths = consumerSettingsWritePaths({ ...settingsInput, rendered });
+  assertConsumerSettingsPreflight({
+    ...settingsInput,
     writePaths: settingsWritePaths,
     assertWritable: deps.assertWritable,
   });
@@ -885,8 +889,14 @@ export function runSetup(args: SetupArgs, deps: SetupDeps): SetupResult {
 
   const planned = planSetup(phase, { teams: args.teams, dryRun: args.dryRun });
   const rendered = renderArtifacts(planned, deps.templates);
-  const settingsWritePaths = consumerSettingsWritePaths(deps.repoRoot, rendered, deps.readText);
-  assertConsumerSettingsPreflight(deps.repoRoot, deps.readText, deps.readBytes, {
+  const settingsInput = {
+    repoRoot: deps.repoRoot,
+    readText: deps.readText,
+    readBytes: deps.readBytes,
+  };
+  const settingsWritePaths = consumerSettingsWritePaths({ ...settingsInput, rendered });
+  assertConsumerSettingsPreflight({
+    ...settingsInput,
     writePaths: settingsWritePaths,
     assertWritable: deps.assertWritable,
   });
@@ -949,12 +959,17 @@ export function runSetup(args: SetupArgs, deps: SetupDeps): SetupResult {
 export async function runSetupAsync(args: SetupArgs, deps: SetupDeps): Promise<SetupResult> {
   if (!args.consumerRuntime || args.dryRun) return runSetup(args, deps);
   const preflightPlan = planSetup(args.phase ?? "0-A", { teams: args.teams, dryRun: false });
-  const preflightPaths = consumerSettingsWritePaths(
-    deps.repoRoot,
-    renderArtifacts(preflightPlan, deps.templates),
-    deps.readText,
-  );
-  assertConsumerSettingsPreflight(deps.repoRoot, deps.readText, deps.readBytes, {
+  const settingsInput = {
+    repoRoot: deps.repoRoot,
+    readText: deps.readText,
+    readBytes: deps.readBytes,
+  };
+  const preflightPaths = consumerSettingsWritePaths({
+    ...settingsInput,
+    rendered: renderArtifacts(preflightPlan, deps.templates),
+  });
+  assertConsumerSettingsPreflight({
+    ...settingsInput,
     writePaths: preflightPaths,
     assertWritable: deps.assertWritable,
   });

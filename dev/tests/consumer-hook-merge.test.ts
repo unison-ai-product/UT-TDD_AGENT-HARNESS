@@ -69,12 +69,15 @@ describe("B09: existing hook settings", () => {
     expect(stripped).toBe(alreadyInstalled.slice(1));
     const validReplacement = JSON.stringify({ env: { NOTE: "valid � text" } });
     expect(() =>
-      assertConsumerSettingsPreflight("/repo", (path) =>
-        path.endsWith("settings.json") ? validReplacement : null,
-      ),
+      assertSettingsPreflight({
+        repoRoot: "/repo",
+        readText: (path) => (path.endsWith("settings.json") ? validReplacement : null),
+        readBytes: (path) =>
+          path.endsWith("settings.json") ? Buffer.from(validReplacement, "utf8") : null,
+      }),
     ).not.toThrow();
     expect(
-      mergeHarnessHooks(
+      mergeValidatedHarnessHooks(
         claudePath,
         validReplacement,
         JSON.stringify({ hooks: { Stop: [{ hooks: [] }] } }),
@@ -187,9 +190,11 @@ describe("B09: existing hook settings", () => {
   it("U-RTUPD-016: accepts a valid literal replacement character", () => {
     const text = JSON.stringify({ env: { NOTE: "valid � text" } });
     expect(() =>
-      assertConsumerSettingsPreflight("/repo", (path) =>
-        path.endsWith("settings.json") ? text : null,
-      ),
+      assertSettingsPreflight({
+        repoRoot: "/repo",
+        readText: (path) => (path.endsWith("settings.json") ? text : null),
+        readBytes: (path) => (path.endsWith("settings.json") ? Buffer.from(text, "utf8") : null),
+      }),
     ).not.toThrow();
     expect(
       mergeValidatedHarnessHooks(
@@ -271,7 +276,7 @@ describe("B09: existing hook settings", () => {
       const deps = { ...nodeSetupDeps(root), templates: BUILTIN_GITHUB_TEMPLATES };
       mkdirSync(join(root, claudePath), { recursive: true });
       expect(() => runSetup({ dryRun: true, applyBranchProtection: false }, deps)).toThrow(
-        `${claudePath}: settings unreadable`,
+        `${claudePath}: settings target not writable`,
       );
       expect(existsSync(join(root, claudePath))).toBe(true);
       expect(existsSync(join(root, ".ut-tdd", "state", "setup.json"))).toBe(false);

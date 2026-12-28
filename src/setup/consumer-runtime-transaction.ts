@@ -1,5 +1,6 @@
 import {
   chmodSync,
+  existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -10,8 +11,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, relative } from "node:path";
-import { TextDecoder } from "node:util";
+import { dirname, join } from "node:path";
 import {
   canary7HookMigrationWritePaths,
   migrateCanary7Hooks,
@@ -270,21 +270,13 @@ export function createConsumerRuntimeOnlyInstaller<TSnapshot>(ports: {
     if (!launcher) throw new Error("consumer_runtime_setup_snapshot:launcher");
 
     // Validate both settings, but require write access only where migration will change bytes.
-    assertConsumerSettingsPreflight(
+    const settingsInput = {
       repoRoot,
-      (path) => {
-        try {
-          return new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(path));
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-          throw new Error(`${relative(repoRoot, path)}: settings unreadable`);
-        }
-      },
-      undefined,
-      {
-        writePaths: canary7HookMigrationWritePaths(repoRoot),
-      },
-    );
+      readText: (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : null),
+      readBytes: (path: string) => (existsSync(path) ? readFileSync(path) : null),
+      writePaths: canary7HookMigrationWritePaths(repoRoot),
+    };
+    assertConsumerSettingsPreflight(settingsInput);
 
     const consumerRuntime = await ports.installConsumerRuntimeFromSetup({ ...input, fault });
     if (!consumerRuntime.result.ok) throw consumerRuntimeInstallFailure(consumerRuntime.result);
