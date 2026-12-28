@@ -145,7 +145,7 @@ Before closing R4 and merging to Forward, ALL of the following must hold:
 - [ ] Open gaps with no Forward path are routed to debt/readiness-defer with a
   linked Issue or backlog entry.
 - [ ] `ut-tdd vmodel lint` exits 0 (no orphan artifacts from the reconstruction).
-- [ ] `ut-tdd doctor` exits 0.
+- [ ] `ut-tdd doctor --setup-smoke` (in a consumer repository) or `ut-tdd doctor` (in the harness repository) exits 0.
 
 The Reverse cycle is closed only when all exit conditions are green. The routing
 destination's Pair freeze gate (G1/G3/G4/G5) must then be passed before any

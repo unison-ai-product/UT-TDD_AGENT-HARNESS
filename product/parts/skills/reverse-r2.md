@@ -113,7 +113,7 @@ Before advancing `workflow_phase` to `R3`, verify:
 - [ ] Structural gaps are listed (not resolved -- resolution is R3/R4).
 - [ ] `ut-tdd vmodel lint` exits 0 (no new orphan artifacts from reconstruction
   work).
-- [ ] `ut-tdd doctor` exits 0.
+- [ ] `ut-tdd doctor --setup-smoke` (in a consumer repository) or `ut-tdd doctor` (in the harness repository) exits 0.
 
 The DAG and impact assessment must be complete enough for R3 hypothesis work.
 Incomplete DAGs that omit known dependencies are a blocking gap.

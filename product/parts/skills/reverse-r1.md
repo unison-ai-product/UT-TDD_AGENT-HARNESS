@@ -95,6 +95,6 @@ Before advancing `workflow_phase` to `R2`, verify:
   (they will become gap candidates in R3).
 - [ ] No contract extraction required reading files outside the declared scope
   without noting the expansion in `r1_notes`.
-- [ ] `ut-tdd doctor` exits 0.
+- [ ] `ut-tdd doctor --setup-smoke` (in a consumer repository) or `ut-tdd doctor` (in the harness repository) exits 0.
 
 Do not proceed to R2 if contract extraction is incomplete for in-scope surfaces.

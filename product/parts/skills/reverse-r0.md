@@ -93,7 +93,7 @@ type skips R1), verify:
   intentional).
 - [ ] `has_existing_tests` is explicitly set (not omitted). (Manual check; not machine-enforced.)
 - [ ] All drift signals are listed (even if unresolved -- resolution is R3/R4).
-- [ ] `ut-tdd doctor` exits 0 (no new violations introduced by R0 edits).
+- [ ] `ut-tdd doctor --setup-smoke` (in a consumer repository) or `ut-tdd doctor` (in the harness repository) exits 0 (no new violations introduced by R0 edits).
 
 Advance the Reverse Issue only after all checks pass. Do not proceed to R1
 or R2 with an incomplete evidence map.
