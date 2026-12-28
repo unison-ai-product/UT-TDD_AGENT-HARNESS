@@ -213,28 +213,37 @@ describe("consumer runtime settings preflight", () => {
   });
 
   it("U-RTUPD-017: same-version replay rejects invalid settings instead of returning already-installed", async () => {
-    const testCase = copyRuntimeUpdateInstallerCase(fixture);
-    try {
-      await installRuntime(fixture, { consumerRoot: testCase.consumerRoot });
-      const settings = join(testCase.consumerRoot, ".claude", "settings.json");
-      mkdirSync(dirname(settings), { recursive: true });
-      writeFileSync(settings, Buffer.from([0x7b, 0x22, 0xff, 0x7d]));
-      const pointerBefore = runtimeUpdateActivePointer(testCase.consumerRoot);
-      const treeBefore = snapshotRuntimeUpdateTree(testCase.consumerRoot);
-      let error: unknown;
+    for (const useSetupDeps of [false, true]) {
+      const testCase = copyRuntimeUpdateInstallerCase(fixture);
       try {
-        await installRuntime(fixture, {
-          consumerRoot: testCase.consumerRoot,
-          setupDeps: () => setupApi.nodeSetupDeps(realpathSync.native(testCase.consumerRoot)),
-        });
-      } catch (caught) {
-        error = caught;
+        await installRuntime(fixture, { consumerRoot: testCase.consumerRoot });
+        const settings = join(testCase.consumerRoot, ".claude", "settings.json");
+        mkdirSync(dirname(settings), { recursive: true });
+        writeFileSync(settings, Buffer.from([0x7b, 0x22, 0xff, 0x7d]));
+        const pointerBefore = runtimeUpdateActivePointer(testCase.consumerRoot);
+        const treeBefore = snapshotRuntimeUpdateTree(testCase.consumerRoot);
+        let error: unknown;
+        try {
+          await installRuntime(fixture, {
+            consumerRoot: testCase.consumerRoot,
+            ...(useSetupDeps
+              ? {
+                  setupDeps: () =>
+                    setupApi.nodeSetupDeps(realpathSync.native(testCase.consumerRoot)),
+                }
+              : {}),
+          });
+        } catch (caught) {
+          error = caught;
+        }
+        expect(String(error)).toContain(`${join(".claude", "settings.json")}: invalid UTF-8`);
+        expect(runtimeUpdateActivePointer(testCase.consumerRoot).bytes).toEqual(
+          pointerBefore.bytes,
+        );
+        expect(snapshotRuntimeUpdateTree(testCase.consumerRoot)).toEqual(treeBefore);
+      } finally {
+        removeRuntimeUpdateFixtureTree(testCase.root);
       }
-      expect(String(error)).toContain(`${join(".claude", "settings.json")}: invalid UTF-8`);
-      expect(runtimeUpdateActivePointer(testCase.consumerRoot).bytes).toEqual(pointerBefore.bytes);
-      expect(snapshotRuntimeUpdateTree(testCase.consumerRoot)).toEqual(treeBefore);
-    } finally {
-      removeRuntimeUpdateFixtureTree(testCase.root);
     }
   });
 

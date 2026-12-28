@@ -11,7 +11,7 @@
  *   ③ 既定は emit-only (スクリプト + 手順生成、適用は人間)。
  *   ④ 検出不能は solo に安全フォールバック (緩い側に倒す)。
  */
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { realpathSync } from "node:fs";
 import { basename, join } from "node:path";
 import {
   applyBranchProtection as applyBranchProtectionImpl,
@@ -63,6 +63,7 @@ import { createConsumerRuntimeOnlyInstaller } from "./consumer-runtime-transacti
 import {
   assertConsumerSettingsPreflight,
   consumerSettingsWritePaths,
+  preflightConsumerSettings,
 } from "./consumer-settings-preflight.ts";
 import { captureConsumerSetupFiles, restoreConsumerSetupFiles } from "./consumer-setup-snapshot.ts";
 import {
@@ -316,21 +317,19 @@ export interface SetupArgs {
 }
 
 /** Consumer-side composition for a verified, offline Pack Release runtime. */
-function preflightConsumerRuntimeReleaseSettings(consumerRoot: string, setupDeps: SetupDeps): void {
-  const setupPlan = planSetup("0-A", { dryRun: false });
-  const readSettings = {
+function preflightConsumerRuntimeReleaseSettings(consumerRoot: string, setupDeps?: SetupDeps) {
+  preflightConsumerSettings({
     repoRoot: consumerRoot,
-    readText: (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : null),
-    readBytes: (path: string) => (existsSync(path) ? readFileSync(path) : null),
-  };
-  const setupSettings = consumerSettingsWritePaths({
-    ...readSettings,
-    rendered: renderArtifacts(setupPlan, setupDeps.templates ?? BUILTIN_GITHUB_TEMPLATES),
-  });
-  assertConsumerSettingsPreflight({
-    ...readSettings,
-    writePaths: [...new Set([...setupSettings, ...canary7HookMigrationWritePaths(consumerRoot)])],
-    assertWritable: setupDeps.assertWritable,
+    readText: setupDeps?.readText,
+    readBytes: setupDeps?.readBytes,
+    rendered: setupDeps
+      ? renderArtifacts(
+          planSetup("0-A", { dryRun: false }),
+          setupDeps.templates ?? BUILTIN_GITHUB_TEMPLATES,
+        )
+      : undefined,
+    writePaths: canary7HookMigrationWritePaths(consumerRoot),
+    assertWritable: setupDeps?.assertWritable,
   });
 }
 
@@ -354,8 +353,8 @@ export async function installConsumerRuntimeRelease(
 ): Promise<ConsumerRuntimeReleaseInstallResult> {
   const { document, receiptBytes, compiledEsmBytes } = verifySoloConsumerRuntimeRelease(input);
   const consumerRoot = realpathSync.native(input.consumerRoot);
-  if (!input.expectedPin && input.setupDeps)
-    preflightConsumerRuntimeReleaseSettings(consumerRoot, input.setupDeps());
+  if (!input.expectedPin && !input.isLinkedWorktree)
+    preflightConsumerRuntimeReleaseSettings(consumerRoot, input.setupDeps?.());
   const runtimeRoot = join(consumerRoot, ".ut-tdd", "runtime");
   const { release, generation } = document;
   const aggregate = await admitConsumerRuntimeRelease(document);

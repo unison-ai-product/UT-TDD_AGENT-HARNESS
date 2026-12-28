@@ -1,4 +1,4 @@
-import { accessSync, constants, existsSync, lstatSync, statSync } from "node:fs";
+import { accessSync, constants, existsSync, lstatSync, readFileSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { TextDecoder } from "node:util";
 import { mergeHarnessHooks, mergeValidatedHarnessHooks } from "./consumer-hook-merge.ts";
@@ -19,6 +19,15 @@ interface ConsumerSettingsPreflightInput extends ConsumerSettingsReadInput {
 
 interface ConsumerSettingsWritePathsInput extends ConsumerSettingsReadInput {
   readonly rendered: readonly { readonly path: string; readonly content: string }[];
+}
+
+interface ConsumerSettingsPreparationInput {
+  readonly repoRoot: string;
+  readonly readText?: (path: string) => string | null;
+  readonly readBytes?: (path: string) => Uint8Array | null;
+  readonly rendered?: readonly { readonly path: string; readonly content: string }[];
+  readonly writePaths?: readonly string[];
+  readonly assertWritable?: (path: string) => void;
 }
 
 function settingsTargetExists(repoRoot: string, relativePath: string): boolean {
@@ -147,4 +156,22 @@ export function assertConsumerSettingsPreflight(input: ConsumerSettingsPreflight
         throw new Error(`${relativePath}: hooks event value must be an array`);
     }
   }
+}
+
+export function preflightConsumerSettings(input: ConsumerSettingsPreparationInput): void {
+  const readSettings = {
+    repoRoot: input.repoRoot,
+    readText:
+      input.readText ?? ((path: string) => (existsSync(path) ? readFileSync(path, "utf8") : null)),
+    readBytes:
+      input.readBytes ?? ((path: string) => (existsSync(path) ? readFileSync(path) : null)),
+  };
+  const generated = input.rendered
+    ? consumerSettingsWritePaths({ ...readSettings, rendered: input.rendered })
+    : [];
+  assertConsumerSettingsPreflight({
+    ...readSettings,
+    writePaths: [...new Set([...generated, ...(input.writePaths ?? [])])],
+    assertWritable: input.assertWritable,
+  });
 }
