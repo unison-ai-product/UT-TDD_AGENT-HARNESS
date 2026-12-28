@@ -4,7 +4,7 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: dev/docs/design/harness/L6-function-design/consumer-runtime-update.md
-status: confirmed
+status: draft
 updated: 2026-12-07
 issue: 930
 ---
@@ -42,6 +42,11 @@ issue: 930
 | `U-RTUPD-010` | active pointer の公開は原子的 (L6 §3.4) | 入力: 版 A から版 B へ切り替える間、(1) `active.json` の path に向く書き込み系の呼び出し (`writeFileSync`・`truncateSync`・`openSync` の書き込み flag・`appendFileSync`) を記録する。(2) 実 rename の前後 (hook) と、一時ファイルの書き込みの途中で、別の reader が `active.json` を繰り返し読む。期待: `active.json` への直接の書き込み・truncate は **0 回**。新しい pointer の内容は同じ directory の一時ファイルに書かれ、`active.json` を移動先とする rename が **ちょうど 1 回**で公開する。reader が観測した全ての内容は、完全な旧 pointer か完全な新 pointer のどちらかで、`JSON.parse` と pointer の schema を通る。反例: `active.json` を truncate してから分割して書く実装 (途中の空・不正 JSON が reader に見える、直接の書き込みが 1 回以上)、一時ファイルを経ずに上書きする実装、rename が 2 回以上、同じ directory でない一時ファイル |
 | `U-RTUPD-011` | rename の失敗と新 bundle の片付けの失敗は indeterminate (L6 §4) | 入力: `active.json` を移動先とする rename に `EPERM` を投げ、さらに新 generation の bundle の片付け (`rmSync` の bundle への呼び出し) にも失敗を注入する。期待: `consumer_runtime_indeterminate` で fail-close し、非 0。成功を装わない。旧 `active.json` の bytes と mode は実行前と同一のまま (旧 pointer は無傷)。旧 bundle は byte 同一。片付けに失敗した新 bundle の残骸は隠さず残り、それを理由に pointer を新版へ進めない。比較として、rename だけが失敗し片付けが成功する場合は 002 の失敗 (通常の非 0、新 bundle の残骸なし、tree 同一) になる。反例: 通常のエラー符号で返し残骸を残す実装、片付けの失敗を握りつぶして成功または通常の失敗にする実装、旧 pointer が変わる |
 | `U-RTUPD-015` | main の launcher が無いときは公開前に拒否 | 入力: main root の `.ut-tdd/bin/ut-tdd.mjs` を消した状態で、版 B の Release を流す。期待: 公開前に、既存の符号 `consumer_runtime_setup_snapshot:launcher` で非 0。pointer の bytes と tree が実行前と同一。`consumer_runtime_update_unsupported` (worktree の別版専用) は出ない。反例: 版を切り替える、worktree 専用の符号を返す |
+| `U-RTUPD-016` | UTF-8 BOM と不正 encoding | 入力: BOM 付き UTF-8 の両設定に日本語と既存 event を含める。期待: BOM を保って成功し、JSON が同じ内容で読める。片方に不正 UTF-8 bytes を与えるケースでは理由と path を表示して非 0、両設定・runtime tree は byte 同一。 |
+| `U-RTUPD-017` | update が設定検査結果を伝える | 入力: canary.7 hook 移行で両設定を検査し、一方を検査失敗にする。期待: `update` は非成功結果/例外を返し成功を報告しない。設定検査は canary.7 migration と runtime publish より先に行われ、どの file も変更されない。 |
+| `U-RTUPD-018` | JSON parse error の秘密本文非露出 | 入力: 不正 JSON に明確な偽物 secret marker を含める。期待: 診断は path と行・列に限定され、marker や例外本文を含まない。 |
+| `U-RTUPD-019` | 利用者独自 event の schema 検証 | 入力: template に無い独自 event key の値を object/string にする。期待: 配列でないことを直接検出して非 0、設定 file は不変。 |
+| `U-RTUPD-020` | 両設定を事前検査してから書く | 入力: 片方を directory または書き込み不能として他方には有効な hook 追記を必要とする状態にする。期待: 両方の検査後にのみ変更し、失敗時は他方も含め一切書かない。 |
 
 ### #2038 の追加 oracle
 
