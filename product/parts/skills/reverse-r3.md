@@ -112,8 +112,8 @@ write the record.
 
 ## Output artifact: intent-hypotheses
 
-Save `R3-intent-hypotheses.yaml` under the tracked evidence directory
-specified by reverse.md and link it from the Reverse Issue:
+Save `R3-intent-hypotheses.yaml` under the tracked
+`docs/reverse/<issue-number>/` directory and link it from the Reverse Issue:
 
 ```yaml
 hypotheses:

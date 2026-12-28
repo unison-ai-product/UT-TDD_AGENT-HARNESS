@@ -85,8 +85,9 @@ structural check, not evidence that feature intent was recovered.
 Record the Reverse type, scope, current phase, and evidence links in the Issue.
 Use the Reverse process and phase conditions in
 `dev/docs/process/modes/reverse.md`; there is no dedicated `ut-tdd reverse`
-command. Put R0-R4 artifacts in the tracked evidence directory specified by
-reverse.md and link them from the Issue. In the harness repository itself, that directory is
+command. In a consumer repository, put R0-R4 artifacts under the tracked
+`docs/reverse/<issue-number>/` directory and link them from the Issue. In the
+harness repository itself, that directory is
 `dev/docs/process/modes/reverse/evidence/<issue-number>/`.
 
 ## Test-design symmetry rule (reverse.md §2.1)

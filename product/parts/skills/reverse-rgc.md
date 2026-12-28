@@ -55,6 +55,9 @@ The `upgrade` reverse type does not use RGC. All other types (`code`, `design`,
 `normalization`, `fullback`) must pass RGC before the Reverse Issue can be
 closed.
 
+In a consumer repository, R0-R4 evidence is stored under the tracked
+`docs/reverse/<issue-number>/` directory and linked from the Reverse Issue.
+
 ## When to load this skill
 
 - R4 is complete and the `forward_routing` value is confirmed.

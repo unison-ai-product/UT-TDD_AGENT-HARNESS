@@ -81,8 +81,10 @@ RGC after R4.
    related design layer. For each layer record one of: `updated`, `not
    impacted`, or `unknown for now`, with the reason and evidence reference.
    Keep `unknown for now` when the evidence does not decide the impact; do not
-   convert it to `not impacted` for closure. These are explanations within the
-   existing gap register, not a new machine enum or separate record.
+   convert it to `not impacted` for closure. L1 records purpose, L3 records
+   conditions to satisfy, and L4 records the realization approach; do not fill
+   each layer by rephrasing the same feature list. These are explanations
+   within the existing gap register, not a new machine enum or separate record.
 4. Record `missing_pair_artifacts` for any layer where a design artifact
    exists but test-design (③) is absent (reverse.md §2.1):
    - List the layer and the missing artifact type.
@@ -96,9 +98,9 @@ RGC after R4.
 
 ## Output artifacts
 
-Save `R4-gap-register.yaml` under the tracked evidence directory specified by
-reverse.md. Use the Reverse Issue number for `<issue-number>` and link the
-artifact from that Issue.
+Save `R4-gap-register.yaml` under the tracked
+`docs/reverse/<issue-number>/` directory. Use the Reverse Issue number for
+`<issue-number>` and link the artifact from that Issue.
 
 **R4-gap-register.yaml**:
 ```yaml

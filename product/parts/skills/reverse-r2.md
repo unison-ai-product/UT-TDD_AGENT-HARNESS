@@ -63,8 +63,8 @@ All 5 reverse types pass through R2 (no skip).
    not treat a function name or current behavior as proof of why the feature
    exists.
    Treat behavior visible in existing tests as an observation only. Without a
-   decision-backed source, a measured calculation error or a stop handler that
-   does not run is not an acceptance condition or an expected test result.
+   decision-backed source, a measured calculation error or a process that
+   never actually runs is not an acceptance condition or an expected test result.
 2. Build a DAG (dependency graph) for the subject scope:
    - nodes = modules / services / DB tables / event topics.
    - edges = imports, HTTP calls, DB reads/writes, event pub/sub.
@@ -83,8 +83,8 @@ All 5 reverse types pass through R2 (no skip).
 
 Save `R2-as-is-design.md` and, when `has_existing_tests=true`,
 `R2-as-is-test-design.md` in the tracked evidence directory
-specified by reverse.md. Use the Reverse Issue number for `<issue-number>` and
-link each applicable artifact from that Issue.
+`docs/reverse/<issue-number>/`. Use the Reverse Issue number for
+`<issue-number>` and link each applicable artifact from that Issue.
 
 **R2-as-is-design.md** -- human-readable design reconstruction:
 - Module list with responsibilities.
