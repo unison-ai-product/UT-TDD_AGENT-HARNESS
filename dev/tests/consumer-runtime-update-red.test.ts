@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   existsSync,
@@ -97,11 +98,14 @@ describe("consumer runtime update Red candidates", () => {
     expect(replaySnapshots[1]).toEqual(replaySnapshots[0]);
   });
 
-  it("U-RTUPD-021: linked worktree update skips consumer settings preflight", async () => {
+  it("linked worktree runtime install skips consumer settings preflight", async () => {
     const consumerRoot = join(fixture.root, "settings-preflight-worktree");
     let setupDepsCalls = 0;
     try {
-      await installRuntime(fixture, {
+      execFileSync("git", ["worktree", "add", "--quiet", consumerRoot, "HEAD"], {
+        cwd: fixture.consumerRoot,
+      });
+      const result = await installRuntime(fixture, {
         consumerRoot,
         updateWorktree: true,
         isLinkedWorktree: true,
@@ -110,10 +114,13 @@ describe("consumer runtime update Red candidates", () => {
           throw new Error("linked worktree must not inspect consumer settings");
         },
       });
-    } catch {
-      // The worktree runtime may refuse its identity or pin later in the transaction.
+      expect(result.status).toBe("installed");
+      expect(setupDepsCalls).toBe(0);
+    } finally {
+      execFileSync("git", ["worktree", "remove", "--force", consumerRoot], {
+        cwd: fixture.consumerRoot,
+      });
     }
-    expect(setupDepsCalls).toBe(0);
   });
 
   it("U-RTUPD-003: actual active pointer EPERM is attempted once", async () => {
