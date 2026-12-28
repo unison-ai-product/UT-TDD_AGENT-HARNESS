@@ -8,6 +8,7 @@ pair_artifact: dev/docs/test-design/harness/L7-unit/L7-snapshot-runner-teardown-
 created: 2026-12-28
 updated: 2026-12-28
 issue: 3015
+owner: PM
 ---
 
 # snapshot runner の global setup teardown fence — 関数設計 (#3015)
@@ -36,7 +37,7 @@ runner が既存の子 process 境界で失敗を検出できるようにする�
 - 既存の失敗メッセージ、検知対象、cleanup の順序を変えない。failure を握りつぶさず、
   例外を再 throw して Vitest の診断にも残す。
 
-### 2.2 snapshot runner
+### 2.2 snapshot を実行する処理
 
 `dev/scripts/run-vitest-snapshot.ts` の `run()` は `spawnSync()` の `status` と `error` を
 検査する。Vitest child の teardown failure が status `1` に反映されれば、既存の `run()` が

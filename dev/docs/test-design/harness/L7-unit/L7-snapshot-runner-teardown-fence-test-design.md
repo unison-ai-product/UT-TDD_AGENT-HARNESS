@@ -6,6 +6,7 @@ status: draft
 created: 2026-12-28
 updated: 2026-12-28
 issue: 3015
+owner: PM
 pair_artifact: dev/docs/design/harness/L6-function-design/snapshot-runner-teardown-fence.md
 ---
 
