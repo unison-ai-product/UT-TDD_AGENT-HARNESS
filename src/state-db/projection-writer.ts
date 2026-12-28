@@ -269,7 +269,7 @@ function projectOneDesignQualityCoverage(
 
 export function projectDesignQualityCoverage(repoRoot: string, db: HarnessDb): void {
   // 8 検査の入力は harness 配置の設計文書。その root が無い repo は対象が無い (#889)。
-  // 本体で root が失われた場合は、design-detection が coverage の欠落として止める。
+  // 本体で root が失われた場合は、design-detection (source-full だけで動く) が coverage の欠落として止める。
   if (!isHarnessDesignRoot(resolveDesignRoot(repoRoot))) return;
   const expected = new Set<DesignQualityCheckId>(DESIGN_QUALITY_CHECK_IDS);
   const checks: Record<DesignQualityCheckId, () => number> = {
