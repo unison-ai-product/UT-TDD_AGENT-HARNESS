@@ -196,7 +196,8 @@ export function canReactivateClaudeWakeSessionFromFiles(input: ReactivationInput
     .filter((candidate) => candidate !== undefined)
     .sort((left, right) => right.epoch - left.epoch)[0];
   return latest?.record
-    ? isAllowedWakeRestartSource(latest.record, dependencies.internalStopSource)
+    ? ((!latest.record.initiator && !latest.record.source) ||
+      isAllowedWakeRestartSource(latest.record, dependencies.internalStopSource))
     : latest === undefined;
 }
 

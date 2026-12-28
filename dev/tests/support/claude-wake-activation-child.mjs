@@ -1,4 +1,4 @@
-import { writeSync } from "node:fs";
+import { readSync, writeSync } from "node:fs";
 import { activateClaudeWakeGeneration } from "../../../src/runtime/claude-wake-generation-upgrade.ts";
 
 // 登録を指定の位置で止め、止まったことを親へ知らせる。holdMs の後に続きを進める。
@@ -16,7 +16,12 @@ const result = activateClaudeWakeGeneration({
   beforeStep: (step) => {
     if (step !== holdStep) return;
     report({ kind: "held" });
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(holdMs));
+    if (holdMs === "manual") {
+      const release = Buffer.alloc(1);
+      readSync(0, release, 0, 1, null);
+    } else {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(holdMs));
+    }
   },
 });
 report({ kind: "done", ok: result.ok });

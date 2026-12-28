@@ -23,7 +23,8 @@ import {
   issueReviewRequest,
   type ReviewVerdictProjectionResult,
 } from "../../src/feedback/review-attestation.ts";
-import type { ClaudeReviewInboxEntry } from "../../src/runtime/claude-memory-wake.ts";
+import { claudeWorkspaceId, waitForClaudeMemory, type ClaudeReviewInboxEntry } from "../../src/runtime/claude-memory-wake.ts";
+import { registerClaudeWakeGenerationForSessionStart } from "../../src/runtime/claude-wake-session-start.ts";
 import { resolveProjectMemoryRoot } from "../../src/runtime/project-memory-root.ts";
 import { prepareReviewFixtureRoot, withReviewHome } from "./support/delegation-record-fixture.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
@@ -145,17 +146,13 @@ describe("review live CLI composition", () => {
   it("U-MEMWAKE-007: routes the derived wake to the live workspace while preserving request identity", async () => {
     const { root, memoryPath } = fixture();
     execFileSync("git", ["init", "-q"], { cwd: root });
-    const targetWorkspaceId = "f".repeat(64);
+    const targetWorkspaceId = claudeWorkspaceId(root);
+    expect(registerClaudeWakeGenerationForSessionStart({ repoRoot: root, sessionId: "claude-before-clear", source: "startup" })).toEqual({ ok: true });
     const program = new Command().exitOverride();
     registerLiveReviewCommands(program.command("review"), {
       repoRoot: () => root,
       providerAvailable: () => true,
       validateReviewSubject: () => ({ ok: true }),
-      resolveWakeTarget: () => ({
-        ok: true,
-        workspaceId: targetWorkspaceId,
-        sessionId: "claude-session",
-      }),
     });
     const originalWrite = process.stdout.write;
     const originalExitCode = process.exitCode;
@@ -184,6 +181,10 @@ describe("review live CLI composition", () => {
       process.stdout.write = originalWrite;
       process.exitCode = originalExitCode;
     }
+    expect(registerClaudeWakeGenerationForSessionStart({ repoRoot: root, sessionId: "claude-after-clear", source: "clear" })).toEqual({ ok: true });
+    const delivered = await waitForClaudeMemory({ repoRoot: root, sessionId: "claude-after-clear", pollIntervalMs: 10, maxWaitMs: 200 });
+    expect(delivered.kind).toBe("delivered");
+    await expect(waitForClaudeMemory({ repoRoot: root, sessionId: "claude-after-clear", pollIntervalMs: 10, maxWaitMs: 20 })).resolves.toEqual({ kind: "timeout" });
     const inbox = wakeInboxRoot(root);
     const files = readdirSync(inbox).filter((name) => name.endsWith(".json"));
     expect(files).toHaveLength(1);
@@ -197,6 +198,7 @@ describe("review live CLI composition", () => {
     const request = JSON.parse(readFileSync(requestPath, "utf8")) as Record<string, unknown>;
     expect(envelope).toMatchObject({
       targetWorkspaceId,
+      target: { scope: "lane", provider: "claude" },
       exactHead: head,
       pr: 319,
       reviewRevision: request.reviewRevision,

@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -39,6 +39,15 @@ describe("Claude SessionStart wake generation registration", () => {
         ok: false,
         reason: "no_live_claude_workspace",
       });
+
+      const disabled = runCli(
+        cwd,
+        ["session", "start"],
+        { hook_event_name: "SessionStart", session_id: "disabled-session" },
+        { CLAUDE_CODE_ENTRYPOINT: "claude-vscode", UT_TDD_DISABLE_CLAUDE_MEMORY_WAKE: "1" },
+      );
+      expect(disabled.status).toBe(0);
+      expect(resolveLiveClaudeTarget(cwd)).toMatchObject({ ok: false, reason: "no_live_claude_workspace" });
 
       const missingSessionId = runCli(
         cwd,
@@ -154,7 +163,6 @@ describe("Claude SessionStart wake generation registration", () => {
     "",
     "unknown-source",
     "__ut_tdd_claude_stop__",
-    undefined,
   ] as const)("CANDIDATE-MEMWAKE-LIVENESS-018: source %s does not permit a replaced session to reactivate", async (source) => {
     const cwd = mkdtempSync(join(tmpdir(), "ut-tdd-session-start-wake-deny-"));
     try {
@@ -189,4 +197,29 @@ describe("Claude SessionStart wake generation registration", () => {
       rmSync(cwd, { recursive: true, force: true });
     }
   });
+  it("CANDIDATE-MEMWAKE-LIVENESS-018: legacy handoff with neither field permits the prior Stop", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "ut-tdd-session-start-wake-legacy-"));
+    try {
+      ensureTrackedProjectIdentity(cwd, "fixture/session-start-wake-legacy");
+      for (const [sessionId, source] of [["session-s", "startup"], ["session-t", "clear"]] as const) {
+        const started = runCli(cwd, ["session", "start"], { hook_event_name: "SessionStart", session_id: sessionId, source }, { CLAUDE_CODE_ENTRYPOINT: "claude-vscode", UT_TDD_DISABLE_CLAUDE_MEMORY_WAKE: "0" });
+        expect(started.status).toBe(0);
+      }
+      const project = resolveProjectMemoryRoot(cwd);
+      if (!project.ok) throw new Error(project.reason);
+      const superseded = join(project.runtimeBusRoot, "claude-memory-wake", "superseded");
+      for (const name of readdirSync(superseded).filter((item) => item.endsWith(".json"))) {
+        const path = join(superseded, name);
+        const record = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+        delete record.initiator;
+        delete record.source;
+        writeFileSync(path, JSON.stringify(record) + "\n", "utf8");
+      }
+      await expect(waitForClaudeMemory({ repoRoot: cwd, sessionId: "session-s", pollIntervalMs: 10, maxWaitMs: 20 })).resolves.toEqual({ kind: "timeout" });
+      expect(resolveLiveClaudeTarget(cwd)).toMatchObject({ ok: true, sessionId: "session-s" });
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
 });

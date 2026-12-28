@@ -45,9 +45,9 @@ async function holdActivation(input: {
   readonly root: string;
   readonly workspaceId: string;
   readonly step: string;
-  readonly holdMs: number;
+  readonly holdMs: number | "manual";
   readonly source?: string;
-}): Promise<{ readonly child: ChildProcess; readonly output: () => string }> {
+}): Promise<{ readonly child: ChildProcess; readonly output: () => string; readonly release: () => void }> {
   const child = spawn(
     process.execPath,
     [
@@ -59,7 +59,7 @@ async function holdActivation(input: {
       String(input.holdMs),
       input.source ?? "startup",
     ],
-    { stdio: ["ignore", "pipe", "inherit"] },
+    { stdio: ["pipe", "pipe", "inherit"] },
   );
   let output = "";
   await new Promise<void>((held, reject) => {
@@ -69,7 +69,7 @@ async function holdActivation(input: {
       if (output.includes('"held"')) held();
     });
   });
-  return { child, output: () => output };
+  return { child, output: () => output, release: () => child.stdin?.write("x") };
 }
 
 const markers = (root: string): string[] =>
@@ -105,6 +105,7 @@ describe("Claude HARNESS memory wake concurrent activation", () => {
       expect(second).toEqual({ ok: true });
       expect(held.output()).toContain('{"kind":"done","ok":true}');
       expect(markers(root)).toEqual(["window-b.generation"]);
+      expect(readdirSync(root)).not.toContain("activation-lock.db");
 
       publishClaudeInboxEntry(
         repoRoot,
@@ -187,13 +188,18 @@ describe("Claude HARNESS memory wake concurrent activation", () => {
         root,
         workspaceId: project.projectNamespace,
         step: "marker_written",
-        holdMs: 3_500,
+        holdMs: "manual",
       });
       const closed = once(held.child, "close");
       const register = () =>
         registerClaudeWakeGenerationForSessionStart({ repoRoot, sessionId: "window-b" });
-      expect(register()).toEqual({ ok: false, reason: "activation_busy" });
-      expect(markers(root)).toEqual(["window-a.generation"]);
+      try {
+        expect(register()).toEqual({ ok: false, reason: "activation_busy" });
+        expect(markers(root)).toEqual(["window-a.generation"]);
+        expect(readdirSync(root)).not.toContain("activation-lock.db");
+      } finally {
+        held.release();
+      }
       await closed;
       expect(register()).toEqual({ ok: true });
       expect(markers(root)).toEqual(["window-b.generation"]);
