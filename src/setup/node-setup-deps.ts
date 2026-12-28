@@ -1,20 +1,14 @@
 import { execFileSync } from "node:child_process";
-import {
-  existsSync,
-  readdirSync,
-  readFileSync,
-  readSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, readdirSync, readFileSync, readSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { ensureTrackedHooksPath, isHarnessSourceCheckout } from "../git/hooks-path.ts";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "../github/gh-command.ts";
 import { placedRootDir } from "../shared/design-root.ts";
 import { ensureDir } from "../shared/fs.ts";
 import { rebuildHarnessDb } from "../state-db/projection-writer.ts";
+import { assertConsumerSettingsTargetWritable } from "./consumer-settings-preflight.ts";
 import type { SetupDeps } from "./index.ts";
 import { bootstrapProjectIdentity } from "./project-identity-bootstrap.ts";
-import { assertConsumerSettingsTargetWritable } from "./consumer-settings-preflight.ts";
 import { BUILTIN_GITHUB_TEMPLATES, type TemplateSet } from "./templates.ts";
 
 /** gh CLI 実行。失敗 (不在/未認証/非0) は {ok:false}。token は扱わない (gh 認証に委譲)。 */

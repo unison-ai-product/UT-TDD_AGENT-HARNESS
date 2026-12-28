@@ -318,10 +318,8 @@ export async function installConsumerRuntimeRelease(
 ): Promise<ConsumerRuntimeReleaseInstallResult> {
   const { document, receiptBytes, compiledEsmBytes } = verifySoloConsumerRuntimeRelease(input);
   const consumerRoot = realpathSync.native(input.consumerRoot);
-  if (input.updateWorktree || input.isLinkedWorktree) {
-    // Linked worktree runtime setup does not read or modify consumer settings.
-  } else {
-    const setupDeps = input.setupDeps?.();
+  if (!input.expectedPin && input.setupDeps) {
+    const setupDeps = input.setupDeps();
     const setupPlan = planSetup("0-A", { dryRun: false });
     const setupSettings = consumerSettingsWritePaths(
       consumerRoot,

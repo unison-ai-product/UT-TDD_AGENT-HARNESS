@@ -12,7 +12,10 @@ import {
 } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { TextDecoder } from "node:util";
-import { migrateCanary7Hooks } from "./consumer-claude-guard-migration.ts";
+import {
+  canary7HookMigrationWritePaths,
+  migrateCanary7Hooks,
+} from "./consumer-claude-guard-migration.ts";
 import {
   type ConsumerNodeRuntimeIdentity,
   renderConsumerNodeWrapper,
@@ -266,17 +269,22 @@ export function createConsumerRuntimeOnlyInstaller<TSnapshot>(ports: {
     const launcher = captureRuntimeLauncher(repoRoot).launcher;
     if (!launcher) throw new Error("consumer_runtime_setup_snapshot:launcher");
 
-    // Validate both consumer settings before runtime publication or hook migration.
-    assertConsumerSettingsPreflight(repoRoot, (path) => {
-      try {
-        return new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(path));
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-        throw new Error(`${relative(repoRoot, path)}: settings unreadable`);
-      }
-    }, undefined, {
-      writePaths: [join(".claude", "settings.json"), join(".codex", "hooks.json")],
-    });
+    // Validate both settings, but require write access only where migration will change bytes.
+    assertConsumerSettingsPreflight(
+      repoRoot,
+      (path) => {
+        try {
+          return new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(path));
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+          throw new Error(`${relative(repoRoot, path)}: settings unreadable`);
+        }
+      },
+      undefined,
+      {
+        writePaths: canary7HookMigrationWritePaths(repoRoot),
+      },
+    );
 
     const consumerRuntime = await ports.installConsumerRuntimeFromSetup({ ...input, fault });
     if (!consumerRuntime.result.ok) throw consumerRuntimeInstallFailure(consumerRuntime.result);

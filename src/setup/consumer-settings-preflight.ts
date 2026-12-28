@@ -1,6 +1,6 @@
+import { accessSync, constants, existsSync, lstatSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { TextDecoder } from "node:util";
-import { accessSync, constants, existsSync, lstatSync } from "node:fs";
 import { mergeHarnessHooks } from "./consumer-hook-merge.ts";
 
 const paths = [join(".claude", "settings.json"), join(".codex", "hooks.json")];
@@ -27,19 +27,6 @@ export function consumerSettingsWritePaths(
     .map((file) => file.path);
 }
 
-export function assertRenderedConsumerSettingsPreflight(
-  repoRoot: string,
-  rendered: readonly { readonly path: string; readonly content: string }[],
-  readText: (path: string) => string | null,
-  readBytes?: (path: string) => Uint8Array | null,
-  assertWritable?: (path: string) => void,
-): void {
-  assertConsumerSettingsPreflight(repoRoot, readText, readBytes, {
-    writePaths: consumerSettingsWritePaths(repoRoot, rendered, readText),
-    assertWritable,
-  });
-}
-
 function mergeSettingsWouldWrite(path: string, existing: string, rendered: string): boolean {
   return mergeHarnessHooks(path, existing, rendered) !== null;
 }
@@ -59,16 +46,22 @@ export function assertConsumerSettingsTargetWritable(repoRoot: string, path: str
       throw new Error(`${relativePath}: settings parent not writable`);
     parent = next;
   }
-  if (!lstatSync(parent).isDirectory())
+  if (!statSync(parent).isDirectory())
     throw new Error(`${relativePath}: settings parent not writable`);
-  if (existsSync(path)) {
-    const target = lstatSync(path);
+  let target: ReturnType<typeof lstatSync> | undefined;
+  try {
+    target = lstatSync(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT")
+      throw new Error(`${relativePath}: settings target not writable`);
+  }
+  if (target) {
     if (!target.isFile() || target.isSymbolicLink())
       throw new Error(`${relativePath}: settings target not writable`);
   }
   try {
     accessSync(parent, constants.W_OK);
-    if (existsSync(path)) accessSync(path, constants.W_OK);
+    if (target) accessSync(path, constants.W_OK);
   } catch {
     throw new Error(`${relativePath}: settings not writable`);
   }
