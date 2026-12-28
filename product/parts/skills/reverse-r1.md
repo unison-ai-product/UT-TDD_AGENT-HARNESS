@@ -36,7 +36,7 @@ decision_points:
 # reverse r1
 
 R1: Observed Contracts -- extract and document observable API, DB, type, and
-compatibility contracts from the subject scope (FR-L1-14, reverse.md §2).
+compatibility contracts from the subject scope (FR-L1-14).
 
 R1 applies to reverse types `code`, `upgrade`, and `fullback`.
 It is SKIPPED for `design` and `normalization` types -- those go directly from

@@ -18,7 +18,7 @@ decision_points:
   - when: "`has_existing_tests=false` for the reconstructed scope."
     choose: "verify missing_pair_artifacts names every layer with a design artifact but no test-design, and treat those layers as blocked from L7"
     over: "verifying R2-as-is-test-design.md exists"
-    because: "reverse.md §2.1: when no tests existed, there is nothing to reconstruct as-is test-design from — the correct gate is the missing-pair-artifact list feeding the routing destination's pair-freeze, not a document that cannot exist yet."
+    because: "Test-design symmetry rule (see `reverse-analysis`): when no tests existed, there is nothing to reconstruct as-is test-design from — the correct gate is the missing-pair-artifact list feeding the routing destination's pair-freeze, not a document that cannot exist yet."
   - when: "Checking whether the routing destination's pair-freeze gate has already passed."
     choose: "treat that as out of scope for RGC and leave it to the Forward cycle"
     over: "blocking RGC closure until the destination pair-freeze gate is green"
@@ -37,8 +37,8 @@ decision_points:
 
 RGC: Reverse Gate Criteria -- the closure gate that confirms a Reverse cycle is
 complete and its outputs satisfy the V-model obligations before the subject
-scope re-enters Forward (FR-L1-14, reverse.md §3 exit conditions, §4 Forward
-merge rules).
+scope re-enters Forward (FR-L1-14; see RGC checklist below and `reverse-r4`
+for Forward merge rules).
 
 Artifact presence only locates the evidence; it does not prove Reverse is
 complete. RGC reads the evidence to confirm that feature-level intent
@@ -56,9 +56,7 @@ The `upgrade` reverse type does not use RGC. All other types (`code`, `design`,
 closed.
 
 Store R0-R4 evidence under the tracked directory `docs/reverse/<issue-number>/`
-in a consumer repository, or
-`dev/docs/process/modes/reverse/evidence/<issue-number>/` in the harness
-repository itself (per TPR-079), and link it from the Reverse Issue.
+and link it from the Reverse Issue.
 
 ## When to load this skill
 
@@ -82,7 +80,7 @@ repository itself (per TPR-079), and link it from the Reverse Issue.
   related layer; all H-NN hypotheses are accounted for, including items whose
   coverage is confirmed but intent provenance is unknown or historical.
 
-### V-model test-design state (reverse.md §2.1)
+### V-model test-design state
 
 - [ ] If `has_existing_tests=true`: `as-is-test-design` reconstruction is
   complete and will be handed to the routing-destination pair freeze gate.

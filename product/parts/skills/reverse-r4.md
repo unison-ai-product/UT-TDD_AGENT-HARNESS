@@ -16,11 +16,11 @@ decision_points:
   - when: "R3 hypothesis shows the requirement itself is ambiguous, not just the design."
     choose: "route forward_routing to L1 or L3"
     over: "routing straight to L4"
-    because: "reverse.md §4 routing table maps requirement ambiguity to L1/L3, not to design layers; misrouting hides the real gap at the wrong layer."
+    because: "The routing rules (step 1 below) map requirement ambiguity to L1/L3, not to design layers; misrouting hides the real gap at the wrong layer."
   - when: "Implementation (design artifact) exists at a layer but the paired test-design (③) is absent."
     choose: "record the layer in missing_pair_artifacts and block the routing destination's pair-freeze gate on it"
     over: "treating the layer as closed because code/design exists"
-    because: "reverse.md §2.1 requires the test-design pair before G3/G4/G5 can be crossed; skipping this silently reintroduces an untested layer into Forward."
+    because: "The test-design symmetry rule (see `reverse-analysis`) requires the test-design pair before G3/G4/G5 can be crossed; skipping this silently reintroduces an untested layer into Forward."
   - when: "A gap cannot be closed within the current Reverse cycle."
     choose: "record this gap's route and target Issue or backlog entry, with a reason for any remaining uncertainty"
     over: "leaving it unresolved in the gap-register"
@@ -41,7 +41,7 @@ R4: Gap Register and Forward Routing -- the final Reverse phase. Routes each
 gap independently, records the affected layer's decision and reason, retains
 the required cycle-level `forward_routing` and `promotion_strategy` values,
 records `missing_pair_artifacts`, and hands the result to the Forward cycle
-(FR-L1-14, reverse.md §2, §3 exit conditions, §4).
+(FR-L1-14; see Procedure and Exit conditions below).
 
 All 5 reverse types pass through R4 (no skip). The `upgrade` type does not use
 RGC after R4.
@@ -77,10 +77,17 @@ RGC after R4.
    route unclear purpose to L1 so the destination can establish intent from a
    decision source.
 2. Set the existing `promotion_strategy` to one of the four values:
-   - `reuse-as-is`: keep the validated behavior/code without structural change.
-   - `reuse-with-hardening`: keep it after adding tests, guards, or contract fixes.
-   - `redesign`: replace the design/structure before promoting to Forward.
-   - `discard`: do not carry the artifact forward.
+   - `reuse-as-is`: keep the validated behavior/code with minimal changes;
+     requires design trace, test-design, Red test, and security check to be
+     in place (still re-verify via a feature PR, not a direct PoC merge).
+   - `reuse-with-hardening`: keep it as a base and reinforce to production
+     quality with added design/test-design, security/performance hardening, and
+     regression tests.
+   - `redesign`: adopt the findings only and redesign the implementation;
+     return from the R4 gap to L1, L2, or L3 and do not merge PoC code into
+     `main`.
+   - `discard`: do not adopt the PoC artifact; archive it as rejected findings
+     and do not promote it to a feature.
    It describes how a PoC / validation result is used. It does not describe
    whether a Forward Issue is new, existing, or deferred.
 3. For each gap, name its destination Issue or backlog entry and consider each
@@ -92,7 +99,8 @@ RGC after R4.
    each layer by rephrasing the same feature list. These are explanations
    within the existing gap register, not a new machine enum or separate record.
 4. Record `missing_pair_artifacts` for any layer where a design artifact
-   exists but test-design (③) is absent (reverse.md §2.1):
+   exists but test-design (③) is absent (see `reverse-analysis` Test-design
+   symmetry rule):
    - List the layer and the missing artifact type.
    - The routing destination must include a test-design Issue before the
      corresponding pair-freeze gate (G3/G4/G5) can be crossed.
@@ -104,10 +112,8 @@ RGC after R4.
 
 ## Output artifacts
 
-Save `R4-gap-register.yaml` under the tracked evidence directory:
-`docs/reverse/<issue-number>/` in a consumer repository, or
-`dev/docs/process/modes/reverse/evidence/<issue-number>/` in the harness
-repository itself (per TPR-079). Use the Reverse Issue number for
+Save `R4-gap-register.yaml` under the tracked evidence directory
+`docs/reverse/<issue-number>/`. Use the Reverse Issue number for
 `<issue-number>` and link the artifact from that Issue.
 
 **R4-gap-register.yaml**:
@@ -132,7 +138,7 @@ invalidated_gates: []     # list gate IDs that need re-evaluation
 r4_notes: ""
 ```
 
-## Exit conditions (reverse.md §3)
+## Exit conditions
 
 Before closing R4 and merging to Forward, ALL of the following must hold:
 

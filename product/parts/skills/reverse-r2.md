@@ -37,8 +37,9 @@ decision_points:
 # reverse r2
 
 R2: As-Is Design -- reconstruct the current design, dependency graph, and
-impact model from observed evidence (FR-L1-14, reverse.md §2). Includes
-test-design reconstruction when tests exist (reverse.md §2.1).
+impact model from observed evidence (FR-L1-14). Includes test-design
+reconstruction when tests exist (see `reverse-analysis` Test-design symmetry
+rule).
 
 All 5 reverse types pass through R2 (no skip).
 
@@ -82,10 +83,8 @@ All 5 reverse types pass through R2 (no skip).
 ## Output artifacts
 
 Save `R2-as-is-design.md` and, when `has_existing_tests=true`,
-`R2-as-is-test-design.md` in the tracked evidence directory:
-`docs/reverse/<issue-number>/` in a consumer repository, or
-`dev/docs/process/modes/reverse/evidence/<issue-number>/` in the harness
-repository itself (per TPR-079). Use the Reverse Issue number for
+`R2-as-is-test-design.md` in the tracked evidence directory
+`docs/reverse/<issue-number>/`. Use the Reverse Issue number for
 `<issue-number>` and link each applicable artifact from that Issue.
 
 **R2-as-is-design.md** -- human-readable design reconstruction:

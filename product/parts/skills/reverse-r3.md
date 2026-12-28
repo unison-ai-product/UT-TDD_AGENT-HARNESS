@@ -29,7 +29,7 @@ decision_points:
     over: "Advancing to R4 on the hypotheses alone"
     because: "Requirements v1.2 §1.8 makes PO participation mandatory for R3; a draft alone is not PO verification"
   - when: "Drafting the forward_routing candidate for a gap"
-    choose: "Select the routing layer using the reverse.md §4 routing table"
+    choose: "Select the routing layer using the routing rules in step 4 below (L1/L3/L4/L5/gap-only)"
     over: "Choosing a layer ad hoc based on where the gap seems to fit"
     because: "The routing table encodes the established L1/L3/L4/L5/gap-only mapping rules for consistency across Reverse cycles"
   - when: "Recording PO sign-off for the intent hypotheses"
@@ -43,7 +43,7 @@ decision_points:
 R3: Intent Hypotheses -- form design-intent hypotheses for the externally
 meaningful feature or business-capability units mapped in R2, plus gap
 candidates that will feed R4 routing. PO verification of the entire R3 result
-is mandatory before exiting R3 (FR-L1-14, reverse.md §2.2 and §5). Do not
+is mandatory before exiting R3 (FR-L1-14; see PO verification below). Do not
 create a feature row for every internal helper function.
 
 All 5 reverse types pass through R3 (no skip).
@@ -118,10 +118,8 @@ write the record.
 
 ## Output artifact: intent-hypotheses
 
-Save `R3-intent-hypotheses.yaml` under the tracked evidence directory:
-`docs/reverse/<issue-number>/` in a consumer repository, or
-`dev/docs/process/modes/reverse/evidence/<issue-number>/` in the harness
-repository itself (per TPR-079). Link it from the Reverse Issue:
+Save `R3-intent-hypotheses.yaml` under the tracked evidence directory
+`docs/reverse/<issue-number>/`. Link it from the Reverse Issue:
 
 ```yaml
 hypotheses:

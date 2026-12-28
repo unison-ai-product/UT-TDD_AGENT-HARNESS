@@ -53,7 +53,7 @@ the R0-R4 phases connect to Forward.
 - A Discovery cycle ends and its conclusions need formal Forward anchoring.
 - A Retrofit impact assessment requires tracing unknown dependencies (upgrade type).
 
-## The 5 Reverse types (FR-L1-14 / reverse.md §3.3)
+## The 5 Reverse types (FR-L1-14)
 
 | type | when | R1 skip? | typical forward_routing |
 |---|---|---|---|
@@ -83,14 +83,12 @@ structural check, not evidence that feature intent was recovered.
 ## Reverse Issue
 
 Record the Reverse type, scope, current phase, and evidence links in the Issue.
-Use the Reverse process and phase conditions in
-`dev/docs/process/modes/reverse.md`; there is no dedicated `ut-tdd reverse`
-command. In a consumer repository, put R0-R4 artifacts under the tracked
-`docs/reverse/<issue-number>/` directory and link them from the Issue. In the
-harness repository itself, that directory is
-`dev/docs/process/modes/reverse/evidence/<issue-number>/`.
+Follow the R0-R4 phase skills (`reverse-r0` through `reverse-r4`, and
+`reverse-rgc` when closing non-`upgrade` cycles); there is no dedicated
+`ut-tdd reverse` command. Put R0-R4 artifacts under the tracked
+`docs/reverse/<issue-number>/` directory and link them from the Issue.
 
-## Test-design symmetry rule (reverse.md §2.1)
+## Test-design symmetry rule
 
 Reverse is responsible for the V-model test-design pairing state and the
 evidence-based intent handoff:

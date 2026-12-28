@@ -36,8 +36,8 @@ decision_points:
 
 # reverse r0
 
-R0: Evidence Acquisition -- the first phase of every Reverse cycle (FR-L1-14,
-reverse.md §2). R0 is mandatory for all 5 reverse types. Its output is the
+R0: Evidence Acquisition -- the first phase of every Reverse cycle (FR-L1-14).
+R0 is mandatory for all 5 reverse types. Its output is the
 evidence map that gates entry to R1 (or R2 when R1 is skipped).
 
 ## When to load this skill
