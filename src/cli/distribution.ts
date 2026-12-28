@@ -34,7 +34,6 @@ import {
   type ConsumerRuntimeReleaseAdmissionInput,
   canonicalJson,
   DEFAULT_PACK_REPO,
-  gitAddPathspecCommands,
   releaseArtifactFileNames,
   runPackAuthoringSmoke,
   validateConsumerRuntimeRelease,
@@ -51,7 +50,7 @@ import {
 import { attestReleaseChannel } from "../setup/release-channel-adapter.ts";
 import { materializeReleaseArtifacts } from "../setup/release-materializer.ts";
 import { ensureDir } from "../shared/fs.ts";
-import { applyPackSync } from "./distribution-pack-sync.ts";
+import { applyPackSync, packStageSteps } from "./distribution-pack-sync.ts";
 import * as privacy from "./distribution-privacy.ts";
 import { readTaggedSourceProductId } from "./distribution-source-package.ts";
 import { emitSyncPlan, type SyncPlanOptions } from "./distribution-sync-plan.ts";
@@ -1039,16 +1038,15 @@ export function registerDistributionCommands(program: Command): void {
             localGitMutationExecuted: false,
             destructiveRemoteMutation: false,
             actualRemoteMutationRequiresPoApproval: true,
-            nextCommands: [
-              `git -C ${repoDir} status --short`,
-              ...gitAddPathspecCommands(
-                repoDir,
-                [...shown.plan.artifactPaths, ...shownInputs],
-                existingBefore,
-              ),
-              `git -C ${repoDir} commit -m "chore: sync clean pack ${exportPlan.sourceTag}"`,
-              `git -C ${repoDir} push origin ${opts.branch ?? "main"}`,
-            ],
+            ...packStageSteps({
+              repoRoot,
+              repoDir,
+              copyPlan: sync.copyPlan,
+              addPaths: [...shown.plan.artifactPaths, ...shownInputs],
+              removedPaths: existingBefore,
+              tag: exportPlan.sourceTag,
+              branch: opts.branch,
+            }),
           },
         };
         const output = privacy.reportSyncPack(raw, privacyScan, scanned);
