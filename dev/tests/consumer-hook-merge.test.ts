@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkSetupSmoke } from "../../src/doctor/setup-smoke.ts";
+import { mergeHarnessHooks } from "../../src/setup/consumer-hook-merge.ts";
 import { emitSetup, planSetup } from "../../src/setup/index.ts";
 import { BUILTIN_GITHUB_TEMPLATES } from "../../src/setup/templates.ts";
 import { mockDeps } from "./support/setup-test-helpers.ts";
@@ -24,6 +25,27 @@ function setup(existing: Record<string, string>) {
 }
 
 describe("B09: existing hook settings", () => {
+  it("U-RTUPD-016: strips a UTF-8 BOM when merging a valid consumer hook settings file", () => {
+    const existing = '\uFEFF{"permissions":{"allow":["テスト"]}}';
+    const merged = mergeHarnessHooks(claudePath, existing, JSON.stringify({ hooks: { Stop: [] } }));
+    expect(merged).not.toBeNull();
+    expect(merged?.startsWith("\uFEFF")).toBe(false);
+    expect(JSON.parse(merged ?? "{}").permissions.allow).toEqual(["テスト"]);
+  });
+
+  it("U-RTUPD-018: does not expose JSON content in parse diagnostics", () => {
+    const marker = "FAKE_SECRET_MARKER_3182";
+    // Invalid JSON must stay a non-merge without echoing the raw input.
+    const result = mergeHarnessHooks(claudePath, `{"secret":"${marker}",}`, JSON.stringify({ hooks: { Stop: [] } }));
+    expect(result).toBeNull();
+    expect(String(result)).not.toContain(marker);
+  });
+
+  it("U-RTUPD-019: rejects an invalid consumer-only event even when the template omits it", () => {
+    const existing = JSON.stringify({ hooks: { CustomEvent: { command: "echo" } } });
+    expect(mergeHarnessHooks(claudePath, existing, JSON.stringify({ hooks: { Stop: [{ hooks: [] }] } }))).toBeNull();
+  });
+
   it("adds the harness hooks to settings that have none and keeps the consumer's own", () => {
     const result = setup({
       [claudePath]: JSON.stringify({ permissions: { allow: ["Bash(ls:*)"] } }),
