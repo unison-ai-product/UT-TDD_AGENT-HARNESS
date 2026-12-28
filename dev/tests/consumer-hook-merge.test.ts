@@ -39,6 +39,19 @@ describe("B09: existing hook settings", () => {
     expect(merged).not.toBeNull();
     expect(merged?.startsWith("\uFEFF")).toBe(false);
     expect(JSON.parse(merged ?? "{}").permissions.allow).toEqual(["テスト"]);
+    const validReplacement = JSON.stringify({ env: { NOTE: "valid � text" } });
+    expect(() =>
+      assertConsumerSettingsPreflight("/repo", (path) =>
+        path.endsWith("settings.json") ? validReplacement : null,
+      ),
+    ).not.toThrow();
+    expect(
+      mergeHarnessHooks(
+        claudePath,
+        validReplacement,
+        JSON.stringify({ hooks: { Stop: [{ hooks: [] }] } }),
+      ),
+    ).not.toBeNull();
   });
 
   it("U-RTUPD-018: setup reports invalid JSON without exposing its contents", () => {
@@ -91,7 +104,6 @@ describe("B09: existing hook settings", () => {
       mergeHarnessHooks(claudePath, existing, JSON.stringify({ hooks: { Stop: [{ hooks: [] }] } })),
     ).toBeNull();
   });
-
   it("U-RTUPD-020: preflights both settings before writing either file", () => {
     const deps = mockDeps({ templates: BUILTIN_GITHUB_TEMPLATES });
     deps.files.set(join("/repo", claudePath), JSON.stringify({}));
@@ -122,14 +134,28 @@ describe("B09: existing hook settings", () => {
     expect(result.run()).toEqual([]);
   });
 
-  it("leaves partly wired, unreadable and unexpected settings untouched", () => {
+  it("keeps partly wired settings and rejects unreadable or unexpected settings untouched", () => {
     const partly = JSON.stringify({
       hooks: { Stop: [{ hooks: [{ command: "node .ut-tdd/bin/ut-tdd.mjs session summary" }] }] },
     });
-    // CP932 の「テスト」を UTF-8 として読んだ文字列。書き戻すと元の文字を失う。
-    const cp932 = `{"env":{"NOTE":"${Buffer.from([0x83, 0x65, 0x83, 0x58, 0x83, 0x67]).toString("utf8")}"}}`;
-    for (const text of [partly, cp932, "{ // comment\n}", "[]", '{"hooks":[]}'])
-      expect(setup({ [claudePath]: text }).text(claudePath)).toBe(text);
+    expect(setup({ [claudePath]: partly }).text(claudePath)).toBe(partly);
+    const cp932Bytes = Buffer.from([0x7b, 0x22, 0x6e, 0x22, 0x3a, 0x22, 0x83, 0x65, 0x83, 0x58, 0x7d]);
+    for (const text of ["{ // comment\n}", "[]", '{"hooks":[]}']) {
+      const deps = mockDeps({ templates: BUILTIN_GITHUB_TEMPLATES });
+      deps.files.set(join("/repo", claudePath), text);
+      const before = new Map(deps.files);
+      expect(() => emitSetup(planSetup("0-A", { dryRun: false }), deps.templates, deps)).toThrow();
+      expect(deps.files).toEqual(before);
+    }
+    const cp932Deps = mockDeps({ templates: BUILTIN_GITHUB_TEMPLATES });
+    cp932Deps.files.set(join("/repo", claudePath), cp932Bytes.toString("utf8"));
+    cp932Deps.readBytes = (path) =>
+      path.endsWith(claudePath) ? cp932Bytes : Buffer.from(cp932Deps.files.get(path) ?? "", "utf8");
+    const cp932Before = new Map(cp932Deps.files);
+    expect(() =>
+      emitSetup(planSetup("0-A", { dryRun: false }), cp932Deps.templates, cp932Deps),
+    ).toThrow();
+    expect(cp932Deps.files).toEqual(cp932Before);
   });
 
   it("smoke accepts an extra consumer hook but rejects a harness hook outside the launcher", () => {
