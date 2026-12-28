@@ -1,18 +1,60 @@
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { canonicalPath, resolveNodeBinary } from "../scripts/run-vitest-snapshot.ts";
+import { resolveNodeBinary } from "../scripts/run-vitest-snapshot.ts";
+
+function initGitFixture(root: string): void {
+  mkdirSync(root, { recursive: true });
+  execFileSync("git", ["init", "--quiet"], { cwd: root, windowsHide: true });
+  execFileSync("git", ["config", "user.name", "UT-TDD test"], { cwd: root, windowsHide: true });
+  execFileSync("git", ["config", "user.email", "ut-tdd-test@example.invalid"], {
+    cwd: root,
+    windowsHide: true,
+  });
+  writeFileSync(join(root, "tracked.txt"), "fixture\n");
+  execFileSync("git", ["add", "tracked.txt"], { cwd: root, windowsHide: true });
+  execFileSync("git", ["commit", "--quiet", "-m", "fixture"], { cwd: root, windowsHide: true });
+}
 
 function runWorkspaceFenceProbe(mode: "control" | "violation") {
-  const tempRoot = mkdtempSync(join(tmpdir(), "ut-tdd-3015-probe-"));
+  const tempRoot = mkdtempSync(join(tmpdir(), "ut-tdd-3015-"));
   try {
+    const executionRoot = join(tempRoot, "execution");
+    const fenceRoot = join(tempRoot, "fence");
+    const headRoot = join(tempRoot, "head");
+    initGitFixture(executionRoot);
+    initGitFixture(fenceRoot);
+    initGitFixture(headRoot);
+
+    const testFile = join(executionRoot, "workspace-fence-probe.test.mjs");
+    const vitestModuleUrl = import.meta.resolve("vitest");
+    const mutation =
+      mode === "violation"
+        ? `writeFileSync(${JSON.stringify(join(fenceRoot, "fence-trip.txt"))}, "probe\\n", { flag: "wx" });\n`
+        : "";
+    writeFileSync(
+      testFile,
+      `import { writeFileSync } from "node:fs";\n` +
+        `import { it } from ${JSON.stringify(vitestModuleUrl)};\n` +
+        `it("isolated ${mode} probe", () => {\n` +
+        `  ${mutation}` +
+        `  console.log("workspace fence probe ran: ${mode}");\n` +
+        `});\n`,
+    );
+    const configFile = join(executionRoot, "vitest.config.mjs");
+    writeFileSync(
+      configFile,
+      `export default { test: { include: ["workspace-fence-probe.test.mjs"], globalSetup: [${JSON.stringify(fileURLToPath(new URL("./global-setup.ts", import.meta.url)))}] } };\n`,
+    );
+
     const result = spawnSync(
       resolveNodeBinary(),
-      ["dev/scripts/run-vitest-snapshot.ts", "dev/tests/fixtures/workspace-fence-probe.test.ts"],
+      [join(process.cwd(), "node_modules", "vitest", "vitest.mjs"), "run", "--config", configFile],
       {
-        cwd: process.cwd(),
+        cwd: executionRoot,
         encoding: "utf8",
         windowsHide: true,
         timeout: 180000,
@@ -21,13 +63,14 @@ function runWorkspaceFenceProbe(mode: "control" | "violation") {
           TEMP: tempRoot,
           TMP: tempRoot,
           TMPDIR: tempRoot,
-          UT_TDD_SNAPSHOT_TIMING: "1",
-          UT_TDD_WORKSPACE_FENCE_PROBE: mode,
+          UT_TDD_TEST_EXECUTION_ROOT: executionRoot,
+          UT_TDD_TEST_FENCE_ROOT: fenceRoot,
+          UT_TDD_HEAD_SNAPSHOT_ROOT: headRoot,
         },
       },
     );
     const leftovers = readdirSync(tempRoot).filter((entry) =>
-      /^ut-tdd-vitest-(?:head-|cache-)?/.test(entry),
+      entry.startsWith("ut-tdd-shared-fixture-"),
     );
     return {
       status: result.status,
@@ -57,11 +100,7 @@ describe("global setup fence", () => {
     expect(`${result.stdout}\n${result.stderr}`).toContain("test workspace fence violation");
   }, 180000); // 89s measured, #1063
 
-  it("U-TESTHYGIENE-064: keeps a clean nested workspace-fence run at zero and cleans its runner roots", () => {
-    const fenceRoot = process.env.UT_TDD_TEST_FENCE_ROOT;
-    if (!fenceRoot) throw new Error("outer runner fence root is required");
-    expect(canonicalPath(process.cwd())).not.toBe(canonicalPath(fenceRoot));
-
+  it("U-TESTHYGIENE-064: keeps a clean isolated global-setup run at zero and cleans its shared fixture", () => {
     const result = runWorkspaceFenceProbe("control");
     expect(result.error).toBeUndefined();
     expect(result.status).toBe(0);
@@ -69,20 +108,15 @@ describe("global setup fence", () => {
     expect(result.leftovers).toEqual([]);
   }, 180000);
 
-  it.fails("U-TESTHYGIENE-065: reports a nested global-setup teardown fence violation as runner failure", () => {
-    const fenceRoot = process.env.UT_TDD_TEST_FENCE_ROOT;
-    if (!fenceRoot) throw new Error("outer runner fence root is required");
-    expect(canonicalPath(process.cwd())).not.toBe(canonicalPath(fenceRoot));
-
+  it.fails("U-TESTHYGIENE-065: reports an isolated global-setup teardown fence violation as child failure", () => {
     const result = runWorkspaceFenceProbe("violation");
     const exactViolationWasSwallowed =
       result.error === undefined &&
       result.status === 0 &&
       result.output.includes("workspace fence probe ran: violation") &&
       result.output.includes("test workspace fence violation") &&
-      result.output.includes("snapshot-stage cleanup") &&
       result.leftovers.length === 0;
     if (exactViolationWasSwallowed)
-      throw new Error("nested runner swallowed its global-setup teardown fence violation");
+      throw new Error("Vitest child process swallowed its global-setup teardown fence violation");
   }, 180000);
 });

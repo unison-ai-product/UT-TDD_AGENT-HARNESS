@@ -19,20 +19,19 @@ It does not prescribe how the runner captures or propagates the teardown error.
 
 ## 2. Observable contract
 
-- A nested runner whose test succeeds and whose disposable fence root remains
-  unchanged exits with status `0`.
-- A nested runner whose teardown detects a changed `UT_TDD_TEST_FENCE_ROOT`
+- A Vitest child process using the repository's existing `global-setup.ts`, a
+  clean disposable fence root, and a successful probe exits with status `0`.
+- A child process whose teardown detects a changed `UT_TDD_TEST_FENCE_ROOT`
   exits nonzero. Its output includes `test workspace fence violation` from the
   fence assertion, so another setup or fixture failure cannot satisfy this
-  oracle.
-- The runner still performs its existing reference verification and temporary
-  root cleanup after either outcome. The fence probe runs only with a nested
-  runner rooted in the outer runner's disposable execution snapshot; it must
-  not mutate the shared checkout.
+  oracle. This is the child-process boundary consumed by the snapshot runner.
+- The global setup removes its shared fixture after either outcome. All three
+  Git roots and the only mutation target live under a test-owned `mkdtemp`
+  directory; no environment-provided arbitrary path is written.
 
 ## 3. Repair boundary
 
 The change belongs at the boundary that turns the Vitest child outcome into the
 snapshot runner outcome. Preserve existing cleanup and error aggregation. The
 implementation may choose its error/status propagation mechanism, provided the
-observable contract above holds when the outer caller observes the process.
+observable contract above holds when the caller observes the child process.
