@@ -89,10 +89,6 @@ describe("consumer runtime settings preflight", () => {
       expect(readFileSync(settings)).toEqual(before);
       expect(runtimeUpdateActivePointer(worktreeRoot).bytes).not.toEqual(Buffer.alloc(0));
     } finally {
-      if (existsSync(worktreeRoot))
-        execFileSync("git", ["worktree", "remove", "--force", worktreeRoot], {
-          cwd: testCase.consumerRoot,
-        });
       removeRuntimeUpdateFixtureTree(testCase.root);
     }
   });
