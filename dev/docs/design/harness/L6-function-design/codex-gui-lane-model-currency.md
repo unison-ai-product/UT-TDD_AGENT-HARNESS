@@ -12,7 +12,7 @@ issue: 2939
 owner: PM
 ---
 
-> **L6 contract marker**: `buildCodexLaneNotice(input) => string | undefined`、`evaluateCodexSpawn(input, latest) => GuardDecision` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。oracle は `dev/docs/test-design/harness/L7-unit/L7-codex-gui-lane-model-currency-test-design.md` の `CANDIDATE-U-CXGUI-001`〜`016` が固定する。
+> **L6 contract marker**: `buildCodexLaneNotice(input) => string | undefined`、`evaluateCodexSpawn(input, latest) => GuardDecision` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。oracle は `dev/docs/test-design/harness/L7-unit/L7-codex-gui-lane-model-currency-test-design.md` の `CANDIDATE-U-CXGUI-001`〜`019` が固定する。
 
 # Codex GUI lane のモデルを最新世代に保つ - 機能設計 (Issue #2939)
 
@@ -74,7 +74,7 @@ matcher だけを直すと、既存の判定 (G5) は Claude の系列しか知�
 
 既存の SessionStart (`session start`) に加え、UserPromptSubmit でも出す。GUI の lane は、11 月に始めた thread が今も動いているように長く続くので、SessionStart だけでは世代の交代に気づけない。UserPromptSubmit の Codex への配線は `lane-addressed-notification-ledger.md` (#1970) も予定しており、1 つの入口を共用する。
 
-知らせの前に、4 系列の最新の記録が無いか 1 時間より古ければ、一覧を 1 回取得して 4 系列分をまとめて保存する。これにより、最初の subagent を起動する前に、比較に使う記録がある状態になる。取得は SessionStart では 30 秒、UserPromptSubmit では 15 秒で打ち切る。取得に失敗したら、次の取得は 5 分後以降の prompt まで待つ。
+知らせの前に、4 系列の最新の記録が無いか 1 時間より古ければ、一覧を 1 回取得して 4 系列分をまとめて保存する。これにより、最初の subagent を起動する前に、比較に使う記録がある状態になる。取得は SessionStart では 30 秒、UserPromptSubmit では 15 秒で打ち切る。取得に失敗したら、次の取得は 5 分後以降の prompt まで待つ。同梱の `codex` が見つからないときは取得を始めていないので、待たずに次の prompt で探し直す。
 
 対象は、transcript の `session_meta` が GUI (`originator: codex_vscode`) で、subagent ではない thread だけとする。補助の CLI 実行には出さない。
 
@@ -117,7 +117,7 @@ hook の配線の範囲は次のとおりとする。
 
 - 使える記録が無い系列 (§5.2 の 4 つの理由) では、ID を出さない。
 - 一覧を更新できず、7 日以内の記録で続ける系列 (`unverified`) では、理由に加えて、いま分かっている ID と、一覧を最後に確かめた時刻を出す。ID には「最新かは未確認」と添える。更新できなかった一覧のほうに新しい ID があると、その ID は記録の ID と違うことがある。時刻は一覧を確かめた時刻であり、その ID を確かめた時刻とは書かない。
-- 確かめられたかどうかが変わったときも、§4.2 の「内容が変わった」として出し直す。
+- 確かめられたかどうかが変わったときも、§4.2 の「内容が変わった」として出し直す。同梱の `codex` が見つからない状態と、見つかるが取得できない状態の間で変わったときも同じとする。
 
 知らせと取得の失敗で、session や prompt は止めない。subagent の起動を通すかどうかは §5 だけが決める。このとき知らせには、subagent の起動が拒否されうることと、直し方 (§5.2) も書く。
 
@@ -151,6 +151,8 @@ hook の配線の範囲は次のとおりとする。
 | `codex_model_series_not_listed`: 提供側が系列を外した | 起動し直しても直らない。役割の割当の変更が要るので、control lane に知らせる |
 | `codex_model_latest_unavailable`: 既知の最新の提供が終わっている | 一覧を取得し直せれば直る。続くときは control lane に知らせる |
 
+- 一覧を取得しようとして、同梱の `codex` が見つからなかったとき (§5.3) は、理由が上のどれでも、直し方を次の内容に替える。拡張機能が見つからないこと、探した場所 (`~/.vscode/extensions`、`~/.vscode-server/extensions`)、lane が動いている側 (Remote では接続先) の VS Code に Codex の拡張機能を入れて起動し直すこと。通信とログインは案内しない。知らせ (§4.3) の直し方も同じ文にする。場所は `~` で書き、home の絶対 path は出さない。
+- このときも理由の符号は変えない。起動を通すかどうかの判定は、`codex` が見つからない場合と取得に失敗した場合とで同じであり、違うのは直し方だけだからである。
 - 版の拒否の文には、その系列の最新の ID (`model` が無いときは Luna の最新) と `fork_turns: "none"` を入れる。lane はそのまま直して起動し直せる。
 - 検査の中の例外と、内部の時間切れは、終了コード 2 で拒否する。hook の制限 (60 秒) で打ち切られたときに Codex が起動を止めるかは確かめられていないので、それより前に必ず結果を返す。
 - effort は判定しない。指定なしの Luna は、実測で `medium` で動いている。
@@ -159,7 +161,16 @@ hook の配線の範囲は次のとおりとする。
 
 ### 5.3 既知の最新の出どころ
 
-解決の設計 §4 の関数を GUI の経路で使う。取得元は、VS Code の拡張機能のうち最も新しい版に同梱された `codex` とする。検査は次の順で既知の最新を決める。
+解決の設計 §4 の関数を GUI の経路で使う。取得元は、VS Code の拡張機能のうち最も新しい版に同梱された `codex` とする。拡張機能は次の 2 か所を探す (Issue #3209)。
+
+| 場所 | 使われるとき |
+|---|---|
+| `~/.vscode/extensions` | この PC の VS Code |
+| `~/.vscode-server/extensions` | VS Code Remote の接続先 |
+
+両方にあるときは、場所によらず最も新しい版を選ぶ。版が同じなら `~/.vscode/extensions` のほうを使う。その OS 用の `codex` が無い版は候補にしない。
+
+検査は次の順で既知の最新を決める。
 
 1. GUI の記録が 1 時間以内なら、取得せずに使う。ふだんはここで決まる。
 2. 記録が古いか無いときは、15 秒で一覧を取得する。取得できれば、その結果を使う。
@@ -182,9 +193,9 @@ hook の配線の範囲は次のとおりとする。
 | 対象 | 事前条件 (pre) | 事後条件 (post) | 不変条件 (invariant) |
 |---|---|---|---|
 | `buildCodexLaneNotice` | root の model、effort、既定の設定、系列ごとの最新、前回の内容 | §4.2 の文、または前回と同じなら undefined | 純粋関数。切り替えたとは書かない |
-| `evaluateCodexSpawn` | `tool_input` と、既知の最新または得られない理由 | §5.2 の結果と文 | 純粋関数。得られないときは必ず拒否する。別の系列を勧めない |
+| `evaluateCodexSpawn` | `tool_input` と、既知の最新または得られない理由 | §5.2 の結果と文 | 純粋関数。得られないときは必ず拒否する。別の系列を勧めない。同梱の `codex` が見つからないことは、直し方だけを変え、結果を変えない |
 
-oracle の `CANDIDATE-U-CXGUI-001`〜`016` の正本は L7 とする。
+oracle の `CANDIDATE-U-CXGUI-001`〜`019` の正本は L7 とする。
 
 ## 8. 未決の点
 
