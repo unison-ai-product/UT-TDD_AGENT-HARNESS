@@ -241,7 +241,7 @@ export {
   selectRollbackCandidate,
 } from "./release-promotion-rollback-gate.ts";
 
-import type { EnsureHooksPathResult } from "../git/hooks-path.ts";
+import { type EnsureHooksPathResult, isHarnessSourceCheckout } from "../git/hooks-path.ts";
 import {
   embeddedSkillAssets,
   ensureRuntimeStateIgnored,
@@ -602,6 +602,12 @@ export interface SetupDeps {
 const CODEOWNERS_TARGET = join(".github", "CODEOWNERS");
 const STATE_PATH = join(".ut-tdd", "state", "setup.json");
 const GITIGNORE_PATH = ".gitignore";
+const SOURCE_IGNORED_CONSUMER_FILES = new Set([
+  "commitlint.config.cjs",
+  join(".github", "workflows", "escalation-stale.yml"),
+  join(".github", "ISSUE_TEMPLATE", "add-feature.md"),
+  join(".github", "ISSUE_TEMPLATE", "recovery.md"),
+]);
 const BP_SCRIPT = join("scripts", "setup-branch-protection.sh");
 
 /**
@@ -750,7 +756,7 @@ function writeSkillAssets(deps: SetupDeps): boolean {
   materializeSkillAssets(deps.repoRoot, embeddedSkillAssets());
   const path = join(deps.repoRoot, GITIGNORE_PATH);
   const existing = deps.readText(path);
-  const next = ensureRuntimeStateIgnored(existing);
+  const next = ensureRuntimeStateIgnored(existing, deps.repoRoot);
   if (next === existing) return false;
   deps.writeText(path, next);
   return true;
@@ -762,7 +768,14 @@ function writeSkillAssets(deps: SetupDeps): boolean {
  */
 function refreshGeneratedFiles(deps: SetupDeps, ciPins: ConsumerCiPins): string[] {
   const newWorkflow = deps.readText(join(deps.repoRoot, CONSUMER_CI_WORKFLOW_PATH)) === null;
-  const written = emitSetup(planSetup("0-A", { dryRun: false }), deps.templates, {
+  const planned = planSetup("0-A", { dryRun: false });
+  const sourcePlan = isHarnessSourceCheckout(deps.repoRoot)
+    ? {
+        ...planned,
+        files: planned.files.filter((file) => !SOURCE_IGNORED_CONSUMER_FILES.has(file.path)),
+      }
+    : planned;
+  const written = emitSetup(sourcePlan, deps.templates, {
     ...deps,
     isInteractive: false,
   });
@@ -830,7 +843,13 @@ export function runSetup(args: SetupArgs, deps: SetupDeps): SetupResult {
   }
 
   const planned = planSetup(phase, { teams: args.teams, dryRun: args.dryRun });
-  const rendered = renderArtifacts(planned, deps.templates);
+  const sourcePlan = isHarnessSourceCheckout(deps.repoRoot)
+    ? {
+        ...planned,
+        files: planned.files.filter((file) => !SOURCE_IGNORED_CONSUMER_FILES.has(file.path)),
+      }
+    : planned;
+  const rendered = renderArtifacts(sourcePlan, deps.templates);
   const settingsInput = {
     repoRoot: deps.repoRoot,
     readText: deps.readText,
@@ -848,7 +867,7 @@ export function runSetup(args: SetupArgs, deps: SetupDeps): SetupResult {
     recordSetupState({ phase, decidedAt: deps.now(), decidedBy, signals: scale }, deps);
   }
   const newWorkflow = deps.readText(join(deps.repoRoot, CONSUMER_CI_WORKFLOW_PATH)) === null;
-  const { plan, notices: removedNotices } = omitRemovedFiles(planned, deps, projectIdentity);
+  const { plan, notices: removedNotices } = omitRemovedFiles(sourcePlan, deps, projectIdentity);
   const emitted = emitSetup(plan, deps.templates, deps);
   if (!args.dryRun && args.consumerCiPins)
     for (const path of updateConsumerCiPins(deps, args.consumerCiPins, newWorkflow))
