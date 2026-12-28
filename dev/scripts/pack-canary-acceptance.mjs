@@ -988,8 +988,9 @@ function verifySmoke(parsed, { now, run }) {
         (existsSync(requestDir) && readdirSync(requestDir).length !== 0))
       throw new Error(`canary-review-dispatch-record-missing-not-refused:${noRecord.output.slice(-2000)}`);
     seedCanaryDelegationRecord(consumerRoot, evidence.consumer_head, "gpt-6.1-sol");
-    const dispatch = runCli("review-request", dispatchArgs, { status: 1 });
-    if (dispatch.child.stdout.trim() !== "review live-dispatch: no_live_claude_workspace")
+    // #454: Claude 不在でも lane 宛てに発行し、次の session が受け取る。発行は送達でも verdict でもない (下の pending で確認)。
+    const dispatch = runCli("review-request", dispatchArgs);
+    if (dispatch.child.stdout.trim() !== "review live-dispatch: published")
       throw new Error(`canary-review-dispatch-not-canonical-pending:${dispatch.output.slice(-2000)}`);
     const requestFiles = readdirSync(requestDir).filter((name) => /^[a-f0-9]{64}\.json$/.test(name));
     if (requestFiles.length !== 1) throw new Error("canary-review-request-not-unique");
