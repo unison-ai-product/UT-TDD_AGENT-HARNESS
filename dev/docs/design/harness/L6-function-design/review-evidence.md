@@ -16,6 +16,8 @@ issue: 1360
 
 # review-evidence lint — 機能設計 (① / PLAN-L6-12、IMP-071)
 
+> **退役済み (Issue #2040 / PR #2703)**: 本書の lint (`src/lint/review-evidence.ts` と doctor の `checkReviewEvidence`) は撤去した。以下は撤去前の設計の記録であり、現行の検査ではない。review の証跡は PR ごとの記録と `ut-tdd pr merge` (`src/feedback/review-merge-gate.ts`) が持つ。
+
 > **V-pair**: `pair_artifact = L7-unit-test-design.md §1.15` (L6↔L7)。DbC 契約から単体テスト oracle (U-REVIEW-*) を導出。
 
 ## §0 スコープ
@@ -57,9 +59,9 @@ analyzeReviewEvidence(plans: ParsedReviewPlan[]) -> { missing, ok }
 - `loadReviewPlans(repoRoot)`: `docs/plans/` を flat 列挙し **`.md` かつ `PLAN-` prefix** のみ対象 (サブディレクトリ archive/_template はディレクトリエントリ=拡張子なしで除外 + prefix ガードで二重防御)、`parseReviewPlan` で {plan_id, kind, status, hasEvidence} に。
 - `reviewEvidenceMessages(result)`: missing 0 → `"OK"` / missing あり → 件数 + plan_id 列 + 「review_evidence に reviewer/review_kind/verdict を記録」。
 
-## §4 doctor 配線 (hard 判定、2026-06-05 昇格済)
+## §4 doctor 配線 (hard 判定、2026-06-05 昇格、#2703 で撤去)
 
-`checkReviewEvidence(repoRoot)` を `runDoctor` に **hard 判定** (ok=false → `runDoctor.ok` 連動で fail-close) で配線。I/O 失敗も violation として ok=false を返す。backfill/scrum-reverse/propagation と同じ hard 群。
+撤去前は `checkReviewEvidence(repoRoot)` を `runDoctor` に **hard 判定** (ok=false → `runDoctor.ok` 連動で fail-close) で配線していた。I/O 失敗も violation として ok=false を返す。backfill/scrum-reverse/propagation と同じ hard 群。
 
 ## §5 段階導入の経緯 (hard、完了)
 

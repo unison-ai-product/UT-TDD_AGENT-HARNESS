@@ -9,15 +9,15 @@ related_l0: dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 issue: 881
 ---
 
-> **L6 contract marker**: `compressPackTar(tar) => Buffer` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。本書は gzip 層の方式 (パラメータ 4 つの明示、header 10 byte の固定、literal golden と toolchain identity の 2 検査) を凍結する。pre: 入力は ustar の tar bytes。post: 出力は標準の gzip で、gunzip の結果が入力と byte で一致し、同一入力は承認済み toolchain で byte が一致する。invariant: 公開済み release の anchor は変えない。oracle は `dev/docs/test-design/harness/L7-unit/L7-pack-publication-gzip-test-design.md` の `CANDIDATE-U-PACKASSET-007`〜`CANDIDATE-U-PACKASSET-015` が固定する (正式 ID `U-PACKASSET-*` への昇格は、実装 PR が Red テストと同時に行う)。
+> **L6 contract marker**: `compressPackTar(tar) => Buffer` は unit-test-granularity contract である (実装は `src/setup/pack-publication-assets.ts`)。本書は gzip 層の方式 (パラメータ 4 つの明示、header 10 byte の固定、literal golden と toolchain identity の 2 検査) を凍結する。pre: 入力は ustar の tar bytes。post: 出力は標準の gzip で、gunzip の結果が入力と byte で一致し、同一入力は承認済み toolchain で byte が一致する。invariant: 公開済み release の anchor は変えない。oracle は `dev/docs/test-design/harness/L7-unit/L7-pack-publication-gzip-test-design.md` の `U-PACKASSET-007`〜`U-PACKASSET-012` と `U-PACKASSET-015` が固定する (`CANDIDATE-U-PACKASSET-013`・`014` は単体テストを持たない)。
 
 # Pack publication tar.gz の圧縮方式
 
 ## 1. 目的と境界
 
 Pack の公開 asset `ut-tdd-pack-<version>.tar.gz` は、`src/setup/pack-publication-assets.ts` の
-`fixedGzip` が作る。現行の `fixedGzip` は deflate の stored ブロック (BTYPE=00) だけで gzip を
-組み立てるため、tar とほぼ同じ大きさになる。本書は、決定性を保ったまま圧縮する方式を定める。
+`compressPackTar` が作る。以前の `fixedGzip` は deflate の stored ブロック (BTYPE=00) だけで gzip を
+組み立てていたため、tar とほぼ同じ大きさになった。本書は、決定性を保ったまま圧縮する方式を定める。
 
 本書が決めるのは gzip 層だけである。tar 層 (ustar header、mode、path 分割、末尾のゼロ 2 ブロック)、
 asset の名前、checksum ファイルの形式、inventory digest の導出は変えない。
@@ -64,7 +64,7 @@ asset の名前、checksum ファイルの形式、inventory digest の導出は
 ### 4.1 契約
 
 1. **パラメータを明示する**。`level: 9`、`memLevel: 9`、`windowBits: 15`、
-   `strategy: Z_DEFAULT_STRATEGY` を、呼び出しで毎回明示する。Node の既定値に任せない。4 つの options は、`node:zlib` の `gzipSync` を呼ぶ唯一の呼び出し点へ 1 つの options object として渡す (別の呼び出し点や、options の分割・後付けを作らない)。`windowBits` と `strategy` は省いても出力 byte が変わらないため (2026-11-12 実測、L7 テスト設計 §3)、golden では明示を検査できず、この呼び出し点で options を観測する oracle (`CANDIDATE-U-PACKASSET-015`) が検査する。`compressPackTar` の引数と戻り値は変えない。
+   `strategy: Z_DEFAULT_STRATEGY` を、呼び出しで毎回明示する。Node の既定値に任せない。4 つの options は、`node:zlib` の `gzipSync` を呼ぶ唯一の呼び出し点へ 1 つの options object として渡す (別の呼び出し点や、options の分割・後付けを作らない)。`windowBits` と `strategy` は省いても出力 byte が変わらないため (2026-11-12 実測、L7 テスト設計 §3)、golden では明示を検査できず、この呼び出し点で options を観測する oracle (`U-PACKASSET-015`) が検査する。`compressPackTar` の引数と戻り値は変えない。
 2. **header の固定**。mtime=0、XFL=2 (level 9 の値)、OS=255 (unknown) とする。`gzipSync` の素の出力は
    OS byte が実行環境で異なる (Windows `0a`、Linux `03`) ため、byte 9 を `ff` へ置き換える。
    置き換えは出力の先頭 10 byte だけを対象とし、deflate 本体と trailer (CRC-32 と ISIZE) は変えない。
@@ -73,11 +73,11 @@ asset の名前、checksum ファイルの形式、inventory digest の導出は
 3. **検査を 2 つに分ける**。
    - 固定入力の literal golden digest: 固定の tar bytes を入力に、gzip と checksum と inventory の
      digest を literal で照合する (現行 `dev/tests/pack-publication-assets.test.ts` の形)。
-   - producer の toolchain identity の検査: `process.version` と `process.versions.zlib` を、期待する
-     値の集合と照合する独立した検査を、既存のテスト面に置く。
+   - producer の toolchain identity の検査: Node の版は本番の導出が照合し (8)、テストはその拒否を確かめる。
+     `process.versions.zlib` は、テストを実行した環境の値を期待する値と照合する。どちらも既存のテスト面に置く。
    golden digest だけでは zlib の版の変更を検知できない (出力が偶然同じなら通る)。逆に版の検査だけでは
    出力の変更を検知できない。2 つは別の失敗を捉えるため、片方で他方を代替しない。
-4. **主張しないこと**。上の toolchain identity の検査は、テストを実行した環境の版を示すだけであり、
+4. **主張しないこと**。上の zlib の検査は、テストを実行した環境の版を示すだけであり、
    公開 asset を圧縮した時点の producer の provenance を直接証明しない。契約はその保証を主張しない。
    新しい receipt の schema は作らない。
 5. **公開済み release の扱い**。公開済みの release (stored の gzip を含む) の anchor、checksum、
@@ -88,7 +88,10 @@ asset の名前、checksum ファイルの形式、inventory digest の導出は
    #930 の契約の pair が定める。本書はその受け入れを前提にするだけで、updater の挙動は定めない。
 7. **gunzip の互換**。出力は標準の gzip であり、標準の gunzip で展開した tar が、無圧縮の版と byte で一致すること。
 8. **保証の範囲**。byte の一致は「承認済みの toolchain (Node と zlib の版の集合)」の中だけで契約する。任意の版で
-   同じ byte になることは主張しない。承認済みの集合に無い版では、release の生成は止まる。
+   同じ byte になることは主張しない。承認済みの版は固定した Node (`REVIEWED_NODE_VERSION`、`src/runtime/node-bootstrap.ts`) とし、`derivePackPublicationAssets` が最初に `process.version` と照合する。違えば `unreviewed_toolchain` を返し、asset も digest も作らない。
+   - **理由**: `distribution c2-manifest` は manifest の digest をこの関数の結果から作る。照合が無いと、承認外の Node で作った digest がそのまま manifest に載り、別の PC で再現できない。`distribution package` と公開の preflight も同じ関数を通るので、照合は 1 箇所で足りる (`distribution package` は、後段の `buildNodeGeneration` でも Node の版と実行ファイルの sha256 を照合している)。
+   - **zlib の版は本番では照合しない**。zlib は固定した Node に同梱され、gzip 用の別の版の一覧を持たないと決めている (§8 の決定)。同じ版番号で別の zlib を使うように作られた Node は、この照合では見分けられない。
+   - **影響の範囲**: この関数を呼ぶのは公開側の command だけである。Pack の導入・更新と、公開済み release の照合は通らない。
 9. **版を上げるとき**。golden を自動で更新しない。byte の差、展開結果、環境間の一致を review して承認してから更新する。
 
 ### 4.2 しないこと
@@ -105,7 +108,7 @@ asset の名前、checksum ファイルの形式、inventory digest の導出は
 1. Windows と Linux の CI で、固定入力の gzip bytes が literal golden と一致する。
 2. 同じ入力から同一環境で 2 回作った gzip が byte で一致する。
 3. 展開した tar が、元の tar と byte で一致する。
-4. zlib 版の検査が、期待する版の集合から外れたときに赤になる。
+4. 承認外の Node の版では導出が `unreviewed_toolchain` で止まる。zlib の版の検査が、期待する版から外れたときに赤になる。
 5. 圧縮後の大きさが、stored の版より小さい (実測値を PR 本文に書く)。
 
 ## 6. 相談の記録
@@ -143,7 +146,7 @@ advisor の「小さな golden では足りない」は、本書の当初案 (§
 - **採用**: 方式 B。理由は、圧縮率が約 4.4 倍で、実装が数行で済み、実測した 2 環境 (zlib の版が異なる) で
   header の OS byte を正規化すると byte が一致したため。A は問題を残し、C は最小実装の原則に反する。
 - **advisor の助言の採否**: 契約の保証範囲を「承認済みの toolchain」に限る (採用、§4.1 の 8)。
-  大きな固定 fixture を golden に加える (採用、`CANDIDATE-U-PACKASSET-007`)。版を上げるときに golden を自動更新しない
+  大きな固定 fixture を golden に加える (採用、`U-PACKASSET-007`)。版を上げるときに golden を自動更新しない
   (採用、§4.1 の 9)。#930 の両形式対応を前提にする (採用、§4.1 の 6)。
   Node 配布物の固定は、下の決定で追加不要とした。
 - **未決 (下の決定で解消)**: 承認済み toolchain の版の集合の具体値と置き場、Node 配布物の固定の要否。

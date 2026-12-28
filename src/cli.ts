@@ -6,15 +6,7 @@
  */
 import "./runtime/windows-hide.ts";
 import { execFileSync, spawnSync } from "node:child_process";
-import {
-  appendFileSync,
-  existsSync,
-  readdirSync,
-  readFileSync,
-  realpathSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { appendFileSync, existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,6 +15,7 @@ import { parse as parseYaml } from "yaml";
 import { catalogAutomationAssets } from "./assets/catalog.ts";
 import { loadBranchAudit, renderBranchAudit } from "./audit/branches.ts";
 import { renderQualityAudit, runQualityAudit } from "./audit/quality.ts";
+import { registerClaudeWakeForSessionStart } from "./cli/claude-session-start-wake.ts";
 import { registerCodexLaneHooks } from "./cli/codex-lane-hooks.ts";
 import {
   advisorFallbackDecision,
@@ -51,6 +44,7 @@ import { registerPrMergeCommands } from "./cli/pr-merge.ts";
 import { registerReapCommands } from "./cli/reap.ts";
 import { registerLiveReviewCommands } from "./cli/review-live.ts";
 import { sessionStartRoadmapNext } from "./cli/roadmap-next.ts";
+import { attemptEscalationBlock } from "./cli/session-start-escalation.ts";
 import { type SkillNewOptions, scaffoldFromOptions } from "./cli/skill-new.ts";
 import { contextSuggest } from "./context/doc-router.ts";
 import {
@@ -136,12 +130,6 @@ import {
   sweepStaleGuardSlots,
 } from "./runtime/agent-slots.ts";
 import {
-  attemptsFromSessionEvents,
-  evaluateAttemptEscalation,
-  renderEscalationSignals,
-  selectPrecedingSessionFile,
-} from "./runtime/attempt-escalation.ts";
-import {
   type ClaudeInboxPullRequestObservation,
   isClaudeMemoryWakeTarget,
   parseClaudeInboxPullRequestObservation,
@@ -180,13 +168,7 @@ import {
   classifyRuntimeImageProcess,
   NodeOnlyProcessObserver,
 } from "./runtime/runtime-image-observer.ts";
-import {
-  dispatch,
-  nodeDeps,
-  parseSessionEvents,
-  type SessionHookInput,
-  safeName,
-} from "./runtime/session-log.ts";
+import { dispatch, nodeDeps, type SessionHookInput } from "./runtime/session-log.ts";
 import {
   evaluateProviderMemoryTargets,
   evaluateWorkGuardTargets,
@@ -312,7 +294,10 @@ function resolveTaskText(opts: { task?: string; taskFile?: string }): string | n
   return opts.task ?? null;
 }
 
-function readHookInput(defaultEvent: string, sessionId?: string): SessionHookInput {
+function readHookInput(
+  defaultEvent: string,
+  sessionId?: string,
+): { input: SessionHookInput; hookSessionId?: string } {
   const raw = process.stdin.isTTY ? "" : readStdin();
   const normalized = raw.replace(/^\uFEFF/, "").trim();
   let parsed: SessionHookInput = {};
@@ -323,10 +308,14 @@ function readHookInput(defaultEvent: string, sessionId?: string): SessionHookInp
       parsed = {};
     }
   }
+  const hookSessionId = typeof parsed.session_id === "string" ? parsed.session_id : undefined;
   return {
-    ...parsed,
-    hook_event_name: parsed.hook_event_name ?? defaultEvent,
-    session_id: sessionId ?? parsed.session_id ?? "ut-tdd-cli",
+    input: {
+      ...parsed,
+      hook_event_name: parsed.hook_event_name ?? defaultEvent,
+      session_id: sessionId ?? hookSessionId ?? "ut-tdd-cli",
+    },
+    hookSessionId,
   };
 }
 
@@ -343,14 +332,21 @@ function writeHandoverWarnings(): void {
   }
 }
 
-type SessionStartInput = {
+type SessionStartSideEffectInput = {
   repoRoot: string;
   input: SessionHookInput;
   deps: ReturnType<typeof nodeDeps>;
   json?: boolean;
+  resolvedProject?: ReturnType<typeof requireProjectMemoryRoot>;
 };
 
-function runSessionStartSideEffects({ repoRoot, input, deps, json }: SessionStartInput): void {
+function runSessionStartSideEffects({
+  repoRoot,
+  input,
+  deps,
+  json = false,
+  resolvedProject,
+}: SessionStartSideEffectInput): void {
   materializeSkillAssets(repoRoot);
   try {
     scanDanglingStops(deps, input.session_id);
@@ -362,36 +358,11 @@ function runSessionStartSideEffects({ repoRoot, input, deps, json }: SessionStar
   // 並列 provider ごとに DB / memory を再読する必要がなく、lifecycle dispatch
   // (SessionStart/Stop) は呼び出し側で継続するため、JSON 経路では省略する。
   if (json) return;
-  const project = requireProjectMemoryRoot(repoRoot);
+  const project = resolvedProject ?? requireProjectMemoryRoot(repoRoot);
   surfacePoDirectives(project);
   const escalationBlock = attemptEscalationBlock(repoRoot, input.session_id);
   surfaceSessionStartDigestToStdout(repoRoot, project, { escalationBlock });
   process.stdout.write(statusSessionStartBlock({ repoRoot, sessionId: input.session_id, project }));
-}
-
-/**
- * 引き継ぎ (SessionStart) 時に **直前 session** の連続失敗ループ (Iron Law escalation) を surface
- * する (PLAN-RECOVERY-05 item 2、Q2=b)。harness.db には書かず、直前 session の jsonl ログを都度
- * 再導出する (core rebuild の入力境界を広げない)。現セッションを除いた最新 1 ファイルのみを読むため
- * 古い失敗は再浮上しない。独立した fail-open: ログ不在 / 破損で runtime を止めない。
- */
-function attemptEscalationBlock(repoRoot: string, currentSessionId?: string): string {
-  try {
-    const dir = join(repoRoot, ".ut-tdd", "logs", "session");
-    if (!existsSync(dir)) return "";
-    const files = readdirSync(dir)
-      .filter((name) => name.endsWith(".jsonl"))
-      .map((name) => ({ name, mtimeMs: statSync(join(dir, name)).mtimeMs }));
-    const currentName = currentSessionId ? `${safeName(currentSessionId)}.jsonl` : undefined;
-    const preceding = selectPrecedingSessionFile(files, currentName);
-    if (!preceding) return "";
-    const events = parseSessionEvents(readFileSync(join(dir, preceding), "utf8"));
-    const signals = evaluateAttemptEscalation(attemptsFromSessionEvents(events));
-    return renderEscalationSignals(signals);
-  } catch {
-    // fail-open: escalation surface は best-effort。
-    return "";
-  }
 }
 
 function recentHeadCommits(repoRoot: string, limit = 5): string[] {
@@ -464,7 +435,7 @@ function surfaceSessionStartDigestToStdout(
   const memory = readMemoryThroughService(repoRoot, { limit: 5 }, project);
   let unclaimedInbox: ReturnType<typeof recoverAndSummarizeClaudeInboxForSessionStart> | undefined;
   try {
-    unclaimedInbox = recoverAndSummarizeClaudeInboxForSessionStart({ repoRoot });
+    unclaimedInbox = recoverAndSummarizeClaudeInboxForSessionStart({ repoRoot, project });
   } catch {
     unclaimedInbox = undefined;
   }
@@ -1031,11 +1002,12 @@ session
   .description("record SessionStart through the shared session-log core")
   .option("--session <id>", SESSION_OPTION_DESCRIPTION)
   .action((opts: { session?: string }) => {
-    const input = readHookInput(HOOK_EVENT_SESSION_START, opts.session);
+    const { input, hookSessionId } = readHookInput(HOOK_EVENT_SESSION_START, opts.session);
     const repoRoot = requireRuntimeRepoRoot();
     const deps = nodeDeps(repoRoot, gitHead);
     dispatch(input, deps, HOOK_EVENT_SESSION_START);
-    runSessionStartSideEffects({ repoRoot, input, deps });
+    const resolvedProject = registerClaudeWakeForSessionStart(repoRoot, input, hookSessionId);
+    runSessionStartSideEffects({ repoRoot, input, deps, resolvedProject });
     sessionStartRoadmapNext(repoRoot);
     process.stdout.write(codexLaneNoticeForHook(repoRoot, HOOK_EVENT_SESSION_START, input));
     process.stdout.write(`session-log: start ${input.session_id ?? "ut-tdd-cli"}\n`);
@@ -1046,7 +1018,7 @@ session
   .description("record session end and surface handover bypass warnings")
   .option("--session <id>", SESSION_OPTION_DESCRIPTION)
   .action((opts: { session?: string }) => {
-    const input = readHookInput("Stop", opts.session);
+    const { input } = readHookInput("Stop", opts.session);
     const repoRoot = requireRuntimeRepoRoot();
     dispatch(input, nodeDeps(repoRoot, gitHead), "Stop");
     writeHandoverWarnings();
@@ -1101,7 +1073,7 @@ hook
   .description("wait for a HARNESS memory notification and rewake an idle Claude session")
   .action(async () => {
     if (!isClaudeMemoryWakeTarget(process.env)) return;
-    const input = readHookInput("Stop");
+    const { input } = readHookInput("Stop");
     const repoRoot = requireRuntimeRepoRoot({ allowCwdFallback: true });
     const result = await waitForClaudeMemory({
       repoRoot,
@@ -1135,7 +1107,7 @@ hook
       command?: string;
       outcome?: "ok" | "error";
     }) => {
-      const input = readHookInput("PostToolUse", opts.session);
+      const { input } = readHookInput("PostToolUse", opts.session);
       const repoRoot = requireRuntimeRepoRoot({ allowCwdFallback: true });
       const postInput = createPostToolUseInput(input, opts);
       dispatch(postInput, nodeDeps(repoRoot, gitHead), "PostToolUse");
