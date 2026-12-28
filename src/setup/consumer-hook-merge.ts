@@ -63,6 +63,8 @@ function responsibilityPresent(
         entry.hooks?.some((hook) => {
           if (path === join(".claude", "settings.json")) {
             const value = record(hook);
+            // Suppress a duplicate invocation even when serialized as shell text; smoke reports
+            // that noncanonical form separately, since appending the same command would run twice.
             return (
               value !== null &&
               value.type === "command" &&
@@ -106,6 +108,8 @@ function mergeSourceCheckoutHooks(path: string, existing: string, rendered: stri
               return (
                 value !== null &&
                 value.type === "command" &&
+                // Only adopt a canonical generated hook; shell text can be executable but is not
+                // the registration format that smoke accepts.
                 parseHookInvocation(value as ProjectHookCommand)?.serialization === "exec_args" &&
                 isProjectHookWrapperForm(value as ProjectHookCommand, duty as RequiredProjectHook)
               );
