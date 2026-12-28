@@ -35,7 +35,9 @@ export function mergeValidatedHarnessHooks(
     const harness = record(record(JSON.parse(rendered))?.hooks);
     if (!current || !harness) return null;
     const hooks = current.hooks === undefined ? {} : record(current.hooks);
-    if (!hooks || JSON.stringify(hooks).includes(LAUNCHER)) return null;
+    if (!hooks) return null;
+    if (JSON.stringify(hooks).includes(LAUNCHER))
+      return existing.startsWith("\uFEFF") ? existing.slice(1) : null;
     // Validate every consumer event, including events absent from the generated template.
     if (Object.values(hooks).some((entries) => !Array.isArray(entries))) return null;
     const merged = { ...hooks };

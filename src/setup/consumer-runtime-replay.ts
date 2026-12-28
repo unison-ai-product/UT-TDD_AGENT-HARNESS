@@ -1,5 +1,10 @@
 import { replayCanary7ClaudeGuardMigration } from "./consumer-claude-guard-migration.ts";
-import type { SetupResult } from "./consumer-runtime-contracts.ts";
+import type { ConsumerRuntimeReleaseInstallResult } from "./consumer-runtime-contracts.ts";
+
+type InstalledResult = Extract<
+  ConsumerRuntimeReleaseInstallResult,
+  { status: "already-installed" }
+>;
 
 export function replayInstalledConsumerRuntime(input: {
   readonly consumerRoot: string;
@@ -9,8 +14,8 @@ export function replayInstalledConsumerRuntime(input: {
   readonly ensureReplay: () => void;
   readonly ensureLauncher: () => void;
   readonly refreshFiles: () => string[];
-  readonly existingRuntime: SetupResult;
-}): SetupResult {
+  readonly existingRuntime: InstalledResult;
+}): InstalledResult {
   input.ensureReplay();
   if (input.runtimeOnly) input.ensureLauncher();
   let written: readonly string[] = [];

@@ -39,6 +39,10 @@ describe("B09: existing hook settings", () => {
     expect(merged).not.toBeNull();
     expect(merged?.startsWith("\uFEFF")).toBe(false);
     expect(JSON.parse(merged ?? "{}").permissions.allow).toEqual(["テスト"]);
+    const alreadyInstalled =
+      '\uFEFF{"hooks":{"Stop":[{"command":"node .ut-tdd/bin/ut-tdd.mjs"}]},"other":"keep"}';
+    const stripped = mergeHarnessHooks(claudePath, alreadyInstalled, JSON.stringify({ hooks: {} }));
+    expect(stripped).toBe(alreadyInstalled.slice(1));
     const validReplacement = JSON.stringify({ env: { NOTE: "valid � text" } });
     expect(() =>
       assertConsumerSettingsPreflight("/repo", (path) =>
@@ -70,7 +74,7 @@ describe("B09: existing hook settings", () => {
     expect(message).not.toContain(marker);
   });
 
-  it("U-RTUPD-016: rejects invalid UTF-8 bytes before writing either settings file", () => {
+  it("rejects invalid UTF-8 bytes before writing either settings file", () => {
     const deps = mockDeps({ templates: BUILTIN_GITHUB_TEMPLATES });
     const invalid = '{"env":{"NOTE":"fake"}}';
     deps.files.set(join("/repo", claudePath), invalid);
@@ -139,7 +143,9 @@ describe("B09: existing hook settings", () => {
       hooks: { Stop: [{ hooks: [{ command: "node .ut-tdd/bin/ut-tdd.mjs session summary" }] }] },
     });
     expect(setup({ [claudePath]: partly }).text(claudePath)).toBe(partly);
-    const cp932Bytes = Buffer.from([0x7b, 0x22, 0x6e, 0x22, 0x3a, 0x22, 0x83, 0x65, 0x83, 0x58, 0x7d]);
+    const cp932Bytes = Buffer.from([
+      0x7b, 0x22, 0x6e, 0x22, 0x3a, 0x22, 0x83, 0x65, 0x83, 0x58, 0x7d,
+    ]);
     for (const text of ["{ // comment\n}", "[]", '{"hooks":[]}']) {
       const deps = mockDeps({ templates: BUILTIN_GITHUB_TEMPLATES });
       deps.files.set(join("/repo", claudePath), text);

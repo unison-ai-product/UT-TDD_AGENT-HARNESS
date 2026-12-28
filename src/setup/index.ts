@@ -12,7 +12,7 @@
  *   ③ 既定は emit-only (スクリプト + 手順生成、適用は人間)。
  *   ④ 検出不能は solo に安全フォールバック (緩い側に倒す)。
  */
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { basename, join } from "node:path";
 import {
   applyBranchProtection as applyBranchProtectionImpl,
@@ -736,9 +736,20 @@ function mergeManagedBlock(existing: string | null, rendered: string): string | 
 }
 /** U-SETUP-004: render setup artifacts and write unless dry-run. */
 export function emitSetup(plan: SetupPlan, templates: TemplateSet, deps: SetupDeps): string[] {
-  if (!plan.dryRun) assertConsumerSettingsPreflight(deps.repoRoot, deps.readText, deps.readBytes);
   const rendered = renderArtifacts(plan, templates);
   if (plan.dryRun) return rendered.map((r) => r.path);
+  const settingsWritePaths = rendered
+    .filter(
+      (file) =>
+        file.path === join(".claude", "settings.json") ||
+        file.path === join(".codex", "hooks.json"),
+    )
+    .filter((file) => {
+      const existing = deps.readText(join(deps.repoRoot, file.path));
+      return existing === null || mergeHarnessHooks(file.path, existing, file.content) !== null;
+    })
+    .map((file) => file.path);
+  assertConsumerSettingsPreflight(deps.repoRoot, deps.readText, deps.readBytes, settingsWritePaths);
   const written: string[] = [];
   for (const r of rendered) {
     const abs = join(deps.repoRoot, r.path);
