@@ -76,7 +76,7 @@ type TemplateSet = { [name: string]: string };     // テンプレ名 → 内容
 
 ### §2.3 関数 signature + DbC (src/setup/index.ts + src/cli)
 
-`emitSetup` は利用者の `.claude/settings.json` と `.codex/hooks.json` を変更する前に、両方を事前検査する。対象が directory、symlink、読み取り不能または書き込み不能、JSON 不正、UTF-8 不正、hooks schema 不正の場合は、どちらの設定 file も書かず、path と理由を返して非 0 とする。UTF-8 BOM は読み取り時に許容し、書き戻し時に保持する。診断へ JSON 本文や parse exception の message を含めない。event 名は template に依存せず、利用者設定の全 event 値が配列であることを確認する。
+`runSetup` は `bootstrapProjectIdentity` と `recordSetupState` を呼ぶ前に `.claude/settings.json` と `.codex/hooks.json` の両方を事前検査する。存在しない file は新規生成対象として許容する。対象が directory、symlink、読み取り不能または書き込み不能、JSON 不正、UTF-8 不正、hooks schema 不正の場合は、どちらの設定 file も書かず、path と理由を返して非 0 とする。UTF-8 BOM は読み取り時に除去し、書き戻しは launcher の有無によらず BOM なし UTF-8 に統一する。`hooks` の無い正常な JSON object は許容する。診断へ JSON 本文や parse exception の message を含めない。event 名は template に依存せず、利用者設定の全 event 値が配列であることを確認する。dry-run は検査以外の副作用を起こさない。
 
 | 関数 | signature | pre | post |
 |------|-----------|-----|------|

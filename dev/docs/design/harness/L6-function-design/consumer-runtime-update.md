@@ -31,12 +31,13 @@ issue: 930
 
 ### 3.0 設定 file の事前検査 (#3182、F1〜F5)
 
-版上げは consumer の `.claude/settings.json` と `.codex/hooks.json` を扱う前に、両 file の状態を検査する。検査は runtime の publish、canary.7 hook 移行、その他の生成 file 書き込みより先に完了し、どちらか一方でも不正なら file を一つも変更せず非 0 で終了する。directory、symlink、読み取り不能、書き込み不能な対象を検出した場合も同様に理由を示して拒否する。
+版上げは consumer の `.claude/settings.json` と `.codex/hooks.json` を扱う前に、両 file の状態を検査する。検査は runtime の publish、canary.7 hook 移行、その他の生成 file 書き込みより先に完了し、どちらか一方でも不正なら file を一つも変更せず非 0 で終了する。directory、symlink、読み取り不能、書き込み不能な対象を検出した場合も同様に理由を示して拒否する。設定 file が存在しない場合は正常な新規生成対象として扱い、検査を通す。
 
-- JSON は UTF-8 として読む。先頭の UTF-8 BOM は除去して解析し、出力は BOM を維持する。BOM なし UTF-8 も受け付ける。UTF-8 として不正な byte 列は設定を変更せず、対象 path と「UTF-8 として読めない」理由を表示して非 0 で終了する。
+- JSON は UTF-8 として読む。先頭の UTF-8 BOM は除去して解析し、設定を書き出す場合も BOM なし UTF-8 に統一する (launcher の有無によらない)。BOM なし UTF-8 も受け付ける。UTF-8 として不正な byte 列は設定を変更せず、対象 path と「UTF-8 として読めない」理由を表示して非 0 で終了する。
 - JSON parse error は path と、取得可能なら行・列のみを表示する。例外 message や入力本文を含めず、秘密値の漏えいを防ぐ。
 - `hooks` は object であり、各 event key の値は配列であることを直接検査する。生成 template に event key があるかどうかに依存せず、利用者独自 event も含む全 event を検査する。
 - 両設定の事前検査を終えてから変更を開始する。canary.7 移行の失敗・設定の検査失敗を成功扱いにせず、`update` の結果に設定検査と移行の結果を含める。
+- `hooks` が無い通常の JSON object は有効な設定として受け入れる。dry-run は検査だけを行い、設定 file や runtime を含む一切の副作用を起こさない。
 
 この契約は F1〜F5 の対応 oracle を持つ L7 の `U-RTUPD-016`〜`020` により検証する。
 

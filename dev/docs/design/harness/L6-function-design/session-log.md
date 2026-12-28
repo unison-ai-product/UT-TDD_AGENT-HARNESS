@@ -114,6 +114,10 @@ compressPlanDigest(events, planId, prev):
 
 ## §5 ストレージ / hook 配線
 
+### Setup settings の事前検査 (#3182)
+
+`runSetup` は `bootstrapProjectIdentity` と `recordSetupState` より前に `.claude/settings.json` と `.codex/hooks.json` の両方を検査する。存在しない file と `hooks` を持たない正常な JSON object は許容する。UTF-8 BOM は入力時に除去し、設定の書き出しは常に BOM なし UTF-8 とする。UTF-8 不正、JSON 不正、event 値が配列でない設定、directory / symlink / 読み書き不能な対象は path と本文非依存の理由を表示して非 0 とする。検査に失敗した場合はどちらの設定も書かず、bootstrap / state 記録 / runtime publish も開始しない。dry-run は検査のみで副作用なし。
+
 - 生: `.ut-tdd/logs/session/<session_id>.jsonl` (gitignored)
 - 圧縮: `.ut-tdd/logs/plan/<plan_id>.digest.json` (gitignored、durable)
 - hook 実体: `src/cli.ts` session/hook entrypoints (`.claude/hooks/session-log.ts` backward-compatible shim) (project-local Node wrapper 経由、環境非依存)。**variant 分岐 = stdin JSON の `hook_event_name` を正 (SessionStart / PostToolUse / Stop) とし、CLI command (`session start` / `hook post-tool-use` / `session summary`) を fallback** に持つ (m-2)。settings.json は 3 event に対応する UT-TDD CLI command を登録し、Claude Code が渡す `hook_event_name` で handler を選ぶ。
