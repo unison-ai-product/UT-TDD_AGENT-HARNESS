@@ -29,7 +29,7 @@ decision_points:
     over: "Advancing to R4 on the hypotheses alone"
     because: "Requirements v1.2 §1.8 makes PO participation mandatory for R3; a draft alone is not PO verification"
   - when: "Drafting the forward_routing candidate for a gap"
-    choose: "Select the routing layer using the reverse.md §4 routing table"
+    choose: "Select the routing layer using the routing rules in step 4 below (L1/L3/L4/L5/gap-only)"
     over: "Choosing a layer ad hoc based on where the gap seems to fit"
     because: "The routing table encodes the established L1/L3/L4/L5/gap-only mapping rules for consistency across Reverse cycles"
   - when: "Recording PO sign-off for the intent hypotheses"
@@ -43,7 +43,7 @@ decision_points:
 R3: Intent Hypotheses -- form design-intent hypotheses for the externally
 meaningful feature or business-capability units mapped in R2, plus gap
 candidates that will feed R4 routing. PO verification of the entire R3 result
-is mandatory before exiting R3 (FR-L1-14, reverse.md §2.2 and §5). Do not
+is mandatory before exiting R3 (FR-L1-14; see PO verification below). Do not
 create a feature row for every internal helper function.
 
 All 5 reverse types pass through R3 (no skip).
@@ -86,10 +86,16 @@ All 5 reverse types pass through R3 (no skip).
 3. For each `conflict`, identify the Forward gate that needs re-evaluation
    (G1/G3/G4/G5) and state the evidence and reason for R4.
 4. Draft the `forward_routing` candidate for each coverage gap or conflict
-   and each unresolved-intent feature unit (L1, L3, L4, L5, or gap-only). For
-   unknown intent, use L1 to resolve the feature's purpose unless evidence
-   supports a different destination. Use reverse.md §4 routing table as the
-   decision guide.
+   and each unresolved-intent feature unit (`L1`, `L3`, `L4`, `L5`, or
+   `gap-only`). For unknown intent, use `L1` to resolve the feature's purpose
+   unless evidence supports a different destination:
+   - Purpose or intent is unclear -> `L1`.
+   - Requirement conditions are ambiguous -> `L1` or `L3`.
+   - Design judgment is missing -> `L4`.
+   - API / DB / contract definition is missing -> `L5`.
+   - No Forward path available -> `gap-only` (debt/readiness-defer).
+   Do not route directly to implementation (`L7`) or verification (`L9`-`L12`);
+   Reverse re-enters through a design layer and pair-freeze gate.
 5. Compile the complete feature-unit intent hypotheses and coverage gaps for
    one PO review. Ask only about unknowns, including historical hypotheses
    without a decision source, whose answer could change intent, requirements,
@@ -112,8 +118,8 @@ write the record.
 
 ## Output artifact: intent-hypotheses
 
-Save `R3-intent-hypotheses.yaml` under the tracked
-`docs/reverse/<issue-number>/` directory and link it from the Reverse Issue:
+Save `R3-intent-hypotheses.yaml` under the tracked evidence directory
+`docs/reverse/<issue-number>/`. Link it from the Reverse Issue:
 
 ```yaml
 hypotheses:
@@ -145,7 +151,7 @@ Before advancing `workflow_phase` to `R4`, verify:
 - [ ] Each hypothesis has a `draft_routing` value from the valid enum
   (L1/L3/L4/L5/gap-only).
 - [ ] The Reverse Issue links the AI-recorded explicit PO review; unanswered decision-changing questions remain unresolved.
-- [ ] `ut-tdd doctor` exits 0.
+- [ ] `ut-tdd doctor --setup-smoke` (in a consumer repository: verifies hook and wrapper installation state only, not design gates; verify design changes by human or non-author review) or `ut-tdd doctor` (in the harness repository) exits 0.
 
 Advancing R3 without PO verification is a blocking violation by operational rule.
 The reviewer verifies `po_reviewed` and `po_review_evidence` at R3.

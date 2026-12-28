@@ -37,8 +37,9 @@ decision_points:
 # reverse r2
 
 R2: As-Is Design -- reconstruct the current design, dependency graph, and
-impact model from observed evidence (FR-L1-14, reverse.md §2). Includes
-test-design reconstruction when tests exist (reverse.md §2.1).
+impact model from observed evidence (FR-L1-14). Includes test-design
+reconstruction when tests exist (see `reverse-analysis` Test-design symmetry
+rule).
 
 All 5 reverse types pass through R2 (no skip).
 
@@ -111,7 +112,7 @@ Before advancing `workflow_phase` to `R3`, verify:
 - [ ] Structural gaps are listed (not resolved -- resolution is R3/R4).
 - [ ] `ut-tdd vmodel lint` exits 0 (no new orphan artifacts from reconstruction
   work).
-- [ ] `ut-tdd doctor` exits 0.
+- [ ] `ut-tdd doctor --setup-smoke` (in a consumer repository: verifies hook and wrapper installation state only, not design gates; verify design changes by human or non-author review) or `ut-tdd doctor` (in the harness repository) exits 0.
 
 The DAG and impact assessment must be complete enough for R3 hypothesis work.
 Incomplete DAGs that omit known dependencies are a blocking gap.

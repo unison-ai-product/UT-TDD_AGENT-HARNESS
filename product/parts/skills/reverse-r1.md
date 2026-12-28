@@ -36,7 +36,7 @@ decision_points:
 # reverse r1
 
 R1: Observed Contracts -- extract and document observable API, DB, type, and
-compatibility contracts from the subject scope (FR-L1-14, reverse.md §2).
+compatibility contracts from the subject scope (FR-L1-14).
 
 R1 applies to reverse types `code`, `upgrade`, and `fullback`.
 It is SKIPPED for `design` and `normalization` types -- those go directly from
@@ -95,6 +95,6 @@ Before advancing `workflow_phase` to `R2`, verify:
   (they will become gap candidates in R3).
 - [ ] No contract extraction required reading files outside the declared scope
   without noting the expansion in `r1_notes`.
-- [ ] `ut-tdd doctor` exits 0.
+- [ ] `ut-tdd doctor --setup-smoke` (in a consumer repository: verifies hook and wrapper installation state only, not design gates; verify design changes by human or non-author review) or `ut-tdd doctor` (in the harness repository) exits 0.
 
 Do not proceed to R2 if contract extraction is incomplete for in-scope surfaces.

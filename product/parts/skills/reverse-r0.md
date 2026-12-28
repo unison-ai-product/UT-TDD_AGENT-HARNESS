@@ -36,8 +36,8 @@ decision_points:
 
 # reverse r0
 
-R0: Evidence Acquisition -- the first phase of every Reverse cycle (FR-L1-14,
-reverse.md §2). R0 is mandatory for all 5 reverse types. Its output is the
+R0: Evidence Acquisition -- the first phase of every Reverse cycle (FR-L1-14).
+R0 is mandatory for all 5 reverse types. Its output is the
 evidence map that gates entry to R1 (or R2 when R1 is skipped).
 
 ## When to load this skill
@@ -93,7 +93,7 @@ type skips R1), verify:
   intentional).
 - [ ] `has_existing_tests` is explicitly set (not omitted). (Manual check; not machine-enforced.)
 - [ ] All drift signals are listed (even if unresolved -- resolution is R3/R4).
-- [ ] `ut-tdd doctor` exits 0 (no new violations introduced by R0 edits).
+- [ ] `ut-tdd doctor --setup-smoke` (in a consumer repository: verifies hook and wrapper installation state only, not design gates; verify design changes by human or non-author review) or `ut-tdd doctor` (in the harness repository) exits 0 (no new violations introduced by R0 edits).
 
 Advance the Reverse Issue only after all checks pass. Do not proceed to R1
 or R2 with an incomplete evidence map.

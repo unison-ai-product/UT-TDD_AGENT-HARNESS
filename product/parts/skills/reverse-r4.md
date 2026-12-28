@@ -16,11 +16,11 @@ decision_points:
   - when: "R3 hypothesis shows the requirement itself is ambiguous, not just the design."
     choose: "route forward_routing to L1 or L3"
     over: "routing straight to L4"
-    because: "reverse.md §4 routing table maps requirement ambiguity to L1/L3, not to design layers; misrouting hides the real gap at the wrong layer."
+    because: "The routing rules (step 1 below) map requirement ambiguity to L1/L3, not to design layers; misrouting hides the real gap at the wrong layer."
   - when: "Implementation (design artifact) exists at a layer but the paired test-design (③) is absent."
     choose: "record the layer in missing_pair_artifacts and block the routing destination's pair-freeze gate on it"
     over: "treating the layer as closed because code/design exists"
-    because: "reverse.md §2.1 requires the test-design pair before G3/G4/G5 can be crossed; skipping this silently reintroduces an untested layer into Forward."
+    because: "The test-design symmetry rule (see `reverse-analysis`) requires the test-design pair before G3/G4/G5 can be crossed; skipping this silently reintroduces an untested layer into Forward."
   - when: "A gap cannot be closed within the current Reverse cycle."
     choose: "record this gap's route and target Issue or backlog entry, with a reason for any remaining uncertainty"
     over: "leaving it unresolved in the gap-register"
@@ -41,7 +41,7 @@ R4: Gap Register and Forward Routing -- the final Reverse phase. Routes each
 gap independently, records the affected layer's decision and reason, retains
 the required cycle-level `forward_routing` and `promotion_strategy` values,
 records `missing_pair_artifacts`, and hands the result to the Forward cycle
-(FR-L1-14, reverse.md §2, §3 exit conditions, §4).
+(FR-L1-14; see Procedure and Exit conditions below).
 
 All 5 reverse types pass through R4 (no skip). The `upgrade` type does not use
 RGC after R4.
@@ -65,18 +65,31 @@ RGC after R4.
    the existing five values:
    `L1`, `L3`, `L4`, `L5`, or `gap-only`. Keep the required cycle-level
    `forward_routing` as the existing single-valued field; do not use it to
-   imply that all gaps have the same destination. Use the reverse.md §4 table:
-   - Requirement itself is ambiguous -> `L1` or `L3`.
+   imply that all gaps have the same destination:
+   - Purpose or intent is unclear -> `L1`.
+   - Requirement conditions are ambiguous -> `L1` or `L3`.
    - Design judgment missing -> `L4`.
    - Contract/API/DB definition missing -> `L5`.
    - No Forward path available -> `gap-only` (debt/readiness-defer).
+   Do not route directly to implementation (`L7`) or verification (`L9`-`L12`);
+   Reverse re-enters through a design layer and pair-freeze gate.
    Keep an unresolved-intent item in R4 even if its coverage was `confirmed`;
    route unclear purpose to L1 so the destination can establish intent from a
    decision source.
-2. Set the existing `promotion_strategy` to one of the four requirements v1.2
-   §3.4 values: `reuse-as-is`, `reuse-with-hardening`, `redesign`, or
-   `discard`. It describes how a PoC / validation result is used. It does not
-   describe whether a Forward Issue is new, existing, or deferred.
+2. Set the existing `promotion_strategy` to one of the four values:
+   - `reuse-as-is`: keep the validated behavior/code with minimal changes;
+     requires design trace, test-design, Red test, and security check to be
+     in place (still re-verify via a feature PR, not a direct PoC merge).
+   - `reuse-with-hardening`: keep it as a base and reinforce to production
+     quality with added design/test-design, security/performance hardening, and
+     regression tests.
+   - `redesign`: adopt the findings only and redesign the implementation;
+     return from the R4 gap to L1, L2, or L3 and do not merge PoC code into
+     `main`.
+   - `discard`: do not adopt the PoC artifact; archive it as rejected findings
+     and do not promote it to a feature.
+   It describes how a PoC / validation result is used. It does not describe
+   whether a Forward Issue is new, existing, or deferred.
 3. For each gap, name its destination Issue or backlog entry and consider each
    related design layer. For each layer record one of: `updated`, `not
    impacted`, or `unknown for now`, with the reason and evidence reference.
@@ -86,7 +99,8 @@ RGC after R4.
    each layer by rephrasing the same feature list. These are explanations
    within the existing gap register, not a new machine enum or separate record.
 4. Record `missing_pair_artifacts` for any layer where a design artifact
-   exists but test-design (③) is absent (reverse.md §2.1):
+   exists but test-design (③) is absent (see `reverse-analysis` Test-design
+   symmetry rule):
    - List the layer and the missing artifact type.
    - The routing destination must include a test-design Issue before the
      corresponding pair-freeze gate (G3/G4/G5) can be crossed.
@@ -98,8 +112,8 @@ RGC after R4.
 
 ## Output artifacts
 
-Save `R4-gap-register.yaml` under the tracked
-`docs/reverse/<issue-number>/` directory. Use the Reverse Issue number for
+Save `R4-gap-register.yaml` under the tracked evidence directory
+`docs/reverse/<issue-number>/`. Use the Reverse Issue number for
 `<issue-number>` and link the artifact from that Issue.
 
 **R4-gap-register.yaml**:
@@ -124,12 +138,12 @@ invalidated_gates: []     # list gate IDs that need re-evaluation
 r4_notes: ""
 ```
 
-## Exit conditions (reverse.md §3)
+## Exit conditions
 
 Before closing R4 and merging to Forward, ALL of the following must hold:
 
 - [ ] `forward_routing` is set to a valid 5-value enum entry.
-- [ ] `promotion_strategy` uses one of the existing four requirements v1.2 §3.4 values.
+- [ ] `promotion_strategy` uses one of the four values (`reuse-as-is`, `reuse-with-hardening`, `redesign`, `discard`).
 - [ ] Every R3 coverage gap/conflict and every unresolved-intent item has its own routing and destination; each related layer has an assessment and reason, and unknown impact remains explicit.
 - [ ] `missing_pair_artifacts` is complete: every layer with impl but no
   test-design is listed. If none, the field is an empty list (not omitted).
@@ -137,7 +151,7 @@ Before closing R4 and merging to Forward, ALL of the following must hold:
 - [ ] Open gaps with no Forward path are routed to debt/readiness-defer with a
   linked Issue or backlog entry.
 - [ ] `ut-tdd vmodel lint` exits 0 (no orphan artifacts from the reconstruction).
-- [ ] `ut-tdd doctor` exits 0.
+- [ ] `ut-tdd doctor --setup-smoke` (in a consumer repository: verifies hook and wrapper installation state only, not design gates; verify design changes by human or non-author review) or `ut-tdd doctor` (in the harness repository) exits 0.
 
 The Reverse cycle is closed only when all exit conditions are green. The routing
 destination's Pair freeze gate (G1/G3/G4/G5) must then be passed before any
