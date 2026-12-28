@@ -193,6 +193,20 @@ describe("source checkout hook registration", () => {
       },
     });
     expect(mismatched.smoke().ok).toBe(false);
+
+    const wrongType = claudeSourceConfig();
+    const hook = (wrongType.hooks.PreToolUse?.[0] as { hooks?: { type?: string }[] } | undefined)
+      ?.hooks?.[0];
+    if (!hook) throw new Error("expected source agent guard type fixture");
+    hook.type = "prompt";
+    const promptInstead = createFixture({
+      source: true,
+      existing: {
+        [claudePath]: JSON.stringify(wrongType),
+        [codexPath]: JSON.stringify(codexSourceConfig()),
+      },
+    });
+    expect(promptInstead.smoke().ok).toBe(false);
   });
 
   it("U-SHOOK-002: adds only missing responsibilities and is byte-stable on replay", () => {
@@ -214,6 +228,39 @@ describe("source checkout hook registration", () => {
     expect(wrapperEntryCount(afterFirst[1] ?? "")).toBe(2);
     expect([fixture.text(claudePath), fixture.text(codexPath)]).toEqual(afterFirst);
     expect(fixture.smoke().ok).toBe(true);
+
+    const wrongType = claudeSourceConfig();
+    const hook = (wrongType.hooks.PreToolUse?.[0] as { hooks?: { type?: string }[] } | undefined)
+      ?.hooks?.[0];
+    if (!hook) throw new Error("expected source agent guard type fixture");
+    hook.type = "prompt";
+    const repaired = createFixture({
+      source: true,
+      existing: {
+        [claudePath]: JSON.stringify(wrongType),
+        [codexPath]: JSON.stringify(codexSourceConfig()),
+      },
+    });
+    repaired.run();
+    expect(wrapperEntryCount(repaired.text(claudePath))).toBe(1);
+    expect(repaired.smoke().ok).toBe(true);
+    const wrongWrapper = JSON.parse(repaired.text(claudePath)) as {
+      hooks: Record<
+        string,
+        { matcher?: string; hooks?: { command?: string; args?: string[] }[] }[]
+      >;
+    };
+    const generatedGuard = wrongWrapper.hooks.PreToolUse?.find((entry) =>
+      entry.hooks?.some((registered) =>
+        `${registered.command ?? ""} ${(registered.args ?? []).join(" ")}`.includes(
+          ".ut-tdd/bin/ut-tdd.mjs",
+        ),
+      ),
+    );
+    if (!generatedGuard) throw new Error("expected generated source wrapper fixture");
+    generatedGuard.matcher = "NotAgent";
+    repaired.deps.files.set(join(repaired.deps.repoRoot, claudePath), JSON.stringify(wrongWrapper));
+    expect(repaired.smoke().ok).toBe(false);
   });
 
   it("U-SHOOK-003: fills absent source settings and stays stable after the second setup", () => {

@@ -63,6 +63,7 @@ function responsibilityPresent(
             const value = record(hook);
             return (
               value !== null &&
+              value.type === "command" &&
               (isProjectHookSourceForm(
                 value as ProjectHookCommand,
                 required as RequiredProjectHook,
@@ -102,8 +103,10 @@ function mergeSourceCheckoutHooks(path: string, existing: string, rendered: stri
             if (path === join(".claude", "settings.json"))
               return (
                 value !== null &&
+                value.type === "command" &&
                 isProjectHookWrapperForm(value as ProjectHookCommand, duty as RequiredProjectHook)
               );
+            if (value?.type !== "command") return false;
             const invocation = parseCodexCommandString(value?.command).invocation;
             return (
               invocation !== null &&

@@ -7,7 +7,16 @@ import {
   isSourceConsumerSettingsPath,
   mergeExistingConsumerSettings,
 } from "./consumer-settings-preflight.ts";
-import type { SetupDeps } from "./index.ts";
+
+interface ConsumerSettingsEmissionDeps {
+  repoRoot: string;
+  readText: (path: string) => string | null;
+  readBytes?: (path: string) => Uint8Array | null;
+  assertWritable?: (path: string) => void;
+  writeText: (path: string, content: string) => void;
+  confirm: (message: string) => boolean;
+  isInteractive: boolean;
+}
 
 const MANAGED_START = "<!-- UT-TDD:managed:start -->";
 const MANAGED_END = "<!-- UT-TDD:managed:end -->";
@@ -33,7 +42,7 @@ function mergeManagedBlock(existing: string | null, rendered: string): string | 
 export function emitRenderedSetup(
   rendered: readonly { readonly path: string; readonly content: string }[],
   dryRun: boolean,
-  deps: SetupDeps,
+  deps: ConsumerSettingsEmissionDeps,
 ): string[] {
   const settingsInput = {
     repoRoot: deps.repoRoot,
