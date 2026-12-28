@@ -17,6 +17,12 @@ UT-TDD 本体の source checkout では、既存の source adapter を各責務�
 
 対象は `.claude/settings.json` と `.codex/hooks.json` の UT-TDD hook registration だけ。hook の matcher、処理、timeout、順序、runtime installer と他の generated files は変更しない。
 
+### unit contract (U-SHOOK-001〜006)
+
+`mergeHarnessHooks(path: string, existing: string, rendered: string) => string | null` は、source checkout の既存設定を責務単位で補う契約である。pre: `path` は対応する Claude / Codex settings path で、`existing` は空または読取可能な JSON object とする。post: source 形式または正しい wrapper 形式がある責務は保ち、どちらも無い責務に限って rendered wrapper を追加する。全責務が満たされていれば `null` (BOM 除去のみ必要な場合は BOM 除去後の bytes) を返し、不正 JSON 等の既存失敗条件は変えない。invariant: 他の設定値・hook entry と別責務の同一 event entry を保持し、追加処理を繰り返しても entry 数を増やさない。
+
+`consumerSettingsWritePaths(input: ConsumerSettingsWritePathsInput) => string[]` は、実際に差分が生じる settings file だけを返す。pre: file の存在・種別・読取可否と既存 merge 規則を入力どおり評価する。post: 戻り値は merge が非 null となる path の集合で、setup の preflight と書込みが同じ集合を用いる。invariant: source / wrapper の責務判定を別表に複製せず、初回導入・update・同版 replay では旧 hook 移行の実書込 path との和集合を preflight する。U-SHOOK-001〜005 は merge の設定状態別結果を、U-SHOOK-006 は3経路の書込集合を照合する。
+
 ## 2. 追加規則と書込対象
 
 | source checkout の状態 | 動作 |
