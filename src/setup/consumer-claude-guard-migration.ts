@@ -261,7 +261,7 @@ function migrateEventEntries(
   migrations: readonly HookEntryMigration[],
 ): Buffer | undefined {
   if (!isUtf8(bytes)) return undefined;
-  const text = bytes.toString("utf8");
+  const text = bytes.toString("utf8").replace(/^\uFEFF/, "");
   try {
     JSON.parse(text);
   } catch {

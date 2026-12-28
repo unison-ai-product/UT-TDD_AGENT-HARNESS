@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkSetupSmoke } from "../../src/doctor/setup-smoke.ts";
 import { mergeHarnessHooks } from "../../src/setup/consumer-hook-merge.ts";
+import { assertConsumerSettingsPreflight } from "../../src/setup/consumer-settings-preflight.ts";
 import { emitSetup, planSetup } from "../../src/setup/index.ts";
 import { BUILTIN_GITHUB_TEMPLATES } from "../../src/setup/templates.ts";
 import { mockDeps } from "./support/setup-test-helpers.ts";
@@ -40,7 +41,11 @@ describe("B09: existing hook settings", () => {
     const result = () => emitSetup(planSetup("0-A", { dryRun: false }), deps.templates, deps);
     expect(result).toThrow();
     let message = "";
-    try { result(); } catch (error) { message = String(error); }
+    try {
+      result();
+    } catch (error) {
+      message = String(error);
+    }
     expect(message).toContain(claudePath);
     expect(message).not.toContain(marker);
   });
@@ -55,6 +60,15 @@ describe("B09: existing hook settings", () => {
     expect(deps.files).toEqual(before);
   });
 
+  it("U-RTUPD-016: accepts a valid literal replacement character", () => {
+    const text = JSON.stringify({ env: { NOTE: "valid � text" } });
+    expect(() =>
+      assertConsumerSettingsPreflight("/repo", (path) =>
+        path.endsWith("settings.json") ? text : null,
+      ),
+    ).not.toThrow();
+  });
+
   it("U-RTUPD-020: preflights both settings before writing either file", () => {
     const deps = mockDeps({ templates: BUILTIN_GITHUB_TEMPLATES });
     deps.files.set(join("/repo", claudePath), JSON.stringify({}));
@@ -66,7 +80,9 @@ describe("B09: existing hook settings", () => {
 
   it("U-RTUPD-019: rejects an invalid consumer-only event even when the template omits it", () => {
     const existing = JSON.stringify({ hooks: { CustomEvent: { command: "echo" } } });
-    expect(mergeHarnessHooks(claudePath, existing, JSON.stringify({ hooks: { Stop: [{ hooks: [] }] } }))).toBeNull();
+    expect(
+      mergeHarnessHooks(claudePath, existing, JSON.stringify({ hooks: { Stop: [{ hooks: [] }] } })),
+    ).toBeNull();
   });
 
   it("adds the harness hooks to settings that have none and keeps the consumer's own", () => {

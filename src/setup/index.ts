@@ -36,8 +36,6 @@ import {
 } from "./consumer-ci-pins.ts";
 import { replayCanary7ClaudeGuardMigration } from "./consumer-claude-guard-migration.ts";
 import { mergeHarnessHooks } from "./consumer-hook-merge.ts";
-import { assertConsumerSettingsPreflight } from "./consumer-settings-preflight.ts";
-import { replayInstalledConsumerRuntime } from "./consumer-runtime-replay.ts";
 import { isConsumerLocalRuntimeAdmission } from "./consumer-local-runtime-admission.ts";
 import {
   buildConsumerNodeRuntimeBundle,
@@ -67,7 +65,9 @@ import {
   recordSchemaOptions,
   sameCanonicalSetupPath,
 } from "./consumer-runtime-install.ts";
+import { replayInstalledConsumerRuntime } from "./consumer-runtime-replay.ts";
 import { createConsumerRuntimeOnlyInstaller } from "./consumer-runtime-transaction.ts";
+import { assertConsumerSettingsPreflight } from "./consumer-settings-preflight.ts";
 import {
   assertConsumerRuntimePinMatches,
   createConsumerRuntimePin,
@@ -324,6 +324,11 @@ export async function installConsumerRuntimeRelease(
 ): Promise<ConsumerRuntimeReleaseInstallResult> {
   const { document, receiptBytes, compiledEsmBytes } = verifySoloConsumerRuntimeRelease(input);
   const consumerRoot = realpathSync.native(input.consumerRoot);
+  assertConsumerSettingsPreflight(
+    consumerRoot,
+    (path) => (existsSync(path) ? readFileSync(path, "utf8") : null),
+    (path) => (existsSync(path) ? readFileSync(path) : null),
+  );
   const runtimeRoot = join(consumerRoot, ".ut-tdd", "runtime");
   const { release, generation } = document;
   const attestation = consumerReleaseAttestation(document);
@@ -567,6 +572,7 @@ export interface SetupDeps {
   now: () => string;
   gh: GhRunner;
   readText: (path: string) => string | null;
+  readBytes?: (path: string) => Uint8Array | null;
   writeText: (path: string, content: string) => void;
   confirm: Confirm;
   isInteractive: boolean;
@@ -738,7 +744,7 @@ function mergeManagedBlock(existing: string | null, rendered: string): string | 
 }
 /** U-SETUP-004: render setup artifacts and write unless dry-run. */
 export function emitSetup(plan: SetupPlan, templates: TemplateSet, deps: SetupDeps): string[] {
-  if (!plan.dryRun) assertConsumerSettingsPreflight(deps.repoRoot, deps.readText);
+  if (!plan.dryRun) assertConsumerSettingsPreflight(deps.repoRoot, deps.readText, deps.readBytes);
   const rendered = renderArtifacts(plan, templates);
   if (plan.dryRun) return rendered.map((r) => r.path);
   const written: string[] = [];
@@ -838,7 +844,7 @@ export function applyBranchProtection(
  * invariant: dryRun=true は副作用ゼロ (state 非書込・remote 非適用、branchProtection.reason="dry-run")。
  */
 export function runSetup(args: SetupArgs, deps: SetupDeps): SetupResult {
-  if (!args.dryRun) assertConsumerSettingsPreflight(deps.repoRoot, deps.readText);
+  if (!args.dryRun) assertConsumerSettingsPreflight(deps.repoRoot, deps.readText, deps.readBytes);
   // Dry-run is side-effect free, including the identity bootstrap write.
   const projectIdentity = args.dryRun ? undefined : deps.bootstrapProjectIdentity?.();
   // Identity is a project binding input, not the owner of the rest of setup.
@@ -925,7 +931,7 @@ export function runSetup(args: SetupArgs, deps: SetupDeps): SetupResult {
 /** Async composition root used when setup is supplied a sealed runtime input. */
 export async function runSetupAsync(args: SetupArgs, deps: SetupDeps): Promise<SetupResult> {
   if (!args.consumerRuntime || args.dryRun) return runSetup(args, deps);
-  assertConsumerSettingsPreflight(deps.repoRoot, deps.readText);
+  assertConsumerSettingsPreflight(deps.repoRoot, deps.readText, deps.readBytes);
   assertSetupRuntimeRoot(args.consumerRuntime.identity, deps.repoRoot);
   const setupSnapshot = captureSetupFiles(deps.repoRoot);
   const runtimeSnapshot = captureRuntimeTree(args.consumerRuntime.identity.runtime_root);

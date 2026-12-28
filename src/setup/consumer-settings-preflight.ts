@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { TextDecoder } from "node:util";
 
 const paths = [join(".claude", "settings.json"), join(".codex", "hooks.json")];
 
@@ -10,11 +11,20 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function assertConsumerSettingsPreflight(
   repoRoot: string,
   readText: (path: string) => string | null,
+  readBytes?: (path: string) => Uint8Array | null,
 ): void {
   for (const relativePath of paths) {
-    const source = readText(join(repoRoot, relativePath));
+    const path = join(repoRoot, relativePath);
+    let source = readText(path);
+    const bytes = readBytes?.(path);
+    if (bytes !== null && bytes !== undefined) {
+      try {
+        source = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      } catch {
+        throw new Error(`${relativePath}: invalid UTF-8`);
+      }
+    }
     if (source === null) continue;
-    if (source.includes("\uFFFD")) throw new Error(`${relativePath}: invalid UTF-8`);
     let value: unknown;
     try {
       value = JSON.parse(source.replace(/^\uFEFF/, ""));
@@ -24,8 +34,9 @@ export function assertConsumerSettingsPreflight(
     if (!isRecord(value)) throw new Error(`${relativePath}: expected JSON object`);
     if (value.hooks === undefined) continue;
     if (!isRecord(value.hooks)) throw new Error(`${relativePath}: hooks must be an object`);
-    for (const [event, entries] of Object.entries(value.hooks)) {
-      if (!Array.isArray(entries)) throw new Error(`${relativePath}: hooks event value must be an array`);
+    for (const entries of Object.values(value.hooks)) {
+      if (!Array.isArray(entries))
+        throw new Error(`${relativePath}: hooks event value must be an array`);
     }
   }
 }

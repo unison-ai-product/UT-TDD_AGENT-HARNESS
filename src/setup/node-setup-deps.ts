@@ -82,6 +82,7 @@ export function nodeSetupDeps(repoRoot: string): SetupDeps {
     now: () => new Date().toISOString(),
     gh: nodeGh,
     readText: (p) => (existsSync(p) ? readFileSync(p, "utf8") : null),
+    readBytes: (p) => (existsSync(p) ? readFileSync(p) : null),
     writeText: (p, c) => {
       ensureDir(dirname(p), { recursive: true });
       writeFileSync(p, c);
