@@ -145,7 +145,7 @@ function shellSerializedClaudeTemplate(): Readonly<Record<string, string>> {
       candidate.hooks?.some((hook) => hook.args?.join("\0") === duty.wrapperArgs.join("\0")),
   );
   const hook = entry?.hooks?.[0];
-  if (!hook?.args) throw new Error("expected generated Claude summary wrapper fixture");
+  if (!entry || !hook?.args) throw new Error("expected generated Claude summary wrapper fixture");
   const { args, ...shellHook } = hook;
   shellHook.command = `node ${args.join(" ")}`;
   entry.hooks = [shellHook];
