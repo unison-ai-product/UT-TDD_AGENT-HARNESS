@@ -5,7 +5,6 @@
  * 設計 (①): dev/docs/design/harness/L6-function-design/setup-solo-team.md (PLAN-L6-05 add-design)。
  * テスト設計 (③): dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md §1.7 U-SETUP-001〜007。
  * PLAN: PLAN-L7-03-setup-solo-team (add-impl)。
- *
  * セキュリティ不変条件 (CLAUDE.md エスカレーション境界):
  *   ① token を読まない・state/docs/log に記録しない (gh 認証状態に委ねる seam)。
  *   ② branch protection の実適用は --apply + 対話 + admin/auth/confirm 全充足時のみ (非対話は封鎖)。
@@ -58,7 +57,10 @@ import {
 import { replayInstalledConsumerRuntime } from "./consumer-runtime-replay.ts";
 import { assertSetupRuntimeRoot } from "./consumer-runtime-root.ts";
 import { createConsumerRuntimeOnlyInstaller } from "./consumer-runtime-transaction.ts";
-import { assertConsumerSettingsPreflight } from "./consumer-settings-preflight.ts";
+import {
+  assertConsumerSettingsPreflight,
+  consumerSettingsWritePaths,
+} from "./consumer-settings-preflight.ts";
 import { captureConsumerSetupFiles, restoreConsumerSetupFiles } from "./consumer-setup-snapshot.ts";
 import {
   assertConsumerRuntimePinMatches,
@@ -739,24 +741,11 @@ function mergeManagedBlock(existing: string | null, rendered: string): string | 
 export function emitSetup(plan: SetupPlan, templates: TemplateSet, deps: SetupDeps): string[] {
   const rendered = renderArtifacts(plan, templates);
   if (plan.dryRun) return rendered.map((r) => r.path);
-  const settingsWritePaths = rendered
-    .filter(
-      (file) =>
-        file.path === join(".claude", "settings.json") ||
-        file.path === join(".codex", "hooks.json"),
-    )
-    .filter((file) => {
-      const existing = deps.readText(join(deps.repoRoot, file.path));
-      return existing === null || mergeHarnessHooks(file.path, existing, file.content) !== null;
-    })
-    .map((file) => file.path);
-  assertConsumerSettingsPreflight(
-    deps.repoRoot,
-    deps.readText,
-    deps.readBytes,
-    settingsWritePaths,
-    deps.assertWritable,
-  );
+  const settingsWritePaths = consumerSettingsWritePaths(deps.repoRoot, rendered, deps.readText);
+  assertConsumerSettingsPreflight(deps.repoRoot, deps.readText, deps.readBytes, {
+    writePaths: settingsWritePaths,
+    assertWritable: deps.assertWritable,
+  });
   const written: string[] = [];
   for (const r of rendered) {
     const abs = join(deps.repoRoot, r.path);
@@ -855,9 +844,7 @@ export function applyBranchProtection(
  * invariant: dryRun=true は副作用ゼロ (state 非書込・remote 非適用、branchProtection.reason="dry-run")。
  */
 export function runSetup(args: SetupArgs, deps: SetupDeps): SetupResult {
-  if (!args.dryRun) assertConsumerSettingsPreflight(deps.repoRoot, deps.readText, deps.readBytes);
   // Dry-run is side-effect free, including the identity bootstrap write.
-  const projectIdentity = args.dryRun ? undefined : deps.bootstrapProjectIdentity?.();
   // Identity is a project binding input, not the owner of the rest of setup.
   // A typed denial must be reported to the caller while the non-identity setup
   // artifacts still follow their normal, non-destructive orchestration. This
@@ -883,13 +870,22 @@ export function runSetup(args: SetupArgs, deps: SetupDeps): SetupResult {
     decidedBy = "fallback";
   }
 
+  const planned = planSetup(phase, { teams: args.teams, dryRun: args.dryRun });
+  const rendered = renderArtifacts(planned, deps.templates);
+  const settingsWritePaths = consumerSettingsWritePaths(deps.repoRoot, rendered, deps.readText);
+  if (!args.dryRun)
+    assertConsumerSettingsPreflight(deps.repoRoot, deps.readText, deps.readBytes, {
+      writePaths: settingsWritePaths,
+      assertWritable: deps.assertWritable,
+    });
+  const projectIdentity = args.dryRun ? undefined : deps.bootstrapProjectIdentity?.();
+
   // dry-run は副作用ゼロ契約 (CLI help「書き込まない」)。state 書込も remote 適用も行わない。
   // emit は plan.dryRun で既に非書込だが、record/apply は dryRun を見ないため runSetup 側で封鎖する。
   if (!args.dryRun) {
     recordSetupState({ phase, decidedAt: deps.now(), decidedBy, signals: scale }, deps);
   }
   const newWorkflow = deps.readText(join(deps.repoRoot, CONSUMER_CI_WORKFLOW_PATH)) === null;
-  const planned = planSetup(phase, { teams: args.teams, dryRun: args.dryRun });
   const { plan, notices: removedNotices } = omitRemovedFiles(planned, deps, projectIdentity);
   const emitted = emitSetup(plan, deps.templates, deps);
   if (!args.dryRun && args.consumerCiPins)
@@ -942,7 +938,16 @@ export function runSetup(args: SetupArgs, deps: SetupDeps): SetupResult {
 /** Async composition root used when setup is supplied a sealed runtime input. */
 export async function runSetupAsync(args: SetupArgs, deps: SetupDeps): Promise<SetupResult> {
   if (!args.consumerRuntime || args.dryRun) return runSetup(args, deps);
-  assertConsumerSettingsPreflight(deps.repoRoot, deps.readText, deps.readBytes);
+  const preflightPlan = planSetup(args.phase ?? "0-A", { teams: args.teams, dryRun: false });
+  const preflightPaths = consumerSettingsWritePaths(
+    deps.repoRoot,
+    renderArtifacts(preflightPlan, deps.templates),
+    deps.readText,
+  );
+  assertConsumerSettingsPreflight(deps.repoRoot, deps.readText, deps.readBytes, {
+    writePaths: preflightPaths,
+    assertWritable: deps.assertWritable,
+  });
   assertSetupRuntimeRoot(args.consumerRuntime.identity, deps.repoRoot);
   const setupSnapshot = captureConsumerSetupFiles(
     deps.repoRoot,

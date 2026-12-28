@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -12,6 +12,7 @@ import { emitSetup, planSetup } from "../../src/setup/index.ts";
 import { nodeSetupDeps } from "../../src/setup/node-setup-deps.ts";
 import { BUILTIN_GITHUB_TEMPLATES } from "../../src/setup/templates.ts";
 import { mockDeps } from "./support/setup-test-helpers.ts";
+import { removeTestTree } from "./support/temp-tree.ts";
 
 const claudePath = join(".claude", "settings.json");
 const codexPath = join(".codex", "hooks.json");
@@ -120,7 +121,7 @@ describe("B09: existing hook settings", () => {
     expect(deps.files).toEqual(before);
   });
 
-  it("U-RTUPD-020: checks real writable parents and rejects a settings directory", () => {
+  it("checks real writable parents and rejects a settings directory", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-settings-preflight-"));
     try {
       const deps = nodeSetupDeps(root);
@@ -129,7 +130,7 @@ describe("B09: existing hook settings", () => {
       expect(() => deps.assertWritable?.(join(root, claudePath))).toThrow();
       expect(existsSync(join(root, claudePath))).toBe(true);
     } finally {
-      rmSync(root, { recursive: true, force: true });
+      removeTestTree(root);
     }
   });
 

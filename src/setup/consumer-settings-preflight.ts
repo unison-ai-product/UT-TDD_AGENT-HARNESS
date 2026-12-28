@@ -2,6 +2,29 @@ import { join } from "node:path";
 import { TextDecoder } from "node:util";
 
 const paths = [join(".claude", "settings.json"), join(".codex", "hooks.json")];
+const targetPaths = new Set(paths);
+
+export function consumerSettingsWritePaths(
+  repoRoot: string,
+  rendered: readonly { readonly path: string; readonly content: string }[],
+  readText: (path: string) => string | null,
+): string[] {
+  return rendered
+    .filter((file) => targetPaths.has(file.path))
+    .filter((file) => {
+      const existing = readText(join(repoRoot, file.path));
+      if (existing === null) return true;
+      // A BOM-only cleanup counts as a write, including when hooks already exist.
+      return mergeSettingsWouldWrite(file.path, existing, file.content);
+    })
+    .map((file) => file.path);
+}
+
+import { mergeHarnessHooks } from "./consumer-hook-merge.ts";
+
+function mergeSettingsWouldWrite(path: string, existing: string, rendered: string): boolean {
+  return mergeHarnessHooks(path, existing, rendered) !== null;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -12,14 +35,16 @@ export function assertConsumerSettingsPreflight(
   repoRoot: string,
   readText: (path: string) => string | null,
   readBytes?: (path: string) => Uint8Array | null,
-  writePaths: readonly string[] = [],
-  assertWritable?: (path: string) => void,
+  options: {
+    readonly writePaths?: readonly string[];
+    readonly assertWritable?: (path: string) => void;
+  } = {},
 ): void {
   for (const relativePath of paths) {
     const path = join(repoRoot, relativePath);
     let source = readText(path);
     const bytes = readBytes?.(path);
-    if (writePaths.includes(relativePath)) assertWritable?.(path);
+    if (options.writePaths?.includes(relativePath)) options.assertWritable?.(path);
     if (bytes !== null && bytes !== undefined) {
       try {
         source = new TextDecoder("utf-8", { fatal: true }).decode(bytes);

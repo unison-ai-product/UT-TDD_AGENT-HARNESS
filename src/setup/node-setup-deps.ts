@@ -99,6 +99,8 @@ export function nodeSetupDeps(repoRoot: string): SetupDeps {
         if (parent === current || !parent.startsWith(resolve(repoRoot))) break;
         current = parent;
       }
+      if (!lstatSync(current).isDirectory())
+        throw new Error(`${relative(repoRoot, path)}: settings parent is not a directory`);
       if (existsSync(path)) {
         const stat = lstatSync(path);
         if (!stat.isFile() || stat.isSymbolicLink())
