@@ -316,41 +316,49 @@ export interface SetupArgs {
 }
 
 /** Consumer-side composition for a verified, offline Pack Release runtime. */
-export async function installConsumerRuntimeRelease(
-  input: ConsumerRuntimeReleaseInstallInput,
-): Promise<ConsumerRuntimeReleaseInstallResult> {
-  const { document, receiptBytes, compiledEsmBytes } = verifySoloConsumerRuntimeRelease(input);
-  const consumerRoot = realpathSync.native(input.consumerRoot);
-  if (!input.expectedPin && input.setupDeps) {
-    const setupDeps = input.setupDeps();
-    const setupPlan = planSetup("0-A", { dryRun: false });
-    const readSettings = {
-      repoRoot: consumerRoot,
-      readText: (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : null),
-      readBytes: (path: string) => (existsSync(path) ? readFileSync(path) : null),
-    };
-    const setupSettings = consumerSettingsWritePaths({
-      ...readSettings,
-      rendered: renderArtifacts(setupPlan, setupDeps.templates ?? BUILTIN_GITHUB_TEMPLATES),
-    });
-    assertConsumerSettingsPreflight({
-      ...readSettings,
-      writePaths: [...new Set([...setupSettings, ...canary7HookMigrationWritePaths(consumerRoot)])],
-      assertWritable: setupDeps.assertWritable,
-    });
-  }
-  const runtimeRoot = join(consumerRoot, ".ut-tdd", "runtime");
-  const { release, generation } = document;
-  const attestation = consumerReleaseAttestation(document);
+function preflightConsumerRuntimeReleaseSettings(consumerRoot: string, setupDeps: SetupDeps): void {
+  const setupPlan = planSetup("0-A", { dryRun: false });
+  const readSettings = {
+    repoRoot: consumerRoot,
+    readText: (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : null),
+    readBytes: (path: string) => (existsSync(path) ? readFileSync(path) : null),
+  };
+  const setupSettings = consumerSettingsWritePaths({
+    ...readSettings,
+    rendered: renderArtifacts(setupPlan, setupDeps.templates ?? BUILTIN_GITHUB_TEMPLATES),
+  });
+  assertConsumerSettingsPreflight({
+    ...readSettings,
+    writePaths: [...new Set([...setupSettings, ...canary7HookMigrationWritePaths(consumerRoot)])],
+    assertWritable: setupDeps.assertWritable,
+  });
+}
+
+async function admitConsumerRuntimeRelease(
+  document: ReturnType<typeof verifySoloConsumerRuntimeRelease>["document"],
+) {
   const aggregateInput: ReleaseAggregateAdmissionInput = {
     repository: document.admission_input.aggregate_input.repository,
     channel: document.admission_input.aggregate_input.channel,
     finalTree: document.admission_input.aggregate_input.final_tree,
   };
   const aggregate = await admitReleaseAggregate(aggregateInput, {
-    attestChannel: async () => attestation,
+    attestChannel: async () => consumerReleaseAttestation(document),
   });
   if (!aggregate.ok) throw new Error(`consumer_runtime_release_aggregate_${aggregate.error}`);
+  return aggregate;
+}
+
+export async function installConsumerRuntimeRelease(
+  input: ConsumerRuntimeReleaseInstallInput,
+): Promise<ConsumerRuntimeReleaseInstallResult> {
+  const { document, receiptBytes, compiledEsmBytes } = verifySoloConsumerRuntimeRelease(input);
+  const consumerRoot = realpathSync.native(input.consumerRoot);
+  if (!input.expectedPin && input.setupDeps)
+    preflightConsumerRuntimeReleaseSettings(consumerRoot, input.setupDeps());
+  const runtimeRoot = join(consumerRoot, ".ut-tdd", "runtime");
+  const { release, generation } = document;
+  const aggregate = await admitConsumerRuntimeRelease(document);
   assertConsumerRuntimePinMatches({
     expectedPin: input.expectedPin,
     releaseId: aggregate.plan.releaseId,
