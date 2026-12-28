@@ -9,6 +9,7 @@ export const runtimePointerIo = {
   failBundleCleanup: false,
   activePointerPath: "",
   settingsPath: "",
+  settingsReadOnlyPath: "",
   failSettingsRenameWithEperm: false,
   settingsRenameEpermRaised: false,
   priorBundlePath: "",
@@ -46,6 +47,14 @@ export function createRuntimeUpdateFsSpy(actual: typeof import("node:fs")) {
   };
   return {
     ...actual,
+    accessSync: (...args: Parameters<typeof actual.accessSync>) => {
+      if (
+        runtimePointerIo.settingsReadOnlyPath &&
+        normalized(args[0]) === normalized(runtimePointerIo.settingsReadOnlyPath)
+      )
+        throw Object.assign(new Error("injected read-only settings target"), { code: "EACCES" });
+      return actual.accessSync(...args);
+    },
     readFileSync: (...args: Parameters<typeof actual.readFileSync>) => {
       const result = actual.readFileSync(...args);
       if (

@@ -1,5 +1,6 @@
 import {
   chmodSync,
+  existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -11,7 +12,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { migrateCanary7Hooks } from "./consumer-claude-guard-migration.ts";
+import {
+  canary7HookMigrationWritePaths,
+  migrateCanary7Hooks,
+} from "./consumer-claude-guard-migration.ts";
 import {
   type ConsumerNodeRuntimeIdentity,
   renderConsumerNodeWrapper,
@@ -25,6 +29,7 @@ import {
   consumerRuntimeInstallFailure,
   isConsumerRuntimeUntouched,
 } from "./consumer-runtime-failure.ts";
+import { assertConsumerSettingsPreflight } from "./consumer-settings-preflight.ts";
 
 export const COMMIT_UPDATED_FILES_NOTICE =
   "上のファイルを新しい版に合わせて更新しました。確認して commit してください (commit しないと CI の差分検査で止まります)。";
@@ -263,6 +268,15 @@ export function createConsumerRuntimeOnlyInstaller<TSnapshot>(ports: {
     ports.assertSetupRuntimeRoot(input.identity, repoRoot);
     const launcher = captureRuntimeLauncher(repoRoot).launcher;
     if (!launcher) throw new Error("consumer_runtime_setup_snapshot:launcher");
+
+    // Validate both settings, but require write access only where migration will change bytes.
+    const settingsInput = {
+      repoRoot,
+      readText: (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : null),
+      readBytes: (path: string) => (existsSync(path) ? readFileSync(path) : null),
+      writePaths: canary7HookMigrationWritePaths(repoRoot),
+    };
+    assertConsumerSettingsPreflight(settingsInput);
 
     const consumerRuntime = await ports.installConsumerRuntimeFromSetup({ ...input, fault });
     if (!consumerRuntime.result.ok) throw consumerRuntimeInstallFailure(consumerRuntime.result);

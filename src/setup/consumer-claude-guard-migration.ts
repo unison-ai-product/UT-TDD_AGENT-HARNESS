@@ -12,7 +12,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { codexCommandString } from "../lint/hook-invocation.ts";
 import {
@@ -261,7 +261,7 @@ function migrateEventEntries(
   migrations: readonly HookEntryMigration[],
 ): Buffer | undefined {
   if (!isUtf8(bytes)) return undefined;
-  const text = bytes.toString("utf8");
+  const text = bytes.toString("utf8").replace(/^\uFEFF/, "");
   try {
     JSON.parse(text);
   } catch {
@@ -305,14 +305,28 @@ function migrateEventEntries(
   return Buffer.from(result.join(""), "utf8");
 }
 
-function migrateHookFile(path: string, events: readonly EventMigrations[]): boolean {
+function planHookFileMigration(
+  path: string,
+  events: readonly EventMigrations[],
+):
+  | {
+      readonly original: NonNullable<ReturnType<typeof snapshotSettings>>;
+      readonly replacement: Buffer;
+    }
+  | undefined {
   const original = snapshotSettings(path);
-  if (!original) return false;
+  if (!original) return undefined;
   let replacement: Buffer | undefined;
   for (const [event, migrations] of events)
     replacement =
       migrateEventEntries(replacement ?? original.bytes, event, migrations) ?? replacement;
-  if (!replacement) return false;
+  return replacement ? { original, replacement } : undefined;
+}
+
+function migrateHookFile(path: string, events: readonly EventMigrations[]): boolean {
+  const planned = planHookFileMigration(path, events);
+  if (!planned) return false;
+  const { original, replacement } = planned;
 
   const temporary = join(dirname(path), `.ut-tdd-guard-settings-${randomUUID()}.tmp`);
   let staged = false;
@@ -383,6 +397,27 @@ export function migrateCanary7Hooks(
       : []),
     ...(recording.includes(".codex/hooks.json") ? [consumerCodexHooksPath] : []),
   ];
+}
+
+/** Return only settings files that the canary.7 migration would rewrite, without writing them. */
+export function canary7HookMigrationWritePaths(repoRoot: string): readonly string[] {
+  const claudePath = join(repoRoot, consumerClaudeSettingsPath);
+  const codexPath = join(repoRoot, consumerCodexHooksPath);
+  const claudeEvents: readonly EventMigrations[] = [
+    ["PreToolUse", guardMigrations],
+    ...claudeRecordingMigrations,
+  ];
+  const paths: string[] = [];
+  const needsMigration = (path: string, events: readonly EventMigrations[]) => {
+    try {
+      return planHookFileMigration(path, events) !== undefined;
+    } catch {
+      throw new Error(`${relative(repoRoot, path)}: settings unreadable`);
+    }
+  };
+  if (needsMigration(claudePath, claudeEvents)) paths.push(consumerClaudeSettingsPath);
+  if (needsMigration(codexPath, codexRecordingMigrations)) paths.push(consumerCodexHooksPath);
+  return paths;
 }
 
 export function replayCanary7ClaudeGuardMigration(repoRoot: string): readonly string[] {

@@ -6,6 +6,7 @@ import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "../github/gh-command.ts";
 import { placedRootDir } from "../shared/design-root.ts";
 import { ensureDir } from "../shared/fs.ts";
 import { rebuildHarnessDb } from "../state-db/projection-writer.ts";
+import { assertConsumerSettingsTargetWritable } from "./consumer-settings-preflight.ts";
 import type { SetupDeps } from "./index.ts";
 import { bootstrapProjectIdentity } from "./project-identity-bootstrap.ts";
 import { BUILTIN_GITHUB_TEMPLATES, type TemplateSet } from "./templates.ts";
@@ -82,6 +83,8 @@ export function nodeSetupDeps(repoRoot: string): SetupDeps {
     now: () => new Date().toISOString(),
     gh: nodeGh,
     readText: (p) => (existsSync(p) ? readFileSync(p, "utf8") : null),
+    readBytes: (p) => (existsSync(p) ? readFileSync(p) : null),
+    assertWritable: (path) => assertConsumerSettingsTargetWritable(repoRoot, path),
     writeText: (p, c) => {
       ensureDir(dirname(p), { recursive: true });
       writeFileSync(p, c);

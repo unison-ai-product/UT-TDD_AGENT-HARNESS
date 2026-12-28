@@ -5,24 +5,14 @@
  * 設計 (①): dev/docs/design/harness/L6-function-design/setup-solo-team.md (PLAN-L6-05 add-design)。
  * テスト設計 (③): dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md §1.7 U-SETUP-001〜007。
  * PLAN: PLAN-L7-03-setup-solo-team (add-impl)。
- *
  * セキュリティ不変条件 (CLAUDE.md エスカレーション境界):
  *   ① token を読まない・state/docs/log に記録しない (gh 認証状態に委ねる seam)。
  *   ② branch protection の実適用は --apply + 対話 + admin/auth/confirm 全充足時のみ (非対話は封鎖)。
  *   ③ 既定は emit-only (スクリプト + 手順生成、適用は人間)。
  *   ④ 検出不能は solo に安全フォールバック (緩い側に倒す)。
  */
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  realpathSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
-import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { realpathSync } from "node:fs";
+import { basename, join } from "node:path";
 import {
   applyBranchProtection as applyBranchProtectionImpl,
   type Confirm,
@@ -34,14 +24,16 @@ import {
   preserveConsumerCiPins,
   updateConsumerCiPins,
 } from "./consumer-ci-pins.ts";
-import { replayCanary7ClaudeGuardMigration } from "./consumer-claude-guard-migration.ts";
-import { mergeHarnessHooks } from "./consumer-hook-merge.ts";
+import {
+  canary7HookMigrationWritePaths,
+  replayCanary7ClaudeGuardMigration,
+} from "./consumer-claude-guard-migration.ts";
+import { mergeHarnessHooks, mergeValidatedHarnessHooks } from "./consumer-hook-merge.ts";
 import { isConsumerLocalRuntimeAdmission } from "./consumer-local-runtime-admission.ts";
 import {
   buildConsumerNodeRuntimeBundle,
   buildConsumerNodeRuntimePayloads,
   type ConsumerNodeRuntimeBundle,
-  type ConsumerNodeRuntimeIdentity,
   installConsumerNodeRuntimeOnFilesystem,
   renderConsumerNodeWrapper,
 } from "./consumer-node-runtime.ts";
@@ -65,7 +57,15 @@ import {
   recordSchemaOptions,
   sameCanonicalSetupPath,
 } from "./consumer-runtime-install.ts";
+import { replayInstalledConsumerRuntime } from "./consumer-runtime-replay.ts";
+import { assertSetupRuntimeRoot } from "./consumer-runtime-root.ts";
 import { createConsumerRuntimeOnlyInstaller } from "./consumer-runtime-transaction.ts";
+import {
+  assertConsumerSettingsPreflight,
+  consumerSettingsWritePaths,
+  preflightConsumerSettings,
+} from "./consumer-settings-preflight.ts";
+import { captureConsumerSetupFiles, restoreConsumerSetupFiles } from "./consumer-setup-snapshot.ts";
 import {
   assertConsumerRuntimePinMatches,
   createConsumerRuntimePin,
@@ -317,23 +317,47 @@ export interface SetupArgs {
 }
 
 /** Consumer-side composition for a verified, offline Pack Release runtime. */
-export async function installConsumerRuntimeRelease(
-  input: ConsumerRuntimeReleaseInstallInput,
-): Promise<ConsumerRuntimeReleaseInstallResult> {
-  const { document, receiptBytes, compiledEsmBytes } = verifySoloConsumerRuntimeRelease(input);
-  const consumerRoot = realpathSync.native(input.consumerRoot);
-  const runtimeRoot = join(consumerRoot, ".ut-tdd", "runtime");
-  const { release, generation } = document;
-  const attestation = consumerReleaseAttestation(document);
+function preflightConsumerRuntimeReleaseSettings(consumerRoot: string, setupDeps?: SetupDeps) {
+  preflightConsumerSettings({
+    repoRoot: consumerRoot,
+    readText: setupDeps?.readText,
+    readBytes: setupDeps?.readBytes,
+    rendered: setupDeps
+      ? renderArtifacts(
+          planSetup("0-A", { dryRun: false }),
+          setupDeps.templates ?? BUILTIN_GITHUB_TEMPLATES,
+        )
+      : undefined,
+    writePaths: canary7HookMigrationWritePaths(consumerRoot),
+    assertWritable: setupDeps?.assertWritable,
+  });
+}
+
+async function admitConsumerRuntimeRelease(
+  document: ReturnType<typeof verifySoloConsumerRuntimeRelease>["document"],
+) {
   const aggregateInput: ReleaseAggregateAdmissionInput = {
     repository: document.admission_input.aggregate_input.repository,
     channel: document.admission_input.aggregate_input.channel,
     finalTree: document.admission_input.aggregate_input.final_tree,
   };
   const aggregate = await admitReleaseAggregate(aggregateInput, {
-    attestChannel: async () => attestation,
+    attestChannel: async () => consumerReleaseAttestation(document),
   });
   if (!aggregate.ok) throw new Error(`consumer_runtime_release_aggregate_${aggregate.error}`);
+  return aggregate;
+}
+
+export async function installConsumerRuntimeRelease(
+  input: ConsumerRuntimeReleaseInstallInput,
+): Promise<ConsumerRuntimeReleaseInstallResult> {
+  const { document, receiptBytes, compiledEsmBytes } = verifySoloConsumerRuntimeRelease(input);
+  const consumerRoot = realpathSync.native(input.consumerRoot);
+  if (!input.expectedPin && !input.isLinkedWorktree)
+    preflightConsumerRuntimeReleaseSettings(consumerRoot, input.setupDeps?.());
+  const runtimeRoot = join(consumerRoot, ".ut-tdd", "runtime");
+  const { release, generation } = document;
+  const aggregate = await admitConsumerRuntimeRelease(document);
   assertConsumerRuntimePinMatches({
     expectedPin: input.expectedPin,
     releaseId: aggregate.plan.releaseId,
@@ -377,16 +401,22 @@ export async function installConsumerRuntimeRelease(
         previous.generation_id !== generation.generation_id
       )
         throw new Error("generation_receipt_mismatch");
-      const replay = { runtimeRoot, generationId: previous.generation_id, operationId };
-      ensureReplayForSetup(recordSchemaOptions(input), replay);
-      if (input.runtimeOnly) ensureConsumerRuntimeLauncher(consumerRoot);
-      let written: readonly string[] = [];
-      if (!input.expectedPin && !input.isLinkedWorktree) {
-        const migrated = replayCanary7ClaudeGuardMigration(consumerRoot);
-        written = [...new Set([...migrated, ...refreshFiles()])];
-      }
       const existingRuntime = cacheAlreadyInstalledRuntime(installed);
-      return written.length > 0 ? { ...existingRuntime, written } : existingRuntime;
+      return replayInstalledConsumerRuntime({
+        consumerRoot,
+        runtimeOnly: input.runtimeOnly === true,
+        expectedPin: input.expectedPin,
+        isLinkedWorktree: input.isLinkedWorktree,
+        ensureReplay: () =>
+          ensureReplayForSetup(recordSchemaOptions(input), {
+            runtimeRoot,
+            generationId: previous.generation_id,
+            operationId,
+          }),
+        ensureLauncher: () => ensureConsumerRuntimeLauncher(consumerRoot),
+        refreshFiles,
+        existingRuntime,
+      });
     }
     if ((input.expectedPin || input.isLinkedWorktree) && !input.updateWorktree)
       throw new Error("consumer_runtime_update_unsupported");
@@ -559,6 +589,8 @@ export interface SetupDeps {
   now: () => string;
   gh: GhRunner;
   readText: (path: string) => string | null;
+  readBytes?: (path: string) => Uint8Array | null;
+  assertWritable?: (path: string) => void;
   writeText: (path: string, content: string) => void;
   confirm: Confirm;
   isInteractive: boolean;
@@ -731,7 +763,20 @@ function mergeManagedBlock(existing: string | null, rendered: string): string | 
 /** U-SETUP-004: render setup artifacts and write unless dry-run. */
 export function emitSetup(plan: SetupPlan, templates: TemplateSet, deps: SetupDeps): string[] {
   const rendered = renderArtifacts(plan, templates);
-  if (plan.dryRun) return rendered.map((r) => r.path);
+  const settingsInput = {
+    repoRoot: deps.repoRoot,
+    readText: deps.readText,
+    readBytes: deps.readBytes,
+  };
+  const settingsWritePaths = consumerSettingsWritePaths({ ...settingsInput, rendered });
+  assertConsumerSettingsPreflight({
+    ...settingsInput,
+    writePaths: settingsWritePaths,
+    assertWritable: deps.assertWritable,
+  });
+  if (plan.dryRun) {
+    return rendered.map((r) => r.path);
+  }
   const written: string[] = [];
   for (const r of rendered) {
     const abs = join(deps.repoRoot, r.path);
@@ -750,7 +795,19 @@ export function emitSetup(plan: SetupPlan, templates: TemplateSet, deps: SetupDe
       // 無音の非対話環境 (CI runner / tool shell) で無限待ちになる)。非対話は既存保護 = skip が
       // 既定 (非破壊導入の invariant、PLAN-L7-361)。
       if (deps.isInteractive !== true || !deps.confirm(`${r.path} は既存です。上書きしますか？`)) {
-        const merged = mergeHarnessHooks(r.path, existing, r.content);
+        let sourceBytes: Uint8Array | null | undefined;
+        if (
+          r.path === join(".claude", "settings.json") ||
+          r.path === join(".codex", "hooks.json")
+        ) {
+          try {
+            sourceBytes = deps.readBytes?.(abs);
+          } catch {
+            throw new Error(`${r.path}: settings unreadable`);
+          }
+        }
+        const merge = sourceBytes ? mergeValidatedHarnessHooks : mergeHarnessHooks;
+        const merged = merge(r.path, existing, r.content);
         if (merged !== null) {
           deps.writeText(abs, merged);
           written.push(r.path);
@@ -825,17 +882,9 @@ export function applyBranchProtection(
 /**
  * U-SETUP-007: orchestration。phase = フラグ > confirm(recommend(detect)) > fallback(solo)。
  * 確定 → record → plan → emit → (apply は opt-in)。非対話+フラグ無し → 0-A。
- * invariant: --apply-branch-protection は対話のみ有効 (applyBranchProtection の precondition が保証)。
- * invariant: dryRun=true は副作用ゼロ (state 非書込・remote 非適用、branchProtection.reason="dry-run")。
+ * invariant: --apply-branch-protection は対話のみ。dryRun=true は副作用ゼロ。
  */
 export function runSetup(args: SetupArgs, deps: SetupDeps): SetupResult {
-  // Dry-run is side-effect free, including the identity bootstrap write.
-  const projectIdentity = args.dryRun ? undefined : deps.bootstrapProjectIdentity?.();
-  // Identity is a project binding input, not the owner of the rest of setup.
-  // A typed denial must be reported to the caller while the non-identity setup
-  // artifacts still follow their normal, non-destructive orchestration. This
-  // keeps remote-less local repositories usable without weakening identity
-  // read/create fail-close behavior.
   const scale = detectProjectScale(deps);
   let phase: SetupPhase;
   let decidedBy: SetupState["decidedBy"];
@@ -856,13 +905,25 @@ export function runSetup(args: SetupArgs, deps: SetupDeps): SetupResult {
     decidedBy = "fallback";
   }
 
-  // dry-run は副作用ゼロ契約 (CLI help「書き込まない」)。state 書込も remote 適用も行わない。
-  // emit は plan.dryRun で既に非書込だが、record/apply は dryRun を見ないため runSetup 側で封鎖する。
+  const planned = planSetup(phase, { teams: args.teams, dryRun: args.dryRun });
+  const rendered = renderArtifacts(planned, deps.templates);
+  const settingsInput = {
+    repoRoot: deps.repoRoot,
+    readText: deps.readText,
+    readBytes: deps.readBytes,
+  };
+  const settingsWritePaths = consumerSettingsWritePaths({ ...settingsInput, rendered });
+  assertConsumerSettingsPreflight({
+    ...settingsInput,
+    writePaths: settingsWritePaths,
+    assertWritable: deps.assertWritable,
+  });
+  const projectIdentity = args.dryRun ? undefined : deps.bootstrapProjectIdentity?.();
+
   if (!args.dryRun) {
     recordSetupState({ phase, decidedAt: deps.now(), decidedBy, signals: scale }, deps);
   }
   const newWorkflow = deps.readText(join(deps.repoRoot, CONSUMER_CI_WORKFLOW_PATH)) === null;
-  const planned = planSetup(phase, { teams: args.teams, dryRun: args.dryRun });
   const { plan, notices: removedNotices } = omitRemovedFiles(planned, deps, projectIdentity);
   const emitted = emitSetup(plan, deps.templates, deps);
   if (!args.dryRun && args.consumerCiPins)
@@ -915,12 +976,28 @@ export function runSetup(args: SetupArgs, deps: SetupDeps): SetupResult {
 /** Async composition root used when setup is supplied a sealed runtime input. */
 export async function runSetupAsync(args: SetupArgs, deps: SetupDeps): Promise<SetupResult> {
   if (!args.consumerRuntime || args.dryRun) return runSetup(args, deps);
+  const preflightPlan = planSetup(args.phase ?? "0-A", { teams: args.teams, dryRun: false });
+  const settingsInput = {
+    repoRoot: deps.repoRoot,
+    readText: deps.readText,
+    readBytes: deps.readBytes,
+  };
+  const preflightPaths = consumerSettingsWritePaths({
+    ...settingsInput,
+    rendered: renderArtifacts(preflightPlan, deps.templates),
+  });
+  assertConsumerSettingsPreflight({
+    ...settingsInput,
+    writePaths: preflightPaths,
+    assertWritable: deps.assertWritable,
+  });
   assertSetupRuntimeRoot(args.consumerRuntime.identity, deps.repoRoot);
-  const setupSnapshot = captureSetupFiles(deps.repoRoot);
+  const setupSnapshot = captureConsumerSetupFiles(
+    deps.repoRoot,
+    setupTargetPaths(),
+    readRegularFileSync,
+  );
   const runtimeSnapshot = captureRuntimeTree(args.consumerRuntime.identity.runtime_root);
-  // Admission and publication happen before setup emits any consumer files.
-  // A denied/failed runtime must not leave a seemingly-installed wrapper or
-  // setup state behind for the CLI to discover.
   try {
     const consumerRuntime = await installConsumerRuntimeFromSetup(args.consumerRuntime);
     if (!consumerRuntime.result.ok) throw consumerRuntimeInstallFailure(consumerRuntime.result);
@@ -931,7 +1008,7 @@ export async function runSetupAsync(args: SetupArgs, deps: SetupDeps): Promise<S
     let setupRestoreError: unknown;
     let runtimeRestoreError: unknown;
     try {
-      restoreSetupFiles(setupSnapshot);
+      restoreConsumerSetupFiles(setupSnapshot);
     } catch (restoreError) {
       setupRestoreError = restoreError;
     }
@@ -959,91 +1036,11 @@ const ensureConsumerRuntimeLauncher = consumerRuntimeOnly.ensureLauncher;
 const installConsumerRuntimeOnly = consumerRuntimeOnly.install;
 const updateConsumerRuntimeOnly = consumerRuntimeOnly.update;
 
-function assertSetupRuntimeRoot(identity: ConsumerNodeRuntimeIdentity, repoRoot: string): void {
-  const expectedRoot = resolve(repoRoot);
-  const expectedRuntime = resolve(expectedRoot, ".ut-tdd", "runtime");
-  if (
-    resolve(identity.consumer_root) !== expectedRoot ||
-    resolve(identity.runtime_root) !== expectedRuntime
-  )
-    throw new Error("consumer_runtime_external_path");
-  try {
-    const rootReal = realpathSync.native(expectedRoot);
-    const identityRootReal = realpathSync.native(identity.consumer_root);
-    if (rootReal !== identityRootReal) throw new Error("consumer_runtime_external_path");
-    if (existsSync(identity.runtime_root)) {
-      const runtimeReal = realpathSync.native(identity.runtime_root);
-      if (!containedReal(rootReal, runtimeReal)) throw new Error("consumer_runtime_external_path");
-    }
-  } catch (error) {
-    if (error instanceof Error && error.message === "consumer_runtime_external_path") throw error;
-    throw new Error("consumer_runtime_external_path");
-  }
-}
-
-function containedReal(parent: string, child: string): boolean {
-  const rel = relative(parent, child);
-  return rel !== "" && rel !== ".." && !rel.startsWith(`..${sep}`);
-}
-
-type SetupFileSnapshot = { readonly bytes: Buffer; readonly mode: number } | null;
-type SetupDirectorySnapshot = { readonly exists: boolean; readonly mode?: number };
-type SetupSnapshot = {
-  readonly files: ReadonlyMap<string, SetupFileSnapshot>;
-  readonly directories: ReadonlyMap<string, SetupDirectorySnapshot>;
-};
 function setupTargetPaths(): readonly string[] {
   const paths = new Set<string>([PROJECT_IDENTITY_PATH, STATE_PATH, GITIGNORE_PATH]);
   for (const phase of ["0-A", "0-B"] as const)
     for (const file of planSetup(phase, { dryRun: false }).files) paths.add(file.path);
   return [...paths];
-}
-
-function captureSetupFiles(repoRoot: string): SetupSnapshot {
-  const files = new Map<string, SetupFileSnapshot>();
-  const directories = new Map<string, SetupDirectorySnapshot>();
-  for (const relativePath of setupTargetPaths()) {
-    const path = resolve(repoRoot, relativePath);
-    const file = readRegularFileSync(path);
-    if (file.kind === "not-regular") throw new Error("consumer_runtime_setup_snapshot");
-    files.set(path, file.kind === "absent" ? null : { bytes: file.bytes, mode: file.mode });
-    let parent = dirname(path);
-    while (parent !== resolve(repoRoot) && parent !== dirname(parent)) {
-      if (!directories.has(parent)) {
-        if (!existsSync(parent)) directories.set(parent, { exists: false });
-        else {
-          const stat = statSync(parent);
-          if (!stat.isDirectory()) throw new Error("consumer_runtime_setup_snapshot");
-          directories.set(parent, { exists: true, mode: stat.mode & 0o777 });
-        }
-      }
-      parent = dirname(parent);
-    }
-  }
-  return { files, directories };
-}
-
-function restoreSetupFiles(snapshot: SetupSnapshot): void {
-  for (const [path, value] of snapshot.files) {
-    if (value === null) {
-      rmSync(path, { recursive: true, force: true });
-      continue;
-    }
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, value.bytes, { mode: value.mode });
-    chmodSync(path, value.mode);
-  }
-  for (const [path, value] of [...snapshot.directories.entries()].sort(
-    ([left], [right]) => right.length - left.length,
-  )) {
-    if (!value.exists) {
-      if (existsSync(path) && statSync(path).isDirectory() && readdirSync(path).length === 0)
-        rmSync(path, { recursive: false, force: true });
-      continue;
-    }
-    mkdirSync(path, { recursive: true });
-    chmodSync(path, value.mode ?? 0o755);
-  }
 }
 
 // ── node 実 deps (real I/O / gh / confirm / templates) ──────────────────────

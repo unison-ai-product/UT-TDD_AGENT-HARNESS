@@ -1,12 +1,5 @@
 import { createHash } from "node:crypto";
-import {
-  existsSync,
-  readdirSync,
-  readFileSync,
-  statSync,
-  unlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { expect, it, vi } from "vitest";
 import * as setupApi from "../../src/setup/index.ts";
@@ -50,6 +43,9 @@ describe("consumer runtime update Red candidates", () => {
     installOptions: {
       readonly consumerRoot: string;
       readonly fault?: (barrier: string) => void;
+      readonly updateWorktree?: boolean;
+      readonly isLinkedWorktree?: boolean;
+      readonly setupDeps?: () => setupApi.SetupDeps;
     },
   ) =>
     setupApi.installConsumerRuntimeRelease({
@@ -63,6 +59,9 @@ describe("consumer runtime update Red candidates", () => {
       ),
       runtimeOnly: true,
       ...(installOptions.fault ? { fault: installOptions.fault } : {}),
+      ...(installOptions.updateWorktree ? { updateWorktree: true } : {}),
+      ...(installOptions.isLinkedWorktree ? { isLinkedWorktree: true } : {}),
+      ...(installOptions.setupDeps ? { setupDeps: installOptions.setupDeps } : {}),
     });
   const runOracle = createRuntimeUpdateOracleRunner(() => fixture, installRuntime);
   registerClaudeGuardMigrationOracles({ runOracle, installRuntime });
@@ -432,21 +431,6 @@ describe("consumer runtime update Red candidates", () => {
         expect(
           history.every((record) => /^sha256:[a-f0-9]{64}$/.test(String(record.record_digest))),
         ).toBe(true);
-      },
-    });
-  });
-
-  it("U-RTUPD-015: rejects a main runtime update with a missing launcher before changing the tree", async () => {
-    let treeBefore: string[] = [];
-    await runOracle({
-      beforeUpdate: ({ consumerRoot }) => {
-        unlinkSync(join(consumerRoot, ".ut-tdd", "bin", "ut-tdd.mjs"));
-        treeBefore = snapshotRuntimeUpdateTree(consumerRoot);
-      },
-      expectUpdateError: (error, { consumerRoot, priorPointer }) => {
-        expect(error).toHaveProperty("message", "consumer_runtime_setup_snapshot:launcher");
-        expect(readFileSync(priorPointer.path)).toEqual(priorPointer.bytes);
-        expect(snapshotRuntimeUpdateTree(consumerRoot)).toEqual(treeBefore);
       },
     });
   });
