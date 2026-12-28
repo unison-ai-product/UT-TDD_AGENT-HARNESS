@@ -309,9 +309,12 @@ describe("source checkout hook registration", () => {
     const shellWrapperFixture = claudeSourceConfig(["session-summary"]);
     const shellWrapperEntry = claudeWrapper("session-summary");
     const shellWrapperHook = shellWrapperEntry.hooks[0];
-    shellWrapperHook.command = `node ${shellWrapperHook.args.join(" ")}`;
-    delete shellWrapperHook.args;
-    shellWrapperFixture.hooks[summaryDuty.event]?.push(shellWrapperEntry);
+    const { args: shellWrapperArgs, ...shellSerializedWrapperHook } = shellWrapperHook;
+    shellSerializedWrapperHook.command = `node ${shellWrapperArgs.join(" ")}`;
+    shellWrapperFixture.hooks[summaryDuty.event]?.push({
+      ...shellWrapperEntry,
+      hooks: [shellSerializedWrapperHook],
+    });
     const shellWrapperRepair = createFixture({
       source: true,
       existing: {
