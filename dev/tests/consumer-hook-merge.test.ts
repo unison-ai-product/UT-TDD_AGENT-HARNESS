@@ -28,7 +28,11 @@ function setup(existing: Record<string, string>) {
 describe("B09: existing hook settings", () => {
   it("U-RTUPD-016: strips a UTF-8 BOM when merging a valid consumer hook settings file", () => {
     const existing = '\uFEFF{"permissions":{"allow":["テスト"]}}';
-    const merged = mergeHarnessHooks(claudePath, existing, JSON.stringify({ hooks: { Stop: [] } }));
+    const merged = mergeHarnessHooks(
+      claudePath,
+      existing,
+      JSON.stringify({ hooks: { Stop: [{ hooks: [{ command: "node" }] }] } }),
+    );
     expect(merged).not.toBeNull();
     expect(merged?.startsWith("\uFEFF")).toBe(false);
     expect(JSON.parse(merged ?? "{}").permissions.allow).toEqual(["テスト"]);
@@ -52,8 +56,10 @@ describe("B09: existing hook settings", () => {
 
   it("U-RTUPD-016: rejects invalid UTF-8 bytes before writing either settings file", () => {
     const deps = mockDeps({ templates: BUILTIN_GITHUB_TEMPLATES });
-    const invalid = `{"env":{"NOTE":"${Buffer.from([0x83, 0x65]).toString("utf8")}"}}`;
+    const invalid = '{"env":{"NOTE":"fake"}}';
     deps.files.set(join("/repo", claudePath), invalid);
+    deps.readBytes = (path) =>
+      path.endsWith(claudePath) ? Buffer.from([0x7b, 0x22, 0xff, 0x7d]) : null;
     deps.files.set(join("/repo", codexPath), JSON.stringify({}));
     const before = new Map(deps.files);
     expect(() => emitSetup(planSetup("0-A", { dryRun: false }), deps.templates, deps)).toThrow();
@@ -67,6 +73,16 @@ describe("B09: existing hook settings", () => {
         path.endsWith("settings.json") ? text : null,
       ),
     ).not.toThrow();
+    expect(
+      mergeHarnessHooks(claudePath, text, JSON.stringify({ hooks: { Stop: [{ hooks: [] }] } })),
+    ).not.toBeNull();
+  });
+
+  it("refuses replacement characters when the source bytes were not validated", () => {
+    const existing = JSON.stringify({ env: { NOTE: "valid � text" } });
+    expect(
+      mergeHarnessHooks(claudePath, existing, JSON.stringify({ hooks: { Stop: [{ hooks: [] }] } })),
+    ).toBeNull();
   });
 
   it("U-RTUPD-020: preflights both settings before writing either file", () => {
