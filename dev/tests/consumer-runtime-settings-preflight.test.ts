@@ -241,7 +241,60 @@ describe("consumer runtime settings preflight", () => {
     }
   });
 
-  it("update rejects an unwritable missing generated Codex settings file before publish", async () => {
+  it("U-RTUPD-018: update JSON diagnostics do not expose the settings body", async () => {
+    const marker = "FAKE_SECRET_MARKER_RTUPD_018";
+    let treeBefore: string[] = [];
+    await runOracle({
+      beforeUpdate: ({ consumerRoot }) => {
+        const settings = join(consumerRoot, ".claude", "settings.json");
+        mkdirSync(dirname(settings), { recursive: true });
+        writeFileSync(settings, `{"note":"${marker}",}`, "utf8");
+        treeBefore = snapshotRuntimeUpdateTree(consumerRoot);
+      },
+      installUpdate: (nextFixture, { consumerRoot }) =>
+        installRuntime(nextFixture, {
+          consumerRoot,
+          setupDeps: () => setupApi.nodeSetupDeps(realpathSync.native(consumerRoot)),
+        }),
+      expectUpdateError: (error, { consumerRoot, priorPointer }) => {
+        const message = String(error);
+        expect(message).toContain(`${join(".claude", "settings.json")}: invalid JSON`);
+        expect(message).not.toContain(marker);
+        expect(readFileSync(priorPointer.path)).toEqual(priorPointer.bytes);
+        expect(snapshotRuntimeUpdateTree(consumerRoot)).toEqual(treeBefore);
+      },
+    });
+  });
+
+  it("U-RTUPD-019: update checks root, hooks, and consumer event schemas", async () => {
+    for (const [text, reason] of [
+      ["[]", "expected JSON object"],
+      ['{"hooks":[]} ', "hooks must be an object"],
+      ['{"hooks":{"CustomEvent":{"command":"echo"}}}', "hooks event value must be an array"],
+    ] as const) {
+      let treeBefore: string[] = [];
+      await runOracle({
+        beforeUpdate: ({ consumerRoot }) => {
+          const settings = join(consumerRoot, ".claude", "settings.json");
+          mkdirSync(dirname(settings), { recursive: true });
+          writeFileSync(settings, text, "utf8");
+          treeBefore = snapshotRuntimeUpdateTree(consumerRoot);
+        },
+        installUpdate: (nextFixture, { consumerRoot }) =>
+          installRuntime(nextFixture, {
+            consumerRoot,
+            setupDeps: () => setupApi.nodeSetupDeps(realpathSync.native(consumerRoot)),
+          }),
+        expectUpdateError: (error, { consumerRoot, priorPointer }) => {
+          expect(String(error)).toContain(`${join(".claude", "settings.json")}: ${reason}`);
+          expect(readFileSync(priorPointer.path)).toEqual(priorPointer.bytes);
+          expect(snapshotRuntimeUpdateTree(consumerRoot)).toEqual(treeBefore);
+        },
+      });
+    }
+  });
+
+  it("U-RTUPD-020: update rejects an unwritable generated settings target before publish", async () => {
     let treeBefore = [] as string[];
     await runOracle({
       beforeUpdate: ({ consumerRoot }) => {
