@@ -68,7 +68,7 @@ describe("B09: existing hook settings", () => {
       '\uFEFF{"hooks":{"Stop":[{"command":"node .ut-tdd/bin/ut-tdd.mjs"}]},"other":"keep"}';
     const stripped = mergeHarnessHooks(claudePath, alreadyInstalled, JSON.stringify({ hooks: {} }));
     expect(stripped).toBe(alreadyInstalled.slice(1));
-    const validReplacement = JSON.stringify({ env: { NOTE: "valid � text" } });
+    const validReplacement = JSON.stringify({ env: { NOTE: "valid \uFFFD text" } });
     expect(() =>
       assertSettingsPreflight({
         repoRoot: "/repo",
@@ -115,7 +115,7 @@ describe("B09: existing hook settings", () => {
   });
 
   it("does not treat text fallback as byte-validated when readBytes returns null", () => {
-    const text = JSON.stringify({ env: { NOTE: "valid � text" } });
+    const text = JSON.stringify({ env: { NOTE: "valid \uFFFD text" } });
     expect(
       consumerSettingsWritePaths({
         repoRoot: "/repo",
@@ -229,7 +229,7 @@ describe("B09: existing hook settings", () => {
   });
 
   it("U-RTUPD-016: accepts a valid literal replacement character", () => {
-    const text = JSON.stringify({ env: { NOTE: "valid � text" } });
+    const text = JSON.stringify({ env: { NOTE: "valid \uFFFD text" } });
     expect(() =>
       assertSettingsPreflight({
         repoRoot: "/repo",
@@ -247,7 +247,7 @@ describe("B09: existing hook settings", () => {
   });
 
   it("refuses replacement characters when the source bytes were not validated", () => {
-    const existing = JSON.stringify({ env: { NOTE: "valid � text" } });
+    const existing = JSON.stringify({ env: { NOTE: "valid \uFFFD text" } });
     expect(
       mergeHarnessHooks(claudePath, existing, JSON.stringify({ hooks: { Stop: [{ hooks: [] }] } })),
     ).toBeNull();
