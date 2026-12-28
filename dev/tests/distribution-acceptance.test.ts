@@ -305,7 +305,7 @@ describe("clean distribution local acceptance smoke", () => {
   });
 
   it("PLAN-L7-413 D-3: deletion paths are staged by generated Pack commands", () => {
-    const commands = gitAddPathspecCommands("C:/pack", ["README.md"], ["obsolete.txt"]);
+    const commands = gitAddPathspecCommands("C:/pack", ["a"], { removedPaths: ["obsolete.txt"] });
     expect(commands.join("\n")).toContain('git -C C:/pack rm --ignore-unmatch -- "obsolete.txt"');
   });
 

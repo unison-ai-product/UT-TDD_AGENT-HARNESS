@@ -180,7 +180,10 @@ export function packStageSteps(input: {
     executablePaths,
     nextCommands: [
       `${git} status --short`,
-      ...gitAddPathspecCommands(input.repoDir, input.addPaths, input.removedPaths, executablePaths),
+      ...gitAddPathspecCommands(input.repoDir, input.addPaths, {
+        removedPaths: input.removedPaths,
+        executablePaths,
+      }),
       `${git} commit -m "chore: sync clean pack ${input.tag}"`,
       `${git} push origin ${input.branch ?? "main"}`,
     ],

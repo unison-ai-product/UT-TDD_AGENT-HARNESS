@@ -269,8 +269,7 @@ function shellQuotePath(path: string): string {
 export function gitAddPathspecCommands(
   repoDir: string,
   artifactPaths: readonly string[],
-  removedPaths: readonly string[] = [],
-  executablePaths: readonly string[] = [],
+  extra: { removedPaths?: readonly string[]; executablePaths?: readonly string[] } = {},
 ): string[] {
   const commands: string[] = [];
   const chunkSize = 80;
@@ -284,8 +283,8 @@ export function gitAddPathspecCommands(
     }
   };
   addCommands("add", artifactPaths);
-  addCommands("update-index --chmod=+x", executablePaths);
-  addCommands("rm --ignore-unmatch", removedPaths);
+  addCommands("update-index --chmod=+x", extra.executablePaths ?? []);
+  addCommands("rm --ignore-unmatch", extra.removedPaths ?? []);
   return commands;
 }
 
