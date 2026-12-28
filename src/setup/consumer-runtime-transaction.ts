@@ -10,10 +10,9 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { TextDecoder } from "node:util";
 import { dirname, join } from "node:path";
+import { TextDecoder } from "node:util";
 import { migrateCanary7Hooks } from "./consumer-claude-guard-migration.ts";
-import { assertConsumerSettingsPreflight } from "./consumer-settings-preflight.ts";
 import {
   type ConsumerNodeRuntimeIdentity,
   renderConsumerNodeWrapper,
@@ -27,6 +26,7 @@ import {
   consumerRuntimeInstallFailure,
   isConsumerRuntimeUntouched,
 } from "./consumer-runtime-failure.ts";
+import { assertConsumerSettingsPreflight } from "./consumer-settings-preflight.ts";
 
 export const COMMIT_UPDATED_FILES_NOTICE =
   "上のファイルを新しい版に合わせて更新しました。確認して commit してください (commit しないと CI の差分検査で止まります)。";
