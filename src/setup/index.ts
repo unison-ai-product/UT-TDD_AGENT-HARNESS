@@ -35,7 +35,7 @@ import {
   installConsumerNodeRuntimeOnFilesystem,
   renderConsumerNodeWrapper,
 } from "./consumer-node-runtime.ts";
-import { omitRemovedFiles } from "./consumer-removed-files.ts";
+import { omitRemovedFiles, omitSourceConsumerFiles } from "./consumer-removed-files.ts";
 import type {
   ConsumerRuntimeReleaseInstallInput,
   ConsumerRuntimeReleaseInstallResult,
@@ -58,7 +58,7 @@ import {
 import { replayInstalledConsumerRuntime } from "./consumer-runtime-replay.ts";
 import { assertSetupRuntimeRoot } from "./consumer-runtime-root.ts";
 import { createConsumerRuntimeOnlyInstaller } from "./consumer-runtime-transaction.ts";
-import { emitRenderedSetup } from "./consumer-settings-emission.ts";
+import { emitRenderedSetup, writeSkillAssets } from "./consumer-settings-emission.ts";
 import {
   assertConsumerSettingsPreflight,
   consumerSettingsWritePaths,
@@ -241,12 +241,7 @@ export {
   selectRollbackCandidate,
 } from "./release-promotion-rollback-gate.ts";
 
-import { type EnsureHooksPathResult, isHarnessSourceCheckout } from "../git/hooks-path.ts";
-import {
-  embeddedSkillAssets,
-  ensureRuntimeStateIgnored,
-  materializeSkillAssets,
-} from "../shared/embedded-skills.ts";
+import type { EnsureHooksPathResult } from "../git/hooks-path.ts";
 import { readRegularFileSync } from "../shared/fs.ts";
 import { isConsumerRuntimeUntouched } from "./consumer-runtime-failure.ts";
 import { readActiveConsumerRuntime } from "./consumer-runtime-recovery.ts";
@@ -602,21 +597,7 @@ export interface SetupDeps {
 const CODEOWNERS_TARGET = join(".github", "CODEOWNERS");
 const STATE_PATH = join(".ut-tdd", "state", "setup.json");
 const GITIGNORE_PATH = ".gitignore";
-const SOURCE_IGNORED_CONSUMER_FILES = new Set([
-  "commitlint.config.cjs",
-  join(".github", "workflows", "escalation-stale.yml"),
-  join(".github", "ISSUE_TEMPLATE", "add-feature.md"),
-  join(".github", "ISSUE_TEMPLATE", "recovery.md"),
-]);
 const BP_SCRIPT = join("scripts", "setup-branch-protection.sh");
-
-function sourceAwareSetupPlan(plan: SetupPlan, repoRoot: string): SetupPlan {
-  if (!isHarnessSourceCheckout(repoRoot)) return plan;
-  return {
-    ...plan,
-    files: plan.files.filter((file) => !SOURCE_IGNORED_CONSUMER_FILES.has(file.path)),
-  };
-}
 
 /**
  * U-SETUP-001: gh で owner 種別 / collaborator 数 / 既存 protection を読む。**never throws**。
@@ -760,23 +741,13 @@ export function emitSetup(plan: SetupPlan, templates: TemplateSet, deps: SetupDe
 }
 
 /** skill assets を書き、`.gitignore` の管理範囲を更新する。`.gitignore` を書いたら true。 */
-function writeSkillAssets(deps: SetupDeps): boolean {
-  materializeSkillAssets(deps.repoRoot, embeddedSkillAssets());
-  const path = join(deps.repoRoot, GITIGNORE_PATH);
-  const existing = deps.readText(path);
-  const next = ensureRuntimeStateIgnored(existing, deps.repoRoot);
-  if (next === existing) return false;
-  deps.writeText(path, next);
-  return true;
-}
-
 /**
  * 版上げ後に、同じ版の CI が新しい checkout で行う setup と同じ生成物を main root にも書く。
  * 利用者のファイルは非対話の setup と同じ規則で残す (管理ブロックの中と、無いファイルだけを書く)。
  */
 function refreshGeneratedFiles(deps: SetupDeps, ciPins: ConsumerCiPins): string[] {
   const newWorkflow = deps.readText(join(deps.repoRoot, CONSUMER_CI_WORKFLOW_PATH)) === null;
-  const plan = sourceAwareSetupPlan(planSetup("0-A", { dryRun: false }), deps.repoRoot);
+  const plan = omitSourceConsumerFiles(planSetup("0-A", { dryRun: false }), deps.repoRoot);
   const written = emitSetup(plan, deps.templates, {
     ...deps,
     isInteractive: false,
@@ -844,7 +815,7 @@ export function runSetup(args: SetupArgs, deps: SetupDeps): SetupResult {
     decidedBy = "fallback";
   }
 
-  const planned = sourceAwareSetupPlan(
+  const planned = omitSourceConsumerFiles(
     planSetup(phase, { teams: args.teams, dryRun: args.dryRun }),
     deps.repoRoot,
   );

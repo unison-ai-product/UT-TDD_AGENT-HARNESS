@@ -1,4 +1,9 @@
 import { join } from "node:path";
+import {
+  embeddedSkillAssets,
+  ensureRuntimeStateIgnored,
+  materializeSkillAssets,
+} from "../shared/embedded-skills.ts";
 import { preserveConsumerCiPins } from "./consumer-ci-pins.ts";
 import {
   assertConsumerSettingsPreflight,
@@ -95,4 +100,16 @@ export function emitRenderedSetup(
     written.push(file.path);
   }
   return written;
+}
+
+export function writeSkillAssets(
+  deps: Pick<ConsumerSettingsEmissionDeps, "repoRoot" | "readText" | "writeText">,
+): boolean {
+  materializeSkillAssets(deps.repoRoot, embeddedSkillAssets());
+  const path = join(deps.repoRoot, ".gitignore");
+  const existing = deps.readText(path);
+  const next = ensureRuntimeStateIgnored(existing, deps.repoRoot);
+  if (next === existing) return false;
+  deps.writeText(path, next);
+  return true;
 }
