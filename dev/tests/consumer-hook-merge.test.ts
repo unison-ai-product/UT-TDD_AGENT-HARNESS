@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -129,6 +129,30 @@ describe("B09: existing hook settings", () => {
       mkdirSync(join(root, claudePath), { recursive: true });
       expect(() => deps.assertWritable?.(join(root, claudePath))).toThrow();
       expect(existsSync(join(root, claudePath))).toBe(true);
+    } finally {
+      removeTestTree(root);
+    }
+  });
+
+  it("uses real nodeSetupDeps for append, BOM cleanup, and CP932 refusal", () => {
+    const root = mkdtempSync(join(tmpdir(), "ut-real-settings-"));
+    try {
+      const deps = { ...nodeSetupDeps(root), templates: BUILTIN_GITHUB_TEMPLATES };
+      mkdirSync(join(root, ".claude"), { recursive: true });
+      const settings = join(root, claudePath);
+      writeFileSync(settings, '{"permissions":{"allow":["npm test"]}}\n', "utf8");
+      emitSetup(planSetup("0-A", { dryRun: false }), deps.templates, deps);
+      expect(JSON.parse(readFileSync(settings, "utf8")).hooks).toBeDefined();
+
+      writeFileSync(settings, '\uFEFF{"env":{"NOTE":"keep"}}\n', "utf8");
+      emitSetup(planSetup("0-A", { dryRun: false }), deps.templates, deps);
+      expect(readFileSync(settings).subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf]))).toBe(false);
+      expect(JSON.parse(readFileSync(settings, "utf8")).env.NOTE).toBe("keep");
+
+      const cp932 = Buffer.from([0x7b, 0x22, 0x6e, 0x22, 0x3a, 0x22, 0x83, 0x65, 0x83, 0x58, 0x7d]);
+      writeFileSync(settings, cp932);
+      expect(() => emitSetup(planSetup("0-A", { dryRun: false }), deps.templates, deps)).toThrow("settings.json: invalid UTF-8");
+      expect(readFileSync(settings)).toEqual(cp932);
     } finally {
       removeTestTree(root);
     }

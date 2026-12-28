@@ -318,10 +318,21 @@ export async function installConsumerRuntimeRelease(
 ): Promise<ConsumerRuntimeReleaseInstallResult> {
   const { document, receiptBytes, compiledEsmBytes } = verifySoloConsumerRuntimeRelease(input);
   const consumerRoot = realpathSync.native(input.consumerRoot);
+  const setupDeps = input.setupDeps?.();
+  const setupPlan = planSetup("0-A", { dryRun: false });
+  const setupSettings = consumerSettingsWritePaths(
+    consumerRoot,
+    renderArtifacts(setupPlan, setupDeps?.templates ?? BUILTIN_GITHUB_TEMPLATES),
+    (path) => (existsSync(path) ? readFileSync(path, "utf8") : null),
+  );
   assertConsumerSettingsPreflight(
     consumerRoot,
     (path) => (existsSync(path) ? readFileSync(path, "utf8") : null),
     (path) => (existsSync(path) ? readFileSync(path) : null),
+    {
+      writePaths: input.updateWorktree || input.isLinkedWorktree ? [] : setupSettings,
+      assertWritable: setupDeps?.assertWritable,
+    },
   );
   const runtimeRoot = join(consumerRoot, ".ut-tdd", "runtime");
   const { release, generation } = document;

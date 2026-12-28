@@ -93,7 +93,7 @@ export function nodeSetupDeps(repoRoot: string): SetupDeps {
     readText: (p) => (existsSync(p) ? readFileSync(p, "utf8") : null),
     readBytes: (p) => (existsSync(p) ? readFileSync(p) : null),
     assertWritable: (path) => {
-      let current = path;
+      let current = dirname(path);
       while (!existsSync(current)) {
         const parent = dirname(current);
         if (parent === current || !parent.startsWith(resolve(repoRoot))) break;
@@ -106,8 +106,12 @@ export function nodeSetupDeps(repoRoot: string): SetupDeps {
         if (!stat.isFile() || stat.isSymbolicLink())
           throw new Error(`${relative(repoRoot, path)}: settings target is not a regular file`);
       }
-      accessSync(current, constants.W_OK);
-      if (existsSync(path)) accessSync(path, constants.W_OK);
+      try {
+        accessSync(current, constants.W_OK);
+        if (existsSync(path)) accessSync(path, constants.W_OK);
+      } catch {
+        throw new Error(`${relative(repoRoot, path)}: settings not writable`);
+      }
     },
     writeText: (p, c) => {
       ensureDir(dirname(p), { recursive: true });

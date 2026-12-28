@@ -42,9 +42,9 @@ export function assertConsumerSettingsPreflight(
 ): void {
   for (const relativePath of paths) {
     const path = join(repoRoot, relativePath);
+    if (options.writePaths?.includes(relativePath)) options.assertWritable?.(path);
     let source = readText(path);
     const bytes = readBytes?.(path);
-    if (options.writePaths?.includes(relativePath)) options.assertWritable?.(path);
     if (bytes !== null && bytes !== undefined) {
       try {
         source = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
