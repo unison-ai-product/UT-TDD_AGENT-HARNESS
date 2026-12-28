@@ -17,6 +17,7 @@ import {
 import {
   assertConsumerSettingsPreflight,
   assertConsumerSettingsTargetWritable,
+  consumerSettingsWritePaths,
 } from "../../src/setup/consumer-settings-preflight.ts";
 import { emitSetup, planSetup, runSetup } from "../../src/setup/index.ts";
 import { nodeSetupDeps } from "../../src/setup/node-setup-deps.ts";
@@ -83,6 +84,34 @@ describe("B09: existing hook settings", () => {
         JSON.stringify({ hooks: { Stop: [{ hooks: [] }] } }),
       ),
     ).not.toBeNull();
+  });
+
+  it("plans BOM cleanup for installed hooks and rejects it when the target is read-only", () => {
+    const existing = Buffer.from(
+      '\uFEFF{"hooks":{"Stop":[{"command":"node .ut-tdd/bin/ut-tdd.mjs"}]}}',
+      "utf8",
+    );
+    const readText = () => existing.toString("utf8");
+    const rendered = [{ path: claudePath, content: JSON.stringify({ hooks: {} }) }];
+    expect(
+      consumerSettingsWritePaths({
+        repoRoot: "/repo",
+        rendered,
+        readText,
+        readBytes: () => existing,
+      }),
+    ).toEqual([claudePath]);
+    expect(() =>
+      assertSettingsPreflight({
+        repoRoot: "/repo",
+        readText,
+        readBytes: () => existing,
+        writePaths: [claudePath],
+        assertWritable: () => {
+          throw new Error(`${claudePath}: settings not writable`);
+        },
+      }),
+    ).toThrow(`${claudePath}: settings not writable`);
   });
 
   it("U-RTUPD-018: setup reports invalid JSON without exposing its contents", () => {
