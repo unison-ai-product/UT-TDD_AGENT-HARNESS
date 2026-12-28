@@ -16,13 +16,14 @@ issue: 930
 
 > **改訂 2026-12-04 (#481)**: §5 と §8 の「rollback は pointer を旧 generation へ戻す」を、`consumer-runtime-rollback.md` の戻し方 (戻り先と同じ generation identity の新しい bundle を `operation_kind = "rollback"` で作り、本書の切り替えの方式でその bundle へ切り替える) に合わせて改めた。理由: 旧 bundle の directory へ pointer を付け替えると、active な history の tip が古い record へ戻り、update と rollback の record が active な鎖から消える (#481「receipt は append-only」)。本書の切り替えの方式・失敗時の挙動・oracle は変えない。
 
-## 1. 目的
+<a id="1-目的"></a>
+## 1–2. 目的と範囲
 
 現状、consumer が runtime の別の版を入れようとすると `consumer_runtime_update_unsupported` で拒否される (`src/setup/index.ts:524` / `:534` / `:548`)。版上げの経路が無いため、Pack の新しい版へ移れない。本書は、main の consumer root で、手元の Release asset と外部 anchor を使って `setup` を流し直すと、digest 検証の後に active pointer が新 generation へ切り替わる契約を凍結する。#481 (自動化) の土台として、旧 generation の bundle は消さずに残す。
 
 経緯: 2026-10-13 に PO 判断で中断され、2026-11-26 に PO が版上げ自動化の順番 #930 → #481 → #1792 を承認して再開した (#930 の control コメント、2026-11-26 20:35)。
 
-## 2. 範囲
+<a id="2-範囲"></a>
 
 - **対象**: consumer の **main root** (linked worktree ではない root) の `setup --solo --consumer-runtime-release <dir> --expected-consumer-digest <digest>` の再実行。入力は従来どおりオフラインの Release directory と外部 anchor だけである。
 - **対象外**: §8 の #481 の項目、linked worktree への版上げ (§6)。ネットワーク取得はしない。
