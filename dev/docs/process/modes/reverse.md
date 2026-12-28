@@ -137,7 +137,7 @@ Reverse は ① だけ Forward に渡して終わりではない。**routing 先
 | Retrofit | 前段 (Retrofit の影響評価) | Retrofit が依存更新の影響評価を要するとき `upgrade` type で前段起動される (retrofit.md §6 の reciprocal)。R4 routing で Retrofit の移行計画ステップへ戻す |
 | drift signal | 自動起動 | `drift` (schema/contract) を検出したら detection-routing 経由で自動起動 |
 
-Reverse の phase は Reverse Issue の `workflow_phase` と既存の各 phase skill で進める。専用 `ut-tdd reverse` CLI は案内しない。導入先では R0-R4 evidence を通常の追跡対象 `docs/reverse/<issue-number>/` に保存し、対象 Issue からリンクする。ハーネス本体では `src/schema/file-placement-table.ts` の TPR-079 と placement guard の配置規則に従い、`dev/docs/process/modes/reverse/evidence/<issue-number>/` に保存する。正本 skill は source repo の `product/parts/skills/reverse-*.md` に置き、distribution は README の配布規則に従い Pack root `skills/` へ同期する。
+Reverse workflow は Reverse Issue の `workflow_phase` と既存の各 phase skill に従って進める。導入先では R0-R4 evidence を通常の追跡対象 `docs/reverse/<issue-number>/` に保存し、対象 Issue からリンクする。ハーネス本体では `src/schema/file-placement-table.ts` の TPR-079 と placement guard の配置規則に従い、`dev/docs/process/modes/reverse/evidence/<issue-number>/` に保存する。正本 skill は source repo の `product/parts/skills/reverse-*.md` に置き、distribution は README の配布規則に従い Pack root `skills/` へ同期する。
 
 ---
 
