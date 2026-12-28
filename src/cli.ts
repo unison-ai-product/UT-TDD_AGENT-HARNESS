@@ -97,6 +97,7 @@ import { emitGuardWithRedTeam } from "./redteam/guard-output.ts";
 import { writeVModelTemplates } from "./setup/vmodel-template-writer.ts";
 import { resolveLogicalRootDoc } from "./shared/dual-root-docs.ts";
 import { materializeSkillAssets } from "./shared/embedded-skills.ts";
+import { registerClaudeWakeForSessionStart } from "./cli/claude-session-start-wake.ts";
 
 export { collectFinalRetirementFindings };
 
@@ -311,7 +312,10 @@ function resolveTaskText(opts: { task?: string; taskFile?: string }): string | n
   return opts.task ?? null;
 }
 
-function readHookInput(defaultEvent: string, sessionId?: string): SessionHookInput {
+function readHookInput(
+  defaultEvent: string,
+  sessionId?: string,
+): { input: SessionHookInput; hookSessionId?: string } {
   const raw = process.stdin.isTTY ? "" : readStdin();
   const normalized = raw.replace(/^\uFEFF/, "").trim();
   let parsed: SessionHookInput = {};
@@ -322,10 +326,14 @@ function readHookInput(defaultEvent: string, sessionId?: string): SessionHookInp
       parsed = {};
     }
   }
+  const hookSessionId = typeof parsed.session_id === "string" ? parsed.session_id : undefined;
   return {
-    ...parsed,
-    hook_event_name: parsed.hook_event_name ?? defaultEvent,
-    session_id: sessionId ?? parsed.session_id ?? "ut-tdd-cli",
+    input: {
+      ...parsed,
+      hook_event_name: parsed.hook_event_name ?? defaultEvent,
+      session_id: sessionId ?? hookSessionId ?? "ut-tdd-cli",
+    },
+    hookSessionId,
   };
 }
 
@@ -1034,10 +1042,13 @@ session
   .description("record SessionStart through the shared session-log core")
   .option("--session <id>", SESSION_OPTION_DESCRIPTION)
   .action((opts: { session?: string }) => {
-    const input = readHookInput(HOOK_EVENT_SESSION_START, opts.session);
+    const { input, hookSessionId } = readHookInput(HOOK_EVENT_SESSION_START, opts.session);
     const repoRoot = requireRuntimeRepoRoot();
     const deps = nodeDeps(repoRoot, gitHead);
     dispatch(input, deps, HOOK_EVENT_SESSION_START);
+    if (input.hook_event_name === HOOK_EVENT_SESSION_START && hookSessionId) {
+      registerClaudeWakeForSessionStart(repoRoot, hookSessionId, input.source);
+    }
     runSessionStartSideEffects({ repoRoot, input, deps });
     sessionStartRoadmapNext(repoRoot);
     process.stdout.write(codexLaneNoticeForHook(repoRoot, HOOK_EVENT_SESSION_START, input));
@@ -1049,7 +1060,7 @@ session
   .description("record session end and surface handover bypass warnings")
   .option("--session <id>", SESSION_OPTION_DESCRIPTION)
   .action((opts: { session?: string }) => {
-    const input = readHookInput("Stop", opts.session);
+    const { input } = readHookInput("Stop", opts.session);
     const repoRoot = requireRuntimeRepoRoot();
     dispatch(input, nodeDeps(repoRoot, gitHead), "Stop");
     writeHandoverWarnings();
@@ -1104,7 +1115,7 @@ hook
   .description("wait for a HARNESS memory notification and rewake an idle Claude session")
   .action(async () => {
     if (!isClaudeMemoryWakeTarget(process.env)) return;
-    const input = readHookInput("Stop");
+    const { input } = readHookInput("Stop");
     const repoRoot = requireRuntimeRepoRoot({ allowCwdFallback: true });
     const result = await waitForClaudeMemory({
       repoRoot,
@@ -1138,7 +1149,7 @@ hook
       command?: string;
       outcome?: "ok" | "error";
     }) => {
-      const input = readHookInput("PostToolUse", opts.session);
+      const { input } = readHookInput("PostToolUse", opts.session);
       const repoRoot = requireRuntimeRepoRoot({ allowCwdFallback: true });
       const postInput = createPostToolUseInput(input, opts);
       dispatch(postInput, nodeDeps(repoRoot, gitHead), "PostToolUse");
