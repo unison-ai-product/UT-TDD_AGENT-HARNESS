@@ -4,7 +4,7 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: dev/docs/design/harness/L6-function-design/code-size-gate.md
-status: confirmed
+status: draft
 updated: 2026-10-26
 issue: 1310
 ---
@@ -24,6 +24,7 @@ issue: 1310
 
 - `classifyCodeFile` / `measureCodeFile` / `analyzeCodeSize` の行は、path と内容の組、baseline、比較元 baseline、merge-base の実測、rename の列を直接渡す純粋関数の入力で作る。実 repo のファイルは読まない (016 と 017 を除く)。
 - 行数の境界は、`"const a = 1;\n".repeat(n)` のような生成した内容で作る。関数の行数の境界は、本体に `x++;` を n 行持つ関数を生成して作る。1 行の差で結果が変わる境界値を各上限で使う。
+- 関数の「本体 n 行」は、`measureCodeFile` が使う `bodyLineCount` (`src/lint/code-size.ts`) の数え方で定める (L6 §3 と同じ)。本体はブロックなら両端の括弧を除いた中、式なら式全体とし、その中でトークンを 1 個以上含む行の数を数える。同じ行は 1 回だけ数える。空行、コメントだけの行、本体の閉じ括弧だけの行は数えない。入れ子の関数や callback の行は外側の関数の行に含める (003 (e) の `const cb = () => {` と `};` の 2 行もそこに含まれる)。このため、1 行に `x++;` を 1 つずつ置いた本体の行数は、`x++;` の行数と一致する。「本体 121 行」は、`x++;` を 121 行並べ、コメントも空行も入れない本体を指す。
 - 1 つの行は規則を 1 本だけ殺すように、入力の書き方を 1 つだけ変える。
 - 015 は temp directory に実 git repository を作り、比較元の取得・merge-base の実測・rename の検出だけを確かめる。
 - 016 と 017 は実 repo を読むので、`test-repository-isolation` の登録が要る (L6 §9 の (1))。
@@ -55,12 +56,18 @@ issue: 1310
 | `CANDIDATE-U-CODESIZE-021` | 同じ入力形で、(a) 実測が baseline を超える (900 に対し 901 行)、(b) `lines: null` の行が上限 + 1 行、(c) `functionExcess: null` の行に関数超過が出た、(d) baseline に無い新規ファイルが上限超過、(e) rename の `from` に当たる行 (`src/big.ts` を `src/sub/big.ts` へ rename、旧 path は `sources` に無い) | どれも baseline の値を変えず、行も足さない。(a)〜(c) と (e) の path は `untouched` に載り、(d) は baseline に現れず、その path が `untouched` に載る (baseline が空で新規 `src/new.ts` が 501 行だけの入力でも `untouched` は空にならない)。(e) は旧 path の行を残し、旧 path と `src/sub/big.ts` の両方が `untouched` に載る。sync 後の `analyzeCodeSize` は (e) で旧 path の `code-size-stale-baseline` (`missing-file`) を出し、`src/sub/big.ts` が上限超過なら `new-file-over-limit` も出す (どちらも `untouched` 内)。それ以外の stale は 0 件。縮小できる別の行が同居していれば、そちらだけが縮む | 増加を黙って書く (generator が歯止めを消す) / 新規ファイルを baseline に載せる / rename の行を消して新 path を違反にする / 1 行の増加で他の縮小を止める |
 | `CANDIDATE-U-CODESIZE-022` | (a) 020 の結果へもう一度かける、(b) 入力の `sources` と baseline のキーの順序を入れ替えて 2 回かける、(c) 結果を JSON 文字列にして `parseCodeSizeBaseline` へ戻す、(d) 結果のキー順 | (a) `changes` が空で baseline が同じ、(b) 結果が同じ、(c) 元の baseline と等しく復元できる、(d) path の昇順 | 冪等でない / 入力順に依存する / 書式が `parseCodeSizeBaseline` と食い違う / 並びが決定的でない |
 | `CANDIDATE-U-CODESIZE-023` | temp の実 git repository で `ut-tdd code-size sync` を、(a) 縮小だけがある状態、(b) `--dry-run`、(c) 増加の行が混ざる状態、(d) 何も変わらない状態、(e) baseline に行が無い新規ファイルが上限を超えるだけの状態で実行し、実行前後の変更ファイルを比べる。続けて stale の finding のメッセージを読む | (a) baseline だけが書き換わり exit 0、(b) 何も書かず変更の一覧を出す、(c) 縮小分は書き、増加の行は触れず exit 1、(d) 書かず exit 0、(e) 書かず `untouched` にその path を出して exit 1。stale のメッセージの末尾は `run: ut-tdd code-size sync` | baseline 以外を書く / dry-run で書く / 増加や新規超過があっても exit 0 / 新規超過を `untouched` に載せない / 指示を出さない |
+| `CANDIDATE-U-CODESIZE-024` | temp の実ディレクトリ (git の無い状態、`docs/governance/` は無い) で `initCodeSizeBaseline` を、(a) `src/over.ts` に 501 行、(b) `src/inside.ts` に 300 行、(c) `tests/big.test.ts` に 501 行、(d) 本体 121 行の関数を 1 本持つ `src/fn.ts` を置いた状態で、通常実行する | `docs/governance/code-size-baseline.json` ができ、中身は `src/fn.ts` が `{ lines: null, functionExcess: 1 }`、`src/over.ts` が `{ lines: 501, functionExcess: null }`、`tests/big.test.ts` が `{ lines: 501, functionExcess: null }` の順 (path 昇順)。`src/inside.ts` の行は無い。exit 0 | 上限の内側の行を書く / path の順序が違う / `functionExcess` と `lines` を取り違える / `docs/governance/` が無いと ENOENT で止まる (mkdir 欠如) |
+| `CANDIDATE-U-CODESIZE-025` | 中身が `src/old.ts { 900, null }` の既存の baseline がある状態で `initCodeSizeBaseline` を、(a) 通常実行、(b) `--dry-run` で実行する | (a)(b) とも file のバイト列は元のまま。`<path>:code-size-baseline-exists:init-refused` を出して exit 1 | 上書きする / 既存の行に新しい行を併合する / `--dry-run` のときだけ拒否を出さない |
+| `CANDIDATE-U-CODESIZE-026` | baseline の無い temp ディレクトリで、(a) `loadCodeSizeSources` が `unreadable` を返す状態 (テストで注入)、(b) `src` も `tests` も無い、(c) 本体で旧・新の baseline が両方ある (`codeSizeBaselinePath` が例外) で `initCodeSizeBaseline` を実行する | (a)(b) は baseline を作らず、`code-size-input-unreadable` の行を出して exit 1。(c) は例外を握りつぶさず exit 1。どれも baseline のファイルは作られない | 空の baseline (`{}`) を書く / 読めた分だけ部分的に書く / 例外を捕まえて exit 0 にする |
+| `CANDIDATE-U-CODESIZE-027` | `CANDIDATE-U-CODESIZE-024` と同じ入力で、(a) `--dry-run`、(b) 通常実行を、それぞれ実行する | (a) `docs/governance/` も baseline も作らず、書く予定の行 (path と記録形) を path 昇順で出し exit 0。(b) (a) の一覧と同じ行を書く | `--dry-run` で書く / `--dry-run` でディレクトリを作る / 一覧の並びが通常実行と違う |
+| `CANDIDATE-U-CODESIZE-028` | `CANDIDATE-U-CODESIZE-024` の結果を置いた temp の git repository (`origin/main` と同じ内容、merge-base = HEAD) で `checkCodeSize` を、(a) そのまま、(b) `src/fn.ts` に 1 行足した後で実行する | (a) `ok` が true で finding は 0 件 (初回判定 `code-size-initial-baseline-new-entry` を出さない)。(b) `src/fn.ts` に `code-size-required:exceeds-baseline` を出して `ok` が false | init の行と check の記録形が食い違う / 初回判定で新規の行を誤って拒否する / 増加を見逃す |
 
 ## 4. 昇格と引用の方針
 
 - `U-CODESIZE-001`〜`019` は、src/ を含まない昇格 PR で候補 ID から正式 ID へ 1:1 に昇格し、先頭セルの書き直しと Red のテスト名の引用の書き換えを同時に入れた (§1、L6 §9 の (2))。
 - 015 の `found` / `absent` / `unreadable` は `loadPreviousCodeSizeBaseline` の戻り値の型 (L6 §8) と 1:1 に対応する。
 - `CANDIDATE-U-CODESIZE-020`〜`023` は #2284 (#2280 D) で足した候補で、Red PR で実装と同時に使い、昇格 PR で `U-CODESIZE-020`〜`023` へ 1:1 に昇格する (L6 §9.1)。
+- `CANDIDATE-U-CODESIZE-024`〜`028` は #3208 の `ut-tdd code-size init` (L6 §9.2) の候補で、status は draft。Red PR で実装と同時に使い、昇格 PR で `U-CODESIZE-024`〜`028` へ 1:1 に昇格する。
 - 016 は baseline の行数や特定の値を期待値に持たない (L6 §5: 初期値は Green の base commit で実測して記録する)。分割 PR で baseline の行が減っても 016 は改訂不要である。
 
 ## 5. 範囲外
