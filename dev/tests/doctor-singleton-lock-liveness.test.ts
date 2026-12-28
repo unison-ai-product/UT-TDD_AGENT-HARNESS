@@ -108,6 +108,13 @@ describe("doctor singleton lock liveness (#1460)", () => {
     expect(probed.length).toBeGreaterThan(0);
   });
 
+  it.fails("U-DOCLOCK-014: the default deps identify the own live process by its start time", () => {
+    const d: LivenessDeps = defaultDoctorLockDeps();
+    const own = Date.parse(d.ownProcessStart?.() ?? "");
+    const probed = Date.parse(d.processStartTime?.(process.pid) ?? "");
+    expect(Math.abs(own - probed)).toBeLessThanOrEqual(5000);
+  }, 60_000);
+
   it("U-DOCLOCK-015: pid reuse is reclaimed past the TTL and is not probed within it", () => {
     const reusedStart = new Date(Date.parse(HOLDER_START) + 30 * 60 * 1000).toISOString();
     const d = deps({ processStartTime: () => reusedStart });
