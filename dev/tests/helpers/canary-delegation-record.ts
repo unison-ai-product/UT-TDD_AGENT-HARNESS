@@ -38,7 +38,7 @@ type Run = { status: number | null; stdout: string; stderr: string };
 /**
  * L7 CANDIDATE-U-AMREC-004: 記録の無い consumer の `live-dispatch` は拒否され、request を書かない。
  * その後 CANDIDATE-U-AMREC-010 の前提として記録を置き、同じ dispatch が request を書いたうえで
- * wake で `no_live_claude_workspace` になることを確かめる。実行結果を返す。
+ * Claude 不在でも lane 宛てに wake を発行する (`published`、#454) ことを確かめる。実行結果を返す。
  */
 export function gatedDispatch(
   run: (args: string[]) => Run,
@@ -54,7 +54,7 @@ export function gatedDispatch(
   expect(existsSync(requestDir) ? readdirSync(requestDir) : []).toEqual([]);
   seedCanaryDelegationRecord(consumerRoot, head, "gpt-6-luna");
   const result = run(args);
-  expect(result.status).toBe(1);
-  expect(result.stdout.trim()).toBe("review live-dispatch: no_live_claude_workspace");
+  expect(result.status, result.stderr).toBe(0);
+  expect(result.stdout.trim()).toBe("review live-dispatch: published");
   return result;
 }
