@@ -24,7 +24,10 @@ import {
   preserveConsumerCiPins,
   updateConsumerCiPins,
 } from "./consumer-ci-pins.ts";
-import { replayCanary7ClaudeGuardMigration } from "./consumer-claude-guard-migration.ts";
+import {
+  canary7HookMigrationWritePaths,
+  replayCanary7ClaudeGuardMigration,
+} from "./consumer-claude-guard-migration.ts";
 import { mergeHarnessHooks, mergeValidatedHarnessHooks } from "./consumer-hook-merge.ts";
 import { isConsumerLocalRuntimeAdmission } from "./consumer-local-runtime-admission.ts";
 import {
@@ -330,7 +333,12 @@ export async function installConsumerRuntimeRelease(
       consumerRoot,
       (path) => (existsSync(path) ? readFileSync(path, "utf8") : null),
       (path) => (existsSync(path) ? readFileSync(path) : null),
-      { writePaths: setupSettings, assertWritable: setupDeps?.assertWritable },
+      {
+        writePaths: [
+          ...new Set([...setupSettings, ...canary7HookMigrationWritePaths(consumerRoot)]),
+        ],
+        assertWritable: setupDeps.assertWritable,
+      },
     );
   }
   const runtimeRoot = join(consumerRoot, ".ut-tdd", "runtime");
@@ -946,8 +954,9 @@ export async function runSetupAsync(args: SetupArgs, deps: SetupDeps): Promise<S
     renderArtifacts(preflightPlan, deps.templates),
     deps.readText,
   );
+  const migrationPaths = canary7HookMigrationWritePaths(deps.repoRoot);
   assertConsumerSettingsPreflight(deps.repoRoot, deps.readText, deps.readBytes, {
-    writePaths: preflightPaths,
+    writePaths: [...new Set([...preflightPaths, ...migrationPaths])],
     assertWritable: deps.assertWritable,
   });
   assertSetupRuntimeRoot(args.consumerRuntime.identity, deps.repoRoot);
