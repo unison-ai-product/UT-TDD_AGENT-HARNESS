@@ -16,25 +16,38 @@ issue: 930
 
 > **改訂 2026-12-04 (#481)**: §5 と §8 の「rollback は pointer を旧 generation へ戻す」を、`consumer-runtime-rollback.md` の戻し方 (戻り先と同じ generation identity の新しい bundle を `operation_kind = "rollback"` で作り、本書の切り替えの方式でその bundle へ切り替える) に合わせて改めた。理由: 旧 bundle の directory へ pointer を付け替えると、active な history の tip が古い record へ戻り、update と rollback の record が active な鎖から消える (#481「receipt は append-only」)。本書の切り替えの方式・失敗時の挙動・oracle は変えない。
 
-## 1. 目的
+<a id="1-目的"></a>
+## 1–2. 目的と範囲
 
 現状、consumer が runtime の別の版を入れようとすると `consumer_runtime_update_unsupported` で拒否される (`src/setup/index.ts:524` / `:534` / `:548`)。版上げの経路が無いため、Pack の新しい版へ移れない。本書は、main の consumer root で、手元の Release asset と外部 anchor を使って `setup` を流し直すと、digest 検証の後に active pointer が新 generation へ切り替わる契約を凍結する。#481 (自動化) の土台として、旧 generation の bundle は消さずに残す。
 
 経緯: 2026-10-13 に PO 判断で中断され、2026-11-26 に PO が版上げ自動化の順番 #930 → #481 → #1792 を承認して再開した (#930 の control コメント、2026-11-26 20:35)。
 
-## 2. 範囲
+<a id="2-範囲"></a>
 
 - **対象**: consumer の **main root** (linked worktree ではない root) の `setup --solo --consumer-runtime-release <dir> --expected-consumer-digest <digest>` の再実行。入力は従来どおりオフラインの Release directory と外部 anchor だけである。
 - **対象外**: §8 の #481 の項目、linked worktree への版上げ (§6)。ネットワーク取得はしない。
 
 ## 3. 版上げの流れ
 
+### 3.0 設定 file の事前検査 (#3182、F1〜F5)
+
+版上げは consumer の `.claude/settings.json` と `.codex/hooks.json` の両方を、runtime の publish、canary.7 hook 移行、その他の生成 file 書き込みより前に検査する。両方とも通常 file であることを確認し、directory または symlink はその file が今回の書込対象でなくても path と理由を示して拒否する。読み取り不能・内容不正も同様に拒否する。書込可否は今回 bytes が変わる設定 file にだけ要求し、既存内容が有効で変更不要なら read-only file を許容する。設定 file が存在しない場合は正常な新規生成対象として扱い、生成予定ならその親 directory の書込可否を検査する。いずれかの検査に失敗した場合は file を一つも変更せず非 0 で終了する。
+
+- JSON は UTF-8 として読む。先頭の UTF-8 BOM は除去して解析し、設定を書き出す場合も BOM なし UTF-8 に統一する (launcher の有無によらない)。BOM なし UTF-8 も受け付ける。UTF-8 として不正な byte 列は設定を変更せず、対象 path と `invalid UTF-8` の理由を表示して非 0 で終了する。UTF-8 として復号できても NUL byte (`0x00`) を含む入力は JSON 解析前に拒否し、path と `NUL byte is not allowed` の理由を表示する。
+- JSON parse error は path と、取得可能なら行・列のみを表示する。例外 message や入力本文を含めず、秘密値の漏えいを防ぐ。
+- `hooks` は object であり、各 event key の値は配列であることを直接検査する。生成 template に event key があるかどうかに依存せず、利用者独自 event も含む全 event を検査する。
+- 両設定の事前検査を終えてから変更を開始する。設定検査の失敗は `update` の Promise を reject し、path と固定理由を持つ `Error` を返す。更新前の拒否は runtime publish 前なので active pointer と consumer tree は不変である。publish 後の migration 失敗は `consumer_runtime_indeterminate:post_publish=...` で reject し、同版再実行で完了する。検査結果を success payload に詰めて成功扱いにはしない。
+- `hooks` が無い通常の JSON object は有効な設定として受け入れる。dry-run は検査だけを行い、設定 file や runtime を含む一切の副作用を起こさない。
+
+この契約は F1〜F5 の対応 oracle を持つ L7 の `U-RTUPD-016`〜`020` により検証する。
+
 1. 既存の Release 検証 (`verifyConsumerRuntimeReleaseAssets`) を、外部 anchor の digest に対して新 asset に実行する。検証に失敗したら何も書かずに終わる (既存の失敗符号を維持)。
 2. 新 generation の bundle を、旧 generation と別の path へ実体化する (`generation_id` が bundle の置き場を分ける)。旧 bundle には書かない。
 3. 新 bundle の identity・receipt・ファイル digest を、新規 install と同じ検査で確かめる。
 4. 上の全てが成功した後にだけ、active pointer (`.ut-tdd/runtime/activation/active.json`) を新 generation へ切り替える。切り替えは 1 回の atomic な置き換え (同一 directory の一時ファイル + rename) とし、半端な内容の pointer を観測させない。
 5. launcher (`.ut-tdd/bin/ut-tdd.mjs`) は pointer を介して bundle を解決するので、版上げで launcher を書き換えない (互換の判定は §9.1)。
-6. 同じ版 (release_id・artifact_set_digest・compiled_esm_digest・generation_id が全て一致) の再実行は `already-installed` とし、bundle・pointer・history を書き換えない。未移行の旧 guard 登録があれば、§3.2 の処理で移行する。
+6. 同じ版 (release_id・artifact_set_digest・compiled_esm_digest・generation_id が全て一致) の再実行は `status: "already-installed"` とし、bundle・pointer・history を書き換えない。設定移行や生成物更新があれば返却値に `written` を含めるが、何も書かなければ `written` は省略する。未移行の旧 guard 登録がある場合は §3.2 の処理で移行する。事前検査に失敗した場合は `already-installed` を返さず、path と理由で Promise を reject する。移行失敗は `consumer_runtime_indeterminate:settings_migration=...` で reject する。
 
 ### 3.1 契約上の関数シグネチャ
 
@@ -42,7 +55,7 @@ issue: 930
 
 - `verifyConsumerRuntimeReleaseAssets(assets, anchorDigest) => VerifiedRelease`: 既存。外部 anchor の digest に対して新 asset を検証する。失敗は既存の検証失敗の符号 (§3 手順 1、§9 決定 b)。
 - `isLinkedWorktreeCheckout(root) => boolean`: 既存。setup の入口で 1 回だけ main root か否かを判定し、結果は明示の引数で下層へ渡す (§9 決定 b)。
-- `installConsumerNodeRuntime(input, isMainRoot) => InstallResult`: 既存の setup の本体に、判定済みの `isMainRoot` を渡すよう拡張する。main root では別の版を `updated` として通し、worktree に別の版がある場合だけ `consumer_runtime_update_unsupported` で拒否する。同じ版の再実行は `already-installed` (§3 手順 6、§9 決定 b)。
+- `installConsumerNodeRuntime(input, isMainRoot) => InstallResult`: 既存の setup の本体に、判定済みの `isMainRoot` を渡すよう拡張する。main root では別の版を `updated` として通し、worktree に別の版がある場合だけ `consumer_runtime_update_unsupported` で拒否する。同じ版の再実行は `already-installed` (§3 手順 6、§9 決定 b)。公開入口 `installConsumerRuntimeRelease(input) => Promise<ConsumerRuntimeReleaseInstallResult>` の success union は `{ status: "installed", setup: SetupResult }` または `{ status: "already-installed", written?: string[], ... }`。設定検査・移行の失敗はこの union の別 status ではなく `Error` rejection とする。内部の `update` は `Promise<SetupResult>` を返し、設定検査を通った版上げ後に generation を更新して移行する。
 - `assertLauncherCompatible(priorBundle, newBundle) => void` (新設): bundle のファイル集合と history の field の形式が変わらないことを、切り替えの前に確かめる。非互換は既存の検証失敗の符号で拒否する (§9.1)。
 - `publishActivePointer(activation, newBundle) => ActivePointerResult` (新設): 手順 4 の atomic な置き換え (一時ファイル + rename)。rename の前の失敗は旧 pointer と mode を保つ。復元できない失敗と rename の後の失敗は `consumer_runtime_indeterminate` (§4、§9 技術 4)。
 - `deriveOperationId(tag, generationId) => string` (新設の名前。実体は `consumer-runtime-install.ts` の operationId 生成): `hash(tag + NUL + generationId)` の決定的な生成を新 generation でも使う (§9 技術 2)。
@@ -54,13 +67,13 @@ issue: 930
 
 - Release asset と既存 runtime を検証できた main root の版上げと同版再実行に適用する。版上げでは active pointer の公開が成功してから設定を移行し、移行処理の終了後に成功を返す。
 - `.claude/settings.json` の `hooks.PreToolUse` で、公開版 canary.7 が生成した `agent-guard` と `work-guard` の matcher entry に完全一致するものだけを移行する。matcher、hook の個数、command、引数の順序、timeout、`blockOnFailure`、statusMessage と追加フィールドの有無を比較する。JSON object のキー順と空白は一致条件に含めない。
-- 移行先は現行の生成設定と同じ bootstrap 形と `onFailure: "block"` を使う。元ファイルのうち対象の matcher object の開始 `{` から終了 `}` までだけを置換する。その範囲外の bytes は、利用者が変更した entry、インデント、キー順、改行と末尾改行を含めて保持する。設定がない、有効な対象 entry がない、またはすでに移行済みの場合は書き込みを行わない。欠落や誤登録は既存の `doctor --setup-smoke` で検出する。対象ファイルは Claude の設定1件であり、`.codex/hooks.json` は範囲外。
+- 移行先は現行の生成設定と同じ bootstrap 形と `onFailure: "block"` を使う。元ファイルのうち対象の matcher object の開始 `{` から終了 `}` までだけを置換する。その範囲外の bytes は、利用者が変更した entry、インデント、キー順、改行と末尾改行を含めて保持する。設定がない、有効な対象 entry がない、またはすでに移行済みの場合、BOM なしであれば migration は書き込みを行わない。BOM がある場合は §3.0 の正規化のための書込対象になる。欠落や誤登録は既存の `doctor --setup-smoke` で検出する。対象ファイルは Claude の設定1件であり、`.codex/hooks.json` は範囲外。
 - 対象がある場合は元の mode を保ち、同じ directory の一時ファイルから rename で原子的に公開する。置換直前に元の内容を照合する。読み取り後の変更を検出した場合は、利用者の変更を保ったまま `consumer_runtime_indeterminate` で終了する。置換に失敗した場合は作った一時ファイルを片付ける。片付けにも失敗した場合は同じ符号で終了する。
 
 ### 3.3 生成物の更新
 
 - §3.2 の移行の後に、main root の版上げと同版再実行で、新しい版の非対話 setup と同じ規則で生成物を書く (無い任意の生成物だけは扱いが違う。下の 3 つ目の項)。生成 CI は新しい checkout で同じ setup を流して差分を検査するので、書いた結果を commit すれば差分は出ない。
-- 書くのは `AGENTS.md` / `CLAUDE.md` / `.claude/CLAUDE.md` の管理ブロックの中、`.gitignore` の管理範囲、無くなっている生成ファイル、skill assets と、harness の hook が 1 つも無い `.claude/settings.json` / `.codex/hooks.json` への harness の hook の追記だけとする。追記は利用者の設定を残し、harness の hook が 1 つでもある設定と読めない設定には行わない (`mergeHarnessHooks`)。追記しないと、生成 CI の setup だけが追記して差分の検査で止まる。launcher と、既にあるほかのファイルは書き換えない。
+- 書くのは `AGENTS.md` / `CLAUDE.md` / `.claude/CLAUDE.md` の管理ブロックの中、`.gitignore` の管理範囲、無くなっている生成ファイル、skill assets と、harness の hook が 1 つも無い `.claude/settings.json` / `.codex/hooks.json` への harness の hook の追記だけとする。追記は利用者の設定を残し、harness の hook が 1 つでもある有効な設定には行わない (`mergeHarnessHooks`)。読み取り不能、invalid UTF-8、NUL byte、JSON 不正、root / `hooks` / event schema 不正は §3.0 の preflight が拒否する。`mergeHarnessHooks` の `null` は preflight 済みの有効設定で追記不要の場合に限って no-op として扱い、読み取り・parse・schema failure の成功扱いには使わない。BOM だけの除去は bytes を変える書込として扱うため、BOM 付きの既導入 hook 設定でもその file を write target に含める。BOM なしで内容変更が無い設定は書かない。追記しないと、生成 CI の setup だけが追記して差分の検査で止まる。launcher と、既にあるほかのファイルは書き換えない。
 - 新しい版で増えた file と利用者が消した file は区別できないので、無い生成ファイルはどちらも作る。任意の生成物 (`setup-solo-team.md` の再生成規則) は、要らなければ消したまま commit してよく、CI の新しい checkout では作り直されない。
 - 書いた path を出力し、commit を案内する。失敗は §4 の設定の置換の失敗と同じ扱いとし、同じ Release の再実行で完了できる。
 
