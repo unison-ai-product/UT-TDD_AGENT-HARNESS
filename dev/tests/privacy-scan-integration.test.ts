@@ -332,7 +332,7 @@ describe("privacy scan candidate oracles (adapters and live repository)", () => 
     ).toEqual([]);
   });
 
-  it.fails("U-PRIVSCAN-021: a criss-cross range scans only head-side commits", () => {
+  it("U-PRIVSCAN-021: a criss-cross range scans only head-side commits", () => {
     const hit = (label: string) => mail(label, "mail-provider.jp");
     const as = (label: string) => ({ ...process.env, GIT_AUTHOR_EMAIL: hit(label) });
     const build = (name: string, headHits: boolean) => {
