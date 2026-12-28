@@ -1,3 +1,5 @@
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkSetupSmoke } from "../../src/doctor/setup-smoke.ts";
@@ -7,6 +9,7 @@ import {
 } from "../../src/setup/consumer-hook-merge.ts";
 import { assertConsumerSettingsPreflight } from "../../src/setup/consumer-settings-preflight.ts";
 import { emitSetup, planSetup } from "../../src/setup/index.ts";
+import { nodeSetupDeps } from "../../src/setup/node-setup-deps.ts";
 import { BUILTIN_GITHUB_TEMPLATES } from "../../src/setup/templates.ts";
 import { mockDeps } from "./support/setup-test-helpers.ts";
 
@@ -115,6 +118,19 @@ describe("B09: existing hook settings", () => {
     const before = new Map(deps.files);
     expect(() => emitSetup(planSetup("0-A", { dryRun: false }), deps.templates, deps)).toThrow();
     expect(deps.files).toEqual(before);
+  });
+
+  it("U-RTUPD-020: checks real writable parents and rejects a settings directory", () => {
+    const root = mkdtempSync(join(tmpdir(), "ut-settings-preflight-"));
+    try {
+      const deps = nodeSetupDeps(root);
+      expect(() => deps.assertWritable?.(join(root, claudePath))).not.toThrow();
+      mkdirSync(join(root, claudePath), { recursive: true });
+      expect(() => deps.assertWritable?.(join(root, claudePath))).toThrow();
+      expect(existsSync(join(root, claudePath))).toBe(true);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("U-RTUPD-019: rejects an invalid consumer-only event even when the template omits it", () => {

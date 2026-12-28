@@ -1,4 +1,3 @@
-import { accessSync, constants, lstatSync } from "node:fs";
 import { join } from "node:path";
 import { TextDecoder } from "node:util";
 
@@ -14,29 +13,13 @@ export function assertConsumerSettingsPreflight(
   readText: (path: string) => string | null,
   readBytes?: (path: string) => Uint8Array | null,
   writePaths: readonly string[] = [],
+  assertWritable?: (path: string) => void,
 ): void {
   for (const relativePath of paths) {
     const path = join(repoRoot, relativePath);
     let source = readText(path);
     const bytes = readBytes?.(path);
-    if (writePaths.includes(relativePath) && readBytes) {
-      try {
-        const stat = lstatSync(path);
-        if (!stat.isFile() || stat.isSymbolicLink())
-          throw new Error(`${relativePath}: settings target is not a regular file`);
-        accessSync(path, constants.W_OK);
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-          try {
-            accessSync(join(repoRoot, join(relativePath, "..")), constants.W_OK);
-          } catch {
-            throw new Error(`${relativePath}: settings target is not writable`);
-          }
-        } else if (error instanceof Error && error.message.includes("not a regular file")) {
-          throw error;
-        } else throw new Error(`${relativePath}: settings target is not writable`);
-      }
-    }
+    if (writePaths.includes(relativePath)) assertWritable?.(path);
     if (bytes !== null && bytes !== undefined) {
       try {
         source = new TextDecoder("utf-8", { fatal: true }).decode(bytes);

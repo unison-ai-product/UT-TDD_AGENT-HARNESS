@@ -565,6 +565,7 @@ export interface SetupDeps {
   gh: GhRunner;
   readText: (path: string) => string | null;
   readBytes?: (path: string) => Uint8Array | null;
+  assertWritable?: (path: string) => void;
   writeText: (path: string, content: string) => void;
   confirm: Confirm;
   isInteractive: boolean;
@@ -749,7 +750,13 @@ export function emitSetup(plan: SetupPlan, templates: TemplateSet, deps: SetupDe
       return existing === null || mergeHarnessHooks(file.path, existing, file.content) !== null;
     })
     .map((file) => file.path);
-  assertConsumerSettingsPreflight(deps.repoRoot, deps.readText, deps.readBytes, settingsWritePaths);
+  assertConsumerSettingsPreflight(
+    deps.repoRoot,
+    deps.readText,
+    deps.readBytes,
+    settingsWritePaths,
+    deps.assertWritable,
+  );
   const written: string[] = [];
   for (const r of rendered) {
     const abs = join(deps.repoRoot, r.path);
