@@ -10,6 +10,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { TextDecoder } from "node:util";
 import { dirname, join } from "node:path";
 import { migrateCanary7Hooks } from "./consumer-claude-guard-migration.ts";
 import { assertConsumerSettingsPreflight } from "./consumer-settings-preflight.ts";
@@ -268,7 +269,7 @@ export function createConsumerRuntimeOnlyInstaller<TSnapshot>(ports: {
     // Validate both consumer settings before runtime publication or hook migration.
     assertConsumerSettingsPreflight(repoRoot, (path) => {
       try {
-        return readFileSync(path, "utf8");
+        return new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(path));
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
         throw new Error(`${path}: settings unreadable`);
