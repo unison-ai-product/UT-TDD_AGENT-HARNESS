@@ -9,10 +9,38 @@ import {
 } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { TextDecoder } from "node:util";
-import { mergeHarnessHooks, mergeValidatedHarnessHooks } from "./consumer-hook-merge.ts";
+import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
+import { mergeRepoHarnessHooks } from "./consumer-hook-merge.ts";
 
 const paths = [join(".claude", "settings.json"), join(".codex", "hooks.json")];
 const targetPaths = new Set(paths);
+
+export function isConsumerSettingsPath(path: string): boolean {
+  return targetPaths.has(path);
+}
+
+export function isSourceConsumerSettingsPath(repoRoot: string, path: string): boolean {
+  return isConsumerSettingsPath(path) && isHarnessSourceCheckout(repoRoot);
+}
+
+export function mergeExistingConsumerSettings(input: {
+  readonly repoRoot: string;
+  readonly path: string;
+  readonly existing: string;
+  readonly rendered: string;
+  readonly readBytes?: (path: string) => Uint8Array | null;
+}): string | null {
+  let bytes: Uint8Array | null | undefined;
+  try {
+    bytes = input.readBytes?.(join(input.repoRoot, input.path));
+  } catch {
+    throw new Error(`${input.path}: settings unreadable`);
+  }
+  return mergeRepoHarnessHooks({
+    ...input,
+    validated: bytes !== undefined && bytes !== null,
+  });
+}
 
 interface ConsumerSettingsReadInput {
   readonly repoRoot: string;
@@ -92,8 +120,15 @@ export function consumerSettingsWritePaths(input: ConsumerSettingsWritePathsInpu
       );
       if (existing === null) return true;
       // A BOM-only cleanup counts as a write, including when hooks already exist.
-      const merge = bytesValidated ? mergeValidatedHarnessHooks : mergeHarnessHooks;
-      return merge(file.path, existing, file.content) !== null;
+      return (
+        mergeRepoHarnessHooks({
+          repoRoot: input.repoRoot,
+          path: file.path,
+          existing,
+          rendered: file.content,
+          validated: bytesValidated,
+        }) !== null
+      );
     })
     .map((file) => file.path);
 }

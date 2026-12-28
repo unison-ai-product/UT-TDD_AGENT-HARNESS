@@ -1,11 +1,13 @@
 import { join } from "node:path";
+import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
+import { CODEX_REQUIRED } from "../lint/codex-hook-adapter-policy.ts";
 import {
   type HookInvocation,
   invocationEquals,
   parseCodexCommandString,
   parseHookInvocation,
 } from "../lint/hook-invocation.ts";
-import { guardBootstrapHookArgs } from "../lint/project-hook.ts";
+import { guardBootstrapHookArgs, REQUIRED } from "../lint/project-hook.ts";
 import { SETUP_SMOKE_REQUIRED_FILES } from "../setup/consumer-removed-files.ts";
 
 export interface SetupSmokeDeps {
@@ -19,154 +21,233 @@ interface SetupSmokeCheck {
   message: string;
 }
 
-const nativeInvocation = (...suffix: string[]) => ({
-  executable: "node",
-  args: [".ut-tdd/bin/ut-tdd.mjs", ...suffix],
-});
-const SETUP_SMOKE_SHARED_INVOCATIONS = [
-  nativeInvocation("hook", "agent-guard"),
-  nativeInvocation("hook", "work-guard"),
-  nativeInvocation("session", "start"),
-  nativeInvocation("hook", "post-tool-use"),
-  nativeInvocation("session", "summary"),
-] as const;
-const SETUP_SMOKE_CLAUDE_INVOCATIONS = [
-  {
-    executable: "node",
-    args: guardBootstrapHookArgs("agent-guard"),
-  },
-  {
-    executable: "node",
-    args: guardBootstrapHookArgs("work-guard"),
-  },
-  ...SETUP_SMOKE_SHARED_INVOCATIONS.slice(2),
-  nativeInvocation("hook", "subagent-stop"),
-] as const;
+interface HookRegistration {
+  event: string;
+  matcher: unknown;
+  type: unknown;
+  invocation: HookInvocation | null;
+}
 
-function collectHookInvocations(raw: string | null): HookInvocation[] | null {
+interface HookExpectation {
+  readonly event: string;
+  readonly matcher: string | undefined;
+  readonly invocation: { executable: string; args: readonly string[] };
+}
+
+function collectHookRegistrations(raw: string | null, codex = false): HookRegistration[] | null {
   if (raw === null) return null;
   try {
     const parsed = JSON.parse(raw) as {
-      hooks?: Record<string, { hooks?: { command?: unknown; args?: unknown }[] }[]>;
+      hooks?: Record<string, { matcher?: unknown; hooks?: Record<string, unknown>[] }[]>;
     };
-    return Object.values(parsed.hooks ?? {}).flatMap((entries) =>
+    return Object.entries(parsed.hooks ?? {}).flatMap(([event, entries]) =>
       (entries ?? []).flatMap((entry) =>
-        (entry.hooks ?? [])
-          .map(parseHookInvocation)
-          .filter((hook): hook is HookInvocation => !!hook),
+        (entry.hooks ?? []).map((hook) => ({
+          event,
+          matcher: entry.matcher,
+          type: hook.type,
+          invocation:
+            codex && hook.type !== "command"
+              ? null
+              : codex
+                ? parseCodexCommandString(hook.command).invocation
+                : parseHookInvocation(hook),
+        })),
       ),
     );
   } catch {
     return null;
   }
+}
+
+function invocationsOf(registrations: HookRegistration[] | null): HookInvocation[] | null {
+  if (registrations === null) return null;
+  return registrations.flatMap((entry) => (entry.invocation ? [entry.invocation] : []));
+}
+
+function hasWrapperInvocation(
+  registrations: HookRegistration[] | null,
+  expected: { executable: string; args: readonly string[] },
+): boolean {
+  return (
+    registrations?.some(
+      (entry) =>
+        entry.invocation?.serialization === "exec_args" &&
+        invocationEquals(entry.invocation, expected),
+    ) ?? false
+  );
 }
 
 export function collectHookCommands(raw: string | null): string[] | null {
-  return collectHookInvocations(raw)?.map((invocation) => invocation.display) ?? null;
+  return invocationsOf(collectHookRegistrations(raw))?.map((entry) => entry.display) ?? null;
 }
 
-/**
- * PLAN-L7-668 §3: Codex の hooks.json は command+args ではなく、固定前置部分 (git root 解決) を
- * 持つ 1 文字列 command である。`type==="command"` の hook だけを `parseCodexCommandString` で
- * 正規化する (旧 exec_args 形式や git root 未解決の command は無効として除外される)。
- */
-function collectCodexHookInvocations(raw: string | null): HookInvocation[] | null {
-  if (raw === null) return null;
-  try {
-    const parsed = JSON.parse(raw) as {
-      hooks?: Record<string, { hooks?: { type?: unknown; command?: unknown }[] }[]>;
+function hasRegisteredHook(
+  registrations: HookRegistration[] | null,
+  expected: HookExpectation,
+): boolean {
+  return (
+    registrations?.some(
+      (entry) =>
+        entry.type === "command" &&
+        entry.event === expected.event &&
+        entry.matcher === expected.matcher &&
+        entry.invocation?.serialization === "exec_args" &&
+        entry.invocation !== null &&
+        invocationEquals(entry.invocation, expected.invocation),
+    ) ?? false
+  );
+}
+
+function claudeHookChecks(
+  registrations: HookRegistration[] | null,
+  sourceCheckout: boolean,
+): SetupSmokeCheck[] {
+  const required = REQUIRED.filter((entry) => entry.id !== "claude-memory-wake");
+  const checks = required.map((duty) => {
+    const wrapperArgs =
+      duty.id === "agent-guard" || duty.id === "work-guard"
+        ? guardBootstrapHookArgs(duty.id)
+        : duty.wrapperArgs;
+    const wrapper = { executable: "node", args: wrapperArgs };
+    const source = {
+      event: duty.event,
+      matcher: duty.matcher,
+      invocation: { executable: "node", args: duty.sourceArgs },
     };
-    return Object.values(parsed.hooks ?? {}).flatMap((entries) =>
-      (entries ?? []).flatMap((entry) =>
-        (entry.hooks ?? [])
-          .filter((hook) => hook.type === "command")
-          .map((hook) => parseCodexCommandString(hook.command).invocation)
-          .filter((invocation): invocation is HookInvocation => !!invocation),
-      ),
-    );
-  } catch {
-    return null;
+    const expectedWrapper = {
+      event: duty.event,
+      matcher: duty.matcher,
+      invocation: wrapper,
+    };
+    const display = [wrapper.executable, ...wrapper.args].join(" ");
+    return {
+      name: `claude-hook:${display}`,
+      ok:
+        (sourceCheckout
+          ? hasRegisteredHook(registrations, expectedWrapper)
+          : hasWrapperInvocation(registrations, wrapper)) ||
+        (sourceCheckout && hasRegisteredHook(registrations, source)),
+      message: display,
+    };
+  });
+  if (sourceCheckout) {
+    const duty = REQUIRED.find((entry) => entry.id === "claude-memory-wake");
+    if (duty) {
+      const source = {
+        event: duty.event,
+        matcher: duty.matcher,
+        invocation: { executable: "node", args: duty.sourceArgs },
+      };
+      const wrapper = {
+        event: duty.event,
+        matcher: duty.matcher,
+        invocation: { executable: "node", args: duty.wrapperArgs },
+      };
+      checks.push({
+        name: `claude-source-hook:${duty.id}`,
+        ok: hasRegisteredHook(registrations, source) || hasRegisteredHook(registrations, wrapper),
+        message: duty.id,
+      });
+    }
   }
+  return checks;
 }
 
-export function checkSetupSmoke(deps: SetupSmokeDeps): { ok: boolean; messages: string[] } {
-  const checks: SetupSmokeCheck[] = [];
-  for (const file of SETUP_SMOKE_REQUIRED_FILES) {
-    checks.push({
-      name: file,
-      ok: deps.readText(join(deps.repoRoot, file)) !== null,
-      message: file,
-    });
-  }
-
-  const wrapper = deps.readText(join(deps.repoRoot, ".ut-tdd/bin/ut-tdd.mjs"));
-  checks.push({
-    name: "wrapper-placeholder-free",
-    ok: wrapper !== null && !/UT_TDD_SOURCE_CLI_JSON|__UT_TDD|placeholder/i.test(wrapper),
-    message: "project-local wrapper has no template placeholder residue",
-  });
-  // PLAN-L7-522 §2.1 (S1-b): run-bun.ts is retired. The wrapper CLI is the
-  // direct Node entrypoint and must remain shell-free.
-  checks.push({
-    name: "wrapper-launcher-contract",
-    ok: !!wrapper?.includes("spawnSync") && !wrapper.includes("shell: true"),
-    message: "project-local wrapper launches without a shell",
-  });
-
-  const claudeInvocations = collectHookInvocations(
-    deps.readText(join(deps.repoRoot, ".claude/settings.json")),
-  );
-  const codexInvocations = collectCodexHookInvocations(
-    deps.readText(join(deps.repoRoot, ".codex/hooks.json")),
-  );
-  checks.push({
-    name: "claude-hooks-json",
-    ok: claudeInvocations !== null,
-    message: "Claude adapter hook JSON parses",
-  });
-  checks.push({
-    name: "codex-hooks-json",
-    ok: codexInvocations !== null,
-    message: "Codex adapter hook JSON parses",
-  });
-
-  for (const expected of SETUP_SMOKE_CLAUDE_INVOCATIONS) {
-    const display = [expected.executable, ...expected.args].join(" ");
-    checks.push({
-      name: `claude-hook:${display}`,
-      ok: (claudeInvocations ?? []).some(
-        (actual) => actual.serialization === "exec_args" && invocationEquals(actual, expected),
-      ),
-      message: display,
-    });
-  }
-  for (const expected of SETUP_SMOKE_SHARED_INVOCATIONS) {
-    const display = [expected.executable, ...expected.args].join(" ");
-    checks.push({
+function codexHookChecks(
+  registrations: HookRegistration[] | null,
+  sourceCheckout: boolean,
+): SetupSmokeCheck[] {
+  return CODEX_REQUIRED.map((duty) => {
+    const wrapper = { executable: "node", args: duty.wrapperArgs };
+    const source = {
+      event: duty.event,
+      matcher: duty.matcher,
+      invocation: { executable: "node", args: duty.sourceArgs },
+    };
+    const expectedWrapper = {
+      event: duty.event,
+      matcher: duty.matcher,
+      invocation: wrapper,
+    };
+    const display = [wrapper.executable, ...wrapper.args].join(" ");
+    return {
       name: `codex-hook:${display}`,
-      ok: (codexInvocations ?? []).some(
-        (actual) => actual.serialization === "exec_args" && invocationEquals(actual, expected),
-      ),
+      ok:
+        (sourceCheckout
+          ? hasRegisteredHook(registrations, expectedWrapper)
+          : hasWrapperInvocation(registrations, wrapper)) ||
+        (sourceCheckout && hasRegisteredHook(registrations, source)),
       message: display,
-    });
-  }
-  // CodexにはSubagentStop surfaceがないため、このcommandはClaude側のnative launcher契約にのみ存在する。
-  // 利用者が足した hook は対象にしない。harness を呼ぶ hook だけが launcher 経由であることを見る。
-  const harnessCommands = [...(claudeInvocations ?? []), ...(codexInvocations ?? [])]
-    .map((invocation) => invocation.display)
+    };
+  });
+}
+
+function portableHookPathsCheck(
+  claude: HookRegistration[] | null,
+  codex: HookRegistration[] | null,
+  sourceCheckout: boolean,
+): SetupSmokeCheck {
+  const commands = [...(invocationsOf(claude) ?? []), ...(invocationsOf(codex) ?? [])]
+    .map((entry) => entry.display)
     .filter((command) => /\but-tdd\b/i.test(command));
-  checks.push({
+  return {
     name: "portable-hook-paths",
     ok:
-      harnessCommands.length > 0 &&
-      harnessCommands.every(
+      (sourceCheckout || commands.length > 0) &&
+      commands.every(
         (command) =>
           command.includes(".ut-tdd/bin/ut-tdd.mjs") &&
           !command.includes("$CLAUDE_PROJECT_DIR") &&
-          !/[\\/]\\.codex[\\/]/i.test(command),
+          !/[\\/]\.codex[\\/]/i.test(command),
       ),
     message: "hooks use project-local wrapper and avoid runtime/global paths",
-  });
+  };
+}
+
+export function checkSetupSmoke(deps: SetupSmokeDeps): { ok: boolean; messages: string[] } {
+  const sourceCheckout = isHarnessSourceCheckout(deps.repoRoot);
+  const checks: SetupSmokeCheck[] = SETUP_SMOKE_REQUIRED_FILES.map((file) => ({
+    name: file,
+    ok: deps.readText(join(deps.repoRoot, file)) !== null,
+    message: file,
+  }));
+  const wrapper = deps.readText(join(deps.repoRoot, ".ut-tdd/bin/ut-tdd.mjs"));
+  checks.push(
+    {
+      name: "wrapper-placeholder-free",
+      ok: wrapper !== null && !/UT_TDD_SOURCE_CLI_JSON|__UT_TDD|placeholder/i.test(wrapper),
+      message: "project-local wrapper has no template placeholder residue",
+    },
+    {
+      name: "wrapper-launcher-contract",
+      ok: !!wrapper?.includes("spawnSync") && !wrapper.includes("shell: true"),
+      message: "project-local wrapper launches without a shell",
+    },
+  );
+
+  const claude = collectHookRegistrations(
+    deps.readText(join(deps.repoRoot, ".claude/settings.json")),
+  );
+  const codex = collectHookRegistrations(
+    deps.readText(join(deps.repoRoot, ".codex/hooks.json")),
+    true,
+  );
+  checks.push(
+    {
+      name: "claude-hooks-json",
+      ok: claude !== null,
+      message: "Claude adapter hook JSON parses",
+    },
+    {
+      name: "codex-hooks-json",
+      ok: codex !== null,
+      message: "Codex adapter hook JSON parses",
+    },
+    ...claudeHookChecks(claude, sourceCheckout),
+    ...codexHookChecks(codex, sourceCheckout),
+    portableHookPathsCheck(claude, codex, sourceCheckout),
+  );
 
   const failed = checks.filter((check) => !check.ok);
   return {

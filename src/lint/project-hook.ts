@@ -30,7 +30,7 @@ export interface ProjectHookResult {
   ok: boolean;
 }
 
-interface HookCommand {
+export interface ProjectHookCommand {
   type?: string;
   command?: unknown;
   args?: unknown;
@@ -41,7 +41,7 @@ interface HookCommand {
 
 interface HookEntry {
   matcher?: string;
-  hooks?: HookCommand[];
+  hooks?: ProjectHookCommand[];
 }
 
 interface ClaudeSettings {
@@ -49,7 +49,7 @@ interface ClaudeSettings {
   permissions?: unknown;
 }
 
-interface RequiredProjectHook {
+export interface RequiredProjectHook {
   id: string;
   event: string;
   matcher?: string;
@@ -237,7 +237,10 @@ function matcherOk(actual: string | undefined, expected: string | undefined): bo
   return actual === expected;
 }
 
-function isSourceForm(hook: HookCommand, required: RequiredProjectHook): boolean {
+export function isProjectHookSourceForm(
+  hook: ProjectHookCommand,
+  required: RequiredProjectHook,
+): boolean {
   // PLAN-L7-462 PR-C: source 配線は node 直起動 (launcher shim 撤去、Bun 撤退 step 1)。
   const invocation = parseHookInvocation(hook);
   return (
@@ -249,7 +252,10 @@ function isSourceForm(hook: HookCommand, required: RequiredProjectHook): boolean
   );
 }
 
-function isWrapperForm(hook: HookCommand, required: RequiredProjectHook): boolean {
+export function isProjectHookWrapperForm(
+  hook: ProjectHookCommand,
+  required: RequiredProjectHook,
+): boolean {
   const invocation = parseHookInvocation(hook);
   const args =
     required.id === "agent-guard" || required.id === "work-guard"
@@ -297,7 +303,7 @@ export function analyzeProjectHooks(docs: ProjectHookDoc[]): ProjectHookResult {
           (entry.hooks ?? []).some((hook) => {
             return (
               hook.type === "command" &&
-              (isSourceForm(hook, required) || isWrapperForm(hook, required))
+              (isProjectHookSourceForm(hook, required) || isProjectHookWrapperForm(hook, required))
             );
           }),
       );
@@ -310,8 +316,8 @@ export function analyzeProjectHooks(docs: ProjectHookDoc[]): ProjectHookResult {
         for (const hook of entry.hooks ?? []) {
           const invocation = parseHookInvocation(hook);
           if (!invocation) continue;
-          const sourceForm = isSourceForm(hook, required);
-          const wrapperForm = isWrapperForm(hook, required);
+          const sourceForm = isProjectHookSourceForm(hook, required);
+          const wrapperForm = isProjectHookWrapperForm(hook, required);
           if (!sourceForm && !wrapperForm) continue;
           // wrapper 形式は repo-relative パスで完結するため $CLAUDE_PROJECT_DIR を要求しない
           // (setup 生成 settings.json の正規形、PLAN-RECOVERY-06)。
