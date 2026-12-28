@@ -36,6 +36,7 @@ import {
 } from "./consumer-ci-pins.ts";
 import { replayCanary7ClaudeGuardMigration } from "./consumer-claude-guard-migration.ts";
 import { mergeHarnessHooks } from "./consumer-hook-merge.ts";
+import { assertConsumerSettingsPreflight } from "./consumer-settings-preflight.ts";
 import { isConsumerLocalRuntimeAdmission } from "./consumer-local-runtime-admission.ts";
 import {
   buildConsumerNodeRuntimeBundle,
@@ -730,6 +731,7 @@ function mergeManagedBlock(existing: string | null, rendered: string): string | 
 }
 /** U-SETUP-004: render setup artifacts and write unless dry-run. */
 export function emitSetup(plan: SetupPlan, templates: TemplateSet, deps: SetupDeps): string[] {
+  if (!plan.dryRun) assertConsumerSettingsPreflight(deps.repoRoot, deps.readText);
   const rendered = renderArtifacts(plan, templates);
   if (plan.dryRun) return rendered.map((r) => r.path);
   const written: string[] = [];
@@ -829,6 +831,7 @@ export function applyBranchProtection(
  * invariant: dryRun=true は副作用ゼロ (state 非書込・remote 非適用、branchProtection.reason="dry-run")。
  */
 export function runSetup(args: SetupArgs, deps: SetupDeps): SetupResult {
+  if (!args.dryRun) assertConsumerSettingsPreflight(deps.repoRoot, deps.readText);
   // Dry-run is side-effect free, including the identity bootstrap write.
   const projectIdentity = args.dryRun ? undefined : deps.bootstrapProjectIdentity?.();
   // Identity is a project binding input, not the owner of the rest of setup.

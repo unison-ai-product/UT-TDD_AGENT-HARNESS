@@ -19,19 +19,22 @@ function record(value: unknown): Record<string, unknown> | null {
  */
 export function mergeHarnessHooks(path: string, existing: string, rendered: string): string | null {
   if (!HOOK_SETTINGS_PATHS.has(path)) return null;
-  // UTF-8 でない設定は U+FFFD を含んで届く。書き戻すと利用者の文字を失うので触らない。
+  // readFileSync(..., "utf8") replaces malformed byte sequences with U+FFFD.
+  // Refuse before serializing so the original settings are never damaged.
   if (existing.includes("\uFFFD")) return null;
   try {
-    const current = record(JSON.parse(existing));
+    const current = record(JSON.parse(existing.replace(/^\uFEFF/, "")));
     const harness = record(record(JSON.parse(rendered))?.hooks);
     if (!current || !harness) return null;
     const hooks = current.hooks === undefined ? {} : record(current.hooks);
     if (!hooks || JSON.stringify(hooks).includes(LAUNCHER)) return null;
+    // Validate every consumer event, including events absent from the generated template.
+    if (Object.values(hooks).some((entries) => !Array.isArray(entries))) return null;
     const merged = { ...hooks };
     let added = false;
     for (const [event, entries] of Object.entries(harness)) {
-      const own = hooks[event] ?? [];
-      if (!Array.isArray(own) || !Array.isArray(entries)) return null;
+      const own = (hooks[event] as unknown[] | undefined) ?? [];
+      if (!Array.isArray(entries)) return null;
       if (entries.length === 0) continue;
       merged[event] = [...own, ...entries];
       added = true;
