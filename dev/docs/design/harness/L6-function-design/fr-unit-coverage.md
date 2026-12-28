@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 sub_doc: function-spec
 artifact_role: topic_fr_unit_coverage
 pair_artifact: dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md

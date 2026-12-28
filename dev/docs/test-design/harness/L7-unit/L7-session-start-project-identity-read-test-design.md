@@ -4,7 +4,7 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: dev/docs/design/harness/L6-function-design/session-start-project-identity-read.md
-status: draft
+status: confirmed
 updated: 2026-11-24
 issue: 1938
 ---
