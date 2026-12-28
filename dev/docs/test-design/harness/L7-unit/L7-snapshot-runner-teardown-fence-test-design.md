@@ -12,6 +12,8 @@ pair_artifact: dev/docs/design/harness/L6-function-design/snapshot-runner-teardo
 
 # snapshot runner の global setup teardown fence — テスト設計 (#3015)
 
+対になる L6 契約は `snapshot-runner-teardown-fence.md` の §2–3。
+
 ## 1. 対象と安全境界
 
 対象関数は `dev/tests/global-setup.ts` の `setup()` が返す同期 teardown callback である。
